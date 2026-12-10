@@ -250,7 +250,8 @@ $version = Resolve-PackageVersion -RepoRoot $repoRoot -ExplicitVersion $Version
 if ($version -notmatch '^[A-Za-z0-9._-]+$') {
     throw "Windows release version contains unsupported characters: $version"
 }
-# Owner 2026-11-30: the 0.9.105 package was built before HEAD was exactly the tag, so releases\
+# External audit 2026-11-30 (release lot ordered by the owner); Claude choice from the audit, not
+# asked to the owner: the 0.9.105 package was built before HEAD was exactly the tag, so releases\
 # stayed empty and only "tagged_release: False" at the end said so.
 if ($Release -and -not (Test-ExactReleaseTag -RepoRoot $repoRoot -Version $version)) {
     throw "-Release needs a clean working tree with HEAD at tag v$version"
@@ -315,7 +316,8 @@ try {
 if ($LASTEXITCODE -ne 0) {
     throw "Windows build failed with exit code $LASTEXITCODE."
 }
-# Owner 2026-11-30 (audit): a release package always has the SAM tabs; a Qt kit without WebEngine
+# External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit, not
+# asked to the owner: a release package always has the SAM tabs; a Qt kit without WebEngine
 # builds without them and only a CMake warning says so. Checked before the tests run.
 if ($Release) {
     $releaseWebEngine = Get-CMakeCacheValue -CachePath (Join-Path $buildDir "CMakeCache.txt") -Name "Qt6WebEngineQuick_DIR"

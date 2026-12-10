@@ -55,7 +55,7 @@ namespace ssa::presentation {
                   preferencesFlow->saveAppliedColumnPreferences(std::move(visibleColumns),
                                                                 std::move(columnWidths));
               }),
-          selectionFlow_(browse_, *actions_.commands()), requestFlow_(browse_),
+          selectionFlow_(*actions_.commands()), requestFlow_(browse_),
           tabs_(browse_, columns_, columnsFlow_, std::move(frozenSearchPort), this),
           stageIndicators_(
               std::move(stageIndicatorPort), [this] { return browse_.displayedRequest(); }, this),
@@ -134,9 +134,10 @@ namespace ssa::presentation {
             handleActivityStateChanged();
         });
         connectPreferenceFlows();
-        // GUI thread on purpose (owner decision 2026-12-04, GUI-thread audit item 3): the options
-        // are read once, before the first frame, so the window opens with its theme, fonts and
-        // layout; from a worker it would open with the defaults and then change.
+        // GUI thread on purpose (Claude triage 2026-12-04, GUI-thread sweep item 3; no written
+        // owner source, audit G1/G2 2026-12-08): the options are read once, before the first
+        // frame, so the window opens with its theme, fonts and layout; from a worker it would open
+        // with the defaults and then change.
         preferencesFlow_.applyStoredPreferences(preferences_.loadInitial());
         connectWorkflowRefresh();
     }
@@ -157,6 +158,10 @@ namespace ssa::presentation {
                 &MainPreferenceFlowCoordinator::requestSaveFromSignal);
         connect(&ui_, &UiSettingsViewModel::preferencesSaveRequested, &preferencesFlow_,
                 &MainPreferenceFlowCoordinator::requestSaveFromSignal);
+        // Owner 2026-12-09: "Salvar" of a theme writes it now; inside Preferencias the other
+        // choices still wait for "Aplicar" (buildFinalPreferencesSnapshot keeps them out).
+        connect(&ui_, &UiSettingsViewModel::userThemeSaved, &preferencesFlow_,
+                &MainPreferenceFlowCoordinator::saveNowOrSchedule);
         connect(actions_.workflows(), &WorkflowCommandViewModel::preferencesSaveRequested,
                 &preferencesFlow_, &MainPreferenceFlowCoordinator::requestSaveFromSignal);
         connect(&preferencesFlow_, &MainPreferenceFlowCoordinator::statusMessageRequested,
@@ -388,15 +393,16 @@ namespace ssa::presentation {
         emit shutdownStateChanged();
         std::optional<ports::UserPreferencesSnapshot> finalSnapshot;
         try {
-            finalSnapshot.emplace(preferencesFlow_.buildPreferencesSnapshot());
+            finalSnapshot.emplace(preferencesFlow_.buildFinalPreferencesSnapshot());
         } catch (const std::exception& exception) {
             qWarning() << "Failed to build final preferences snapshot:" << exception.what();
         } catch (...) {
             qWarning() << "Failed to build final preferences snapshot: unknown error";
         }
         requestCancelAll();
-        // Owner 2026-11-30 (external audit): closing waits for a SAM download or PDF still
-        // writing, so its file is not cut, and says that is what it waits for.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // not asked to the owner: closing waits for a SAM download or PDF still writing, so its
+        // file is not cut, and says that is what it waits for.
         if (actions_.samPage()->activeTransfers() > 0) {
             browse_.status()->setMessage(
                 QStringLiteral("Fechando quando o download ou o PDF do SAM terminar"));
@@ -433,7 +439,7 @@ namespace ssa::presentation {
     void MainViewModel::handleActivityStateChanged() {
         if (!hasActiveOperations() && !cancelingActivity() &&
             browse_.status()->message() == QStringLiteral("Cancelando...")) {
-            browse_.status()->setMessage(QStringLiteral("Operacao cancelada"));
+            browse_.status()->setMessage(QStringLiteral("Opera\u00E7\u00E3o cancelada"));
             if (!browse_.status()->error().isEmpty()) {
                 browse_.status()->setError({});
             }

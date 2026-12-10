@@ -471,8 +471,9 @@ TEST_CASE("P122 a closed wait record no snapshot saw becomes a band from its sta
     CHECK(bands(sheets, {desvio("(SPG)", "10/11/2026 09:39:02")}) == "SPG|SEE|");
 }
 
-// Owner 2026-11-30 (0.9.105, agy audit 2A): the second state of one snapshot instant began after
-// the first one's start, not after that shared snapshot, so its own report "Desde" still counts.
+// agy audit 2A (0.9.105, AI reviewer, verified by Claude); fixed under the owner's go-ahead of
+// 2026-11-30: the second state of one snapshot instant began after the first one's start, not
+// after that shared snapshot, so its own report "Desde" still counts.
 TEST_CASE("P123 the second state of one instant keeps its report entry time") {
     const auto bands = situationsOf(
         ssa::domain::buildSsaTimeline({{"2026-10-19 09:00:00", "SPG", ""},
@@ -540,8 +541,9 @@ TEST_CASE("P122 overlapping wait records each keep their own exact band") {
     CHECK(bands[3].notBefore == "2026-11-12T08:00:00"); // after the later end
 }
 
-// Owner 2026-11-30 (0.9.105, agy audit 3B): two records of the same wait are two bands, while
-// the same record seen in several snapshots is still one.
+// agy audit 3B (0.9.105, AI reviewer, verified by Claude); fixed under the owner's go-ahead of
+// 2026-11-30: two records of the same wait are two bands, while the same record seen in several
+// snapshots is still one.
 TEST_CASE("P122 two wait records of the same state stay two bands") {
     const auto first = closedWait(1, "AMP", "02/11/2026 08:00:00", "05/11/2026 08:00:00");
     const auto second = closedWait(2, "AMP", "10/11/2026 08:00:00", "15/11/2026 08:00:00");
@@ -573,8 +575,8 @@ TEST_CASE("P122 a report entry time equal to the end of the previous wait record
     CHECK(start("10/11/2026 09:39:01") == std::pair{std::string{"2026-11-11T10:00:00"}, false});
 }
 
-// Agy audit 11b (owner 2026-11-30): a time key with a sign or an hour, minute or second out of
-// range is not a time.
+// agy audit 11b (AI reviewer, verified by Claude); fixed under the owner's go-ahead of
+// 2026-11-30: a time key with a sign or an hour, minute or second out of range is not a time.
 TEST_CASE("P1 a report entry time with a field out of range is not a time") {
     const auto start = [](const std::string& enteredAt) {
         const auto bands =
@@ -613,8 +615,9 @@ TEST_CASE("P1 a report entry time with other separators is not a time") {
     CHECK(start("2026-07-30 12:34:56"));
 }
 
-// Agy audit 11c (owner 2026-11-30): a wait record whose start or end is not a readable time
-// gives no band, not only when it is empty.
+// agy audit 11c (AI reviewer, verified by Claude); fixed under the owner's go-ahead of
+// 2026-11-30: a wait record whose start or end is not a readable time gives no band, not only
+// when it is empty.
 TEST_CASE("P122 a wait record whose start or end is not a time gives no band") {
     const auto codes = [](const std::string& since, const std::string& end) {
         return codesOf(situationsOf(ssa::domain::buildSsaTimeline(

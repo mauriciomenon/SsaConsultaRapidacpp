@@ -1,5 +1,10 @@
 // The list of themes beside the colors of the theme on screen. Shared by the theme window and
 // the Aparencia tab of Preferencias; a pick only reports the theme, the caller applies it.
+// Owner 2026-12-09: each color shows its hex in a box beside it (a new one is typed there), the
+// hex on hover, and copies it on a right click. A hex typed is a draft until the buttons at the
+// top of the colors box: "Testar" puts the drafts on the whole screen, "Desfazer" drops them and
+// "Salvar" keeps them as a theme of the user under the name beside it (a theme of the program is
+// never overwritten). The caller drops a test when its window closes (dropDraft).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -11,11 +16,98 @@ RowLayout {
     id: root
     // The theme the list marks.
     required property string selectedTheme
+    // MainViewModel: ui.saveUserTheme and copyTextToClipboard.
+    required property var viewModel
+    // Owner 2026-12-07 (questionnaire 4): Preferencias picks the theme in its "Tema" box only.
+    property bool listVisible: true
+    // Colors typed and not saved, "#rrggbb" by palette key.
+    property var draftColors: ({})
+    readonly property bool hasDraft: Object.keys(draftColors).length > 0
+    readonly property bool testing: Object.keys(Theme.testColors).length > 0
+    // What the last action reports: a refused save, a saved theme, a copied hex.
+    property string message: ""
+    // Width of the widest color name, for one column of names. A binding follows properties, not
+    // advanceWidth(): until the metrics have the letter of the names the measure is of another
+    // letter (80 px for 106 measured on 2026-12-09), and reading the font here measures again then.
+    readonly property real colorLabelWidth: {
+        if (labelMetrics.font.family !== Theme.fontFamily || labelMetrics.font.pixelSize !== Theme.fontSizeBody)
+            return 0;
+        let widest = 0;
+        for (let index = 0; index < swatchModel.count; ++index)
+            widest = Math.max(widest, labelMetrics.advanceWidth(swatchModel.get(index).label));
+        return Math.ceil(widest) + 2;
+    }
+    readonly property real hexFieldWidth: Math.ceil(hexProbe.contentWidth) + hexProbe.leftPadding + hexProbe.rightPadding + 2
+    // Owner 2026-12-09: the action buttons of the colors bar share one width, the widest
+    // implicitWidth of the group.
+    readonly property int actionButtonWidth: Math.ceil(Math.max(testButton.implicitWidth, undoButton.implicitWidth, saveButton.implicitWidth))
     signal themePicked(string theme)
+
+    // The hex shown for a color: the draft, else the color on screen.
+    function hexOf(key) {
+        return root.draftColors[key] !== undefined ? root.draftColors[key] : String(Theme[key]);
+    }
+
+    // A typed hex, "#rrggbb" or "rrggbb"; anything else puts the color back in its box.
+    function typeHex(key, typed) {
+        const hex = (typed.startsWith("#") ? typed : "#" + typed).toLowerCase();
+        if (!/^#[0-9a-f]{6}$/.test(hex) || hex === root.hexOf(key))
+            return false;
+        const next = Object.assign({}, root.draftColors);
+        next[key] = hex;
+        root.draftColors = next;
+        root.message = "";
+        return true;
+    }
+
+    function testDraft() {
+        Theme.testColors = Object.assign({}, root.draftColors);
+        root.message = "";
+    }
+
+    function dropDraft() {
+        root.draftColors = {};
+        Theme.testColors = {};
+        root.message = "";
+    }
+
+    function saveDraft() {
+        const name = nameField.text.trim();
+        // The colors on screen are the base: a theme of the user keeps its own colors under the
+        // drafts.
+        const reason = root.viewModel.ui.saveUserTheme(name, Theme.themeName, root.draftColors);
+        if (reason.length > 0) {
+            root.message = reason;
+            return;
+        }
+        // The saved theme is on screen; the theme window keeps it with OK. The report last: a new
+        // theme on screen clears the message.
+        root.themePicked(name);
+        root.dropDraft();
+        root.message = "Tema salvo: " + name;
+    }
+
+    function copyHex(hex) {
+        root.viewModel.copyTextToClipboard(hex);
+        root.message = "Copiado: " + hex;
+    }
+
+    // Another theme on screen: the drafts were over the old one.
+    onSelectedThemeChanged: {
+        root.dropDraft();
+        nameField.text = Theme.userTheme(root.selectedTheme) ? root.selectedTheme : "";
+    }
 
     spacing: Theme.cardGap
 
+    FontMetrics {
+        id: labelMetrics
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeBody
+    }
+
     Rectangle {
+        visible: root.listVisible
         Layout.preferredWidth: 180
         Layout.fillHeight: true
         color: Theme.surface
@@ -27,8 +119,8 @@ RowLayout {
             anchors.fill: parent
             anchors.margins: 6
             clip: true
-            model: Theme.themeOptions
-            currentIndex: Theme.themeOptions.indexOf(root.selectedTheme)
+            model: Theme.allThemeOptions
+            currentIndex: Theme.allThemeOptions.indexOf(root.selectedTheme)
             delegate: ItemDelegate {
                 id: themeDelegate
                 required property string modelData
@@ -51,119 +143,241 @@ RowLayout {
     }
 
     Rectangle {
+        objectName: "themeColorsBox"
         Layout.fillWidth: true
         Layout.fillHeight: true
         color: Theme.surface
         border.color: Theme.border
         radius: Theme.radius
 
-        GridLayout {
-            anchors.fill: parent
-            anchors.margins: 12
-            columns: 2
-            columnSpacing: Theme.gap
-            rowSpacing: 6
+        // Measures the hex box: the text of a color in its letter (never shown).
+        AppTextField {
+            id: hexProbe
+            visible: false
+            text: "#dddddd"
+            font.family: Theme.fontFamilyMonospace
+        }
 
-            ListModel {
-                id: swatchModel
-                ListElement {
-                    label: "Janela"
-                    colorKey: "window"
+        ColumnLayout {
+            id: colorsColumn
+            anchors.fill: parent
+            anchors.margins: Theme.cardPadding
+            spacing: Theme.gap
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.gap
+
+                SettingsPartTitle {
+                    objectName: "themeColorsTitle"
+                    text: "Cores do tema"
+                    lineGap: 0
                 }
-                ListElement {
-                    label: "Surface"
-                    colorKey: "surface"
+                SettingsLabel {
+                    objectName: "themeColorsMessage"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
+                    color: Theme.mutedText
+                    text: root.message.length > 0 ? root.message : root.hasDraft ? "Cores alteradas e não salvas" : ""
                 }
-                ListElement {
-                    label: "Panel"
-                    colorKey: "panel"
+                TextMetrics {
+                    id: nameMetrics
+                    font: nameField.font
+                    text: nameField.placeholderText
                 }
-                ListElement {
-                    label: "Panel Raised"
-                    colorKey: "panelRaised"
+                AppTextField {
+                    id: nameField
+                    objectName: "themeColorsName"
+                    placeholderText: "Nome do novo tema"
+                    Layout.preferredWidth: Math.ceil(nameMetrics.advanceWidth) + leftPadding + rightPadding + 2
+                    maximumLength: 40
+                    text: Theme.userTheme(root.selectedTheme) ? root.selectedTheme : ""
+                    onAccepted: if (saveButton.enabled)
+                        root.saveDraft()
                 }
-                ListElement {
-                    label: "Header"
-                    colorKey: "header"
+                ActionButton {
+                    id: testButton
+                    objectName: "themeColorsTest"
+                    Layout.preferredWidth: root.actionButtonWidth
+                    Layout.minimumWidth: root.actionButtonWidth
+                    text: "Testar"
+                    secondary: true
+                    enabled: root.hasDraft
+                    onClicked: root.testDraft()
                 }
-                ListElement {
-                    label: "Table Header"
-                    colorKey: "tableHeader"
+                ActionButton {
+                    id: undoButton
+                    objectName: "themeColorsUndo"
+                    Layout.preferredWidth: root.actionButtonWidth
+                    Layout.minimumWidth: root.actionButtonWidth
+                    text: "Desfazer"
+                    secondary: true
+                    enabled: root.hasDraft || root.testing
+                    onClicked: root.dropDraft()
                 }
-                ListElement {
-                    label: "Border"
-                    colorKey: "border"
-                }
-                ListElement {
-                    label: "Border Soft"
-                    colorKey: "borderSoft"
-                }
-                ListElement {
-                    label: "Text"
-                    colorKey: "text"
-                }
-                ListElement {
-                    label: "Muted Text"
-                    colorKey: "mutedText"
-                }
-                ListElement {
-                    label: "Accent"
-                    colorKey: "accent"
-                }
-                ListElement {
-                    label: "Accent Text"
-                    colorKey: "accentText"
-                }
-                ListElement {
-                    label: "Accent Soft"
-                    colorKey: "accentSoft"
-                }
-                ListElement {
-                    label: "Accent Strong"
-                    colorKey: "accentStrong"
-                }
-                ListElement {
-                    label: "Danger"
-                    colorKey: "danger"
-                }
-                ListElement {
-                    label: "Row Selected"
-                    colorKey: "rowSelected"
+                ActionButton {
+                    id: saveButton
+                    objectName: "themeColorsSave"
+                    Layout.preferredWidth: root.actionButtonWidth
+                    Layout.minimumWidth: root.actionButtonWidth
+                    text: "Salvar"
+                    enabled: root.hasDraft && nameField.text.trim().length > 0
+                    onClicked: root.saveDraft()
                 }
             }
 
-            Repeater {
-                model: swatchModel
+            GridLayout {
+                id: colorGrid
+                objectName: "themeColorsGrid"
+                // Owner 2026-12-09: always two columns of theme colors, never three; spacing from Theme tokens.
+                columns: 2
+                columnSpacing: 2 * Theme.cardPadding
+                rowSpacing: Theme.spacingSm
 
-                delegate: Rectangle {
-                    required property string label
-                    required property string colorKey
-                    readonly property color swatchColor: Theme[colorKey]
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 26
-                    color: "transparent"
-
-                    Rectangle {
-                        id: swatch
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 22
-                        height: 22
-                        radius: 3
-                        color: parent.swatchColor
-                        border.color: Theme.border
-                        border.width: 1
+                ListModel {
+                    id: swatchModel
+                    ListElement {
+                        label: "Janela"
+                        colorKey: "window"
                     }
-
-                    Label {
-                        anchors.left: swatch.right
-                        anchors.leftMargin: 8
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: parent.label
-                        color: Theme.text
-                        font.pixelSize: Theme.fontSizeBody
+                    ListElement {
+                        label: "Superfície"
+                        colorKey: "surface"
+                    }
+                    ListElement {
+                        label: "Painel"
+                        colorKey: "panel"
+                    }
+                    ListElement {
+                        label: "Painel elevado"
+                        colorKey: "panelRaised"
+                    }
+                    ListElement {
+                        label: "Cabeçalho"
+                        colorKey: "header"
+                    }
+                    ListElement {
+                        label: "Cabeçalho da tabela"
+                        colorKey: "tableHeader"
+                    }
+                    ListElement {
+                        label: "Borda"
+                        colorKey: "border"
+                    }
+                    ListElement {
+                        label: "Borda suave"
+                        colorKey: "borderSoft"
+                    }
+                    ListElement {
+                        label: "Texto"
+                        colorKey: "text"
+                    }
+                    ListElement {
+                        label: "Texto apagado"
+                        colorKey: "mutedText"
+                    }
+                    ListElement {
+                        label: "Destaque"
+                        colorKey: "accent"
+                    }
+                    ListElement {
+                        label: "Texto do destaque"
+                        colorKey: "accentText"
+                    }
+                    ListElement {
+                        label: "Destaque suave"
+                        colorKey: "accentSoft"
+                    }
+                    ListElement {
+                        label: "Destaque forte"
+                        colorKey: "accentStrong"
+                    }
+                    ListElement {
+                        label: "Link"
+                        colorKey: "link"
+                    }
+                    ListElement {
+                        label: "Perigo"
+                        colorKey: "danger"
+                    }
+                    ListElement {
+                        label: "Perigo suave"
+                        colorKey: "dangerSoft"
+                    }
+                    ListElement {
+                        label: "Perigo forte"
+                        colorKey: "dangerStrong"
+                    }
+                    ListElement {
+                        label: "Linha alternada"
+                        colorKey: "rowAlt"
+                    }
+                    ListElement {
+                        label: "Linha selecionada"
+                        colorKey: "rowSelected"
                     }
                 }
+
+                Repeater {
+                    model: swatchModel
+
+                    delegate: RowLayout {
+                        id: cell
+                        required property string label
+                        required property string colorKey
+                        readonly property string hex: root.hexOf(colorKey)
+                        objectName: "themeColor_" + colorKey
+                        spacing: Theme.gap
+                        // The box keeps what is typed until the color changes.
+                        onHexChanged: hexField.text = cell.hex
+
+                        Rectangle {
+                            objectName: "themeColorSwatch_" + cell.colorKey
+                            Layout.preferredWidth: hexField.implicitHeight
+                            Layout.preferredHeight: hexField.implicitHeight
+                            radius: Theme.radius
+                            color: cell.hex
+                            border.color: Theme.border
+                            border.width: 1
+                            ToolTip.visible: swatchHover.hovered
+                            ToolTip.text: cell.hex
+                            ToolTip.delay: 300
+
+                            HoverHandler {
+                                id: swatchHover
+                            }
+                            TapHandler {
+                                acceptedButtons: Qt.RightButton
+                                onTapped: root.copyHex(cell.hex)
+                            }
+                        }
+                        AppTextField {
+                            id: hexField
+                            objectName: "themeColorHex_" + cell.colorKey
+                            Layout.preferredWidth: root.hexFieldWidth
+                            font.family: Theme.fontFamilyMonospace
+                            text: cell.hex
+                            maximumLength: 7
+                            validator: RegularExpressionValidator {
+                                regularExpression: /#?[0-9a-fA-F]{0,6}/
+                            }
+                            onEditingFinished: {
+                                if (!root.typeHex(cell.colorKey, text))
+                                    text = cell.hex;
+                            }
+                        }
+                        SettingsLabel {
+                            Layout.preferredWidth: root.colorLabelWidth
+                            text: cell.label
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
+            }
+
+            Item {
+                Layout.fillHeight: true
             }
         }
     }

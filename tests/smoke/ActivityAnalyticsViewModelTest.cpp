@@ -106,12 +106,17 @@ namespace {
             std::function<AnalyticsDimensionValues(const AnalyticsRequest&, std::stop_token)>;
         using AvailabilityFunction =
             std::function<std::vector<AnalyticsMetricAvailability>(std::stop_token)>;
+        using AreasFunction =
+            std::function<std::vector<AnalyticsPoint>(const AnalyticsRequest&, std::stop_token)>;
 
         SeriesFunction seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
             return seriesResult(1);
         };
         DimensionFunction dimensionFunction = [](const AnalyticsRequest&, const std::stop_token&) {
             return AnalyticsDimensionValues{};
+        };
+        AreasFunction areasFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+            return std::vector<AnalyticsPoint>{};
         };
         AvailabilityFunction availabilityFunction = [](const std::stop_token&) {
             return std::vector<AnalyticsMetricAvailability>{};
@@ -125,6 +130,11 @@ namespace {
         AnalyticsDimensionValues dimensionValues(const AnalyticsRequest& request,
                                                  std::stop_token stopToken) const override {
             return dimensionFunction(request, stopToken);
+        }
+
+        std::vector<AnalyticsPoint> personAreas(const AnalyticsRequest& request,
+                                                std::stop_token stopToken) const override {
+            return areasFunction(request, stopToken);
         }
 
         std::vector<AnalyticsMetricAvailability>
@@ -540,6 +550,19 @@ namespace {
                                                                        .count = 5}},
                                              .sourceRevision = "revision-1"};
             };
+            // P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a
+            // Claude choice 2026-12-07, not asked to the owner; the owner answered P154 (d) on
+            // 2026-12-08, item 24): a person is a zero only in the areas the port finds for
+            // them; here the three people work in the three sectors, so the zeros stay as before.
+            port->areasFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+                std::vector<AnalyticsPoint> areas;
+                for (const char* person : {"Ana", "Bia", "Caio"}) {
+                    for (const char* sector : {"IEE2", "IEE3", "IEE4"}) {
+                        areas.push_back({.division = "IEE", .sector = sector, .person = person});
+                    }
+                }
+                return areas;
+            };
             ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
             QVariantMap selection{
                 {QStringLiteral("metric"), 1},
@@ -548,7 +571,8 @@ namespace {
                 {QStringLiteral("lastYear"), 2026},
                 {QStringLiteral("lastWeek"), 13},
                 {QStringLiteral("grain"), 0},
-                {QStringLiteral("breakdown"), 3},
+                {QStringLiteral("breakdownSector"), true},
+                {QStringLiteral("breakdownPerson"), true},
                 {QStringLiteral("personRole"), 2},
                 {QStringLiteral("sectors"),
                  QStringList{QStringLiteral("IEE2"), QStringLiteral("IEE3"),
@@ -585,6 +609,88 @@ namespace {
             QCOMPARE(seriesValues(2), (QVariantList{0.0, 0.0, 0.0}));
         }
 
+        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // owner: an unavailable stock result stays an unavailable chart with "Incluir pessoas sem
+        // ocorrencias"; the areas are not read (the port refuses them without the projection, and
+        // that error replaced the chart).
+        void unavailableCustomSeriesWithEmptyPeopleReadsNoAreas() {
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+                return AnalyticsSeriesResult{.complete = false,
+                                             .unavailableReason = "projection is not ready"};
+            };
+            auto areaReads = std::make_shared<int>(0);
+            port->areasFunction =
+                [areaReads](const AnalyticsRequest&,
+                            const std::stop_token&) -> std::vector<AnalyticsPoint> {
+                ++*areaReads;
+                throw std::runtime_error("projection is not ready");
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            const QVariantMap selection{
+                {QStringLiteral("metric"), 1},
+                {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1},
+                {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},
+                {QStringLiteral("grain"), 0},
+                {QStringLiteral("breakdownSector"), true},
+                {QStringLiteral("breakdownPerson"), true},
+                {QStringLiteral("personRole"), 2},
+                {QStringLiteral("sectors"), QStringList{QStringLiteral("IEE2")}},
+                {QStringLiteral("people"), QStringList{QStringLiteral("Ana")}},
+                {QStringLiteral("includeEmptySelections"), true},
+            };
+
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading() && !model.customSeries().isEmpty(), 1000);
+            QCOMPARE(model.customSeries().value(QStringLiteral("available")).toBool(), false);
+            QVERIFY2(model.errorMessage().isEmpty(), qPrintable(model.errorMessage()));
+            QCOMPARE(*areaReads, 0);
+        }
+
+        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // owner: a deadline chart over time does not seed people, so it reads no person areas;
+        // over the whole period it does.
+        void deadlineChartOverTimeReadsNoPersonAreas() {
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+                return AnalyticsSeriesResult{};
+            };
+            auto areaReads = std::make_shared<std::atomic_int>(0);
+            port->areasFunction = [areaReads](const AnalyticsRequest&, const std::stop_token&) {
+                ++*areaReads;
+                return std::vector<AnalyticsPoint>{};
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QVariantMap selection{
+                {QStringLiteral("metric"), 8},
+                {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1},
+                {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},
+                {QStringLiteral("grain"), 1},
+                {QStringLiteral("breakdownSector"), true},
+                {QStringLiteral("breakdownPerson"), true},
+                {QStringLiteral("personRole"), 2},
+                {QStringLiteral("sectors"), QStringList{QStringLiteral("IEE2")}},
+                {QStringLiteral("people"), QStringList{QStringLiteral("Ana")}},
+                {QStringLiteral("includeEmptySelections"), true},
+                {QStringLiteral("warningWindowDays"), 30},
+            };
+
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading() && !model.customSeries().isEmpty(), 1000);
+            QVERIFY2(model.errorMessage().isEmpty(), qPrintable(model.errorMessage()));
+            QCOMPARE(areaReads->load(), 0);
+
+            selection.insert(QStringLiteral("grain"), 0);
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+            QVERIFY2(model.errorMessage().isEmpty(), qPrintable(model.errorMessage()));
+            QCOMPARE(areaReads->load(), 1);
+        }
+
         // Control list item 8: SSAs per division in a state.
         void customSeriesSendsTheStateFilterAndNamesItInTheTitle() {
             struct Seen final {
@@ -600,18 +706,22 @@ namespace {
             };
             ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
             QVariantMap selection{
-                {QStringLiteral("metric"), 0},    {QStringLiteral("firstYear"), 2026},
-                {QStringLiteral("firstWeek"), 1}, {QStringLiteral("lastYear"), 2026},
-                {QStringLiteral("lastWeek"), 13}, {QStringLiteral("grain"), 0},
-                {QStringLiteral("breakdown"), 0}, {QStringLiteral("personRole"), 2},
+                {QStringLiteral("metric"), 0},
+                {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1},
+                {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},
+                {QStringLiteral("grain"), 0},
+                {QStringLiteral("breakdownDivision"), true},
+                {QStringLiteral("personRole"), 2},
             };
             const QString plainTitle = model.customChartTitle(selection);
-            QVERIFY(!plainTitle.contains(QStringLiteral("situacao")));
+            QVERIFY(!plainTitle.contains(QStringLiteral("situa\u00E7\u00E3o")));
 
             selection.insert(QStringLiteral("states"),
                              QStringList{QStringLiteral("ADM"), QStringLiteral("AAD")});
             QCOMPARE(model.customChartTitle(selection),
-                     plainTitle + QStringLiteral(" - situacao atual: ADM, AAD"));
+                     plainTitle + QStringLiteral(" - situa\u00E7\u00E3o atual: ADM, AAD"));
             QVERIFY(model.requestCustomSeries(selection));
             QTRY_VERIFY_WITH_TIMEOUT(!model.loading() && !model.customSeries().isEmpty(), 1000);
             {
@@ -635,19 +745,20 @@ namespace {
             ssa::presentation::ActivityAnalyticsViewModel model(
                 serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
             QTest::failOnWarning(QRegularExpression(QStringLiteral("customChartTitle")));
-            const QString general = QStringLiteral("Resultado da analise customizada");
+            const QString general = QStringLiteral("Resultado da an\u00E1lise customizada");
             QVariantMap selection{
                 {QStringLiteral("metric"), -1},    {QStringLiteral("firstYear"), 2026},
                 {QStringLiteral("firstWeek"), 45}, {QStringLiteral("lastYear"), 2026},
                 {QStringLiteral("lastWeek"), 48},  {QStringLiteral("grain"), -1},
-                {QStringLiteral("breakdown"), -1}, {QStringLiteral("personRole"), 2},
+                {QStringLiteral("personRole"), 2},
             };
             QCOMPARE(model.customChartTitle(selection), general);
 
-            // The first week already moved and the last one not yet.
+            // The first week already moved and the last one not yet. Owner 2026-12-08
+            // (questionnaire item 5): the breakdown is three boxes, none of them invalid.
             selection.insert(QStringLiteral("metric"), 1);
             selection.insert(QStringLiteral("grain"), 0);
-            selection.insert(QStringLiteral("breakdown"), 0);
+            selection.insert(QStringLiteral("breakdownDivision"), true);
             selection.insert(QStringLiteral("firstWeek"), 49);
             QCOMPARE(model.customChartTitle(selection), general);
 
@@ -662,10 +773,15 @@ namespace {
             ssa::presentation::ActivityAnalyticsViewModel model(
                 serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
             QVariantMap selection{
-                {QStringLiteral("metric"), 1},     {QStringLiteral("firstYear"), 2026},
-                {QStringLiteral("firstWeek"), 45}, {QStringLiteral("lastYear"), 2026},
-                {QStringLiteral("lastWeek"), 48},  {QStringLiteral("grain"), 0},
-                {QStringLiteral("breakdown"), 3},  {QStringLiteral("personRole"), 2},
+                {QStringLiteral("metric"), 1},
+                {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 45},
+                {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 48},
+                {QStringLiteral("grain"), 0},
+                {QStringLiteral("breakdownSector"), true},
+                {QStringLiteral("breakdownPerson"), true},
+                {QStringLiteral("personRole"), 2},
             };
             QCOMPARE(model.customChartTitle(selection),
                      QStringLiteral("SSAs executadas de 202645 a 202648"));
@@ -688,7 +804,9 @@ namespace {
             const QVariantList people{entry(QStringLiteral("Zeca"), QStringLiteral("IEE3")),
                                       entry(QStringLiteral("ana"), QStringLiteral("MEL1")),
                                       entry(QStringLiteral("Bia"), QStringLiteral("IEQ1"))};
-            constexpr int sectorPerson = 3;
+            // Owner 2026-12-08 (questionnaire item 5): the boxes Setor and Pessoa of the request.
+            const QVariantMap sectorPerson{{QStringLiteral("breakdownSector"), true},
+                                           {QStringLiteral("breakdownPerson"), true}};
             QCOMPARE(names(model.sortedLegendEntries(people, 0, sectorPerson)),
                      (QStringList{QStringLiteral("Zeca"), QStringLiteral("Bia"),
                                   QStringLiteral("ana")}));
@@ -717,13 +835,172 @@ namespace {
                 QVariantMap{{QStringLiteral("name"), QStringLiteral("Bia")},
                             {QStringLiteral("sector"), QStringLiteral("MEL1")}},
             };
+            const QVariantMap sectorPerson{{QStringLiteral("breakdownSector"), true},
+                                           {QStringLiteral("breakdownPerson"), true}};
             for (const int order : {0, 1}) {
-                const auto sorted = model.sortedLegendEntries(people, order, 3);
+                const auto sorted = model.sortedLegendEntries(people, order, sectorPerson);
                 QCOMPARE(sorted.at(0).toMap().value(QStringLiteral("name")).toString(),
                          QStringLiteral("Bia"));
                 QCOMPARE(sorted.at(1).toMap().value(QStringLiteral("name")).toString(),
                          QStringLiteral("Ana"));
             }
+        }
+
+        // Owner 2026-12-08 (questionnaire item 9): "Tentar de novo" only after a cancel or a
+        // failure. Claude reading: each kind of request keeps its own status, so the form shows
+        // "Tentar de novo" only for the lists that were canceled or failed, and a chart failure
+        // does not touch the lists.
+        void requestStatusIsKeptPerKind() {
+            struct Gate final {
+                std::atomic_int calls{0};
+                std::atomic_bool firstStarted{false};
+            };
+            const auto gate = std::make_shared<Gate>();
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->dimensionFunction =
+                [gate](const AnalyticsRequest&,
+                       const std::stop_token& token) -> AnalyticsDimensionValues {
+                if (++gate->calls == 1) {
+                    gate->firstStarted = true;
+                    while (!token.stop_requested()) {
+                        QThread::msleep(1);
+                    }
+                    throw std::system_error(std::make_error_code(std::errc::operation_canceled));
+                }
+                return AnalyticsDimensionValues{.divisions = {"DIV"}};
+            };
+            port->seriesFunction = [](const AnalyticsRequest&,
+                                      const std::stop_token&) -> AnalyticsSeriesResult {
+                throw std::runtime_error("series failed");
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            const QVariantMap selection{
+                {QStringLiteral("metric"), 1},     {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1},  {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},  {QStringLiteral("grain"), 0},
+                {QStringLiteral("personRole"), 2},
+            };
+            const QString idle = QStringLiteral("idle");
+            QCOMPARE(model.dimensionValuesStatus(), idle);
+            QCOMPARE(model.customSeriesStatus(), idle);
+
+            QVERIFY(model.requestDimensionValues(selection));
+            QCOMPARE(model.dimensionValuesStatus(), QStringLiteral("loading"));
+            QCOMPARE(model.customSeriesStatus(), idle);
+            QTRY_VERIFY_WITH_TIMEOUT(gate->firstStarted.load(), 1000);
+            model.cancel();
+            QTRY_COMPARE_WITH_TIMEOUT(model.dimensionValuesStatus(), QStringLiteral("canceled"),
+                                      1000);
+            QCOMPARE(model.customSeriesStatus(), idle);
+
+            QVERIFY(model.requestDimensionValues(selection));
+            QTRY_COMPARE_WITH_TIMEOUT(model.dimensionValuesStatus(), QStringLiteral("ready"), 1000);
+
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_COMPARE_WITH_TIMEOUT(model.customSeriesStatus(), QStringLiteral("failed"), 1000);
+            QCOMPARE(model.dimensionValuesStatus(), QStringLiteral("ready"));
+
+            model.clearCustomSeries();
+            QCOMPARE(model.customSeriesStatus(), idle);
+            QCOMPARE(model.dimensionValuesStatus(), QStringLiteral("ready"));
+        }
+
+        // Review R4 2026-12-09 (finding 10): owner item 9 names a failure too; a failed read of
+        // the lists ends "failed", the status the form answers with "Tentar de novo".
+        void dimensionValuesFailureEndsFailed() {
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->dimensionFunction = [](const AnalyticsRequest&,
+                                         const std::stop_token&) -> AnalyticsDimensionValues {
+                throw std::runtime_error("lists failed");
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            const QVariantMap selection{
+                {QStringLiteral("metric"), 1},     {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1},  {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},  {QStringLiteral("grain"), 0},
+                {QStringLiteral("personRole"), 2},
+            };
+            QVERIFY(model.requestDimensionValues(selection));
+            QTRY_COMPARE_WITH_TIMEOUT(model.dimensionValuesStatus(), QStringLiteral("failed"),
+                                      1000);
+            QCOMPARE(model.customSeriesStatus(), QStringLiteral("idle"));
+        }
+
+        // Owner 2026-12-08 (questionnaire item 5): the three boxes reach the port as one
+        // breakdown. Claude recommendation, pending owner questionnaire B-Q2: no box checked is
+        // the total.
+        void customSeriesSendsTheThreeBoxes() {
+            struct Seen final {
+                std::mutex mutex;
+                std::vector<ssa::domain::Breakdown> breakdowns;
+            };
+            const auto seen = std::make_shared<Seen>();
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [seen](const AnalyticsRequest& request, const std::stop_token&) {
+                const std::scoped_lock lock(seen->mutex);
+                seen->breakdowns.push_back(request.breakdown);
+                return seriesResult(1);
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QVariantMap selection{
+                {QStringLiteral("metric"), 1},     {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 1},  {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},  {QStringLiteral("grain"), 0},
+                {QStringLiteral("personRole"), 2},
+            };
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+            selection.insert(QStringLiteral("breakdownDivision"), true);
+            selection.insert(QStringLiteral("breakdownSector"), true);
+            QVERIFY(model.requestCustomSeries(selection));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+            const std::scoped_lock lock(seen->mutex);
+            QVERIFY(seen->breakdowns ==
+                    (std::vector<ssa::domain::Breakdown>{ssa::domain::Breakdown::Total,
+                                                         ssa::domain::Breakdown::DivisionSector}));
+        }
+
+        // Owner 2026-12-08 (questionnaire item 5): three boxes. Claude recommendation, pending
+        // owner questionnaire B-Q1: a series name has one part per checked box, division, sector
+        // and person; the legend sorts by the sector part, by the division part or by the person.
+        void legendSortsSeriesOfTheThreeBoxes() {
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            const auto names = [](const QVariantList& entries) {
+                QStringList result;
+                for (const auto& item : entries) {
+                    result.push_back(item.toMap().value(QStringLiteral("name")).toString());
+                }
+                return result;
+            };
+            const auto entry = [](const QString& name) {
+                return QVariant{QVariantMap{{QStringLiteral("name"), name}}};
+            };
+            const QVariantMap allBoxes{{QStringLiteral("breakdownDivision"), true},
+                                       {QStringLiteral("breakdownSector"), true},
+                                       {QStringLiteral("breakdownPerson"), true}};
+            const QVariantList series{entry(QStringLiteral("SMME / MEL1 / Ana")),
+                                      entry(QStringLiteral("SMIN / IEE3 / Zeca")),
+                                      entry(QStringLiteral("SMIE / IEQ1 / Bia"))};
+            QCOMPARE(names(model.sortedLegendEntries(series, 0, allBoxes)),
+                     (QStringList{QStringLiteral("SMIN / IEE3 / Zeca"),
+                                  QStringLiteral("SMIE / IEQ1 / Bia"),
+                                  QStringLiteral("SMME / MEL1 / Ana")}));
+            QCOMPARE(names(model.sortedLegendEntries(series, 1, allBoxes)),
+                     (QStringList{QStringLiteral("SMIE / IEQ1 / Bia"),
+                                  QStringLiteral("SMIN / IEE3 / Zeca"),
+                                  QStringLiteral("SMME / MEL1 / Ana")}));
+            QCOMPARE(names(model.sortedLegendEntries(series, 2, allBoxes)),
+                     (QStringList{QStringLiteral("SMME / MEL1 / Ana"),
+                                  QStringLiteral("SMIE / IEQ1 / Bia"),
+                                  QStringLiteral("SMIN / IEE3 / Zeca")}));
+            // Division and person: the division is the first part.
+            const QVariantMap divisionPerson{{QStringLiteral("breakdownDivision"), true},
+                                             {QStringLiteral("breakdownPerson"), true}};
+            const QVariantList byDivision{entry(QStringLiteral("SMME / Ana")),
+                                          entry(QStringLiteral("SMIE / Bia"))};
+            QCOMPARE(names(model.sortedLegendEntries(byDivision, 1, divisionPerson)),
+                     (QStringList{QStringLiteral("SMIE / Bia"), QStringLiteral("SMME / Ana")}));
         }
 
         void stateOptionsListEveryCatalogSituationWithItsDescription() {

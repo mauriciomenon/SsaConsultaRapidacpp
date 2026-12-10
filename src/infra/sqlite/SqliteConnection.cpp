@@ -342,13 +342,16 @@ namespace ssa::infra::sqlite {
     }
 
     SqliteWriteTransaction::SqliteWriteTransaction(sqlite3* db,
-                                                   const std::atomic_bool* busyCancellationObserved)
+                                                   const std::atomic_bool* busyCancellationObserved,
+                                                   const SqliteWriteBegin begin)
         : db_(db), busyCancellationObserved_(busyCancellationObserved) {
         if (db_ == nullptr) {
             throw std::invalid_argument("sqlite transaction requires a connection");
         }
         char* error = nullptr;
-        const int rc = sqlite3_exec(db_, "BEGIN IMMEDIATE", nullptr, nullptr, &error);
+        const int rc =
+            sqlite3_exec(db_, begin == SqliteWriteBegin::Deferred ? "BEGIN" : "BEGIN IMMEDIATE",
+                         nullptr, nullptr, &error);
         const std::string detail = error == nullptr ? sqlite3_errmsg(db_) : error;
         sqlite3_free(error);
         if (isCanceledResult(rc, busyCancellationObserved_)) {

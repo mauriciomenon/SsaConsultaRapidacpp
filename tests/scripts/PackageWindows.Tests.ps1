@@ -67,8 +67,10 @@ placeholder
     }
 
     It "stops a -Release run unless HEAD is exactly the version tag and the build has the SAM tabs" {
-        # Owner 2026-11-30: the 0.9.105 package was built off the tag and left releases\ empty;
-        # the audit asked that a release package never come out without the SAM tabs.
+        # External audit 2026-11-30 (release lot ordered by the owner); Claude choice from the
+        # audit, not asked to the owner: the 0.9.105 package was built off the tag and left
+        # releases\ empty; the audit asked that a release package never come out without the SAM
+        # tabs.
         $testRoot = (Get-PSDrive -Name TestDrive).Root
         $repoRoot = Join-Path $testRoot "release-repo"
         $nsisDir = Join-Path $testRoot "release-nsis"
@@ -738,7 +740,8 @@ Describe "Windows release set publication" {
     }
 }
 
-# Owner 2026-11-30: the portable spent 11.7 s extracting on every start. It runs a real NSIS
+# Startup lot ordered by the owner 2026-11-30; measure and fix are a Claude choice, not asked to
+# the owner: the portable spent 11.7 s extracting on every start. It runs a real NSIS
 # build, so it is skipped where NSIS is not installed (the CI test job).
 Describe "Windows portable wrapper" {
     BeforeDiscovery {

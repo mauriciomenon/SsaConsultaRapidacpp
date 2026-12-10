@@ -1186,3 +1186,7 @@ Source line numbers refer to this working tree and can shift with subsequent edi
 | src/presentation/WorkflowCommandViewModel.cpp:315 callback: connect(&runner_, &WorkflowCommandRunner::finished, this, &WorkflowCommandViewModel::applyResult); connect(&runner_, &WorkflowCommandRunner::progressReported, this, &WorkflowCommandViewModel::handlePr | Connected target is covered by inventoried members | Signal forwarding/value mutation, or protected async/clock/snapshot boundary above |
 | src/presentation/WorkflowCommandViewModel.cpp:317 callback: connect(&runner_, &WorkflowCommandRunner::progressReported, this, &WorkflowCommandViewModel::handleProgress); connect(&samRefreshTimer_, &QTimer::timeout, this, &WorkflowCommandViewModel::refreshSamNo | Connected target is covered by inventoried members | Signal forwarding/value mutation, or protected async/clock/snapshot boundary above |
 | src/presentation/WorkflowCommandViewModel.cpp:319 callback: connect(&samRefreshTimer_, &QTimer::timeout, this, &WorkflowCommandViewModel::refreshSamNow); } bool WorkflowCommandViewModel::saveReport(const QUrl& file, const QString& text) const { return file.isLocalFil | Connected target is covered by inventoried members | Signal forwarding/value mutation, or protected async/clock/snapshot boundary above |
+
+Later change (2026-12-06, P147 a): `MainSelectionFlowCoordinator::openSelectedSsa` had no caller
+and was removed with its `BrowseViewModel` member and constructor parameter. Its row above records
+the baseline; `openSsa` is the only slot left.

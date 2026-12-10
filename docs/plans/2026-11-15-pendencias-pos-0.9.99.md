@@ -99,6 +99,20 @@ sem marca = como esta na fonte, nao reconferido.
   segmentos; valores presos no topo (`:301`); legenda empurrada sobre os botoes quando o titulo
   quebra (`AnalyticsChart.qml:228`). `tst_AnalyticsCharts.qml:231` fixa a tag abaixo da barra
   curta: mudar exige ok do dono.
+  [2026-12-09] 2026-12-08, item 20 (working tree, sem build): numero e etiqueta de barra sempre
+  desenhados no tamanho legivel, nunca escondidos, sem um em cima do outro, e quando nao cabem sobem
+  acima do topo da coluna (dono 2026-12-08, C-Q1, 23h20). Cores depois da 12a serie giram o tom e
+  alternam claro e escuro em luminancia media (dono 2026-12-08 (item 20)); a faixa de luminancia
+  0.09-0.55 e a leitura do Claude de "luminancia media", nao perguntada ao dono. Eixo com marcas
+  redondas, grade nitida e grafico sem dados sem eixo nem grade (defeitos D34-D36 do levantamento
+  F1) e eixo de categorias que so pula nome quando nao cabe, a partir da primeira barra (N01 do
+  F3): escolha do Claude, nao perguntada ao dono. Em aberto: X3-Q1 a X3-Q5 (exec_X3 secao 5).
+  [2026-12-09] 2026-12-09, item 20: selo sem lugar livre e desenhado no ultimo recurso logo acima
+  do topo da coluna, mesmo cobrindo outro: escolha do Claude (exec_X3b), nao perguntada ao dono, e
+  a frase do C-Q1 pede "nao deixar um em cima de outro"; vai ao questionario 2. Abertos: custo de
+  pintura no grafico com cerca de 2400 selos (cerca de 200 ms, so `fillText` da uns 165 ms; opcoes
+  em exec_X3b 6.1) e amontoado no painel de prazo percentual com 50 semanas (exec_X3b 6.2);
+  decisoes 1 e 2 de .clawness/work/review_2026-12-08/transferencia_agy_2026-12-09.md.
 - Janela de importacao vazia ao importar so a planilha de derivadas (dono, 2026-11-16): FEITO na
   0.9.101 (`9d31639`); resumo, linha por planilha e "Derivacoes ativas".
 - Em andamento: P96 (erros na entrada do banco), P114 (escaneamento profundo de 2026-11-10).
@@ -149,3 +163,5 @@ Pendente:
   (processo vivo sem janela), herdadas da 0.9.101.
 - GitLab perde a autenticacao: PAT proposto, decisao do dono.
 - Revisao final do Codex sobre o diff de `dev`; pastas vazias `ns*.tmp` em %TEMP%.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

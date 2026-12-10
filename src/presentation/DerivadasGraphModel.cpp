@@ -316,7 +316,7 @@ namespace ssa::presentation {
     }
 
     QString DerivadasGraphModel::summary() const {
-        return QStringLiteral("Nos: %1 | Relacoes: %2")
+        return QStringLiteral("N\u00F3s: %1 | Rela\u00E7\u00F5es: %2")
             .arg(static_cast<int>(nodes_.size()))
             .arg(static_cast<int>(edges_.size()));
     }

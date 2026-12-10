@@ -47,7 +47,8 @@ namespace ssa::presentation {
             const QDate firstThursday =
                 firstDay.addDays((kThursday - firstDay.dayOfWeek() + 7) % 7);
             return {AdvancedWeekFilterViewModel::isoYearWeek(firstThursday),
-                    AdvancedWeekFilterViewModel::isoYearWeek(today), QObject::tr("Mes atual")};
+                    AdvancedWeekFilterViewModel::isoYearWeek(today),
+                    QObject::tr("M\xC3\xAAs atual")};
         }
 
         ReportPeriod reportPeriod(const MacroReportPeriod choice,
@@ -77,8 +78,8 @@ namespace ssa::presentation {
             }
             const QString range = start && end ? QStringLiteral("%1-%2").arg(*start).arg(*end)
                                   : start      ? QObject::tr("desde %1").arg(*start)
-                                               : QObject::tr("ate %1").arg(*end);
-            return {start, end, QObject::tr("Execucao %1").arg(range)};
+                                               : QObject::tr("at\xC3\xA9 %1").arg(*end);
+            return {start, end, QObject::tr("Execu\xC3\xA7\xC3\xA3o %1").arg(range)};
         }
 
         QVariantMap reportRowMap(const application::ExecutadasReportRow& row) {
@@ -166,12 +167,13 @@ namespace ssa::presentation {
               std::make_shared<application::SsaExecutadasReportService>(std::move(reportPort))),
           currentDate_(std::move(currentDate)),
           options_{
-              QVariantMap{{"label", tr("Grafico SSA Executadas")},
+              QVariantMap{{"label", tr("Gr\xC3\xA1"
+                                       "fico SSA Executadas")},
                           {"value", QString::fromLatin1(kGraph)}},
               QVariantMap{{"label", tr("Baixar")}, {"value", QString::fromLatin1(kBaixar)}},
               QVariantMap{{"label", tr("SSA Executadas Setor")},
                           {"value", QString::fromLatin1(kExecutadasSetor)}},
-              QVariantMap{{"label", tr("SSA Executadas Divisao")},
+              QVariantMap{{"label", tr("SSA Executadas Divis\xC3\xA3o")},
                           {"value", QString::fromLatin1(kExecutadasDivisao)}},
           } {}
 
@@ -354,7 +356,7 @@ namespace ssa::presentation {
         const bool byDivision = value == QString::fromLatin1(kExecutadasDivisao);
         stopReportOperations();
         reportTitle_ = graphOnly    ? tr("SSA Executadas por Setor")
-                       : byDivision ? tr("SSA Executadas Divisao")
+                       : byDivision ? tr("SSA Executadas Divis\xC3\xA3o")
                                     : tr("SSA Executadas Setor");
         reportText_.clear();
         reportRows_.clear();
@@ -412,14 +414,14 @@ namespace ssa::presentation {
         qWarning() << "AdvancedMacroFilterViewModel::buildExecutadasReport" << value
                    << error.what();
         reportLoading_ = false;
-        reportError_ = QStringLiteral("Falha ao preparar relatorio");
+        reportError_ = QStringLiteral("Falha ao preparar relat\u00F3rio");
         reportText_ = reportError_;
         emit reportChanged();
     } catch (...) {
         qWarning() << "AdvancedMacroFilterViewModel::buildExecutadasReport" << value
                    << "unknown error";
         reportLoading_ = false;
-        reportError_ = QStringLiteral("Falha interna ao preparar relatorio");
+        reportError_ = QStringLiteral("Falha interna ao preparar relat\u00F3rio");
         reportText_ = reportError_;
         emit reportChanged();
     }
@@ -453,7 +455,7 @@ namespace ssa::presentation {
                 } catch (const std::exception& exception) {
                     reportError_ = QString::fromUtf8(exception.what());
                 } catch (...) {
-                    reportError_ = tr("Falha interna ao gerar relatorio");
+                    reportError_ = tr("Falha interna ao gerar relat\xC3\xB3rio");
                 }
             } else if (!canceled && result) {
                 if (!result->ok) {

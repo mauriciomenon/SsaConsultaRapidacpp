@@ -31,10 +31,10 @@ namespace ssa::presentation {
             return;
         }
         if (pageCount > 1) {
-            setMessage(QStringLiteral("Pagina %1 de %2").arg(pageNumber).arg(pageCount));
+            setMessage(QStringLiteral("P\u00E1gina %1 de %2").arg(pageNumber).arg(pageCount));
             return;
         }
-        setMessage(QStringLiteral("Consulta concluida"));
+        setMessage(QStringLiteral("Consulta conclu\u00EDda"));
     }
 
     void StatusViewModel::setError(const QString& value) {

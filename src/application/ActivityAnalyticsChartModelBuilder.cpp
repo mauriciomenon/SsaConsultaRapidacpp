@@ -12,6 +12,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -68,11 +69,6 @@ namespace ssa::application {
                    metric == domain::AnalyticsMetric::Issued;
         }
 
-        bool usesPeople(const domain::Breakdown breakdown) noexcept {
-            return breakdown == domain::Breakdown::DivisionPerson ||
-                   breakdown == domain::Breakdown::DivisionSectorPerson;
-        }
-
         void validateChartRequest(const domain::AnalyticsRequest& request) {
             if (!domain::isValidPeriod(request.period)) {
                 throw std::invalid_argument("analytics period is invalid");
@@ -81,7 +77,7 @@ namespace ssa::application {
                 !domain::isValidWarningWindowDays(*request.warningWindowDays)) {
                 throw std::invalid_argument(domain::kWarningWindowRangeError);
             }
-            if (usesPeople(request.breakdown) && request.people.empty()) {
+            if (domain::breakdownHasPerson(request.breakdown) && request.people.empty()) {
                 throw std::invalid_argument("person breakdown requires an explicit selection");
             }
         }
@@ -100,70 +96,114 @@ namespace ssa::application {
         }
 
         std::string dimensionValue(const std::string& value) {
-            return value.empty() ? "Nao atribuido" : value;
+            return value.empty() ? std::string{domain::kUnassignedDimension} : value;
         }
 
-        std::string selectedSectorDivision(const std::string& sector) {
-            return sector.empty() || sector == "Nao atribuido" ? "Nao atribuido"
-                                                               : sector.substr(0, 3);
+        void appendNamePart(std::string& name, const std::string& value) {
+            if (!name.empty()) {
+                name += " / ";
+            }
+            name += dimensionValue(value);
         }
 
+        // The division and sector parts of a name: the axis of the whole-period sector x person
+        // chart, whose series are the people.
+        // Claude recommendation, pending owner questionnaire B-Q1: with division and sector both
+        // checked the division is shown ("SMIN / IEE3"); the alternative shows the sector alone.
+        std::string areaKey(const domain::Breakdown breakdown,
+                            const domain::AnalyticsPoint& point) {
+            std::string name;
+            if (domain::breakdownHasDivision(breakdown)) {
+                appendNamePart(name, point.division);
+            }
+            if (domain::breakdownHasSector(breakdown)) {
+                appendNamePart(name, point.sector);
+            }
+            return name;
+        }
+
+        // Owner 2026-12-08 (questionnaire item 5): three boxes. Claude recommendation, pending
+        // owner questionnaire B-Q1: the name of a bar or series is the parts of the checked boxes,
+        // in the order division, sector, person, joined by " / ".
+        // Claude recommendation, pending owner questionnaire B-Q2: no box checked is the total.
         std::string dimensionKey(const domain::AnalyticsRequest& request,
                                  const domain::AnalyticsPoint& point) {
-            auto division = dimensionValue(point.division);
-            switch (request.breakdown) {
-            case domain::Breakdown::Division:
-                return division;
-            case domain::Breakdown::DivisionSector:
-                return dimensionValue(point.sector);
-            case domain::Breakdown::DivisionPerson:
-                return division + " / " + dimensionValue(point.person);
-            case domain::Breakdown::DivisionSectorPerson:
-                return dimensionValue(point.sector) + " / " + dimensionValue(point.person);
+            auto name = areaKey(request.breakdown, point);
+            if (domain::breakdownHasPerson(request.breakdown)) {
+                appendNamePart(name, point.person);
             }
-            throw std::invalid_argument("unknown analytics breakdown");
+            if (name.empty()) {
+                name = "Total";
+            }
+            return name;
         }
 
-        std::set<std::string> selectedDimensionKeys(const domain::AnalyticsRequest& request,
-                                                    const bool seedSelections) {
-            std::set<std::string> keys;
-            if (!seedSelections) {
-                return keys;
-            }
+        // A chosen sector as it is named on a chart, with the division the SQL gives it.
+        domain::AnalyticsPoint selectedSector(const std::string& sector) {
             domain::AnalyticsPoint selected;
-            switch (request.breakdown) {
-            case domain::Breakdown::Division:
+            selected.division = domain::divisionOfSector(sector);
+            selected.sector = sector;
+            return selected;
+        }
+
+        // What a chart shows without rows: the chosen divisions or sectors, and a chosen person
+        // only in the division or sector where the person has SSAs (P154 6: symptom from owner
+        // 2026-12-07; owner 2026-12-08, questionnaire item 24: the areas come from the rows the
+        // chart counts).
+        struct Seeds final {
+            bool selections{false};
+            // dimensionKey of each chosen person in each of their real areas.
+            std::set<std::string> personKeys;
+            // The chosen people with at least one real area.
+            std::set<std::string> people;
+            // areaKey of those areas: with no sector chosen, the only place their zeros show.
+            std::set<std::string> areaKeys;
+        };
+
+        Seeds chartSeeds(const domain::AnalyticsRequest& request, const bool keepEmptySelections,
+                         const std::span<const domain::AnalyticsPoint> personAreas) {
+            const bool hasPerson = domain::breakdownHasPerson(request.breakdown);
+            Seeds seeds;
+            seeds.selections = keepEmptySelections || !hasPerson;
+            if (!keepEmptySelections || !hasPerson) {
+                return seeds;
+            }
+            std::set<std::string> chosen;
+            for (const auto& person : request.people) {
+                chosen.insert(dimensionValue(person));
+            }
+            for (const auto& area : personAreas) {
+                const auto person = dimensionValue(area.person);
+                if (chosen.contains(person)) {
+                    seeds.personKeys.insert(dimensionKey(request, area));
+                    seeds.people.insert(person);
+                    seeds.areaKeys.insert(areaKey(request.breakdown, area));
+                }
+            }
+            return seeds;
+        }
+
+        // The names drawn as zeros without rows: with a person, the real areas of the chosen
+        // people; else the chosen sectors; else the chosen divisions; the total has none.
+        std::set<std::string> selectedDimensionKeys(const domain::AnalyticsRequest& request,
+                                                    const Seeds& seeds) {
+            if (!seeds.selections) {
+                return {};
+            }
+            if (domain::breakdownHasPerson(request.breakdown)) {
+                return seeds.personKeys;
+            }
+            std::set<std::string> keys;
+            if (domain::breakdownHasSector(request.breakdown)) {
+                for (const auto& sector : request.sectors) {
+                    keys.insert(dimensionKey(request, selectedSector(sector)));
+                }
+            } else if (domain::breakdownHasDivision(request.breakdown)) {
+                domain::AnalyticsPoint selected;
                 for (const auto& division : request.divisions) {
                     selected.division = division;
                     keys.insert(dimensionKey(request, selected));
                 }
-                break;
-            case domain::Breakdown::DivisionSector:
-                for (const auto& sector : request.sectors) {
-                    selected.division = selectedSectorDivision(sector);
-                    selected.sector = sector;
-                    keys.insert(dimensionKey(request, selected));
-                }
-                break;
-            case domain::Breakdown::DivisionPerson:
-                for (const auto& division : request.divisions) {
-                    selected.division = division;
-                    for (const auto& person : request.people) {
-                        selected.person = person;
-                        keys.insert(dimensionKey(request, selected));
-                    }
-                }
-                break;
-            case domain::Breakdown::DivisionSectorPerson:
-                for (const auto& sector : request.sectors) {
-                    selected.division = selectedSectorDivision(sector);
-                    selected.sector = sector;
-                    for (const auto& person : request.people) {
-                        selected.person = person;
-                        keys.insert(dimensionKey(request, selected));
-                    }
-                }
-                break;
             }
             return keys;
         }
@@ -226,8 +266,8 @@ namespace ssa::application {
 
         std::vector<std::string> wholePeriodCategories(const domain::AnalyticsRequest& request,
                                                        const domain::AnalyticsSeriesResult& result,
-                                                       const bool seedSelections) {
-            auto categories = selectedDimensionKeys(request, seedSelections);
+                                                       const Seeds& seeds) {
+            auto categories = selectedDimensionKeys(request, seeds);
             for (const auto& point : result.points) {
                 categories.insert(dimensionKey(request, point));
             }
@@ -239,9 +279,9 @@ namespace ssa::application {
 
         std::vector<std::string> categories(const domain::AnalyticsRequest& request,
                                             const domain::AnalyticsSeriesResult& result,
-                                            const bool seedSelections) {
+                                            const Seeds& seeds) {
             if (request.grain == domain::TimeGrain::WholePeriod) {
-                return wholePeriodCategories(request, result, seedSelections);
+                return wholePeriodCategories(request, result, seeds);
             }
             return temporalCategories(request);
         }
@@ -369,7 +409,7 @@ namespace ssa::application {
                 if (!subtitle.empty()) {
                     subtitle += " | ";
                 }
-                subtitle += "Revisao: " + result.sourceRevision;
+                subtitle += "Revis\xC3\xA3o: " + result.sourceRevision;
             }
             return subtitle;
         }
@@ -426,9 +466,9 @@ namespace ssa::application {
 
         AnalyticsChartModel buildSingleSeries(const domain::AnalyticsRequest& request,
                                               const domain::AnalyticsSeriesResult& result,
-                                              const bool includeTrend, const bool seedSelections) {
+                                              const bool includeTrend, const Seeds& seeds) {
             AnalyticsChartModel model;
-            model.categories = categories(request, result, seedSelections);
+            model.categories = categories(request, result, seeds);
             const std::set<std::string> knownCategories(model.categories.begin(),
                                                         model.categories.end());
             std::set<std::string> observedCategories;
@@ -462,9 +502,9 @@ namespace ssa::application {
 
         AnalyticsChartModel buildCohortStack(const domain::AnalyticsRequest& request,
                                              const domain::AnalyticsSeriesResult& result,
-                                             const bool seedSelections) {
+                                             const Seeds& seeds) {
             AnalyticsChartModel model;
-            model.categories = categories(request, result, seedSelections);
+            model.categories = categories(request, result, seeds);
             const std::set<std::string> knownCategories(model.categories.begin(),
                                                         model.categories.end());
             std::set<std::string> observedCategories;
@@ -495,9 +535,9 @@ namespace ssa::application {
 
         AnalyticsChartModel buildDeadlineStack(const domain::AnalyticsRequest& request,
                                                const domain::AnalyticsSeriesResult& result,
-                                               const bool seedSelections) {
+                                               const Seeds& seeds) {
             AnalyticsChartModel model;
-            model.categories = categories(request, result, seedSelections);
+            model.categories = categories(request, result, seeds);
             const std::set<std::string> knownCategories(model.categories.begin(),
                                                         model.categories.end());
             std::set<std::string> observedCategories;
@@ -565,28 +605,26 @@ namespace ssa::application {
 
         AnalyticsChartModel buildCustom(const domain::AnalyticsRequest& request,
                                         const domain::AnalyticsSeriesResult& result,
-                                        const bool seedSelections) {
+                                        const Seeds& seeds) {
             if (request.grain == domain::TimeGrain::WholePeriod) {
-                if (request.breakdown == domain::Breakdown::DivisionSectorPerson) {
+                if (domain::breakdownHasSector(request.breakdown) &&
+                    domain::breakdownHasPerson(request.breakdown)) {
                     AnalyticsChartModel model;
                     std::set<std::string> categorySet;
                     std::map<std::string, CountByCategory> counts;
                     std::map<std::string, std::int64_t> totals;
-                    const auto category = [](const std::string& sector) {
-                        return dimensionValue(sector);
-                    };
-                    if (seedSelections) {
+                    if (seeds.selections) {
                         for (const auto& sector : request.sectors) {
-                            categorySet.insert(category(sector));
+                            categorySet.insert(areaKey(request.breakdown, selectedSector(sector)));
                         }
-                        for (const auto& person : request.people) {
-                            const auto name = dimensionValue(person);
-                            counts.try_emplace(name);
-                            totals.try_emplace(name, 0);
+                        categorySet.insert(seeds.areaKeys.begin(), seeds.areaKeys.end());
+                        for (const auto& person : seeds.people) {
+                            counts.try_emplace(person);
+                            totals.try_emplace(person, 0);
                         }
                     }
                     for (const auto& point : result.points) {
-                        categorySet.insert(category(point.sector));
+                        categorySet.insert(areaKey(request.breakdown, point));
                     }
                     model.categories.assign(categorySet.begin(), categorySet.end());
 
@@ -599,7 +637,7 @@ namespace ssa::application {
                         if (!includedInChart(request, point)) {
                             continue;
                         }
-                        const auto categoryKey = category(point.sector);
+                        const auto categoryKey = areaKey(request.breakdown, point);
                         requireKnownCategory(knownCategories, categoryKey);
                         const auto person = dimensionValue(point.person);
                         observedCategories.insert(categoryKey);
@@ -612,21 +650,26 @@ namespace ssa::application {
                     for (const auto& [person, personCounts] : counts) {
                         auto values =
                             valuesFor(request, model.categories, personCounts, observedCategories);
-                        if (!seedSelections) {
-                            // A person without rows in a sector is not in it: a gap, not a zero.
-                            for (std::size_t index = 0; index < values.size(); ++index) {
-                                if (!personCounts.contains(model.categories[index])) {
-                                    values[index].reset();
-                                }
+                        // A person without rows in a sector, and not in it by the real areas, is
+                        // not in it: a gap, not a zero. A person key is the area key and the
+                        // person (dimensionKey).
+                        for (std::size_t index = 0; index < values.size(); ++index) {
+                            const auto& categoryKey = model.categories[index];
+                            if (!personCounts.contains(categoryKey) &&
+                                !seeds.personKeys.contains(
+                                    std::string{categoryKey}.append(" / ").append(person))) {
+                                values[index].reset();
                             }
                         }
                         model.series.push_back(makeSeries(person, std::move(values),
                                                           optionalTotal(known, totals.at(person))));
                     }
                     model.total = optionalTotal(known, total);
+                    // Known totals leave no missing capture: every gap is a person outside.
+                    model.gapsAreNoOccurrence = known;
                     return model;
                 }
-                return buildSingleSeries(request, result, false, seedSelections);
+                return buildSingleSeries(request, result, false, seeds);
             }
 
             AnalyticsChartModel model;
@@ -638,7 +681,7 @@ namespace ssa::application {
             addObservedBuckets(request, result, knownCategories, observedCategories);
             std::map<std::string, std::int64_t> totals;
             std::int64_t total = 0;
-            for (const auto& seriesName : selectedDimensionKeys(request, seedSelections)) {
+            for (const auto& seriesName : selectedDimensionKeys(request, seeds)) {
                 counts.try_emplace(seriesName);
                 totals.try_emplace(seriesName, 0);
             }
@@ -685,9 +728,9 @@ namespace ssa::application {
     AnalyticsChartModel ActivityAnalyticsChartModelBuilder::build(
         const domain::AnalyticsRequest& request, const domain::AnalyticsSeriesResult& result,
         const AnalyticsChartMode mode, const AnalyticsChartScale scale,
-        const bool keepEmptySelections) {
+        const bool keepEmptySelections, const std::span<const domain::AnalyticsPoint> personAreas) {
         validateChartRequest(request);
-        const bool seedSelections = keepEmptySelections || !usesPeople(request.breakdown);
+        const auto seeds = chartSeeds(request, keepEmptySelections, personAreas);
         if (scale == AnalyticsChartScale::Percentage &&
             mode != AnalyticsChartMode::DeadlineStacked) {
             throw std::invalid_argument("percentage scale requires a deadline stack");
@@ -709,22 +752,22 @@ namespace ssa::application {
         const auto excluded = validateDeadlineQuality(request, result);
         switch (mode) {
         case AnalyticsChartMode::SimpleBar:
-            model = buildSingleSeries(request, result, false, seedSelections);
+            model = buildSingleSeries(request, result, false, seeds);
             break;
         case AnalyticsChartMode::CohortStacked:
-            model = buildCohortStack(request, result, seedSelections);
+            model = buildCohortStack(request, result, seeds);
             break;
         case AnalyticsChartMode::DeadlineStacked:
-            model = buildDeadlineStack(request, result, seedSelections);
+            model = buildDeadlineStack(request, result, seeds);
             if (scale == AnalyticsChartScale::Percentage) {
                 normalizeDeadlinePercentages(model);
             }
             break;
         case AnalyticsChartMode::LineTotal:
-            model = buildSingleSeries(request, result, true, seedSelections);
+            model = buildSingleSeries(request, result, true, seeds);
             break;
         case AnalyticsChartMode::Custom:
-            model = buildCustom(request, result, seedSelections);
+            model = buildCustom(request, result, seeds);
             break;
         }
 
@@ -749,7 +792,9 @@ namespace ssa::application {
         using domain::Breakdown;
         using domain::TimeGrain;
 
-        const auto bySector = Breakdown::DivisionSector;
+        // The dashboard SQL groups by division and sector (ActivityAnalyticsService); its
+        // "by sector" bars are named by the sector alone, as before the three check boxes.
+        const auto bySector = Breakdown::Sector;
         const auto byDivision = Breakdown::Division;
         return {
             .registeredBySector =

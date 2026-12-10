@@ -153,6 +153,10 @@ namespace {
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
                                         "app/desktop/qml/components/ExportBackgroundMenu.qml"))),
                                     "SsaConsultaRapida", 1, 0, "ExportBackgroundMenu") >= 0);
+            // Owner 2026-12-07: the chart commands are icon buttons.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
+                                        "app/desktop/qml/components/IconButton.qml"))),
+                                    "SsaConsultaRapida", 1, 0, "IconButton") >= 0);
             QAccessible::setActive(true);
         }
 
@@ -196,8 +200,8 @@ namespace {
             QCOMPARE(variantList(secondRow.value(QStringLiteral("values"))).at(0).toString(),
                      QStringLiteral("Sem dado"));
 
-            auto* table =
-                accessibleByName(*chartItem, QStringLiteral("Tabela textual dos dados do grafico"));
+            auto* table = accessibleByName(
+                *chartItem, QStringLiteral("Tabela textual dos dados do gr\u00E1fico"));
             QVERIFY(table != nullptr);
             QCOMPARE(table->role(), QAccessible::Pane);
             QVERIFY(accessibleByName(*chartItem, QStringLiteral("SEE: 5")) != nullptr);

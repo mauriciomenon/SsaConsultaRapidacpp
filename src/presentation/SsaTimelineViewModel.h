@@ -6,6 +6,7 @@
 
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QVariantList>
 
@@ -44,8 +45,9 @@ namespace ssa::presentation {
         Q_INVOKABLE void load(const QString& ssaNumber);
         // A timeline of its own for a details window, on the same port; the window owns it and
         // its destruction stops the query without waiting for it (owner 2026-12-04, item 6.3).
-        Q_INVOKABLE ssa::presentation::SsaTimelineViewModel* createForWindow(QObject* window) const;
-        // Cancel All and shutdown: stops the query; its late result is never published.
+        Q_INVOKABLE ssa::presentation::SsaTimelineViewModel* createForWindow(QObject* window);
+        // Cancel All and shutdown: stops the query, and those of the windows made by
+        // createForWindow (P151, item 14); a late result is never published.
         void cancel();
         // The worker is still running, even after cancel (shutdown waits for it).
         [[nodiscard]] bool running() const;
@@ -80,6 +82,8 @@ namespace ssa::presentation {
         QString error_;
         QString ssaNumber_;
         bool loading_ = false;
+        // Owned by their windows; a closed window leaves a null here.
+        std::vector<QPointer<SsaTimelineViewModel>> windows_;
     };
 
 } // namespace ssa::presentation

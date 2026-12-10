@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <memory>
 #include <span>
 #include <stdexcept>
@@ -189,6 +190,20 @@ namespace ssa::presentation {
         return snapshot;
     }
 
+    ports::UserPreferencesSnapshot
+    MainPreferenceFlowCoordinator::buildFinalPreferencesSnapshot() const {
+        auto snapshot = buildPreferencesSnapshot();
+        if (!editStart_) {
+            return snapshot;
+        }
+        for (const auto& section : ports::kPreferenceSections) {
+            ports::copyPreferenceSection(section, *editStart_, snapshot);
+        }
+        snapshot.filtersVisible = editStart_->filtersVisible;
+        snapshot.samRefresh = editStart_->samRefresh;
+        return snapshot;
+    }
+
     QVariantList MainPreferenceFlowCoordinator::savedFilters() const {
         QVariantList filters;
         filters.reserve(static_cast<qsizetype>(savedFilters_.size()));
@@ -217,7 +232,7 @@ namespace ssa::presentation {
         if (shuttingDown_) {
             return;
         }
-        preferences_.scheduleSave([this] { return buildPreferencesSnapshot(); });
+        preferences_.scheduleSave([this] { return buildFinalPreferencesSnapshot(); });
     }
 
     void MainPreferenceFlowCoordinator::saveAppliedColumnPreferences(
@@ -235,7 +250,7 @@ namespace ssa::presentation {
         if (shuttingDown_) {
             return;
         }
-        preferences_.saveNowOrSchedule(buildPreferencesSnapshot());
+        preferences_.saveNowOrSchedule(buildFinalPreferencesSnapshot());
     }
 
     void MainPreferenceFlowCoordinator::savePreferences() {
@@ -299,14 +314,14 @@ namespace ssa::presentation {
             return savedFilterNameEquals(item, filterName);
         });
         if (nameExists) {
-            emit this->statusMessageRequested("Filtro salvo com este nome ja existe");
+            emit this->statusMessageRequested("Filtro salvo com este nome j\xC3\xA1 existe");
             return;
         }
         const auto stateExists = std::ranges::any_of(savedFilters_, [&snapshot](const auto& item) {
             return item.filters == snapshot.filters;
         });
         if (stateExists) {
-            emit this->statusMessageRequested("Este filtro ja esta salvo");
+            emit this->statusMessageRequested("Este filtro j\xC3\xA1 est\xC3\xA1 salvo");
             return;
         }
         savedFilters_.push_back(
@@ -327,7 +342,7 @@ namespace ssa::presentation {
             return savedFilterNameEquals(item, filterName);
         });
         if (filter == savedFilters_.end()) {
-            emit this->statusErrorRequested("Filtro salvo nao encontrado");
+            emit this->statusErrorRequested("Filtro salvo n\xC3\xA3o encontrado");
             return;
         }
         ports::UserPreferencesSnapshot snapshot;
@@ -349,7 +364,7 @@ namespace ssa::presentation {
             return savedFilterNameEquals(item, filterName);
         });
         if (savedFilters_.size() == previousSize) {
-            emit this->statusErrorRequested("Filtro salvo nao encontrado");
+            emit this->statusErrorRequested("Filtro salvo n\xC3\xA3o encontrado");
             return;
         }
         emit savedFiltersChanged();
@@ -363,7 +378,8 @@ namespace ssa::presentation {
             return;
         }
         if (!presetStore_) {
-            emit this->statusErrorRequested("Exportacao de filtros nao configurada");
+            emit this->statusErrorRequested(
+                "Exporta\xC3\xA7\xC3\xA3o de filtros n\xC3\xA3o configurada");
             return;
         }
         if (!outputUrl.isLocalFile()) {
@@ -371,7 +387,7 @@ namespace ssa::presentation {
             return;
         }
         if (exportPresetWatcher_.isRunning() || importPresetWatcher_.isRunning()) {
-            emit this->statusErrorRequested("Operacao de filtros em andamento");
+            emit this->statusErrorRequested("Opera\xC3\xA7\xC3\xA3o de filtros em andamento");
             return;
         }
 
@@ -399,7 +415,8 @@ namespace ssa::presentation {
             return;
         }
         if (!presetStore_) {
-            emit this->statusErrorRequested("Importacao de filtros nao configurada");
+            emit this->statusErrorRequested(
+                "Importa\xC3\xA7\xC3\xA3o de filtros n\xC3\xA3o configurada");
             return;
         }
         if (!inputUrl.isLocalFile()) {
@@ -407,7 +424,7 @@ namespace ssa::presentation {
             return;
         }
         if (exportPresetWatcher_.isRunning() || importPresetWatcher_.isRunning()) {
-            emit this->statusErrorRequested("Operacao de filtros em andamento");
+            emit this->statusErrorRequested("Opera\xC3\xA7\xC3\xA3o de filtros em andamento");
             return;
         }
 
@@ -487,21 +504,103 @@ namespace ssa::presentation {
         emit this->statusMessageRequested("Filtros importados");
     }
 
-    void MainPreferenceFlowCoordinator::saveSectionAsUserDefault(const QString& name) {
+    void MainPreferenceFlowCoordinator::storeUserDefault(const ports::PreferenceSection& section) {
+        auto values = std::make_shared<ports::UserPreferencesSnapshot>();
+        ports::copyPreferenceSection(section, shownValues(section), *values);
+        userDefaults_[std::string{section.name}] = std::move(values);
+    }
+
+    void MainPreferenceFlowCoordinator::saveAllAsUserDefault() {
         if (shuttingDown_) {
             return;
         }
-        const auto* section = knownSection(name);
-        if (section == nullptr) {
+        for (const auto& section : ports::kPreferenceSections) {
+            storeUserDefault(section);
+        }
+        emit userDefaultsChanged();
+        preferences_.saveNowOrSchedule(buildFinalPreferencesSnapshot());
+        // Owner 2026-12-04 (P148 o8): "Meu padrao salvo" before.
+        setDefaultsMessage(QStringLiteral("Padr\u00E3o do usu\u00E1rio salvo"));
+    }
+
+    void MainPreferenceFlowCoordinator::restoreAllUserDefaults() {
+        if (shuttingDown_) {
             return;
         }
-        auto values = std::make_shared<ports::UserPreferencesSnapshot>();
-        ports::copyPreferenceSection(*section, shownValues(*section), *values);
-        userDefaults_[std::string{section->name}] = std::move(values);
-        emit userDefaultsChanged();
-        saveNowOrSchedule();
-        // Owner 2026-12-04 (P148 o8): "Meu padrao salvo" before.
-        setDefaultsMessage(QStringLiteral("Padrao do usuario salvo"));
+        if (userDefaults_.empty()) {
+            setDefaultsMessage(QStringLiteral("Nenhum padr\u00E3o do usu\u00E1rio salvo"));
+            return;
+        }
+        const auto now = optionsOnScreen();
+        auto values = now;
+        for (const auto& section : ports::kPreferenceSections) {
+            if (const auto saved = userDefaults_.find(std::string{section.name});
+                saved != userDefaults_.end()) {
+                ports::copyPreferenceSection(section, *saved->second, values);
+            }
+        }
+        applyAllSectionsOnScreen(values, now);
+        setDefaultsMessage(QStringLiteral("Padr\u00E3o do usu\u00E1rio carregado"));
+    }
+
+    void MainPreferenceFlowCoordinator::applyAllSectionsOnScreen(
+        const ports::UserPreferencesSnapshot& values, const ports::UserPreferencesSnapshot& now) {
+        const auto& table = *ports::findPreferenceSection("table");
+        std::vector<ports::PreferenceSection> others;
+        std::ranges::copy_if(ports::kPreferenceSections, std::back_inserter(others),
+                             [&table](const auto& section) { return section.name != table.name; });
+        applySections(values, others);
+        // The table only when it changed: applying it loads the first page again.
+        ports::UserPreferencesSnapshot wanted;
+        ports::UserPreferencesSnapshot shown;
+        ports::copyPreferenceSection(table, values, wanted);
+        ports::copyPreferenceSection(table, now, shown);
+        if (wanted != shown) {
+            applySectionOnScreen(values, table);
+        }
+    }
+
+    ports::UserPreferencesSnapshot MainPreferenceFlowCoordinator::optionsOnScreen() const {
+        auto snapshot = buildPreferencesSnapshot();
+        tableOnScreen_().browse.writePreferences(snapshot);
+        return snapshot;
+    }
+
+    void MainPreferenceFlowCoordinator::beginOptionsEdit() {
+        editStart_ = optionsOnScreen();
+    }
+
+    void MainPreferenceFlowCoordinator::applyOptionsEdit() {
+        if (!editStart_) {
+            return;
+        }
+        const auto start = std::move(*editStart_);
+        editStart_.reset();
+        if (optionsOnScreen() != start) {
+            saveNowOrSchedule();
+        }
+    }
+
+    void MainPreferenceFlowCoordinator::discardOptionsEdit() {
+        if (shuttingDown_ || !editStart_) {
+            return;
+        }
+        const auto start = *editStart_;
+        const auto now = optionsOnScreen();
+        // Nothing changed since the opening: no signal to the screen and no save.
+        if (now == start) {
+            editStart_.reset();
+            return;
+        }
+        // Keep editStart_ set while restoring the screen so no signal writes the draft to disk.
+        // Not in a section: a restore or an import never changes it (preferences-schema.md).
+        ui_.setFiltersVisible(start.filtersVisible);
+        // The SAM tab writes its options at once; its timer restarts only when they changed.
+        if (now.samRefresh != start.samRefresh) {
+            workflows_.applyPreferences(start);
+        }
+        applyAllSectionsOnScreen(start, now);
+        editStart_.reset();
     }
 
     ports::UserPreferencesSnapshot
@@ -546,41 +645,6 @@ namespace ssa::presentation {
         table->browse.apply();
     }
 
-    void MainPreferenceFlowCoordinator::restoreSectionUserDefault(const QString& name) {
-        if (shuttingDown_) {
-            return;
-        }
-        const auto* section = knownSection(name);
-        if (section == nullptr) {
-            return;
-        }
-        const auto saved = userDefaults_.find(std::string{section->name});
-        if (saved == userDefaults_.end()) {
-            // Owner 2026-12-04 (P148 o8): "Nenhum padrao salvo nesta secao" before.
-            setDefaultsMessage(QStringLiteral("Nenhum padrao do usuario salvo nesta secao"));
-            return;
-        }
-        applySectionOnScreen(*saved->second, *section);
-        // Owner 2026-12-04 (P148 o8): "Meu padrao aplicado" before.
-        setDefaultsMessage(QStringLiteral("Padrao do usuario aplicado"));
-    }
-
-    void MainPreferenceFlowCoordinator::restoreSectionFactoryDefault(const QString& name) {
-        if (shuttingDown_) {
-            return;
-        }
-        const auto* section = knownSection(name);
-        if (section == nullptr) {
-            return;
-        }
-        applySectionOnScreen(ports::defaultUserPreferences(), *section);
-        setDefaultsMessage(QStringLiteral("Padrao do programa aplicado"));
-    }
-
-    bool MainPreferenceFlowCoordinator::hasUserDefault(const QString& section) const {
-        return userDefaults_.contains(section.toStdString());
-    }
-
     void MainPreferenceFlowCoordinator::restoreEverything() {
         if (shuttingDown_ || replacementBusy()) {
             return;
@@ -593,7 +657,8 @@ namespace ssa::presentation {
         if (!replacement_ && !importing_) {
             return false;
         }
-        setDefaultsMessage(QStringLiteral("Aguarde: a operacao anterior ainda esta em andamento"));
+        setDefaultsMessage(
+            QStringLiteral("Aguarde: a opera\u00E7\u00E3o anterior ainda est\u00E1 em andamento"));
         return true;
     }
 
@@ -602,7 +667,8 @@ namespace ssa::presentation {
             return;
         }
         if (!fileUrl.isLocalFile()) {
-            setDefaultsMessage(QStringLiteral("Arquivo recusado: nao e um arquivo local"));
+            setDefaultsMessage(
+                QStringLiteral("Arquivo recusado: n\u00E3o \u00E9 um arquivo local"));
             return;
         }
         if (replacementBusy()) {
@@ -650,10 +716,11 @@ namespace ssa::presentation {
         const bool imported = !replacement.source.isEmpty();
         if (!error.isEmpty()) {
             qWarning() << "MainPreferenceFlowCoordinator backup before replacing" << error;
-            setDefaultsMessage(QStringLiteral("%1: copia nao criada (%2)")
-                                   .arg(imported ? QStringLiteral("Opcoes nao recuperadas")
-                                                 : QStringLiteral("Opcoes nao restauradas"),
-                                        error));
+            setDefaultsMessage(
+                QStringLiteral("%1: c\u00F3pia n\u00E3o criada (%2)")
+                    .arg(imported ? QStringLiteral("Op\u00E7\u00F5es n\u00E3o recuperadas")
+                                  : QStringLiteral("Op\u00E7\u00F5es n\u00E3o restauradas"),
+                         error));
             return;
         }
         // A file without "meu padrao" keeps the current one.
@@ -662,27 +729,25 @@ namespace ssa::presentation {
             emit userDefaultsChanged();
         }
         applySections(replacement.values, ports::kPreferenceSections);
+        // Claude choice 2026-12-07, not asked to the owner (P154 (a) is another point, the
+        // "Carregar padrao"): confirmed on its own, so closing Preferencias does not undo it, and
+        // it persists immediately.
+        if (editStart_) {
+            editStart_ = optionsOnScreen();
+            saveNowOrSchedule();
+        }
         // Owner 2026-12-04 (P148 o1): with no options file there was nothing to copy.
         const auto copied =
-            copyName.isEmpty() ? QString{} : QStringLiteral(" Copia em %1.").arg(copyName);
+            copyName.isEmpty() ? QString{} : QStringLiteral(" C\u00F3pia em %1.").arg(copyName);
         if (imported) {
-            setDefaultsMessage(
-                QStringLiteral("Opcoes recuperadas de %1.%2").arg(replacement.source, copied));
+            setDefaultsMessage(QStringLiteral("Op\u00E7\u00F5es recuperadas de %1.%2")
+                                   .arg(replacement.source, copied));
         } else if (copyName.isEmpty()) {
-            setDefaultsMessage(
-                QStringLiteral("Nenhuma preferencia salva; padrao do programa aplicado."));
+            setDefaultsMessage(QStringLiteral(
+                "Nenhuma prefer\u00EAncia salva; padr\u00E3o do programa aplicado."));
         } else {
-            setDefaultsMessage(QStringLiteral("Opcoes restauradas.%1").arg(copied));
+            setDefaultsMessage(QStringLiteral("Op\u00E7\u00F5es restauradas.%1").arg(copied));
         }
-    }
-
-    const ports::PreferenceSection*
-    MainPreferenceFlowCoordinator::knownSection(const QString& name) {
-        const auto* section = ports::findPreferenceSection(name.toStdString());
-        if (section == nullptr) {
-            setDefaultsMessage(QStringLiteral("Secao de opcoes desconhecida: %1").arg(name));
-        }
-        return section;
     }
 
     // Owner 2026-12-03: restored or imported sections reach the view models that show them and
@@ -708,7 +773,9 @@ namespace ssa::presentation {
             columns_.applyPreferences(snapshot);
             browse_.apply();
         }
-        saveNowOrSchedule();
+        if (!editStart_) {
+            saveNowOrSchedule();
+        }
     }
 
     void MainPreferenceFlowCoordinator::setDefaultsMessage(const QString& message) {
@@ -720,7 +787,7 @@ namespace ssa::presentation {
     }
 
     void MainPreferenceFlowCoordinator::requestSaveFromSignal() {
-        if (shuttingDown_) {
+        if (shuttingDown_ || editStart_) {
             return;
         }
         scheduleSavePreferences();

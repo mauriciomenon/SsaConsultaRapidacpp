@@ -101,3 +101,5 @@ Status: implementado (branch `rev`, 2026-11-03); aceite conferido na tela real c
   que repoe as 156 leva a ao vivo a 1260 e a congelada fica em 1104; um valor alterado por outro
   escritor aparece na ao vivo e nao na congelada; congelar o banco inteiro (101.439) leva 5,7 s;
   "Fechar aba" e X voltam a pesquisa ao vivo e a barra some.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

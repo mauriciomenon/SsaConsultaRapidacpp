@@ -23,9 +23,10 @@ ApplicationWindow {
     readonly property bool samShown: root.samArea !== null && root.samArea.currentIndex >= 0
     // The details panel is destroyed while hidden: the collapsed relations of the session live here.
     property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
-    // User-dragged width of the SAM column; zero keeps the default 50/50 split.
+    // Width of the SAM column, saved (owner 2026-12-08, item 17): a drag or Preferencias sets
+    // it; zero keeps the default 50/50 split (Claude recommendation, no owner answer on it).
     readonly property int splitHandleWidth: 7
-    property real samColumnWidth: 0
+    readonly property int samColumnWidth: root.vm.ui.samColumnWidth
     property real samColumnDragStartWidth: 0
     // Width of the details when a handle beside them was pressed: only a drag saves a width
     // (RECOVERY_BACKLOG.md P148 (o3)).
@@ -164,6 +165,20 @@ ApplicationWindow {
     }
 
     menuBar: MenuBar {
+        // Owner 2026-12-03 (A05): an entry of its own, without a menu, that opens the dialog.
+        // shortcut: the menu bar is native only on macOS (Qt 6.8+), where an entry without a
+        // menu is not documented; check it there when the macOS package is built again.
+        // Owner 2026-12-09: added with addItem, after the menus. Declared as a child, MenuBar
+        // logged "cannot insert menu: menu is null" (Qt 6.12 contentData_append) and added it
+        // anyway; addItem adds it the same way without that path.
+        property MenuBarItem preferencesEntry: MenuBarItem {
+            objectName: "openPreferencesMenuItem"
+            text: "Preferências"
+            onTriggered: root.openPreferences()
+        }
+
+        Component.onCompleted: addItem(preferencesEntry)
+
         Menu {
             title: "Arquivo"
 
@@ -214,12 +229,12 @@ ApplicationWindow {
         }
 
         Menu {
-            title: "Importacao"
+            title: "Importação"
             enabled: root.liveActive
 
             MenuItem {
                 objectName: "workflowProgressMenuItem"
-                text: "Relatorio da importacao"
+                text: "Relatório da importação"
                 enabled: workflowProgressDialog.operationLabel.length > 0
                 onTriggered: workflowProgressDialog.open()
             }
@@ -251,7 +266,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem {
                 objectName: "cleanOrphanDerivationsMenuItem"
-                text: "Contar referencias orfas"
+                text: "Contar referências órfãs"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
             }
@@ -264,25 +279,34 @@ ApplicationWindow {
             Component.onCompleted: {
                 if (root.vm.actions.samPage.available)
                     return;
+                samMenu.removeItem(openSamProgramMenuItem);
                 samMenu.removeItem(openSsaSamPageMenuItem);
             }
 
+            // Owner 2026-12-07 (P153): with the SAM tabs the program comes first and the system
+            // browser is named; without them the browser entries keep their old names.
             MenuItem {
-                text: "Abrir SAM"
+                id: openSamProgramMenuItem
+                objectName: "openSamProgramMenuItem"
+                text: "Abrir SAM no programa"
+                onTriggered: root.openSamPage(root.vm.actions.samPage.homeUrl)
+            }
+            MenuItem {
+                text: root.vm.actions.samPage.available ? "Abrir SAM no navegador externo" : "Abrir SAM"
                 onTriggered: root.vm.actions.commands.openSamHome()
             }
             // The SSA selected in the tab in front, a search tab included.
-            MenuItem {
-                text: "Abrir SSA selecionada"
-                enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
-                onTriggered: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
-            }
             MenuItem {
                 id: openSsaSamPageMenuItem
                 objectName: "openSsaSamPageMenuItem"
                 text: "Abrir SSA selecionada no programa"
                 enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
                 onTriggered: root.openSamPage(root.vm.actions.samPage.ssaUrl(root.activeBrowse.details.selectedSsaNumber))
+            }
+            MenuItem {
+                text: root.vm.actions.samPage.available ? "Abrir SSA selecionada no navegador externo" : "Abrir SSA selecionada"
+                enabled: root.activeBrowse.details.selectedSsaNumber.length > 0
+                onTriggered: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
             }
             MenuSeparator {}
             MenuItem {
@@ -292,13 +316,13 @@ ApplicationWindow {
             }
             CheckMenuItem {
                 objectName: "samAutoRefreshMenuItem"
-                text: "Atualizacao automatica"
+                text: "Atualização automática"
                 checked: root.vm.actions.workflows.samAutoRefreshEnabled
                 enabled: root.liveActive && root.vm.actions.workflows.samRefreshEnabled
                 onTriggered: root.vm.actions.workflows.samAutoRefreshEnabled = checked
             }
             MenuItem {
-                text: "Configurar atualizacao"
+                text: "Configurar atualização"
                 enabled: root.liveActive
                 onTriggered: root.openSamRefreshDialog()
             }
@@ -308,7 +332,7 @@ ApplicationWindow {
             title: "Filtros"
 
             MenuItem {
-                text: "Desfazer ultimo filtro"
+                text: "Desfazer último filtro"
                 enabled: root.activeBrowse.canUndoFilters
                 onTriggered: root.activeBrowse.undoFilters()
             }
@@ -321,7 +345,7 @@ ApplicationWindow {
                     model: root.activeBrowse.filterUndoDepth
                     delegate: MenuItem {
                         required property int index
-                        text: index === 0 ? "Voltar 1 nivel" : "Voltar " + (index + 1) + " niveis"
+                        text: index === 0 ? "Voltar 1 nível" : "Voltar " + (index + 1) + " níveis"
                         onTriggered: root.activeBrowse.undoFilterLevels(index + 1)
                     }
                     onObjectAdded: (index, object) => undoFilterMenu.insertItem(index, object)
@@ -329,7 +353,7 @@ ApplicationWindow {
                 }
             }
             MenuItem {
-                text: "Copiar historico de filtros"
+                text: "Copiar histórico de filtros"
                 enabled: root.activeBrowse.canUndoFilters
                 onTriggered: root.vm.copyTextToClipboard(root.activeBrowse.filterHistoryText())
             }
@@ -340,7 +364,7 @@ ApplicationWindow {
                 onTriggered: root.activeBrowse.apply()
             }
             MenuItem {
-                text: "Abrir filtros avancados"
+                text: "Abrir filtros avançados"
                 onTriggered: {
                     if (root.samArea !== null)
                         root.samArea.currentIndex = -1;
@@ -368,7 +392,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem {
                 objectName: "savePreferencesMenuItem"
-                text: "Salvar preferencias"
+                text: "Salvar preferências"
                 enabled: root.liveActive
                 onTriggered: root.vm.preferenceFlow.savePreferences()
             }
@@ -401,7 +425,7 @@ ApplicationWindow {
             // keeps a click on the chosen one from clearing it.
             Menu {
                 objectName: "mainLayoutMenu"
-                title: "Divisao da tela"
+                title: "Divisão da tela"
 
                 ButtonGroup {
                     id: mainLayoutGroup
@@ -415,7 +439,7 @@ ApplicationWindow {
                 }
                 CheckMenuItem {
                     objectName: "mainLayoutAItem"
-                    text: "Faixa de baixo menor (padrao)"
+                    text: "Faixa de baixo menor (padrão)"
                     checked: root.vm.ui.mainLayout === "a"
                     ButtonGroup.group: mainLayoutGroup
                     onTriggered: root.vm.ui.mainLayout = "a"
@@ -456,11 +480,11 @@ ApplicationWindow {
         }
 
         Menu {
-            title: "Analises"
+            title: "Análises"
 
             MenuItem {
                 objectName: "openAnalyticsMenuItem"
-                text: "Analises de SSA"
+                text: "Análises de SSA"
                 // Ready after the startup preparation, which runs on a worker (owner 2026-12-04).
                 enabled: root.vm.analytics !== null && root.vm.analytics.ready
                 onTriggered: root.openAnalyticsWindow()
@@ -469,7 +493,7 @@ ApplicationWindow {
 
         Menu {
             objectName: "maintenanceMenu"
-            title: "Manutencao"
+            title: "Manutenção"
 
             MenuItem {
                 text: "Atualizar dados"
@@ -483,7 +507,7 @@ ApplicationWindow {
             }
             MenuSeparator {}
             MenuItem {
-                text: "Contar referencias orfas"
+                text: "Contar referências órfãs"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
             }
@@ -496,7 +520,7 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem {
                 objectName: "openLogHistoryMenuItem"
-                text: "Historico de logs e erros"
+                text: "Histórico de logs e erros"
                 onTriggered: root.openLogHistoryDialog()
             }
             MenuSeparator {}
@@ -518,7 +542,7 @@ ApplicationWindow {
             }
             MenuItem {
                 objectName: "installationGuideMenuItem"
-                text: "Guia de instalacao"
+                text: "Guia de instalação"
                 enabled: !root.vm.actions.commands.running
                 onTriggered: root.vm.actions.commands.openInstallationGuide()
             }
@@ -528,15 +552,13 @@ ApplicationWindow {
                 onTriggered: root.openAboutDialog()
             }
         }
+    }
 
-        // Owner 2026-12-03 (A05): an entry of its own, without a menu, that opens the dialog.
-        // shortcut: the menu bar is native only on macOS (Qt 6.8+), where an entry without a
-        // menu is not documented; check it there when the macOS package is built again.
-        MenuBarItem {
-            objectName: "openPreferencesMenuItem"
-            text: "Preferencias"
-            onTriggered: root.openPreferences()
-        }
+    // Owner 2026-12-09: the themes of the user, which the theme name may name.
+    Binding {
+        target: Theme
+        property: "userThemes"
+        value: root.vm.ui.userThemes
     }
 
     Binding {
@@ -562,7 +584,7 @@ ApplicationWindow {
     MessageDialog {
         id: startupNoticeDialog
         objectName: "startupNoticeDialog"
-        title: "Preferencias restauradas para o padrao"
+        title: "Preferências restauradas para o padrão"
         text: root.vm.startupNotice
         buttons: MessageDialog.Ok
     }
@@ -641,13 +663,20 @@ ApplicationWindow {
                 viewModel: root.activeBrowse.details
                 timelineViewModel: root.vm.timeline
                 density: root.vm.ui.density
+                // Owner 2026-12-09: a right click on a field opens the SSA, as in the table.
+                internalBrowserAvailable: root.vm.actions.samPage.available
+                onOpenSsaRequested: ssaNumber => root.openSsaInSam(ssaNumber)
+                onOpenSsaExternalRequested: ssaNumber => root.vm.selectionFlow.openSsa(ssaNumber)
                 // Owner 2026-12-03 (A26): the compact fields keep an order of their own.
                 fieldOrder: root.vm.ui.detailsCompactFields ? root.vm.ui.detailsCompactFieldOrder.orderedKeys : root.vm.ui.detailsFieldOrder.orderedKeys
+                // Owner 2026-12-08 (questionnaire 15): and a list of hidden fields of their own.
+                hiddenFields: root.vm.ui.detailsCompactFields ? root.vm.ui.detailsCompactHiddenFields : root.vm.ui.detailsHiddenFields
                 relationsShownAtStart: root.vm.ui.detailsRelationsShown
                 relationsCollapsed: root.detailsRelationsCollapsed
                 onRelationsCollapsedChanged: root.detailsRelationsCollapsed = relationsCollapsed
                 relationsBelow: root.vm.ui.detailsRelationsBelow
                 compactFields: root.vm.ui.detailsCompactFields
+                compactColumnsChoice: root.vm.ui.detailsCompactColumns
                 onGraphWindowRequested: root.openDetailsWindow()
                 onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
                 onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
@@ -674,7 +703,7 @@ ApplicationWindow {
                         root.samColumnDragStartWidth = samColumn.width;
                         root.detailsDragStartWidth = detailsSidePane.width;
                     } else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1)
-                        root.samColumnWidth = samColumn.width;
+                        root.vm.ui.samColumnWidth = Math.round(samColumn.width);
                     else if (detailsSidePane.visible && Math.abs(detailsSidePane.width - root.detailsDragStartWidth) >= 1)
                         root.vm.ui.detailsPanelWidth = detailsSidePane.width;
                 }
@@ -881,8 +910,8 @@ ApplicationWindow {
             ColumnLayout {
                 id: samColumn
                 objectName: "samColumn"
-                SplitView.preferredWidth: root.samColumnWidth > 0 ? Math.max(480, Math.min(root.samColumnWidth, mainWorkSplitView.width > 0 ? mainWorkSplitView.width - mainContentSplitView.SplitView.minimumWidth - root.splitHandleWidth : root.samColumnWidth)) : Math.round(root.width / 2)
-                SplitView.minimumWidth: 480
+                SplitView.preferredWidth: root.samColumnWidth > 0 ? Math.max(root.vm.ui.samMinimumColumnWidth, Math.min(root.samColumnWidth, mainWorkSplitView.width > 0 ? mainWorkSplitView.width - mainContentSplitView.SplitView.minimumWidth - root.splitHandleWidth : root.samColumnWidth)) : Math.round(root.width / 2)
+                SplitView.minimumWidth: root.vm.ui.samMinimumColumnWidth
                 visible: root.samShown
                 spacing: Theme.gap
 
@@ -928,6 +957,8 @@ ApplicationWindow {
         columnFlow: root.tabs.activeColumnFlow
         advancedCardChoices: mainFilterPanel.advancedCardChoices
         advancedShownKeys: mainFilterPanel.advancedShownKeys
+        columnFilterChoices: mainFilterPanel.columnFilterChoices
+        columnFilterShownKeys: mainFilterPanel.columnFilterShownKeys
     }
 
     ThemeDialog {
@@ -952,7 +983,7 @@ ApplicationWindow {
         }
 
         header: Label {
-            text: "Encerramento forcado"
+            text: "Encerramento forçado"
             color: Theme.text
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
@@ -961,7 +992,7 @@ ApplicationWindow {
         }
 
         contentItem: Label {
-            text: "Ainda existem operacoes encerrando. Forcar a saida agora?"
+            text: "Ainda existem operações encerrando. Forçar a saída agora?"
             color: Theme.text
             wrapMode: Text.WordWrap
         }
@@ -1054,6 +1085,7 @@ ApplicationWindow {
         active: false
         sourceComponent: AnalyticsWindow {
             analyticsViewModel: root.vm.analytics
+            ui: root.vm.ui
         }
         onLoaded: {
             const window = item as AnalyticsWindow;
@@ -1135,8 +1167,10 @@ ApplicationWindow {
         samRefreshDialogLoader.active = true;
     }
 
-    // Owner 2026-12-02: an SSA opens in a SAM tab of the program when the build has the tabs;
-    // the browser is then the explicit choice (cell menu, SAM menu), and the only way otherwise.
+    // The owner asked for table gestures on 2026-12-02 (P145); where the SSA opens is a Claude
+    // choice 2026-12-03, not asked to the owner: an SSA opens in a SAM tab of the program when the
+    // build has the tabs; the browser is then the explicit choice (cell menu, SAM menu), and the
+    // only way otherwise.
     function openSsaInSam(ssaNumber) {
         if (root.vm.actions.samPage.available)
             root.openSamPage(root.vm.actions.samPage.ssaUrl(ssaNumber.trim()));
@@ -1149,7 +1183,7 @@ ApplicationWindow {
             return;
         if (url.toString().length === 0) {
             console.warn("SAM tab not opened: the selected SSA has no valid number");
-            samNoticeDialog.text = "A aba do SAM nao abriu: a SSA selecionada nao tem numero valido.";
+            samNoticeDialog.text = "A aba do SAM não abriu: a SSA selecionada não tem número válido.";
             samNoticeDialog.open();
             return;
         }
@@ -1157,11 +1191,12 @@ ApplicationWindow {
             samAreaLoader.setSource(Qt.resolvedUrl("components/SamArea.qml"), {
                 viewModel: root.vm.actions.samPage,
                 commands: root.vm.actions.commands,
-                reportsViewModel: root.vm.actions.samReports
+                reportsViewModel: root.vm.actions.samReports,
+                ui: root.vm.ui
             });
         if (root.samArea === null) {
             console.error("SAM tabs did not load:", samAreaLoader.status === Loader.Error ? "QML error, see the lines above" : "unknown");
-            samNoticeDialog.text = "As abas do SAM nao carregaram (detalhes no log). Use SAM > Abrir SAM, que abre no navegador.";
+            samNoticeDialog.text = "As abas do SAM não carregaram (detalhes no log). Use SAM > Abrir SAM no navegador externo.";
             samNoticeDialog.open();
             return;
         }
@@ -1185,7 +1220,12 @@ ApplicationWindow {
 
         SsaDetailsWindow {
             fieldOrder: root.vm.ui.detailsFieldOrder.orderedKeys
+            hiddenFields: root.vm.ui.detailsHiddenFields
             onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
+            // Owner 2026-12-09: a right click on a field or a graph node opens the SSA.
+            internalBrowserAvailable: root.vm.actions.samPage.available
+            onOpenSsaRequested: ssaNumber => root.openSsaInSam(ssaNumber)
+            onOpenSsaExternalRequested: ssaNumber => root.vm.selectionFlow.openSsa(ssaNumber)
         }
     }
 }

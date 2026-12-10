@@ -1,7 +1,9 @@
 // Offscreen tests of the SAM tabs (P126) on local pages: a new-window link and window.open become
 // tabs, window.close and the close mark close them, an outside link is refused and handed to the
 // browser, "Consulta" shows the search, a saved page reaches the saved files list and the
-// downloads list, the zoom keys and the failure notices. Each test runs alone too: init() opens
+// downloads list, the zoom keys and the failure notices; owner 2026-12-07 (P153): the dark pages
+// follow the theme and one switch, and a globe opens a new tab; owner 2026-12-08 (items 17 and 19):
+// the switch and the zoom are the saved options of Preferencias. Each test runs alone too: init() opens
 // the home tab when none is open, and the runner removes the saved pages at the end.
 import QtCore
 import QtQuick
@@ -100,6 +102,7 @@ Item {
                         "main": true,
                         "ready": true,
                         "importable": false,
+                        "note": "",
                         "lastDownload": ""
                     }
                 ]
@@ -128,6 +131,8 @@ Item {
         height: host.height - bar.height
         viewModel: samViewModel
         commands: samCommands
+        // The real UiSettingsViewModel, from the runner: the saved page mode and zoom.
+        ui: realUiSettings
         profileName: "sam_quick_test"
     }
 
@@ -143,8 +148,10 @@ Item {
             return area.pageAt(index);
         }
 
-        // Owner 2026-11-30 (item 20): every test starts from the home tab, so each runs alone.
-        // Owner 2026-11-30 (audit): and from a clean state: one tab, no downloads, zoom 100%,
+        // agy audit 2026-11-30, item 20 (AI reviewer), fixed by Claude under the owner's go-ahead
+        // of 2026-11-30: every test starts from the home tab, so each runs alone.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // not asked to the owner: and from a clean state: one tab, no downloads, zoom 100%,
         // no notice and the stand-ins as new, so no test depends on the one before it.
         function init() {
             while (area.count > 1)
@@ -167,6 +174,7 @@ Item {
             area.downloads = [];
             area.notice = "";
             area.setZoom(1);
+            realUiSettings.samPageMode = "theme";
             samViewModel.saved = [];
             samViewModel.lastError = "";
             samViewModel.failRecord = false;
@@ -308,26 +316,27 @@ Item {
             const home = loadedPage(0, "Inicio teste");
             area.currentIndex = 0;
             compare(area.zoomFactor, 1.0);
+            // Owner 2026-12-09: steps of 5% (were 10%) and a reset to the default of 90% (was 100%).
             keySequence("Ctrl+=");
-            compare(area.zoomFactor, 1.1);
-            tryVerify(() => Math.abs(home.view.zoomFactor - 1.1) < 0.001, 5000, String(home.view.zoomFactor));
+            compare(area.zoomFactor, 1.05);
+            tryVerify(() => Math.abs(home.view.zoomFactor - 1.05) < 0.001, 5000, String(home.view.zoomFactor));
             keySequence("Ctrl+-");
             keySequence("Ctrl+-");
-            compare(area.zoomFactor, 0.9);
+            compare(area.zoomFactor, 0.95);
             keySequence("Ctrl+0");
-            compare(area.zoomFactor, 1.0);
+            compare(area.zoomFactor, 0.9);
             // With "Consulta" in front the keys do nothing.
             area.currentIndex = -1;
             keySequence("Ctrl+=");
-            compare(area.zoomFactor, 1.0);
+            compare(area.zoomFactor, 0.9);
             area.currentIndex = 0;
             findChild(home, "samPageZoomInButton").click();
             const reset = findChild(home, "samPageZoomResetButton");
-            compare(reset.text, "110%");
+            compare(reset.text, "95%");
             // 2026-12-03 (owner, AreasLab section 7): the percent is a label now; a click still resets.
             mouseClick(reset);
-            compare(area.zoomFactor, 1.0);
-            tryVerify(() => Math.abs(home.view.zoomFactor - 1.0) < 0.001, 5000, String(home.view.zoomFactor));
+            compare(area.zoomFactor, 0.9);
+            tryVerify(() => Math.abs(home.view.zoomFactor - 0.9) < 0.001, 5000, String(home.view.zoomFactor));
         }
 
         function test_9b_a_saved_page_is_listed_and_opens_only_on_click_never_a_runnable_one() {
@@ -370,7 +379,8 @@ Item {
             popup.close();
         }
 
-        // Owner 2026-11-30 (audit): a long file name is cut in the middle and the buttons stay
+        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // not asked to the owner: a long file name is cut in the middle and the buttons stay
         // inside the popup.
         function test_9c_a_long_file_name_is_cut_and_the_buttons_stay_in_the_popup() {
             const home = loadedPage(0, "Inicio teste");
@@ -389,8 +399,9 @@ Item {
             popup.close();
         }
 
-        // Owner 2026-11-30 (audit): the list keeps the last 100 and never drops a running one,
-        // whose end must still find it.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // not asked to the owner (the number 100 too): the list keeps the last 100 and never
+        // drops a running one, whose end must still find it.
         function test_9e_the_downloads_list_keeps_the_last_100_and_never_a_running_one() {
             area.listSaved({
                 "id": 1,
@@ -422,13 +433,14 @@ Item {
             compare(area.downloads[99].name, "pdf119.pdf");
         }
 
-        // Owner 2026-11-30 (audit): a second PDF request while one is being written says so
+        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // not asked to the owner: a second PDF request while one is being written says so
         // instead of doing nothing in silence.
         function test_9d_a_second_pdf_request_while_one_is_written_shows_a_notice() {
             const home = loadedPage(0, "Inicio teste");
             home.view.printRequested();
             home.view.printRequested();
-            verify(home.pageNotice.startsWith("Ja ha um PDF sendo gerado"), home.pageNotice);
+            verify(home.pageNotice.startsWith("Já há um PDF sendo gerado"), home.pageNotice);
             tryVerify(() => !home.printing, 20000, "PDF still being written");
             verify(home.pageNotice.startsWith("PDF salvo em "), home.pageNotice + " / " + home.errorText);
             compare(samViewModel.activeTransfers, 0);
@@ -467,6 +479,88 @@ Item {
             home.load(samViewModel.homeUrl);
             compare(home.pageNotice, "");
             compare(home.notice, "");
+        }
+
+        // Owner 2026-12-07 (P153): every tab is dark under a dark theme and light under a light
+        // one. That the switch of any tab turns all of them over is a Claude choice 2026-12-07,
+        // not asked to the owner. Owner 2026-12-08 (items 17 and 19): the page mode is saved and
+        // a change on screen saves. Claude recommendation (report X6, no owner answer on it):
+        // the switch writes the saved page mode ("light" or "dark"), which holds under any theme;
+        // before, it was an inversion that a theme change still flipped.
+        function test_9h_the_tabs_follow_the_theme_and_one_switch_turns_them_all_over() {
+            const theme = Theme.themeName;
+            area.openTab(samViewModel.homeUrl, null);
+            const home = loadedPage(0, "Inicio teste");
+            const second = loadedPage(1, "Inicio teste");
+            Theme.themeName = "ssa-dark";
+            verify(Theme.dark, "ssa-dark is a dark theme");
+            verify(home.dark && second.dark, "dark theme, dark pages");
+            verify(home.view.settings.forceDarkMode && second.view.settings.forceDarkMode, "native dark mode");
+
+            findChild(second, "samPageDarkButton").click();
+            verify(!home.dark && !second.dark, "the switch turns every tab");
+            verify(!home.view.settings.forceDarkMode, "native dark mode off");
+            compare(realUiSettings.samPageMode, "light");
+
+            Theme.themeName = "classico";
+            verify(!Theme.dark, "classico is a light theme");
+            verify(!home.dark && !second.dark, "always light: light pages under a light theme too");
+            findChild(home, "samPageDarkButton").click();
+            compare(realUiSettings.samPageMode, "dark");
+            verify(home.dark && second.dark, "always dark: dark pages under a light theme");
+            realUiSettings.samPageMode = "theme";
+            verify(!home.dark && !second.dark, "light theme, light pages");
+            Theme.themeName = theme;
+        }
+
+        // Owner 2026-12-08 (items 17 and 19): the zoom of the SAM bar is the saved option, a value
+        // set in Preferencias zooms the tabs. Claude recommendation (report X6, no owner answer on
+        // it): the option stays in the range of the web view.
+        // Owner 2026-12-09 (P157 item 5): a loaded page knows how long it took (also in the log).
+        function test_9k_a_loaded_page_records_its_load_time() {
+            const home = loadedPage(0, "Inicio teste");
+            tryVerify(() => home.lastLoadMs >= 0, 5000, String(home.lastLoadMs));
+            verify(home.lastLoadMs < 20000, String(home.lastLoadMs));
+        }
+
+        function test_9j_the_zoom_of_the_bar_is_the_saved_option() {
+            const home = loadedPage(0, "Inicio teste");
+            area.currentIndex = 0;
+            findChild(home, "samPageZoomInButton").click();
+            // Owner 2026-12-09: one step is 5% (was 10%).
+            compare(realUiSettings.samZoomPercent, 105);
+            realUiSettings.samZoomPercent = 150;
+            compare(area.zoomFactor, 1.5);
+            tryVerify(() => Math.abs(home.view.zoomFactor - 1.5) < 0.001, 5000, String(home.view.zoomFactor));
+            area.setZoom(9);
+            compare(area.zoomFactor, 5);
+            area.setZoom(0.01);
+            compare(area.zoomFactor, 0.25);
+        }
+
+        // Owner 2026-12-07 (P153): a globe after the last SAM tab opens the SAM home in a new tab
+        // in front; a "+" there would read as the new search tab.
+        function test_9i_the_globe_after_the_last_tab_opens_the_home_in_a_new_tab() {
+            loadedPage(0, "Inicio teste");
+            const globe = findChild(bar, "newSamTabButton");
+            verify(globe !== null, "globe button");
+            compare(globe.symbol, "globe");
+            const lastTabEnd = name => {
+                const tab = findChild(bar, name);
+                return tab === null ? -1 : tab.mapToItem(bar, 0, 0).x + tab.width;
+            };
+            tryVerify(() => globe.mapToItem(bar, 0, 0).x >= lastTabEnd("samTabButton_0"), 20000, "globe after tab 0");
+            const tab = findChild(bar, "samTabButton_0");
+            const globeMiddle = globe.mapToItem(bar, 0, globe.height / 2).y;
+            const tabMiddle = tab.mapToItem(bar, 0, tab.height / 2).y;
+            verify(Math.abs(globeMiddle - tabMiddle) <= 1, "globe in the middle of the tab row: " + globeMiddle + " vs " + tabMiddle);
+
+            mouseClick(globe);
+            compare(area.count, 2);
+            compare(area.currentIndex, 1);
+            loadedPage(1, "Inicio teste");
+            tryVerify(() => globe.mapToItem(bar, 0, 0).x >= lastTabEnd("samTabButton_1"), 20000, "globe after tab 1");
+            tryCompare(bar, "currentIndex", 2, 20000);
         }
     }
 }

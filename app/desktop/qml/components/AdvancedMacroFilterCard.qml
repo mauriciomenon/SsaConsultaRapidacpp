@@ -160,12 +160,13 @@ FilterCard {
                     elide: Text.ElideRight
                 }
                 // Before "SSAs", so that heading stays over the counts.
-                ActionButton {
+                // Owner 2026-12-09: an icon where an icon fits, as the chart buttons of Analises.
+                IconButton {
+                    objectName: "macroGraphButton"
                     visible: root.reportRowCount > 0 && !root.graphOnly
-                    text: "Grafico"
-                    implicitHeight: 18
-                    padding: 2
-                    font.pixelSize: Theme.fontSizeMicro
+                    symbol: "graph"
+                    hint: "Gráfico"
+                    small: true
                     onClicked: root.openGraph()
                 }
                 Label {
@@ -180,7 +181,7 @@ FilterCard {
             Label {
                 Layout.fillWidth: true
                 visible: root.macro.reportLoading || root.macro.reportError.length > 0
-                text: root.macro.reportLoading ? "Carregando relatorio" : root.macro.reportError
+                text: root.macro.reportLoading ? "Carregando relatório" : root.macro.reportError
                 textFormat: Text.PlainText
                 color: root.macro.reportError.length > 0 ? Theme.danger : Theme.mutedText
                 font.pixelSize: Theme.fontSizeMicro
@@ -275,7 +276,7 @@ FilterCard {
 
                 // Lot F: the trio says it is the period of this report; "Fechar" sits apart.
                 Label {
-                    text: "Periodo:"
+                    text: "Período:"
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeBody
                 }
@@ -288,7 +289,7 @@ FilterCard {
                             period: "semana"
                         },
                         {
-                            label: "Mes",
+                            label: "Mês",
                             period: "mes"
                         },
                         {

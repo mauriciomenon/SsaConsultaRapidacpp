@@ -11,11 +11,27 @@ Rectangle {
     id: root
     required property var filterViewModel
     required property var columnViewModel
+    // Owner 2026-12-06 ("Campos..." as in the advanced filters): column keys whose line the user
+    // chose not to show (UiSettingsViewModel.columnFilterHiddenColumns).
+    property var hiddenColumns: []
+    // The column of the last focus request (column header): its line shows even when hidden.
+    property string revealedKey: ""
+    // For the "Campos..." list: [{key, label}] in line order, and the keys of the lines shown.
+    readonly property var columnChoices: root.columnViewModel.rows.map(row => ({
+                "key": row.key,
+                "label": row.label
+            }))
+    readonly property var shownKeys: root.columnViewModel.rows.filter(row => root.lineShown(row)).map(row => row.key)
     property int focusRequest: filterViewModel.focusColumnRequest
+
+    // A hidden line still shows while its filter is active, like a hidden advanced card.
+    function lineShown(row) {
+        return root.hiddenColumns.indexOf(row.key) < 0 || (row.value ?? "").length > 0 || row.key === root.revealedKey;
+    }
     readonly property string filterPlaceholder: "Filtro"
     // Owner 2026-11-25: "~" compares the whole value, "." standing for any one letter
     // (TextFilterSqlCompiler safe pattern); the hint said "contem".
-    readonly property string filterSyntaxHint: "Virgula combina alternativas; ! exclui; = exato; ^ inicio; $ fim; ~ valor inteiro, . = qualquer letra"
+    readonly property string filterSyntaxHint: "Vírgula combina alternativas; ! exclui; = exato; ^ início; $ fim; ~ valor inteiro, . = qualquer letra"
 
     color: Theme.panel
     border.color: Theme.border
@@ -93,8 +109,13 @@ Rectangle {
                     model: root.columnViewModel.rows.length
 
                     ColumnFilterRow {
+                        id: filterLine
                         required property int index
 
+                        // Reads the list, not filterLine.row (still unset when a new line first
+                        // runs this), and skips the lines a shorter list leaves before the
+                        // Repeater drops them: both were a TypeError in lineShown.
+                        visible: index < root.columnViewModel.rows.length && root.lineShown(root.columnViewModel.rows[index])
                         Layout.fillWidth: true
                         labelWidth: filterGrid.labelWidth
                         row: root.columnViewModel.rows[index]
@@ -132,15 +153,23 @@ Rectangle {
                 }
             }
 
-            ActionButton {
-                text: "Limpar todos"
-                implicitWidth: 120
+            // Owner 2026-12-09 ("porque o botao limpar todos ficou imune a alteracoes por simbolos
+            // svg"): the drawing and the hint of the clear button of the applied filters.
+            IconButton {
+                objectName: "columnFilterClearAll"
+                symbol: "close"
+                hint: "Limpar todos os filtros"
                 onClicked: root.filterViewModel.resetFilters()
             }
         }
     }
+    onHiddenColumnsChanged: {
+        if (root.revealedKey.length > 0 && root.hiddenColumns.indexOf(root.revealedKey) >= 0)
+            root.revealedKey = "";
+    }
     onFocusRequestChanged: {
         if (root.filterViewModel.columnKey.length > 0) {
+            root.revealedKey = root.filterViewModel.columnKey;
             columnFilterList.focusRowForKey(root.filterViewModel.columnKey);
         }
     }

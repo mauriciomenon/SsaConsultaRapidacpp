@@ -440,10 +440,11 @@ namespace {
             QCOMPARE(rows.size(), 3);
             // Owner request 2026-11-12 (item 10) changed these assertions: newest first, no
             // "#" in the label, no seconds, no "situacao:" tag and no "visto em" line.
-            QCOMPARE(rows[2].toMap().value("title").toString(), QStringLiteral("Situacao SEE"));
+            QCOMPARE(rows[2].toMap().value("title").toString(),
+                     QStringLiteral("Situa\u00E7\u00E3o SEE"));
             // Owner 2026-11-25: a snapshot time says what is known ("ate" for the first state).
             QCOMPARE(rows[2].toMap().value("when").toString(),
-                     QStringLiteral("ate 01/07/2026 08:00"));
+                     QStringLiteral("at\u00E9 01/07/2026 08:00"));
             const auto open = rows[1].toMap();
             // Owner 2026-11-12 (second review): "1 de 2" without "estado"; the partial's own
             // situation goes after the date (state), not in the detail.
@@ -451,14 +452,14 @@ namespace {
             QCOMPARE(open.value("version").toString(), QStringLiteral("1 de 2"));
             QCOMPARE(open.value("state").toString(), QStringLiteral("APP"));
             QCOMPARE(open.value("detail").toString(),
-                     QStringLiteral("de 09/07/2026 11:07 ate 09/07/2029 11:07"));
+                     QStringLiteral("de 09/07/2026 11:07 at\u00E9 09/07/2029 11:07"));
             QVERIFY(!open.contains(QStringLiteral("seen")));
             QCOMPARE(rows[0].toMap().value("version").toString(), QStringLiteral("2 de 2"));
             QCOMPARE(rows[2].toMap().value("state").toString(), QString());
 
             ssa::presentation::SsaTimelineViewModel unavailable(nullptr);
             unavailable.load(QStringLiteral("202505410"));
-            QCOMPARE(unavailable.error(), QStringLiteral("Linha do tempo indisponivel"));
+            QCOMPARE(unavailable.error(), QStringLiteral("Linha do tempo indispon\u00EDvel"));
         }
 
         void timeline_transitions_pair_situation_changes_with_the_time_between() {
@@ -485,7 +486,8 @@ namespace {
             QCOMPARE(first.value("fromCode").toString(), QStringLiteral("SPG"));
             QCOMPARE(first.value("fromName").toString(), QStringLiteral("Servico Programado"));
             // Owner 2026-11-25: snapshot times as the known span, elapsed time marked with "~".
-            QCOMPARE(first.value("fromWhen").toString(), QStringLiteral("ate 27/07/2026 09:00"));
+            QCOMPARE(first.value("fromWhen").toString(),
+                     QStringLiteral("at\u00E9 27/07/2026 09:00"));
             QCOMPARE(first.value("toCode").toString(), QStringLiteral("SEE"));
             QCOMPARE(first.value("toWhen").toString(),
                      QStringLiteral("entre 28/07/2026 09:00 e 29/07/2026 09:40"));
@@ -521,17 +523,19 @@ namespace {
             const auto transition = model.transitions().at(0).toMap();
             // Owner 2026-11-25: "primeira planilha" gave way to the known span and "~".
             QCOMPARE(transition.value("fromWhen").toString(),
-                     QStringLiteral("ate 27/07/2026 09:00"));
+                     QStringLiteral("at\u00E9 27/07/2026 09:00"));
             QCOMPARE(transition.value("fromSource").toString(), QString());
             QCOMPARE(transition.value("toWhen").toString(), QStringLiteral("29/07/2026 08:03"));
-            QCOMPARE(transition.value("toSource").toString(), QStringLiteral("hora do relatorio"));
+            QCOMPARE(transition.value("toSource").toString(),
+                     QStringLiteral("hora do relat\u00F3rio"));
             QCOMPARE(transition.value("elapsed").toString(), QStringLiteral("~1 d 23 h"));
             const auto newest = model.entries().at(0).toMap();
             QCOMPARE(newest.value("when").toString(), QStringLiteral("29/07/2026 08:03"));
-            QCOMPARE(newest.value("whenSource").toString(), QStringLiteral("hora do relatorio"));
+            QCOMPARE(newest.value("whenSource").toString(),
+                     QStringLiteral("hora do relat\u00F3rio"));
             const auto svg = model.transitionsSvg();
-            QVERIFY(svg.contains(QStringLiteral("29/07/2026 08:03 - hora do relatorio")));
-            QVERIFY(svg.contains(QStringLiteral(">ate 27/07/2026 09:00</text>")));
+            QVERIFY(svg.contains(QStringLiteral("29/07/2026 08:03 - hora do relat\u00F3rio")));
+            QVERIFY(svg.contains(QStringLiteral(">at\u00E9 27/07/2026 09:00</text>")));
         }
 
         // Owner 2026-11-25: each situation says how long the SSA stayed there; the current one
@@ -555,10 +559,10 @@ namespace {
             const auto rows = model.entries();
             QCOMPARE(rows.size(), 2);
             QCOMPARE(rows[0].toMap().value("detail").toString(),
-                     QStringLiteral(
-                         "Tempo nesta situacao: 6 d 1 h ate a ultima planilha (04/08/2026 10:00)"));
+                     QStringLiteral("Tempo nesta situa\u00E7\u00E3o: 6 d 1 h at\u00E9 a "
+                                    "\u00FAltima planilha (04/08/2026 10:00)"));
             QCOMPARE(rows[1].toMap().value("detail").toString(),
-                     QStringLiteral("Tempo nesta situacao: ~1 d 23 h"));
+                     QStringLiteral("Tempo nesta situa\u00E7\u00E3o: ~1 d 23 h"));
             QCOMPARE(rows[1].toMap().value("whenSource").toString(), QString());
         }
 
@@ -588,14 +592,15 @@ namespace {
 
             QVariantMap wait;
             for (const auto& row : model.entries()) {
-                if (row.toMap().value("title").toString() == QStringLiteral("Situacao AMP")) {
+                if (row.toMap().value("title").toString() ==
+                    QStringLiteral("Situa\u00E7\u00E3o AMP")) {
                     wait = row.toMap();
                 }
             }
             QCOMPARE(wait.value("when").toString(), QStringLiteral("09/11/2026 07:50"));
             QCOMPARE(wait.value("whenSource").toString(), QStringLiteral("pelo registro"));
             QCOMPARE(wait.value("detail").toString(),
-                     QStringLiteral("Tempo nesta situacao: 1 d 1 h"));
+                     QStringLiteral("Tempo nesta situa\u00E7\u00E3o: 1 d 1 h"));
             const auto transitions = model.transitions();
             QCOMPARE(transitions.size(), 2);
             QCOMPARE(transitions[0].toMap().value("toSource").toString(),
@@ -646,8 +651,64 @@ namespace {
             QVERIFY(model.timeline()->entries().isEmpty());
         }
 
+        void cancel_all_also_stops_the_timeline_of_a_details_window() {
+            // P151 (14): a details window loads its own timeline; Cancel All stops it too.
+            auto port = std::make_shared<HeldTimelinePort>();
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(
+                service, std::make_shared<FakeCommands>(), nullptr, nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, nullptr, port);
+            const auto releaseOnExit = qScopeGuard([&port] {
+                port->released.store(true);
+                QThreadPool::globalInstance()->waitForDone(3000);
+            });
+            QObject window;
+            auto* windowTimeline = model.timeline()->createForWindow(&window);
+            QVERIFY(windowTimeline != nullptr);
+
+            windowTimeline->load(QStringLiteral("202505410"));
+            QTRY_VERIFY_WITH_TIMEOUT(port->started.load(), 2000);
+            model.requestCancelAll();
+
+            QVERIFY(port->stopRequested());
+            QVERIFY(!windowTimeline->loading());
+            QCOMPARE(windowTimeline->error(), QStringLiteral("Linha do tempo cancelada"));
+        }
+
+        void shutdown_waits_for_the_timeline_of_a_details_window_and_discards_its_late_result() {
+            // Detached details window timeline counts as running work and forwards runningChanged
+            // so shutdown drains it and discards any late result.
+            auto port = std::make_shared<HeldTimelinePort>();
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(
+                service, std::make_shared<FakeCommands>(), nullptr, nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, nullptr, port);
+            const auto releaseOnExit = qScopeGuard([&port] {
+                port->released.store(true);
+                QThreadPool::globalInstance()->waitForDone(3000);
+            });
+            QObject window;
+            auto* windowTimeline = model.timeline()->createForWindow(&window);
+            QVERIFY(windowTimeline != nullptr);
+
+            windowTimeline->load(QStringLiteral("202505410"));
+            QTRY_VERIFY_WITH_TIMEOUT(port->started.load(), 2000);
+            QVERIFY(model.timeline()->running());
+
+            model.requestShutdown();
+            QTest::qWait(200);
+            QVERIFY(!model.shutdownReady());
+            port->released.store(true);
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+            QVERIFY(!model.timeline()->running());
+            QVERIFY(windowTimeline->entries().isEmpty());
+        }
+
         void shutdown_says_it_waits_for_a_sam_download_or_pdf() {
-            // Owner 2026-11-30 (external audit): closing waits for a SAM download or PDF still
+            // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the
+            // audit, not asked to the owner: closing waits for a SAM download or PDF still
             // writing, so its file is not cut, and the status says that is what it waits for.
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -1419,6 +1480,51 @@ namespace {
                                      1000);
         }
 
+        // Owner 2026-12-06: "Campos..." also chooses the lines of the per-column filters.
+        void hidden_column_filter_lines_are_saved_and_restored_apart_from_the_cards() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const QStringList hidden{"situacao", "setor_executor"};
+            const std::vector<std::string> savedHidden{"situacao", "setor_executor"};
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QSignalSpy changed(
+                    ui, &ssa::presentation::UiSettingsViewModel::columnFilterHiddenColumnsChanged);
+                QSignalSpy cardsChanged(
+                    ui, &ssa::presentation::UiSettingsViewModel::advancedFilterHiddenCardsChanged);
+                QVERIFY(ui->columnFilterHiddenColumns().isEmpty());
+
+                // Unknown columns and changes that change nothing save nothing.
+                ui->setColumnFilterShown("removed_column", false);
+                ui->setColumnFilterShown("situacao", true);
+                ui->showAllColumnFilters();
+                QCOMPARE(changed.count(), 0);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                // Line order (situacao first), not click order; the cards do not change.
+                ui->setColumnFilterShown("setor_executor", false);
+                ui->setColumnFilterShown("situacao", false);
+                QCOMPARE(ui->columnFilterHiddenColumns(), hidden);
+                QCOMPARE(changed.count(), 2);
+                QCOMPARE(cardsChanged.count(), 0);
+                QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns,
+                                          savedHidden, 1000);
+                QVERIFY(preferences->snapshot().advancedFilterHiddenCards.empty());
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            QCOMPARE(restored.ui()->property("columnFilterHiddenColumns").toStringList(), hidden);
+            restored.ui()->showAllColumnFilters();
+            QVERIFY(restored.ui()->columnFilterHiddenColumns().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns.empty(),
+                                     1000);
+        }
+
         void saved_filter_apply_matches_name_case_insensitively() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1451,7 +1557,9 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(importPort->requests().size(), std::size_t{1}, 1000);
             QCOMPARE(importPort->requests().back().mode, ssa::ports::RescanMode::Incremental);
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->message(),
-                                      QString("Reescaneamento concluido"), 1000);
+                                      QString("Reescaneamento conclu\xC3\xAD"
+                                              "do"),
+                                      1000);
         }
 
         void import_success_with_warning_reloads_and_preserves_warning_detail() {
@@ -1473,7 +1581,8 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(pageSpy.size() >= 1, 1000);
             QCOMPARE(model.actions()->workflows()->lastSucceeded(), true);
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->message(),
-                                      QString("Importacao concluida com avisos: consolidacao "
+                                      QString("Importa\xC3\xA7\xC3\xA3o conclu\xC3\xAD"
+                                              "da com avisos: consolida\xC3\xA7\xC3\xA3o "
                                               "cancelada"),
                                       1000);
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->error(), QString{}, 1000);
@@ -1517,7 +1626,8 @@ namespace {
                                       QString("Falha ao importar arquivos"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(
                 model.browse()->status()->error(),
-                QString("Falha ao importar arquivos: apenas arquivos locais sao suportados"), 1000);
+                QString("Falha ao importar arquivos: apenas arquivos locais s\xC3\xA3o suportados"),
+                1000);
         }
 
         void derivadas_import_dispatches_local_files_and_updates_status() {
@@ -1553,7 +1663,9 @@ namespace {
             QCOMPARE(requests.front().execution.rowsPerChunk, std::size_t{321});
             QCOMPARE(requests.front().execution.sqliteBusyWait, std::chrono::milliseconds{125});
             QTRY_COMPARE_WITH_TIMEOUT(model.browse()->status()->message(),
-                                      QString("Importacao de derivadas concluida"), 1000);
+                                      QString("Importa\xC3\xA7\xC3\xA3o de derivadas conclu\xC3\xAD"
+                                              "da"),
+                                      1000);
             QCOMPARE(model.actions()->workflows()->lastSucceeded(), true);
         }
 
@@ -1735,9 +1847,14 @@ namespace {
             QCOMPARE(preferences->snapshot().visibleColumns.at(1), std::string("situacao"));
         }
 
-        // Owner 2026-12-03 (A27): "meu padrao" of one section comes back after its values
-        // change, and the other sections keep theirs.
-        void options_section_user_default_comes_back_and_leaves_the_other_sections() {
+        // Owner 2026-12-08 (item 25): options_section_user_default_comes_back_and_leaves_the_other_
+        // sections, which called the four functions for one section alone, went with them.
+
+        // P154 (questionnaire 4): "Aplicar"/"Descartar" was requested by the owner; the immediate
+        // in-memory draft and the user default of every section at once are a Claude choice
+        // 2026-12-07, not asked to the owner. "Descartar" puts every section and the filters
+        // switch back, "Aplicar" keeps them, and the user default covers every section at once.
+        void options_edit_discards_or_applies_and_the_user_default_covers_every_section() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
             auto preferences = std::make_shared<OptionsFilePreferences>();
@@ -1747,64 +1864,139 @@ namespace {
                 model.preferenceFlow());
             QVERIFY(flow != nullptr);
             auto* ui = model.ui();
-            QVERIFY(!flow->hasUserDefault("appearance"));
+            const auto theme = ui->theme();
+            const int pageSize = model.browse()->pageSize();
 
-            ui->setTheme("gruvbox");
+            flow->beginOptionsEdit();
+            ui->setTheme("nord");
+            ui->setFiltersVisible(false);
+            ui->setDetailsVisible(false);
+            model.browse()->setPageSize(pageSize + 5);
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), theme);
+            QVERIFY(ui->filtersVisible());
+            QVERIFY(ui->detailsVisible());
+            QCOMPARE(model.browse()->pageSize(), pageSize);
+            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme), theme,
+                                      1000);
+
+            // "Aplicar" then the close of the window: the change stays.
+            flow->beginOptionsEdit();
+            ui->setTheme("nord");
+            flow->applyOptionsEdit();
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), QString("nord"));
+
+            QVERIFY(!flow->hasAnyUserDefault());
+            flow->restoreAllUserDefaults();
+            QCOMPARE(flow->defaultsMessage(),
+                     QString("Nenhum padr\xC3\xA3o do usu\xC3\xA1rio salvo"));
             ui->setDensity("comfortable");
-            ui->setFontSize("large");
-            ui->setMainLayout("b");
             QSignalSpy userDefaultsChanged(
                 flow, &ssa::presentation::MainPreferenceFlowCoordinator::userDefaultsChanged);
-            flow->saveSectionAsUserDefault("appearance");
+            flow->saveAllAsUserDefault();
             QCOMPARE(userDefaultsChanged.count(), 1);
-            QVERIFY(flow->hasUserDefault("appearance"));
-            QVERIFY(!flow->hasUserDefault("details"));
-            // Owner 2026-12-04 (P148 o8): the three messages say "padrao do usuario" ("Meu padrao
-            // salvo", "Meu padrao aplicado" and "Nenhum padrao salvo nesta secao" before).
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario salvo"));
-
-            ui->setTheme("nord");
+            // Owner 2026-12-08 (item 25): hasUserDefault(section) is gone; the saved options
+            // hold the user default of every section.
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().userDefaults.size(),
+                                      ssa::ports::kPreferenceSections.size(), 1000);
+            for (const auto& section : ssa::ports::kPreferenceSections) {
+                QVERIFY(preferences->snapshot().userDefaults.contains(std::string{section.name}));
+            }
+            QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio salvo"));
+            ui->setTheme("gruvbox");
             ui->setDensity("compact");
-            ui->setFontSize("small");
-            ui->setMainLayout("today");
             ui->setDetailsVisible(false);
-            flow->restoreSectionUserDefault("appearance");
-            QCOMPARE(ui->theme(), QString("gruvbox"));
+            // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to
+            // the owner: one pass over the screen, not one per section.
+            QSignalSpy settingsChanged(ui,
+                                       &ssa::presentation::UiSettingsViewModel::settingsChanged);
+            flow->restoreAllUserDefaults();
+            QCOMPARE(settingsChanged.count(), 1);
+            QCOMPARE(ui->theme(), QString("nord"));
             QCOMPARE(ui->density(), QString("comfortable"));
-            QCOMPARE(ui->fontSize(), QString("large"));
-            QCOMPARE(ui->mainLayout(), QString("b"));
-            QVERIFY(!ui->detailsVisible());
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do usuario aplicado"));
-            // The save of "meu padrao" may still be running; the restore is saved after it.
-            QTRY_VERIFY_WITH_TIMEOUT(!preferences->snapshot().detailsVisible, 1000);
-            QCOMPARE(preferences->snapshot().theme, std::string("gruvbox"));
-            QCOMPARE(preferences->snapshot().userDefaults.at("appearance")->fontSize,
-                     std::string("large"));
-
-            // No "meu padrao" for the section, or a name that is not a section: nothing changes.
-            flow->restoreSectionUserDefault("details");
-            QVERIFY(!ui->detailsVisible());
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Nenhum padrao do usuario salvo nesta secao"));
-            flow->restoreSectionFactoryDefault("nada");
-            QCOMPARE(ui->theme(), QString("gruvbox"));
-            QCOMPARE(flow->defaultsMessage(), QString("Secao de opcoes desconhecida: nada"));
+            QVERIFY(ui->detailsVisible());
+            QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio carregado"));
         }
 
-        // Owner 2026-12-03 (A27, A30): the program default of one section leaves the other
-        // sections, the saved filters, the column widths and the SAM settings as they were.
-        void options_program_default_of_one_section_keeps_the_rest() {
-            auto initial = preferencesWithFiltersWidthsAndSam();
-            initial.theme = "gruvbox";
-            initial.fontSize = "larger";
-            initial.mainLayout = "today";
-            initial.detailsVisible = false;
-            initial.pageSize = 100;
-            initial.advancedFilterHiddenCards = {"macro"};
-            initial.importExecution.rowsPerChunk = 200;
+        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // owner: "Descartar" puts the SAM tab back too, and closing without a change touches
+        // nothing (before, every close applied the options again).
+        void options_edit_discard_puts_back_the_sam_tab_and_a_close_without_change_does_nothing() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
-            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<OptionsFilePreferences>());
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* workflows = model.actions()->workflows();
+            const int interval = workflows->samIntervalMinutes();
+
+            flow->beginOptionsEdit();
+            workflows->setSamIntervalMinutes(interval == 60 ? 90 : 60);
+            flow->discardOptionsEdit();
+            QCOMPARE(workflows->samIntervalMinutes(), interval);
+
+            QSignalSpy detailsOptions(
+                model.ui(), &ssa::presentation::UiSettingsViewModel::detailsOptionsChanged);
+            flow->beginOptionsEdit();
+            flow->discardOptionsEdit();
+            QCOMPARE(detailsOptions.count(), 0);
+        }
+
+        // Unapplied Preferencias edits must not flush to disk before "Aplicar", and shutting down
+        // with an open draft must persist the opening values rather than the draft.
+        void options_edit_draft_waits_for_apply_and_shutdown_keeps_opening_state() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>();
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* ui = model.ui();
+            const auto initialTheme = ui->theme();
+
+            flow->beginOptionsEdit();
+            ui->setTheme("nord");
+            ui->setFiltersVisible(false);
+            // Wait past both UiSettingsViewModel (250 ms) and UserPreferencesCoordinator (500 ms).
+            QTest::qWait(900);
+            QCOMPARE(preferences->saveCount(), 0);
+            QCOMPARE(QString::fromStdString(preferences->snapshot().theme), initialTheme);
+
+            flow->discardOptionsEdit();
+            QTest::qWait(600);
+            QCOMPARE(preferences->saveCount(), 0);
+            QCOMPARE(ui->theme(), initialTheme);
+
+            // Applying flushes the edited option to disk.
+            flow->beginOptionsEdit();
+            ui->setTheme("nord");
+            flow->applyOptionsEdit();
+            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
+                                      QString("nord"), 1500);
+            const int savesAfterApply = preferences->saveCount();
+            QVERIFY(savesAfterApply >= 1);
+
+            // Shutdown while another draft is open keeps the last applied state ("nord").
+            flow->beginOptionsEdit();
+            ui->setTheme("gruvbox");
+            QTest::qWait(350);
+            QCOMPARE(preferences->saveCount(), savesAfterApply);
+            model.requestShutdown();
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+            QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("nord"));
+        }
+
+        // A delayed save already scheduled before Preferencias opens must write the opening state,
+        // never the unapplied draft edited while the 500 ms timer is still counting down.
+        void delayed_save_started_before_options_edit_does_not_leak_draft() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>();
             ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
                                                    preferences);
             auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
@@ -1812,41 +2004,24 @@ namespace {
             QVERIFY(flow != nullptr);
             auto* ui = model.ui();
 
-            flow->restoreSectionFactoryDefault("appearance");
-            QCOMPARE(ui->theme(), QString("ssa-dark"));
-            QCOMPARE(ui->fontSize(), QString("normal"));
-            QCOMPARE(ui->mainLayout(), QString("a"));
-            QVERIFY(!ui->detailsVisible());
-            QCOMPARE(model.browse()->pageSize(), 100);
-            QCOMPARE(model.actions()->workflows()->importRowsPerChunk(), 200);
-            QCOMPARE(flow->defaultsMessage(), QString("Padrao do programa aplicado"));
-            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
-                                      QString("ssa-dark"), 1000);
-            auto saved = preferences->snapshot();
-            QCOMPARE(saved.mainLayout, std::string("a"));
-            QVERIFY(!saved.detailsVisible);
-            QCOMPARE(saved.pageSize, 100);
-            QCOMPARE(saved.advancedFilterHiddenCards, std::vector<std::string>{"macro"});
-            QCOMPARE(saved.importExecution.rowsPerChunk, 200);
-            QCOMPARE(saved.columnWidths.at("situacao"), 90);
-            QCOMPARE(saved.savedFilters.size(), std::size_t{1});
-            QCOMPARE(saved.savedFilters.front().name, std::string("meu filtro"));
-            QCOMPARE(saved.samRefresh.executorSectors, std::string("IEE3,MEL4"));
+            ui->setTheme("nord");
+            // Past UiSettingsViewModel (250 ms) so scheduleSavePreferences() ran, still inside
+            // UserPreferencesCoordinator (500 ms) so the disk write has not happened yet.
+            QTest::qWait(350);
+            QCOMPARE(preferences->saveCount(), 0);
 
-            // The table section goes back too; the appearance keeps what it has now.
-            flow->restoreSectionFactoryDefault("table");
-            QCOMPARE(model.browse()->pageSize(), ssa::domain::kDefaultPageSize);
-            QCOMPARE(model.browse()->visibleColumns(),
-                     ssa::domain::ColumnCatalog::defaultVisibleKeys());
-            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().pageSize,
-                                      ssa::domain::kDefaultPageSize, 1000);
-            saved = preferences->snapshot();
-            QCOMPARE(saved.theme, std::string("ssa-dark"));
-            QVERIFY(!saved.detailsVisible);
-            QCOMPARE(saved.columnWidths.at("situacao"), 90);
-            QCOMPARE(saved.savedFilters.size(), std::size_t{1});
-            QCOMPARE(saved.samRefresh.executorSectors, std::string("IEE3,MEL4"));
+            flow->beginOptionsEdit();
+            ui->setTheme("gruvbox");
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->saveCount() >= 1, 1500);
+            QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("nord"));
+
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), QString("nord"));
+            QCOMPARE(QString::fromStdString(preferences->snapshot().theme), QString("nord"));
         }
+
+        // Owner 2026-12-08 (item 25): options_program_default_of_one_section_keeps_the_rest, which
+        // called the program default of one section alone, went with that function.
 
         // Owner 2026-12-03 (A33): "restaurar tudo" copies the options before changing anything,
         // then every section takes the program defaults; saved filters, column widths, SAM and
@@ -1872,7 +2047,9 @@ namespace {
                 model.preferenceFlow());
             QVERIFY(flow != nullptr);
             auto* ui = model.ui();
-            QVERIFY(flow->hasUserDefault("appearance"));
+            // Owner 2026-12-08 (item 25): hasUserDefault("appearance") before; the appearance is
+            // the only user default here, and the saved file is read at the end.
+            QVERIFY(flow->hasAnyUserDefault());
 
             flow->restoreEverything();
             // Owner 2026-12-04 (P148 o7): the copy runs on a worker and nothing changes before it
@@ -1886,7 +2063,8 @@ namespace {
             // values, so the contract is the copied content and the restore saved after it.
             QCOMPARE(copied->theme, std::string("gruvbox"));
             QCOMPARE(flow->defaultsMessage(),
-                     QString("Opcoes restauradas. Copia em "
+                     QString("Op\xC3\xA7\xC3\xB5"
+                             "es restauradas. C\xC3\xB3pia em "
                              "ssa_cpp_preferences.backup-20261203-120000.json."));
             QCOMPARE(ui->fontSize(), QString("normal"));
             QCOMPARE(ui->mainLayout(), QString("a"));
@@ -1895,7 +2073,7 @@ namespace {
             QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
             QCOMPARE(model.actions()->workflows()->importRowsPerChunk(),
                      ssa::ports::ImportExecutionPreferencesSnapshot::kDefaultRowsPerChunk);
-            QVERIFY(flow->hasUserDefault("appearance"));
+            QVERIFY(flow->hasAnyUserDefault());
 
             QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
                                       QString("ssa-dark"), 1000);
@@ -1913,6 +2091,31 @@ namespace {
             QCOMPARE(saved.savedFilters.front().name, std::string("meu filtro"));
             QCOMPARE(saved.samRefresh.executorSectors, std::string("IEE3,MEL4"));
             QCOMPARE(saved.userDefaults.at("appearance")->theme, std::string("nord"));
+        }
+
+        // Review R4 2026-12-09: the program default of the table section alone (item 25, gone)
+        // was the only test that brought the visible columns back; "Restaurar tudo" does it now.
+        void options_restore_everything_brings_back_the_default_columns() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            auto fewer = ssa::domain::ColumnCatalog::defaultVisibleKeys();
+            fewer.pop_back();
+            initial.visibleColumns = fewer;
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            QCOMPARE(model.browse()->visibleColumns(), fewer);
+
+            flow->restoreEverything();
+            QTRY_COMPARE_WITH_TIMEOUT(model.browse()->visibleColumns(),
+                                      ssa::domain::ColumnCatalog::defaultVisibleKeys(), 1000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().visibleColumns,
+                                      ssa::domain::ColumnCatalog::defaultVisibleKeys(), 1000);
+            QCOMPARE(preferences->snapshot().columnWidths.at("situacao"), 90);
         }
 
         // Owner 2026-12-03 (A33): without the copy nothing is restored and the message says why.
@@ -1933,7 +2136,9 @@ namespace {
             // P148 o7: the answer of the copy comes back from its worker.
             QTRY_COMPARE_WITH_TIMEOUT(
                 flow->defaultsMessage(),
-                QString("Opcoes nao restauradas: copia nao criada (disco cheio)"), 1000);
+                QString("Op\xC3\xA7\xC3\xB5"
+                        "es n\xC3\xA3o restauradas: c\xC3\xB3pia n\xC3\xA3o criada (disco cheio)"),
+                1000);
             QCOMPARE(model.ui()->theme(), QString("gruvbox"));
             QTest::qWait(400);
             // Before P148 o2 this read `saveCount() == 0`; a save still waiting may now be
@@ -1958,8 +2163,9 @@ namespace {
 
             flow->restoreEverything();
             QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("ssa-dark"), 1000);
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Nenhuma preferencia salva; padrao do programa aplicado."));
+            QCOMPARE(
+                flow->defaultsMessage(),
+                QString("Nenhuma prefer\xC3\xAAncia salva; padr\xC3\xA3o do programa aplicado."));
             QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
                                       QString("ssa-dark"), 1000);
             QCOMPARE(preferences->snapshot().savedFilters.size(), std::size_t{1});
@@ -1983,8 +2189,10 @@ namespace {
             flow->restoreEverything();
             // A second request while the first is copying changes nothing and says why.
             flow->restoreEverything();
-            QCOMPARE(flow->defaultsMessage(),
-                     QString("Aguarde: a operacao anterior ainda esta em andamento"));
+            QCOMPARE(
+                flow->defaultsMessage(),
+                QString(
+                    "Aguarde: a opera\xC3\xA7\xC3\xA3o anterior ainda est\xC3\xA1 em andamento"));
             QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("ssa-dark"), 1000);
             const auto copied = preferences->backupContent();
             QVERIFY(copied.has_value());
@@ -2035,9 +2243,12 @@ namespace {
             QCOMPARE(ui->fontSize(), QString("larger"));
             QCOMPARE(ui->mainLayout(), QString("today"));
             QCOMPARE(model.browse()->pageSize(), 100);
-            QVERIFY(flow->hasUserDefault("details"));
+            // Owner 2026-12-08 (item 25): hasUserDefault("details") before; the file brings the
+            // only user default here, and the saved file is read below.
+            QVERIFY(flow->hasAnyUserDefault());
             QCOMPARE(flow->defaultsMessage(),
-                     QString("Opcoes recuperadas de outro.json. Copia em "
+                     QString("Op\xC3\xA7\xC3\xB5"
+                             "es recuperadas de outro.json. C\xC3\xB3pia em "
                              "ssa_cpp_preferences.backup-20261203-120000.json."));
             QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().theme),
                                       QString("gruvbox"), 1000);
@@ -2070,7 +2281,8 @@ namespace {
             QCOMPARE(ui->theme(), QString("gruvbox"));
 
             flow->importFrom(QUrl(QStringLiteral("https://exemplo.test/opcoes.json")));
-            QCOMPARE(flow->defaultsMessage(), QString("Arquivo recusado: nao e um arquivo local"));
+            QCOMPARE(flow->defaultsMessage(),
+                     QString("Arquivo recusado: n\xC3\xA3o \xC3\xA9 um arquivo local"));
 
             // Review 2026-12-04: without the copy a file read whole changes nothing either.
             preferences->failFile({});
@@ -2080,7 +2292,9 @@ namespace {
             flow->importFrom(url);
             QTRY_COMPARE_WITH_TIMEOUT(
                 flow->defaultsMessage(),
-                QString("Opcoes nao recuperadas: copia nao criada (disco cheio)"), 1000);
+                QString("Op\xC3\xA7\xC3\xB5"
+                        "es n\xC3\xA3o recuperadas: c\xC3\xB3pia n\xC3\xA3o criada (disco cheio)"),
+                1000);
             QCOMPARE(ui->theme(), QString("nord"));
         }
 
@@ -2096,18 +2310,83 @@ namespace {
                 model.preferenceFlow());
             QVERIFY(flow != nullptr);
             auto* ui = model.ui();
+            // Owner 2026-12-08 (item 25): the restore was restoreSectionFactoryDefault(
+            // "appearance"); now the user default, saved here with the starting values.
+            QCOMPARE(ui->density(), QString("compact"));
+            QCOMPARE(ui->mainLayout(), QString("a"));
+            flow->saveAllAsUserDefault();
 
             ui->setDensity("comfortable");
             ui->setMainLayout("b");
             // The view model already asked for the save; the delayed save itself still waits.
             QTest::qWait(300);
-            flow->restoreSectionFactoryDefault("appearance");
+            flow->restoreAllUserDefaults();
             // Every delayed save has run by now.
             QTest::qWait(1200);
             QCOMPARE(ui->density(), QString("compact"));
             QCOMPARE(ui->mainLayout(), QString("a"));
             QCOMPARE(preferences->snapshot().density, std::string("compact"));
             QCOMPARE(preferences->snapshot().mainLayout, std::string("a"));
+        }
+
+        // Review R4 2026-12-09 (finding 3): "Carregar padrao", the only user default path since
+        // item 25, leaves the saved filters, the column widths and Atualizacao SAM as they are now,
+        // also when they changed after the default was saved.
+        void options_user_default_keeps_filters_widths_and_sam_refresh() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences =
+                std::make_shared<FakePreferences>(preferencesWithFiltersWidthsAndSam());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            flow->saveAllAsUserDefault();
+
+            model.browse()->search()->setText("segundo");
+            QVERIFY(QMetaObject::invokeMethod(flow, "saveCurrentFilter",
+                                              Q_ARG(QString, QString("segundo filtro"))));
+            QVERIFY(model.columns()->setColumnWidth("situacao", 120));
+            QMetaObject::invokeMethod(model.columnFlow(), "applyColumnSettings");
+            model.ui()->setMainLayout("b");
+
+            flow->restoreAllUserDefaults();
+            QCOMPARE(model.ui()->mainLayout(), QString("a"));
+            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().mainLayout),
+                                      QString("a"), 1000);
+            const auto saved = preferences->snapshot();
+            QCOMPARE(saved.savedFilters.size(), std::size_t{2});
+            QCOMPARE(saved.columnWidths.at("situacao"), 120);
+            QCOMPARE(saved.samRefresh.executorSectors, std::string("IEE3,MEL4"));
+        }
+
+        // Review R4 2026-12-09 (finding 4): "Restaurar tudo" also puts the page, the zoom and the
+        // column width of the Navegador do SAM back to their defaults (their own section since
+        // 2026-12-08, Claude choice, not asked to the owner).
+        void options_restore_everything_puts_back_the_sam_browser_options() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            initial.samPageMode = "dark";
+            initial.samZoomPercent = 150;
+            initial.samColumnWidth = 900;
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* ui = model.ui();
+            QCOMPARE(ui->samZoomPercent(), 150);
+
+            flow->restoreEverything();
+            QTRY_COMPARE_WITH_TIMEOUT(ui->samZoomPercent(), 90,
+                                      1000); // owner 2026-12-09: 90 by default
+            QCOMPARE(ui->samPageMode(), QString("theme"));
+            QCOMPARE(ui->samColumnWidth(), 0);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().samZoomPercent, 90, 1000);
+            QCOMPARE(preferences->snapshot().samRefresh.executorSectors, std::string("IEE3,MEL4"));
         }
 
         // Owner 2026-12-03 (A25, A26 and the main window split): font size, main layout and the
@@ -2162,6 +2441,340 @@ namespace {
             QCOMPARE(restored.ui()->detailsCompactFieldOrder()->order(), defaults);
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsCompactFieldOrder, defaults,
                                       1000);
+        }
+
+        // Owner 2026-12-08 (items 17 and 19): the page mode, the zoom and the column width of the
+        // SAM browser are saved and read back. Claude recommendation, no owner answer on it: they
+        // are kept inside their ranges, and "Descartar" of Preferencias gives them back.
+        void sam_browser_options_are_saved_restored_and_discarded() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QCOMPARE(ui->samPageMode(), QString("theme"));
+                QCOMPARE(ui->samZoomPercent(), 90); // owner 2026-12-09: 90 by default
+                QCOMPARE(ui->samColumnWidth(), 0);
+                QSignalSpy changed(
+                    ui, &ssa::presentation::UiSettingsViewModel::samBrowserOptionsChanged);
+                // An unknown mode and values that change nothing are not a change.
+                ui->setSamPageMode("inverted");
+                ui->setSamZoomPercent(90);
+                ui->setSamColumnWidth(0);
+                QCOMPARE(changed.count(), 0);
+                QCOMPARE(ui->samPageMode(), QString("theme"));
+
+                ui->setSamPageMode("dark");
+                // The range of the web view.
+                ui->setSamZoomPercent(9000);
+                QCOMPARE(ui->samZoomPercent(), 500);
+                ui->setSamZoomPercent(1);
+                QCOMPARE(ui->samZoomPercent(), 25);
+                ui->setSamZoomPercent(150);
+                // 0 is half of the window: a step up from it is the narrowest column, and a step
+                // down from the narrowest column is 0 again.
+                ui->setSamColumnWidth(20);
+                QCOMPARE(ui->samColumnWidth(), 480);
+                ui->setSamColumnWidth(460);
+                QCOMPARE(ui->samColumnWidth(), 0);
+                ui->setSamColumnWidth(99999);
+                QCOMPARE(ui->samColumnWidth(), 3840);
+                // 300 typed over 3840 is the narrowest column, not half of the window.
+                ui->setSamColumnWidth(300);
+                QCOMPARE(ui->samColumnWidth(), 480);
+                ui->setSamColumnWidth(900);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().samColumnWidth, 900, 1000);
+                QCOMPARE(preferences->snapshot().samPageMode, std::string("dark"));
+                QCOMPARE(preferences->snapshot().samZoomPercent, 150);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            auto* ui = restored.ui();
+            QCOMPARE(ui->samPageMode(), QString("dark"));
+            QCOMPARE(ui->samZoomPercent(), 150);
+            QCOMPARE(ui->samColumnWidth(), 900);
+
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                restored.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            flow->beginOptionsEdit();
+            ui->setSamPageMode("light");
+            ui->setSamZoomPercent(80);
+            ui->setSamColumnWidth(600);
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->samPageMode(), QString("dark"));
+            QCOMPARE(ui->samZoomPercent(), 150);
+            QCOMPARE(ui->samColumnWidth(), 900);
+        }
+
+        // Owner 2026-12-08 (items 18, 19): the choices of the Analises window are saved, read
+        // back in their ranges and given back by "Descartar" of Preferencias.
+        void analytics_options_are_saved_restored_and_discarded() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QCOMPARE(ui->analyticsOptions().value("metric").toInt(), 1);
+                QCOMPARE(ui->analyticsOptions().size(),
+                         qsizetype(ssa::ports::kAnalyticsOptions.size()));
+                QSignalSpy changed(
+                    ui, &ssa::presentation::UiSettingsViewModel::analyticsOptionsChanged);
+                // An unknown key and the value already kept are not a change.
+                ui->setAnalyticsOption("colour", 1);
+                ui->setAnalyticsOption("metric", 1);
+                QCOMPARE(changed.count(), 0);
+                // Out of range is the default.
+                ui->setAnalyticsOption("person_role", 0);
+                ui->setAnalyticsOption("person_role", 7);
+                QCOMPARE(ui->analyticsOptions().value("person_role").toInt(), 2);
+                ui->setAnalyticsOption("metric", 8);
+                ui->setAnalyticsOption("chart_table", 1);
+                QCOMPARE(changed.count(), 4);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().analyticsOptions.at("metric"), 8,
+                                          1000);
+                QCOMPARE(preferences->snapshot().analyticsOptions.at("chart_table"), 1);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            auto* ui = restored.ui();
+            QCOMPARE(ui->analyticsOptions().value("metric").toInt(), 8);
+            QCOMPARE(ui->analyticsOptions().value("chart_table").toInt(), 1);
+
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                restored.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            flow->beginOptionsEdit();
+            ui->setAnalyticsOption("metric", 3);
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->analyticsOptions().value("metric").toInt(), 8);
+        }
+
+        // Owner 2026-12-09: a theme of the program is never overwritten; changed colors are
+        // saved as a theme of the user, put on screen and kept for the next start.
+        void user_themes_never_overwrite_a_program_theme_and_are_restored() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                const QVariantMap colors{{"accent", "#AA0000"}};
+                QVERIFY(!ui->saveUserTheme("catppuccin", "nord", colors).isEmpty());
+                QVERIFY(!ui->saveUserTheme("  ", "nord", colors).isEmpty());
+                QVERIFY(!ui->saveUserTheme("Meu", "system", colors).isEmpty());
+                QVERIFY(!ui->saveUserTheme("Meu", "nord", {{"accent", "red"}}).isEmpty());
+                QVERIFY(!ui->saveUserTheme("Meu", "nord", {{"glow", "#000000"}}).isEmpty());
+                QVERIFY(ui->userThemes().isEmpty());
+
+                QSignalSpy changed(ui, &ssa::presentation::UiSettingsViewModel::userThemesChanged);
+                QCOMPARE(ui->saveUserTheme(" Meu ", "nord", colors), QString{});
+                QCOMPARE(changed.count(), 1);
+                QCOMPARE(ui->theme(), QString{"Meu"});
+                const auto saved = ui->userThemes().value("Meu").toMap();
+                QCOMPARE(saved.value("base").toString(), QString{"nord"});
+                QCOMPARE(saved.value("colors").toMap().value("accent").toString(),
+                         QString{"#aa0000"});
+                // From a theme of the user: its base and colors stay, the new color is added.
+                QCOMPARE(ui->saveUserTheme("Meu 2", "Meu", {{"text", "#010203"}}), QString{});
+                const auto second = ui->userThemes().value("Meu 2").toMap();
+                QCOMPARE(second.value("base").toString(), QString{"nord"});
+                QCOMPARE(second.value("colors").toMap().size(), 2);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().userThemes.size(), std::size_t{2},
+                                          1000);
+                QCOMPARE(preferences->snapshot().theme, std::string{"Meu 2"});
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            auto* ui = restored.ui();
+            QCOMPARE(ui->theme(), QString{"Meu 2"});
+            QCOMPARE(ui->userThemes().size(), 2);
+
+            // Inside Preferencias a saved theme is written at once; the other choices and the
+            // theme on screen still wait for "Aplicar", and "Descartar" keeps the saved theme.
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                restored.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            flow->beginOptionsEdit();
+            ui->setDensity("comfortable");
+            QCOMPARE(ui->saveUserTheme("Meu 3", "paper", {{"window", "#fefefe"}}), QString{});
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().userThemes.size(), std::size_t{3},
+                                      1000);
+            QCOMPARE(preferences->snapshot().theme, std::string{"Meu 2"});
+            QVERIFY(preferences->snapshot().density != "comfortable");
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), QString{"Meu 2"});
+            QCOMPARE(ui->userThemes().size(), 3);
+        }
+
+        // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude
+        // reading: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
+        // the order of the fields is never touched.
+        void details_fields_drop_the_hidden_fields_and_give_them_back_in_place() {
+            using ssa::presentation::DetailsFieldsModel;
+            ssa::presentation::DetailsViewModel details;
+            auto* fields = details.fields();
+            // anomalia has no default position: the box applies to a field outside the order too.
+            details.setRecord(ssa::domain::SsaRecord{{{"numero_ssa", "202500003"},
+                                                      {"situacao", "APV"},
+                                                      {"solicitante", "CARLOS ORTIZ"},
+                                                      {"anomalia", "A1"}}});
+            const QStringList allRows{"numero_ssa", "situacao", "solicitante", "anomalia"};
+            QCOMPARE(fields->keys(), allRows);
+            const auto order = fields->fieldOrder();
+            QSignalSpy hiddenChanged(fields, &DetailsFieldsModel::hiddenFieldsChanged);
+            QSignalSpy labelsChanged(fields, &DetailsFieldsModel::labelsChanged);
+
+            const QStringList hidden{"situacao", "anomalia"};
+            fields->setHiddenFields(hidden);
+            const QStringList shownRows{"numero_ssa", "solicitante"};
+            const QStringList shownLabels{"No SSA", "Solicitante"};
+            QCOMPARE(fields->keys(), shownRows);
+            QCOMPARE(fields->labels(), shownLabels);
+            QVERIFY(!fields->allText().contains(QStringLiteral("Situacao")));
+            QCOMPARE(fields->fieldOrder(), order);
+            QCOMPARE(hiddenChanged.count(), 1);
+            QCOMPARE(labelsChanged.count(), 1);
+            // The same list again changes nothing.
+            fields->setHiddenFields(hidden);
+            QCOMPARE(hiddenChanged.count(), 1);
+
+            // The next record keeps the cut; showing the field again gives its place back.
+            details.setRecord(ssa::domain::SsaRecord{
+                {{"situacao", "APG"}, {"numero_ssa", "202500004"}, {"solicitante", "ANA"}}});
+            QCOMPARE(fields->keys(), shownRows);
+            fields->setHiddenFields({});
+            const QStringList backRows{"numero_ssa", "situacao", "solicitante"};
+            QCOMPARE(fields->keys(), backRows);
+
+            // The compact grid sizes its label column from every label a record can show, so
+            // the column keeps its width from one record to the next; the row id is never shown.
+            const auto every = DetailsFieldsModel::allLabels();
+            QCOMPARE(every.size(),
+                     static_cast<qsizetype>(ssa::domain::ColumnCatalog::all().size()) - 1);
+            QVERIFY(every.contains(QStringLiteral("Resp. Programacao")));
+            QVERIFY(every.contains(QStringLiteral("Derivada da SSA")));
+            QVERIFY(!every.contains(QStringLiteral("ID")));
+        }
+
+        // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields and the
+        // hidden fields of each list are saved and restored; each list keeps its own marks.
+        // Claude reading: "Restaurar padrao" of a list shows its fields again.
+        void details_compact_columns_and_hidden_fields_are_saved_and_restored() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const QStringList hidden{"numero_ssa", "situacao"};
+            const QStringList compactHidden{"anomalia"};
+            const std::vector<std::string> savedHidden{"numero_ssa", "situacao"};
+            const std::vector<std::string> savedCompactHidden{"anomalia"};
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QSignalSpy hiddenChanged(
+                    ui, &ssa::presentation::UiSettingsViewModel::detailsHiddenFieldsChanged);
+                QSignalSpy compactHiddenChanged(
+                    ui, &ssa::presentation::UiSettingsViewModel::detailsCompactHiddenFieldsChanged);
+                QCOMPARE(ui->detailsCompactColumns(), 0);
+                QVERIFY(ui->detailsHiddenFields().isEmpty());
+                QVERIFY(ui->detailsCompactHiddenFields().isEmpty());
+
+                // Unknown fields, the row id, columns other than 2 or 3 and changes that change
+                // nothing save nothing.
+                ui->setDetailsFieldShown("removed_field", false);
+                ui->setDetailsFieldShown("id", false);
+                ui->setDetailsFieldShown("situacao", true);
+                ui->showAllDetailsFields();
+                ui->setDetailsCompactColumns(4);
+                ui->setDetailsCompactColumns(1);
+                QCOMPARE(hiddenChanged.count(), 0);
+                QCOMPARE(ui->detailsCompactColumns(), 0);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                // Catalog order (numero_ssa first), not click order; the order of the fields
+                // does not change.
+                ui->setDetailsFieldShown("situacao", false);
+                ui->setDetailsFieldShown("numero_ssa", false);
+                ui->setDetailsCompactFieldShown("anomalia", false);
+                ui->setDetailsCompactColumns(3);
+                QCOMPARE(ui->detailsHiddenFields(), hidden);
+                QCOMPARE(ui->detailsCompactHiddenFields(), compactHidden);
+                QCOMPARE(hiddenChanged.count(), 2);
+                QCOMPARE(compactHiddenChanged.count(), 1);
+                QCOMPARE(ui->detailsCompactColumns(), 3);
+                QCOMPARE(ui->detailsFieldOrder()->order(),
+                         ssa::domain::ColumnCatalog::defaultDetailsFieldKeys());
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsCompactColumns, 3, 1000);
+                QCOMPARE(preferences->snapshot().detailsHiddenFields, savedHidden);
+                QCOMPARE(preferences->snapshot().detailsCompactHiddenFields, savedCompactHidden);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            auto* ui = restored.ui();
+            QCOMPARE(ui->property("detailsCompactColumns").toInt(), 3);
+            QCOMPARE(ui->property("detailsHiddenFields").toStringList(), hidden);
+            QCOMPARE(ui->property("detailsCompactHiddenFields").toStringList(), compactHidden);
+
+            // The reset of a list shows its fields again and leaves the other list alone.
+            ui->resetDetailsFieldOrder();
+            QVERIFY(ui->detailsHiddenFields().isEmpty());
+            QCOMPARE(ui->detailsCompactHiddenFields(), compactHidden);
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().detailsHiddenFields.empty(), 1000);
+            QCOMPARE(preferences->snapshot().detailsCompactHiddenFields, savedCompactHidden);
+            ui->resetDetailsCompactFieldOrder();
+            QVERIFY(ui->detailsCompactHiddenFields().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().detailsCompactHiddenFields.empty(),
+                                     1000);
+            QCOMPARE(preferences->snapshot().detailsCompactColumns, 3);
+        }
+
+        // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields and the
+        // hidden fields. Claude choice 2026-12-08, not asked to the owner: they live in the
+        // details section, so "Descartar" of Preferencias gives them back and "Aplicar" keeps
+        // them.
+        void options_edit_discard_gives_back_the_compact_columns_and_the_hidden_fields() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::ports::UserPreferencesSnapshot initial;
+            initial.detailsCompactColumns = 3;
+            initial.detailsHiddenFields = {"situacao"};
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* ui = model.ui();
+            const QStringList hidden{"situacao"};
+            const QStringList compactHidden{"anomalia"};
+            QCOMPARE(ui->detailsCompactColumns(), 3);
+            QCOMPARE(ui->detailsHiddenFields(), hidden);
+
+            flow->beginOptionsEdit();
+            ui->setDetailsCompactColumns(2);
+            ui->showAllDetailsFields();
+            ui->setDetailsCompactFieldShown("anomalia", false);
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->detailsCompactColumns(), 3);
+            QCOMPARE(ui->detailsHiddenFields(), hidden);
+            QVERIFY(ui->detailsCompactHiddenFields().isEmpty());
+
+            flow->beginOptionsEdit();
+            ui->setDetailsCompactColumns(2);
+            ui->setDetailsCompactFieldShown("anomalia", false);
+            flow->applyOptionsEdit();
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->detailsCompactColumns(), 2);
+            QCOMPARE(ui->detailsCompactHiddenFields(), compactHidden);
+            QCOMPARE(ui->detailsHiddenFields(), hidden);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().detailsCompactColumns, 2, 1000);
         }
     };
 

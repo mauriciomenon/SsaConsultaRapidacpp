@@ -12,7 +12,7 @@ Item {
     width: 900
     height: 560
 
-    readonly property var titles: ["Campos", "Linha do tempo", "Transicoes"]
+    readonly property var titles: ["Campos", "Linha do tempo", "Transições"]
     readonly property var barNames: ["barFieldsTab", "barTimelineTab", "barTransitionsTab"]
     readonly property var panelNames: ["detailsFieldsTab", "detailsTimelineTab", "detailsTransitionsTab"]
 
@@ -109,14 +109,17 @@ Item {
             tryVerify(() => !isPolishScheduled(bar));
             compare(bar.spacing, Theme.tabSpacing);
             let previous = null;
+            // Owner 2026-12-09 ("DE NOVO VOCE CRIOU ABAS COM TAMANHOS DIFERENTES"): every tab of
+            // a bar takes the width of the widest title (was: each the width of its own title).
+            const widest = Math.ceil(Math.max(bar.itemAt(0).implicitWidth, bar.itemAt(1).implicitWidth, bar.itemAt(2).implicitWidth));
             for (let index = 0; index < 3; ++index) {
                 const tab = findChild(bar, scene.barNames[index]);
                 verify(tab !== null, scene.barNames[index]);
                 verify(bar.itemAt(index) === tab, tab.text);
                 compare(tab.text, scene.titles[index]);
                 compare(tab.height, Theme.tabHeight);
-                // Each tab takes the width of its title, as in a browser.
-                compare(tab.width, tab.implicitWidth);
+                compare(tab.width, widest, tab.text);
+                verify(tab.contentItem.implicitWidth <= tab.contentItem.width, tab.text);
                 const at = tab.mapToItem(bar, 0, 0);
                 if (previous !== null) {
                     const before = previous.mapToItem(bar, 0, 0);

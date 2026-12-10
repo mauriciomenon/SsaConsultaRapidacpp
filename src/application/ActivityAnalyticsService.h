@@ -52,6 +52,9 @@ namespace ssa::application {
         [[nodiscard]] domain::AnalyticsDimensionValues
         dimensionValues(const domain::AnalyticsRequest& request,
                         const std::stop_token& stopToken = {}) const;
+        [[nodiscard]] std::vector<domain::AnalyticsPoint>
+        personAreas(const domain::AnalyticsRequest& request,
+                    const std::stop_token& stopToken = {}) const;
         [[nodiscard]] std::vector<domain::AnalyticsMetricAvailability>
         availability(const std::stop_token& stopToken = {}) const;
         [[nodiscard]] std::optional<int>

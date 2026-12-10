@@ -388,6 +388,49 @@ namespace ssa::infra::sqlite {
             return values;
         }
 
+        std::vector<domain::AnalyticsPoint>
+        readPersonAreas(sqlite3* db, const query::SqlQuery& query, const std::stop_token& stopToken,
+                        const std::atomic_bool* busyCancellationObserved) {
+            std::vector<domain::AnalyticsPoint> areas;
+            SqliteStatement statement(db, query.sql, busyCancellationObserved);
+            bindQuery(statement, query);
+            while (statement.step()) {
+                throwIfCanceled(stopToken);
+                requireColumnCount(statement, 3, "analytics person area query");
+                auto& area = areas.emplace_back();
+                area.division = statement.columnText(0);
+                area.sector = statement.columnText(1);
+                area.person = statement.columnText(2);
+            }
+            throwIfCanceled(stopToken);
+            return areas;
+        }
+
+        // The dimension values and the person areas: one read transaction with the analytics
+        // sidecar, refused for a stock metric while its projection is not there.
+        template <typename Read>
+        auto readDimensions(const std::filesystem::path& dbPath,
+                            const domain::AnalyticsRequest& request,
+                            const std::stop_token& stopToken, const Read& read) {
+            SqliteConnection connection(dbPath);
+            SqliteBusyHandler busy(connection.handle(), stopToken);
+            SqliteProgressHandler progress(connection.handle(), stopToken);
+            SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                             busy.cancellationObserved());
+            SqliteReadTransaction transaction(connection.handle(), stopToken,
+                                              busy.cancellationObserved());
+            if (!isEventMetric(request.metric)) {
+                const auto state =
+                    projectionState(connection.handle(), busy.cancellationObserved());
+                if (!state.available) {
+                    throwInvalidAnalyticsData(state.reason);
+                }
+            }
+            auto result = read(connection.handle(), busy.cancellationObserved());
+            transaction.commit();
+            return result;
+        }
+
         std::vector<domain::AnalyticsMetricAvailability> emptyAvailability() {
             std::vector<domain::AnalyticsMetricAvailability> result;
             result.reserve(kAllMetrics.size());
@@ -517,34 +560,30 @@ namespace ssa::infra::sqlite {
     domain::AnalyticsDimensionValues
     SqliteSsaAnalyticsPort::dimensionValues(const domain::AnalyticsRequest& request,
                                             const std::stop_token stopToken) const {
-        const bool eventMetric = isEventMetric(request.metric);
         const auto queries = queryBuilder_.buildDimensionValues(request);
         throwIfCanceled(stopToken);
+        return readDimensions(
+            dbPath_, request, stopToken, [&](sqlite3* db, const std::atomic_bool* busy) {
+                return domain::AnalyticsDimensionValues{
+                    .divisions = readDimensionValues(db, queries.divisions, stopToken, busy),
+                    .sectors = readDimensionValues(db, queries.sectors, stopToken, busy),
+                    .people = readDimensionValues(db, queries.people, stopToken, busy),
+                };
+            });
+    }
 
-        SqliteConnection connection(dbPath_);
-        SqliteBusyHandler busy(connection.handle(), stopToken);
-        SqliteProgressHandler progress(connection.handle(), stopToken);
-        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
-                                                         busy.cancellationObserved());
-        SqliteReadTransaction transaction(connection.handle(), stopToken,
-                                          busy.cancellationObserved());
-        if (!eventMetric) {
-            const auto state = projectionState(connection.handle(), busy.cancellationObserved());
-            if (!state.available) {
-                throwInvalidAnalyticsData(state.reason);
-            }
+    std::vector<domain::AnalyticsPoint>
+    SqliteSsaAnalyticsPort::personAreas(const domain::AnalyticsRequest& request,
+                                        const std::stop_token stopToken) const {
+        const auto query = queryBuilder_.buildPersonAreas(request);
+        throwIfCanceled(stopToken);
+        if (query.sql.empty()) {
+            return {};
         }
-
-        domain::AnalyticsDimensionValues result{
-            .divisions = readDimensionValues(connection.handle(), queries.divisions, stopToken,
-                                             busy.cancellationObserved()),
-            .sectors = readDimensionValues(connection.handle(), queries.sectors, stopToken,
-                                           busy.cancellationObserved()),
-            .people = readDimensionValues(connection.handle(), queries.people, stopToken,
-                                          busy.cancellationObserved()),
-        };
-        transaction.commit();
-        return result;
+        return readDimensions(dbPath_, request, stopToken,
+                              [&](sqlite3* db, const std::atomic_bool* busy) {
+                                  return readPersonAreas(db, query, stopToken, busy);
+                              });
     }
 
     std::vector<domain::AnalyticsMetricAvailability>
@@ -614,7 +653,12 @@ namespace ssa::infra::sqlite {
         SqliteProgressHandler progress(connection.handle(), stopToken);
         SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
                                                          busy.cancellationObserved());
-        SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
+        // Owner 2026-12-09: analytics locked at startup, third time (same pattern). Only the
+        // sidecar is written: deferred, the COMMIT no longer needs the exclusive lock on the main
+        // database, which every list and count reads. The write lock above keeps other writers
+        // out.
+        SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved(),
+                                           SqliteWriteBegin::Deferred);
         const auto state = projectionState(connection.handle(), busy.cancellationObserved());
         if (!state.available) {
             throwAnalyticsSettingsWriteError(state.reason);

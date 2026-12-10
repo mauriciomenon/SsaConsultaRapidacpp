@@ -1,5 +1,276 @@
 # Status Da Rodada
 
+## Branch `pos-pr15` - 2026-12-08 18h10 (Lote 1 + Lote 2: reversao do texto nativo, Opcao A P155, rascunho de Preferencias e linha do tempo)
+
+- Dono confirmou explicitamente `reverter` o texto nativo exclusivo do Windows em
+  `app/desktop/main.cpp` e executar Lote 1 + Lote 2 com Opcao A no P155.
+- Lote 1:
+  - Revertido `QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering)` e o
+    `#include <QQuickWindow>` em `app/desktop/main.cpp` (Windows, Linux e macOS iguais no default
+    do Qt).
+  - Opcao A P155: mantida a medida por `Text` oculto em `FilterNameBox.qml` e `FilterPanel.qml`
+    (com `textFormat: Text.PlainText`), revertido o binding inerte de `AppSpinBox.qml`, reforcado
+    `tst_AdvancedFilterLines.qml` (exige nome inteiro sem corte na largura do `Text` desenhado) e
+    adicionada checagem de `!truncated` em `"Campos..."` no `HelpAboutQmlTest.cpp`.
+  - Reescritos os 13 rotulos `"Owner 2026-12-07"` parciais/errados em codigo e testes (separando o
+    pedido do dono da escolha de implementacao) e atualizados `gui-behavior.md`, `CHANGELOG.md` e
+    `RECOVERY_BACKLOG.md` (P154/P155).
+    [correcao 2026-12-09: "escolha de implementacao" acima = escolha do agente (Claude), nao do
+    dono, sem resposta dele; fonte:
+    .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:203 (R04)]
+- Lote 2:
+  - Preferencias: suprimida a gravacao em disco enquanto `editStart_` estiver aberto
+    (`requestSaveFromSignal`, `applySections`); `applyOptionsEdit()` persiste quando ha mudanca;
+    `buildFinalPreferencesSnapshot()` protege o encerramento (`MainViewModel::requestShutdown`) e
+    `saveAllAsUserDefault()` contra gravar rascunho nao aplicado. Dois slots antigos de
+    `HelpAboutQmlTest.cpp` (`L917`, `L1538-1539`, de 2026-12-03, que esperavam gravacao imediata
+    antes de "Aplicar") atualizados para clicar em `preferencesApply` antes de conferir o snapshot
+    gravado (sem afrouxar assercoes); novo slot
+    `options_edit_draft_waits_for_apply_and_shutdown_keeps_opening_state`.
+  - `SsaTimelineViewModel::running()` agora inclui `windows_` e `createForWindow()` repassa
+    `runningChanged` (inclusive na destruicao da janela solta); novo slot
+    `shutdown_waits_for_the_timeline_of_a_details_window_and_discards_its_late_result`.
+  - `ColumnFilterPanel.qml` zera `revealedKey` quando a coluna volta a `hiddenColumns` (teste novo
+    em `tst_ColumnFilterLines.qml`).
+  - `StatusPill.qml` zera `slowTimer.elapsed` ao encerrar a carga (teste lenta -> rapida e
+    `cleanup()` em `tst_StatusPill.qml`).
+  - `ActivityAnalyticsWindowQmlTest.cpp:1987` passou a verificar tambem a 4a caixa
+    (`analyticsHideZeroSeries`).
+  - Docs atualizados: `README.md`, `docs/contracts/preferences-schema.md`,
+    `docs/contracts/gui-behavior.md:49` (SAM no macOS conforme `CMakeLists.txt` e P136),
+    `RECOVERY_BACKLOG.md` (item 1, colunas da tabela P148, P154 "sem salto de tamanho" corrigido
+    para PARCIAL) e comentario obsoleto em `FrozenSearchQmlTest.cpp:679`. Os 8 PNGs antigos de
+    testes foram mantidos intactos.
+- Validacao dev: build incremental 131/131, `all_qmllint` exit 0, `clang-format` exit 0,
+  `qmlformat` 0 diffs, `semgrep` 0 achados, `detect-secrets` exit 0, `gitleaks` 0 vazamentos,
+  `trufflehog` 0 segredos; suite completa dev 554/554 (553/554 na 1a passada + `ssa_qml_help_about_tests`
+  1/1 em 166,01 s apos atualizar os 2 slots antigos de Preferencias; os 4 testes pulados habituais).
+- Proximo: pacote portatil Release (com testes) aberto na copia do banco para conferir "Campos..."
+  e "Descricao SSA", copia para `binarios_recentes` e espera de autorizacao de push.
+
+## Branch `pos-pr15` - 2026-12-07 23h07 (correcoes de rotulo e fechamento)
+
+- Publicado pelo dono as 22h55: `672b1f50` no GitLab e no GitHub (conferido com `git ls-remote`).
+- Depois do push, so comentarios e docs: `9505ae4a` e `5f2df60c` tiram o "Owner" de decisoes
+  minhas e dos revisores e trocam a referencia errada "P151 6" por "P154 6" (detalhe no topo do
+  `RECOVERY_BACKLOG.md`, bloco "CORRECOES 2026-12-07 23h07"). clang-format e qmlformat limpos,
+  gitleaks limpo nos arquivos; sem build (comentarios).
+- Temporarios da sessao movidos para `.clawness/work/sessao-2026-12-07/` com manifesto; transcricao
+  do dialogo (pedido do dono) no mesmo lugar, fora do Git.
+- Working tree: so a tentativa do P155 (4 QML e uma linha do CHANGELOG), esperando o dono.
+
+## Branch `pos-pr15` - 2026-12-07 22h40 (fechamento da sessao; hora corrigida de 22h42, escrita sem ler o relogio)
+
+- Texto nativo: a resposta do dono ao item 1 do questionario foi "(sem resposta) | obs:
+  qtrendering e native rendering tem resultados similares e ambos sao opcoes validas. verifique
+  como ficaria a situacao no linux e mac antes de tomar a decisao". O texto nativo so no Windows
+  do `adf72d9e` foi decisao minha, escrita como do dono (linha P154, `gui-behavior.md:227`,
+  comentario de `main.cpp:59`); causou o P155. Correcao registrada na linha P154 do backlog.
+- P155: tentativa de correcao no working tree (Text oculto no lugar da TextMetrics em
+  `FilterPanel.qml` e `FilterNameBox.qml`, `renderType` no `AppSpinBox.qml`, teste novo visto
+  falhando com a medida antiga). Suite completa 554/554 (21h47 a 21h54, 438,6 s). Sem commit:
+  espera o dono ("reverter" o nativo; Opcao A ou B).
+- Revisao externa rodada 4 (so leitura, `.clawness/work/review_2026-12-07/*4_texto.*`): omp e
+  opencode recomendam reverter o nativo; agy sem analise. Auditoria externa do dono (agy, sessao
+  separada) com achados no P154, em conferencia por subagente.
+- Pendencias e commits desde 2026-12-06: topo do `RECOVERY_BACKLOG.md` e do `.clawness/handoff.md`.
+- Push: 4 commits locais sem push (o modo automatico negou o `git push` as 21h19).
+
+## Branch `pos-pr15` - 2026-12-07 21h18 (lote de codigo do P151, tempo do help_about, CI da PR 17)
+
+- Dono: "porque espera meu sim?" (lote P151 14, 10, 6 e 25), "f. sim" (A/B do tempo do
+  `ssa_qml_help_about_tests`) e "veja logo a mesa do ci da pr".
+- P151: cada teste novo visto falhando antes da correcao (detalhe na linha P151 do backlog):
+  `cancel_all_also_stops_the_timeline_of_a_details_window` (antes `stopRequested` falso),
+  `test_series_past_the_palette_get_a_color_of_their_own` (antes a serie 12 repetia a cor da 0),
+  `filter_applied_during_the_typing_pause_is_not_applied_again` (antes `currentRow` -1). O item 6
+  da triagem dizia "a mesma consulta roda duas vezes": errado, o cache de paginas responde; o
+  defeito real era a tabela republicada e a selecao perdida. Item 25: nota de correcao em
+  `docs/development/build-run-test.md` (por leitura, sem Mac). Nenhum teste antigo alterado.
+- Tempo do help_about: o binario do `adf72d9e` rodou sozinho em 176,6 s as 20h5x; as 18h o mesmo
+  binario levou 256 s, entao a diferenca era a carga da maquina naquela hora (as 20h51 o
+  `FileSearch.Gui`, programa do dono aberto as 16h19, gastava um nucleo inteiro; as 21h12 estava
+  parado). A/B no mesmo clone (`git checkout df86726a`, so o alvo do teste, depois volta ao
+  `pos-pr15`): antes do P154 180,4 s, com o P154 176,3 s, nenhum slot mais de 0,23 s mais lento.
+  No CI Windows o teste foi de 151 s (`6cd10022`, 28 slots) para 235 s (`915292c4`, 36 slots,
+  2026-12-04) e depois oscila de 211 a 379 s com o codigo quase igual; Linux e macOS 23-34 s.
+  O "historico 151-178 s" do registro das 18h50 era so local; o CI ja estava acima disso desde
+  2026-12-04.
+- CI da PR 17 (run 47927159954, `adf72d9e`): 21 verdes; `windows` falhou so no
+  `ssa_qml_advanced_popup_tests` (sem saida, codigo 1, rerun direto 33/33), o mesmo sintoma do
+  P22 (acrescentado la). O run anterior (`df86726a`) teve o `macos-sam-tabs` cancelado; o
+  relatorio das 18h50 nao leu nenhum dos dois.
+- Backups do `CMakeLists.txt` conferidos pelo hash do Git contra a versao de antes de cada mudanca:
+  P154 (`20261207_154710`), P153 (`CMakeLists.txt.20261207-004117.bak`), `bf49f6a6`, `915292c4`,
+  `4a2aa6f1`, `e461895e`, `feb9b7f8` batem; sem backup: as duas trocas de versao (`a83884c1`,
+  `710ea5bc`).
+- Validacao: compilacao completa saida 0; suite completa 554/554 em 415 s (21h10 a 21h17).
+  clang-format, qmlformat, clang-tidy (2 avisos em linhas antigas: `SearchViewModel.cpp:14` de
+  `6882dd05`, `SsaTimelineViewModel.cpp:27` de `5768382e`), cppcheck, Semgrep, detect-secrets,
+  trufflehog e gitleaks limpos.
+- Falha admitida: horarios inventados de novo nas notas do chat (escrevi ate [22:11] com o
+  relogio em 21:10) e "22h" no backlog, corrigido para 21h10.
+- 21h26: commit local `fffe7f7b` (autor e committer noreply, gitleaks no intervalo limpo). O push
+  foi negado pelo classificador do modo automatico as 21h19: nada publicado ainda. Os 3 testes
+  novos sao slots e funcoes dentro de executaveis que ja existiam, por isso a suite continua com
+  554 entradas. Lista integrada das pendencias abertas no topo do `RECOVERY_BACKLOG.md` (pedido do
+  dono, 21h). Pacote portatil em compilacao.
+- 21h32: pacote `fffe7f7b` com saida 0 (576 s). Portatil aberto na copia do banco (janela real,
+  saida 0 em 23 s): tabela com 1283/104411 SSAs; log so com o aviso antigo do MenuBar (P150 (i));
+  JSON de opcoes gravado abre e tem `schema_version` 14. Copiado para `binarios_recentes`,
+  SHA-256 5B5C180F...5E83EE. A foto mostrou REGRESSAO do P154 (texto nativo): "Campos..." cortado
+  em "Camp..."; registrada como P155, sem correcao ainda.
+
+## Branch `pos-pr15` - 2026-12-07 18h50 (questionario do dono, P154, com revisoes externas)
+
+- Pedido: as 6 respostas do questionario de aparencia (linha P154 do backlog) e as regras gerais
+  (sem salto de tamanho; carga so depois de ~1 s). Dono: "cuidado com retrocessos chame modelos
+  externos para revisar" e revisao de tudo desde ontem por agy, omp e pi.
+- Revisoes so leitura, por brief de relato e plano (saidas em `.clawness/work/review_2026-12-07/`,
+  fora do Git): rodada 2 agy, omp e opencode (codex sem cota ate 10/12); rodada 3 de conformidade
+  agy, omp e pi. Triagem na linha P154: corrigidos, rejeitados com o motivo e pontos (a)-(e).
+- Testes antigos alterados, todos forcados pelo pedido e comentados: construtor de graficos
+  (`custom whole-period sector-person breakdown groups people as series`: Bia 0.0 vira lacuna;
+  `custom charts preserve explicitly selected zero-value combinations` e `selected unassigned
+  sector keeps the full sentinel division`: so ganham a lista de areas, resultado igual); slot
+  `customSeriesOmitsEmptyPersonCombinationsUnlessAsked` (areas no falso); slot da janela que usa
+  `hideZeroSeries` no lugar de `hideZeroCategories`; `tst_PreferencesWindow.qml`
+  (`test_each_section_row_calls_its_own_section` e `test_user_default_button_follows_the_saved_default`
+  viraram os testes do rodape); registro do IconButton em `ActivityAnalyticsQmlTest.cpp`; falsos
+  de porta com `personAreas`; linha que gravava `column_filter_selector.png` no build
+  (`HelpAboutQmlTest.cpp`, do `5376d269`) removida.
+- Validacao (Windows, `build\w\amd64\msvc\msvc22\dev`): compilacao saida 0; suite completa
+  554/554 em 619 s (4 pulados de ambiente, os mesmos 4 da suite de 16h43); depois dela so mudou a forma de montar
+  a chave da pessoa no grafico e de ler as areas (aviso do clang-tidy), com recompilacao e os 64
+  testes de analises verdes. clang-format, qmlformat (15 QML), qmllint 0 aviso, clang-tidy sem
+  aviso novo (11 antigos), cppcheck, Semgrep, gitleaks, detect-secrets e trufflehog limpos.
+- Tempo: `ssa_qml_help_about_tests` 284 s na suite e 256 s sozinho (limite 540 s; historico
+  151-178 s). Entre as suites de 16h43 e 18h31 todos os QML ficaram 25-35% mais lentos
+  (frozen_search 71 -> 96 s), entao a causa nao foi isolada; o A/B contra o HEAD pede outra
+  compilacao. Abertura do programa real offscreen na copia do banco: 15 s (P153: 13 s).
+- Capturas offscreen com `QT_QPA_FONTDIR` (as de antes sairam com caixinhas):
+  `Downloads\Temp\pos_pr15_2026-12-06\capturas_2026-12-07\preferencias_fontes_*.png` (3 temas) e
+  `grafico_icones_*.png`. Pixels medidos no rodape: "Carregar padrao" desligado sem padrao salvo;
+  "Aplicar" ligado (no `ssa-dark` texto #A8C5DF sobre #3D4857).
+- Falhas admitidas: horarios estimados nas notas (2x), backup de 0 byte do `CMakeLists.txt`
+  deixado fora do Git, correcoes de revisor aplicadas sem aprovacao dedicada, e `filters_visible`
+  posto na secao Aparencia e desfeito por contrariar `docs/contracts/preferences-schema.md`.
+
+## Branch `pos-pr15` - 2026-12-07 09h55 (portatil 0.9.109, P150 e triagem do P151)
+
+- Dono (o caminho da pasta de binarios recentes seguido de "?????"): o portatil faltava. Pacote
+  `scripts\package-windows.ps1 -SkipTests` no `41ddd7f3` (a suite completa de 01h15 testou o mesmo
+  codigo; depois so mudou este arquivo): saida 0 em 965 s. Portatil
+  `ssa_consulta_rapida_cpp-0.9.109-41ddd7f3f0b4-windows-amd64-msvc.exe`, 122235776 bytes, SHA-256
+  `75621563E9BEDEF69E7620E2BFD8B006A7DD7FC7AD80C2B39C931CAF247955B9`. Aberto com janela numa copia
+  do banco (quick_check ok, 104411 linhas) e perfil limpo: saida 0 em 58 s (primeira extracao),
+  tabela carregada, log so com o aviso do MenuBar (P150 (i)). Copiado para a pasta de binarios
+  recentes do dono; perfil apagado com manifesto `manifesto_limpeza_perfil_pacote.txt`.
+- P150 e P151: resultado nas linhas do backlog (ATUALIZACAO 2026-12-07 09h55). Questionario de
+  aparencia com 6 escolhas (letras, botoes do grafico, aba Aparencia, tema em dois lugares,
+  janela de detalhes, texto de uma opcao) aberto no navegador do dono, fora do Git.
+
+## Branch `pos-pr15` - 2026-12-07 09h10 (P153: compilacao completa e verificacao visual)
+
+- Dono: "compile e verifique visualmente". `9404e231` ja publicado pelo dono (GitLab e GitHub).
+- Compilacao completa `build-windows.ps1 -Toolchain msvc`: saida 0 em 54 s, sem erro nem aviso;
+  `ssa_consulta_rapida.exe` das 09h07.
+- Programa real offscreen (sem janela; o dono estava na maquina) numa copia do banco e num perfil
+  temporario: abriu em 13 s, saida 0, 104411 SSAs, tema `ssa-dark`. Unico aviso no log: "QML
+  MenuBar: cannot insert menu: menu is null", o mesmo de antes do P153 (P150 (i)). O modo de captura
+  do programa nao abre aba do SAM: a aba foi vista pelos componentes reais no teste avulso.
+- Captura avulsa (componentes reais `SamTabBar` e `SamArea`, Qt WebEngine, pagina local), pixel da
+  pagina medido: `ssa-dark` escura (0,07) e, depois do botao, clara (1,00); `classico` clara (1,00)
+  e, depois do botao, escura (0,07); dica do botao "Pagina clara"/"Pagina escura" conforme o caso.
+  Globo 6 px depois da ultima aba, centrado na linha; contraste 10 px depois do zoom.
+- Pagina local com tabela, celulas coloridas e SVG: no escuro a tabela fica legivel, as cores de
+  situacao continuam distintas (verde, amarelo, vermelho escurecidos) e o Chromium clareia as
+  cores do SVG (verde e azul mais claros). Imagens do SAM podem mudar de tom no escuro; o botao de
+  contraste volta a pagina para clara.
+- Imagens: `Downloads\Temp\pos_pr15_2026-12-06\sam_p153_A..F_*.png`, `zoom_*.png` e
+  `app_p153_padrao.png`; perfil de teste apagado com manifesto `manifesto_limpeza_app_p153.txt`.
+- Nao verificado: o SAM real escuro (rede interna e login do dono).
+
+## Branch `pos-pr15` - 2026-12-07 01h15 (P153, navegador do SAM)
+
+- Dono: "sim" para os nomes do menu SAM e "compile quando tiver certa hestabilidade obtida". Uma
+  compilacao depois da edicao inteira (00h45, saida 0) e qmllint (saida 0); depois de corrigir o
+  globo, so o alvo do teste de ajuda e o qmllint de novo (saida 0).
+- Primeira rodada focada (5 programas com `-j 5`, 00h48): sam_tabs falhou no `test_9i` (o globo
+  num `Item` ficou fora do TabBar, que so dispoe `TabButton`; a captura mostrou a barra sem o
+  globo), help_about falhou na lista esperada do menu SAM (erro meu no teste: as trocas por
+  posicao apagavam o separador) e frozen_search estourou o TIMEOUT de 180 s com a maquina
+  carregada (sozinho: 69 s). Corrigidos os dois erros; sozinhos: sam_tabs 37/37, help_about
+  42/42 (215 s), frozen_search 15/15.
+- Suite completa `ctest -j 4 --output-on-failure --no-tests=error`: 551 de 551 em 362 s (01h09 a
+  01h15). clang-format, qmlformat, qmllint, semgrep (2 testes C++), detect-secrets e gitleaks
+  (15 arquivos) sem achado.
+- Captura offscreen (teste avulso fora do repositorio, imagens em
+  `Downloads\Temp\pos_pr15_2026-12-06\sam_p153_*.png`): pagina escura com o tema `ssa-dark`,
+  clara depois do botao de contraste; globo logo depois da ultima aba, no meio da linha das abas.
+- Nao verificado: o SAM real escurecido (precisa do login do dono).
+
+## Branch `pos-pr15` - 2026-12-07 00h30 (andamento, nada publicado)
+
+- A branch so existe no clone Windows: nem `origin/pos-pr15` (GitLab) nem `github/pos-pr15`.
+  Commits locais sobre `a83884c1` (tag `v0.9.108`): `710ea5bc` (inicio da 0.9.109), `83fd5883`
+  (P147 a), `3a1b19b4` (P150 n) e `5376d269` (P152, "Campos..." na aba "Por coluna"), mais o
+  commit destes registros. Push pedido pelo dono 2026-12-07 00h30 ("faz ja asap commit push").
+- Validacao do P152 (Windows MSVC dev, `build\w\amd64\msvc\msvc22\dev`): suite completa
+  `ctest -j 6 --output-on-failure --no-tests=error` 551 de 551 em 640 s (23h58 a 00h09); antes,
+  area 47/47 e preferencias 34/34. clang-format, qmlformat, qmllint, cppcheck, semgrep, clang-tidy
+  (`ColumnCatalog.cpp`, `UiSettingsViewModel.cpp`, `UserPreferencesJsonCodec.cpp`),
+  detect-secrets, gitleaks e trufflehog sem achado.
+- Depois da suite entrou uma linha de captura no slot `column_filter_selector_hides_a_line_and_saves_it`
+  (grava `column_filter_selector.png` na pasta do build, fora do Git): rebuild do alvo e os dois
+  slots dos seletores rodados de novo, 4 de 4 (com `initTestCase` e `cleanupTestCase`). Captura
+  offscreen conferida: "Campos..." no canto da faixa com margem, lista logo acima do botao, dentro
+  da janela, "Mostrar todos" no fim.
+- Teste existente alterado (forcado pelo pedido do dono): `tests/smoke/HelpAboutQmlTest.cpp`, fim do
+  slot `advanced_card_selector_opens_under_its_button_and_hides_a_card`, exigia o botao escondido na
+  aba "Por coluna"; agora exige o botao visivel.
+- Erros na tela do dono 2026-12-06 23h25: 4 caixas "System Error" das DLLs do Qt, do meu teste rodado
+  fora do ctest sem o Qt no PATH; fecharam ao parar o processo (PID meu); nenhuma ficou.
+- Navegador do SAM (P153): decisao do dono registrada no backlog; nada no codigo nesta janela.
+
+## Branch `pos-pr15` - 2026-12-05 00h56 (versao 0.9.109)
+
+- Aprovacao dedicada do dono (00h, pergunta so sobre a branch): "sim, pode, mas antes crie o
+  release e tag imediatamente. dai ao criar o branch ja trate como uma versao ... x.x.+1".
+- Criada da `master` em `a83884c1` (tag `v0.9.108`), no clone principal, sem worktree. O primeiro
+  commit sobe o `CMakeLists.txt` para 0.9.109; o `CHANGELOG.md` segue com "Nao publicado" vazio.
+- Escopo, na ordem: P147 (a) apagar `openSelectedSsa`; P150 (n) `PreferencesDialog.qml:61`
+  (`root.columnFlow`) mais teste; resto do P150; triagem do P151 com o dono.
+
+## Resultado do release 0.9.108 - 2026-12-05 00h55 (tag na `master`, so Windows 11 amd64, PUBLICADO)
+
+- Commit `a83884c1` (`release: 0.9.108`) publicado na `master` do GitLab e do GitHub as 00h16,
+  com a permissao do dono para o push. Tag anotada `v0.9.108` (objeto `9c5e3d09`), tagger humano
+  com e-mail noreply, mensagem sem atribuicao de ferramenta.
+- Pacote `scripts\package-windows.ps1 -Release -Version 0.9.108` no HEAD da tag (00h08 a 00h20):
+  saida 0, build limpo, suite Release 550 de 550 em 232.75 s (4 pulados por falta de dado real,
+  como antes), `tagged_release: True`, pasta
+  `dist\windows\amd64\msvc\releases\0.9.108-a83884c16343-windows-amd64-msvc`.
+- Portatil aberto com janela real numa copia do banco real (backup do SQLite, `quick_check` ok),
+  perfil isolado (`--project-root`, `--db`, `--config-dir`), sem app do dono aberto: saida 0 em
+  25 s, 1283 de 104411 SSAs, semana 202649, tabela, detalhes, filtros e indicadores carregados.
+  Unico aviso no log: "QML MenuBar: cannot insert menu: menu is null", ja registrado no P150 (i).
+- CI do GitHub no commit da tag: os 8 workflows com sucesso; `ci.yml` run 47471068476 com os 5
+  jobs verdes. O merge `4e28df95` tambem ficou com os 8 verdes.
+- Checagem de publicacao: os 31 commits de `v0.9.107..v0.9.108` tem autor e committer humanos com
+  e-mail noreply, 0 trailers; gitleaks no intervalo: 0 achados; zip, instalador e portatil
+  extraidos com 7-Zip (5168 arquivos, 1,27 GB) e lidos em ASCII e UTF-16LE atras de caminho com
+  nome de usuario, nome da maquina e e-mail: 0 ocorrencias (a mesma varredura acha um caso
+  plantado).
+- `gh release create v0.9.108 --verify-tag`, titulo "SSA Consulta Rapida 0.9.108": zip (171854547
+  bytes), instalador (122193647 bytes) e `SHA256SUMS`; digests do GitHub iguais ao `SHA256SUMS`
+  local. SHA-256 do zip: `1c1350d5d077220ad13dccbe5c9740062b46672acb8c9e995febad378ccd8f75`; do
+  instalador: `a7ac6522020b4fc823dbdf209e0de6194c2485966e17aa032d9007ada20ca80f`; do portatil
+  (nao vai ao GitHub): `e180cd20ddcd8797a976d921bed1cda7d974804ada1ea7e95661a4869b45e347`.
+- Texto do release: `docs/release-notes-v0.9.108.md` da tag mais um paragrafo "Atualizacao na
+  publicacao (2026-12-05)" com a suite Release, o CI e a abertura do portatil.
+- Portatil copiado para a pasta de binarios recentes do dono (fora do Git).
+
 ## Release 0.9.108 - 2026-12-05 (so Windows 11 amd64)
 
 - Ordem do dono (2026-12-05 00h, na pergunta da branch nova do pos-PR): "antes crie o release e
@@ -3479,3 +3750,5 @@ novas tambem devem ser publicadas e verificadas nos dois remotes.
 
 Este snapshot distingue implementacao local, commit, validacao local e prova
 externa. Execute novamente os comandos ao vivo antes de afirmar estado remoto.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

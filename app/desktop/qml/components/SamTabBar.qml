@@ -1,5 +1,6 @@
 // Browser-style tabs of the main window while SAM tabs are open (P126): "Consulta" (the search,
-// never closes) and one tab per SAM page with its close mark inside. Contract: gui-behavior.md.
+// never closes), one tab per SAM page with its close mark inside, and a globe that opens one more.
+// Contract: gui-behavior.md.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -97,6 +98,35 @@ TabBar {
             background: TabFace {
                 active: samTab.checked
                 hot: samTab.hovered
+            }
+        }
+    }
+
+    // Owner 2026-12-07 (P153): the SAM home in a new tab, after the last tab. A globe, because a
+    // "+" reads as the new search tab. A TabBar lays out only TabButtons, so the globe sits in one
+    // that is never checked (the SAM area owns the current tab) and keeps its own width.
+    TabButton {
+        objectName: "newSamTabSlot"
+        checkable: false
+        focusPolicy: Qt.NoFocus
+        width: implicitWidth
+        padding: 0
+        leftPadding: Theme.spacingSm
+        background: Item {}
+
+        contentItem: Item {
+            implicitWidth: newSamTabButton.implicitWidth
+            implicitHeight: newSamTabButton.implicitHeight
+
+            IconButton {
+                id: newSamTabButton
+                objectName: "newSamTabButton"
+                anchors.centerIn: parent
+                symbol: "globe"
+                small: true
+                hint: "Nova aba do SAM"
+                focusPolicy: Qt.NoFocus
+                onClicked: root.area.openTab(root.area.viewModel.homeUrl, null)
             }
         }
     }

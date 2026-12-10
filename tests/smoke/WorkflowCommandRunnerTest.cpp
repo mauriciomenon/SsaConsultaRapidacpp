@@ -439,13 +439,15 @@ namespace {
             for (const auto* key : {"inserted", "updated", "verified", "unchanged"}) {
                 QCOMPARE(row.value(QLatin1String(key)).toString(), QStringLiteral("-"));
             }
-            QVERIFY(row.value("detail").toString().contains(
-                QStringLiteral("123 ligacoes aceitas; 2 ligacoes descartadas")));
+            QVERIFY(row.value("detail").toString().contains(QStringLiteral(
+                "123 liga\u00E7\u00F5es aceitas; 2 liga\u00E7\u00F5es descartadas")));
             const auto issues = model.reportIssues().join(QLatin1Char('\n'));
             QCOMPARE(model.reportIssues().size(), 6);
-            QVERIFY(issues.contains(QStringLiteral("sheet_2.xlsx: cabecalho SSA nao reconhecido")));
-            QVERIFY(issues.contains(QStringLiteral("sheet_3.xlsx: colunas obrigatorias ausentes")));
-            QVERIFY(issues.contains(QStringLiteral("sheet_5.xlsx: nenhuma linha valida")));
+            QVERIFY(issues.contains(
+                QStringLiteral("sheet_2.xlsx: cabe\u00E7alho SSA n\u00E3o reconhecido")));
+            QVERIFY(issues.contains(
+                QStringLiteral("sheet_3.xlsx: colunas obrigat\u00F3rias ausentes")));
+            QVERIFY(issues.contains(QStringLiteral("sheet_5.xlsx: nenhuma linha v\u00E1lida")));
             // The cause sits on the failed file's line; the raw diagnostic stays out of the screen.
             QVERIFY2(issues.contains(QStringLiteral(
                          "sheet_4.xlsx: falha operacional: cannot read xlsx zip package")),
@@ -458,8 +460,8 @@ namespace {
             QVERIFY(!report.contains(QStringLiteral("KiB")));
             QVERIFY(!report.contains(QStringLiteral("MiB")));
             QVERIFY(report.contains(QStringLiteral("2026-11-02 14:00:00")));
-            QVERIFY(
-                report.contains(QStringLiteral("123 ligacoes aceitas; 2 ligacoes descartadas")));
+            QVERIFY(report.contains(QStringLiteral(
+                "123 liga\u00E7\u00F5es aceitas; 2 liga\u00E7\u00F5es descartadas")));
             const auto summaryRows = model.importSummaryRows();
             const auto readRows =
                 std::find_if(summaryRows.cbegin(), summaryRows.cend(), [](const QVariant& item) {
@@ -471,7 +473,8 @@ namespace {
             QCOMPARE(summaryRows.at(4).toMap().value("label").toString(),
                      QStringLiteral("Falharam"));
             QCOMPARE(summaryRows.at(4).toMap().value("value").toString(), QStringLiteral("0"));
-            // Key facts close the list, in the order the owner asked for; details come first.
+            // Key facts close the list, in an order said to be the owner's (no written owner
+            // source, audit G1/G2 2026-12-08); details come first.
             const QStringList keyLabels{
                 QStringLiteral("Total de SSAs"),        QStringLiteral("SSAs atualizadas"),
                 QStringLiteral("SSAs novas"),           QStringLiteral("SSAs no banco antes"),
@@ -538,13 +541,14 @@ namespace {
             const auto rows = model.importSummaryRows();
             QVERIFY(rows.size() >= 2);
             const auto derivations = rows.at(rows.size() - 2).toMap();
-            QCOMPARE(derivations.value("label").toString(), QStringLiteral("Derivacoes ativas"));
+            QCOMPARE(derivations.value("label").toString(),
+                     QStringLiteral("Deriva\u00E7\u00F5es ativas"));
             QCOMPARE(derivations.value("value").toString(), QStringLiteral("21.719"));
             QVERIFY(derivations.value("key").toBool());
             QCOMPARE(rows.back().toMap().value("label").toString(), QStringLiteral("Tempo total"));
             QCOMPARE(model.fileReportRows().size(), 1);
             QVERIFY(model.fileReportRows().front().toMap().value("detail").toString().contains(
-                QStringLiteral("333 ligacoes aceitas")));
+                QStringLiteral("333 liga\u00E7\u00F5es aceitas")));
         }
 
         void destructor_requests_stop_without_callback() {

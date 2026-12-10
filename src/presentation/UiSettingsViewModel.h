@@ -1,6 +1,8 @@
 // UiSettingsViewModel: interface settings for QML (theme, density, font size, main layout,
-// details panel visibility and width, order of the details fields in the standard and compact
-// views, hidden advanced filter cards), read from and written to the preferences snapshot.
+// details panel visibility and width, order and hidden fields of the details in the standard and
+// compact views, columns of the compact one, hidden advanced filter cards, page, zoom and column
+// width of the SAM browser, choices of the Analises window), read from and written to the
+// preferences snapshot.
 #pragma once
 
 #include "ports/IUserPreferencesStore.h"
@@ -12,7 +14,9 @@
 #include <QString>
 #include <QStringList>
 #include <QTimer>
+#include <QVariantMap>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -38,6 +42,10 @@ namespace ssa::presentation {
                        setDetailsRelationsBelow NOTIFY detailsOptionsChanged)
         Q_PROPERTY(bool detailsCompactFields READ detailsCompactFields WRITE setDetailsCompactFields
                        NOTIFY detailsOptionsChanged)
+        // Owner 2026-12-08 (questionnaire 11): columns of the compact "Campos" grid, 2 or 3; 0
+        // lets the panel width choose. Any other value is taken as 0.
+        Q_PROPERTY(int detailsCompactColumns READ detailsCompactColumns WRITE
+                       setDetailsCompactColumns NOTIFY detailsOptionsChanged)
         Q_PROPERTY(int detailsPanelWidth READ detailsPanelWidth WRITE setDetailsPanelWidth NOTIFY
                        detailsPanelWidthChanged)
         // Share of the window for the details (1..50); 0 keeps the fixed detailsPanelWidth.
@@ -65,6 +73,23 @@ namespace ssa::presentation {
                        bottomPaneOptionsChanged)
         Q_PROPERTY(int bottomPaneHeight READ bottomPaneHeight WRITE setBottomPaneHeight NOTIFY
                        bottomPaneOptionsChanged)
+        // Owner 2026-12-08 (items 17 and 19): the page of the SAM browser ("theme" follows the
+        // theme of the program, "light" or "dark"), its zoom in percent and the width of the SAM
+        // column of the main window (0: half of the window, Claude recommendation, no owner answer
+        // on it). Saved whether changed in Preferencias or on screen (the SAM bar, the zoom keys,
+        // a drag of the column).
+        Q_PROPERTY(QString samPageMode READ samPageMode WRITE setSamPageMode NOTIFY
+                       samBrowserOptionsChanged)
+        Q_PROPERTY(int samZoomPercent READ samZoomPercent WRITE setSamZoomPercent NOTIFY
+                       samBrowserOptionsChanged)
+        Q_PROPERTY(int samColumnWidth READ samColumnWidth WRITE setSamColumnWidth NOTIFY
+                       samBrowserOptionsChanged)
+        // The limits of the two numbers, for the screens.
+        Q_PROPERTY(int samMinimumZoomPercent READ samMinimumZoomPercent CONSTANT)
+        Q_PROPERTY(int samMaximumZoomPercent READ samMaximumZoomPercent CONSTANT)
+        Q_PROPERTY(int samDefaultZoomPercent READ samDefaultZoomPercent CONSTANT)
+        Q_PROPERTY(int samMinimumColumnWidth READ samMinimumColumnWidth CONSTANT)
+        Q_PROPERTY(int samMaximumColumnWidth READ samMaximumColumnWidth CONSTANT)
         Q_PROPERTY(DetailsFieldOrderModel* detailsFieldOrder READ detailsFieldOrder CONSTANT)
         // Owner 2026-12-03 (A26): the field order of the compact "Campos" grid, apart from the
         // standard one.
@@ -73,6 +98,23 @@ namespace ssa::presentation {
         // Advanced filter cards the user chose not to show, for every search tab.
         Q_PROPERTY(QStringList advancedFilterHiddenCards READ advancedFilterHiddenCards NOTIFY
                        advancedFilterHiddenCardsChanged)
+        // Owner 2026-12-06: the same for the lines of the per-column filters.
+        Q_PROPERTY(QStringList columnFilterHiddenColumns READ columnFilterHiddenColumns NOTIFY
+                       columnFilterHiddenColumnsChanged)
+        // Owner 2026-12-08 (questionnaire 15): details fields unchecked in the standard list and
+        // in the compact one. Claude reading: apart from the order, so hiding a field never moves
+        // it.
+        Q_PROPERTY(QStringList detailsHiddenFields READ detailsHiddenFields NOTIFY
+                       detailsHiddenFieldsChanged)
+        Q_PROPERTY(QStringList detailsCompactHiddenFields READ detailsCompactHiddenFields NOTIFY
+                       detailsCompactHiddenFieldsChanged)
+        // Owner 2026-12-08 (items 18, 19): the choices of the Analises window by key of
+        // ports::kAnalyticsOptions; changed in the window or in Preferencias, and saved.
+        Q_PROPERTY(
+            QVariantMap analyticsOptions READ analyticsOptions NOTIFY analyticsOptionsChanged)
+        // Owner 2026-12-09: the themes of the user by name, each {base, colors}; a theme of the
+        // program is never overwritten.
+        Q_PROPERTY(QVariantMap userThemes READ userThemes NOTIFY userThemesChanged)
 
       public:
         explicit UiSettingsViewModel(QObject* parent = nullptr);
@@ -111,6 +153,10 @@ namespace ssa::presentation {
         void setDetailsCompactFields(bool value) {
             updateDetailsOption(detailsCompactFields_, value);
         }
+        [[nodiscard]] int detailsCompactColumns() const {
+            return detailsCompactColumns_;
+        }
+        void setDetailsCompactColumns(int value);
         [[nodiscard]] int detailsPanelWidth() const;
         void setDetailsPanelWidth(int value);
         [[nodiscard]] int detailsPanelWidthPercent() const;
@@ -132,11 +178,40 @@ namespace ssa::presentation {
             return bottomPaneHeight_;
         }
         void setBottomPaneHeight(int value);
+        [[nodiscard]] QString samPageMode() const {
+            return samPageMode_;
+        }
+        void setSamPageMode(const QString& value);
+        [[nodiscard]] int samZoomPercent() const {
+            return samZoomPercent_;
+        }
+        void setSamZoomPercent(int value);
+        [[nodiscard]] int samColumnWidth() const {
+            return samColumnWidth_;
+        }
+        void setSamColumnWidth(int value);
+        [[nodiscard]] static int samMinimumZoomPercent() {
+            return ports::kMinSamZoomPercent;
+        }
+        [[nodiscard]] static int samMaximumZoomPercent() {
+            return ports::kMaxSamZoomPercent;
+        }
+        // Owner 2026-12-09: the zoom the SAM tabs open at and go back to (Ctrl+0).
+        [[nodiscard]] static int samDefaultZoomPercent() {
+            return ports::kDefaultSamZoomPercent;
+        }
+        [[nodiscard]] static int samMinimumColumnWidth() {
+            return ports::kMinSamColumnWidth;
+        }
+        [[nodiscard]] static int samMaximumColumnWidth() {
+            return ports::kMaxSamColumnWidth;
+        }
         [[nodiscard]] DetailsFieldOrderModel* detailsFieldOrder();
         [[nodiscard]] DetailsFieldOrderModel* detailsCompactFieldOrder() {
             return &detailsCompactFieldOrder_;
         }
-        // Rows of detailsFieldOrder; every change is saved with the preferences.
+        // Rows of detailsFieldOrder; every change is saved with the preferences. The reset brings
+        // back the default order and shows every field of the list again.
         Q_INVOKABLE void moveDetailsField(int fromRow, int toRow);
         Q_INVOKABLE void includeDetailsField(int row);
         Q_INVOKABLE void resetDetailsFieldOrder();
@@ -148,12 +223,33 @@ namespace ssa::presentation {
             detailsFieldOrderEdited(detailsCompactFieldOrder_.include(row));
         }
         Q_INVOKABLE void resetDetailsCompactFieldOrder() {
-            detailsFieldOrderEdited(detailsCompactFieldOrder_.setOrder({}));
+            resetFieldList(detailsCompactFieldOrder_, detailsCompactHiddenList());
         }
+        [[nodiscard]] QStringList detailsHiddenFields() const;
+        [[nodiscard]] QStringList detailsCompactHiddenFields() const;
+        // Unknown field keys are ignored; every change is saved with the preferences.
+        Q_INVOKABLE void setDetailsFieldShown(const QString& key, bool shown);
+        Q_INVOKABLE void showAllDetailsFields();
+        Q_INVOKABLE void setDetailsCompactFieldShown(const QString& key, bool shown);
+        Q_INVOKABLE void showAllDetailsCompactFields();
         [[nodiscard]] QStringList advancedFilterHiddenCards() const;
         // Unknown card keys are ignored; every change is saved with the preferences.
         Q_INVOKABLE void setAdvancedFilterCardShown(const QString& key, bool shown);
         Q_INVOKABLE void showAllAdvancedFilterCards();
+        [[nodiscard]] QStringList columnFilterHiddenColumns() const;
+        // Unknown column keys are ignored; every change is saved with the preferences.
+        Q_INVOKABLE void setColumnFilterShown(const QString& key, bool shown);
+        Q_INVOKABLE void showAllColumnFilters();
+        [[nodiscard]] QVariantMap analyticsOptions() const;
+        // An unknown key changes nothing; a value out of the option's range sets its default.
+        // Every change is saved with the preferences.
+        Q_INVOKABLE void setAnalyticsOption(const QString& key, int value);
+        [[nodiscard]] QVariantMap userThemes() const;
+        // Saves the colors ("#rrggbb" by palette key) as a theme of the user over the theme base
+        // (a theme of the program, or of the user, whose base and colors it then keeps) and puts
+        // it on screen. Returns "" when saved, or the reason for the screen.
+        Q_INVOKABLE QString saveUserTheme(const QString& name, const QString& base,
+                                          const QVariantMap& colors);
 
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
@@ -169,7 +265,15 @@ namespace ssa::presentation {
         void detailsPanelWidthChanged();
         void detailsPanelWidthPercentChanged();
         void bottomPaneOptionsChanged();
+        void samBrowserOptionsChanged();
         void advancedFilterHiddenCardsChanged();
+        void columnFilterHiddenColumnsChanged();
+        void detailsHiddenFieldsChanged();
+        void detailsCompactHiddenFieldsChanged();
+        void analyticsOptionsChanged();
+        void userThemesChanged();
+        // A theme of the user was saved: written at once, also while Preferencias is open.
+        void userThemeSaved();
         void settingsChanged();
         void detailsWidthLayoutChanged();
         void preferencesSaveRequested();
@@ -187,13 +291,35 @@ namespace ssa::presentation {
         void schedulePreferencesSave();
         void updateDetailsOption(bool& option, bool value);
         void bottomPaneOptionEdited();
+        void samBrowserOptionEdited();
         void detailsFieldOrderEdited(bool changed);
-        bool applyAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
-        void saveAdvancedFilterHiddenCards(const std::vector<std::string>& keys);
+        // A list of hidden keys (advanced cards, column lines, details fields of the standard
+        // list and of the compact one): the field, the catalog normalization and the change
+        // signal.
+        struct HiddenKeyList {
+            std::vector<std::string>& field;
+            std::vector<std::string> (*normalize)(const std::vector<std::string>&);
+            void (UiSettingsViewModel::*changed)();
+        };
+        [[nodiscard]] HiddenKeyList advancedHiddenList();
+        [[nodiscard]] HiddenKeyList columnHiddenList();
+        [[nodiscard]] HiddenKeyList detailsHiddenList();
+        [[nodiscard]] HiddenKeyList detailsCompactHiddenList();
+        // "Restaurar padrao" of one details list: the default order and no hidden field.
+        void resetFieldList(DetailsFieldOrderModel& order, HiddenKeyList hidden);
+        [[nodiscard]] static QStringList toStringList(const std::vector<std::string>& keys);
+        [[nodiscard]] static std::vector<std::string> withKeyShown(std::vector<std::string> hidden,
+                                                                   const QString& key, bool shown);
+        // True when the normalized keys differ from the field (which then takes them).
+        bool applyHiddenKeys(HiddenKeyList list, const std::vector<std::string>& keys);
+        void saveHiddenKeys(HiddenKeyList list, const std::vector<std::string>& keys);
 
         DetailsFieldOrderModel detailsFieldOrder_;
         DetailsFieldOrderModel detailsCompactFieldOrder_;
         std::vector<std::string> advancedFilterHiddenCards_;
+        std::vector<std::string> columnFilterHiddenColumns_;
+        std::vector<std::string> detailsHiddenFields_;
+        std::vector<std::string> detailsCompactHiddenFields_;
         QString theme_ = "ssa-dark";
         QString systemTheme_ = "light";
         QString density_ = "compact";
@@ -203,10 +329,16 @@ namespace ssa::presentation {
         bool detailsRelationsShown_ = true;
         bool detailsRelationsBelow_ = false;
         bool detailsCompactFields_ = false;
+        int detailsCompactColumns_ = 0;
         int detailsPanelWidth_ = ports::kDefaultDetailsPanelWidth;
         int detailsPanelWidthPercent_ = 0;
         bool filtersVisible_ = true;
         int bottomPaneHeight_ = 0;
+        QString samPageMode_ = "theme";
+        int samZoomPercent_ = ports::kDefaultSamZoomPercent;
+        int samColumnWidth_ = 0;
+        std::map<std::string, int> analyticsOptions_{ports::defaultAnalyticsOptions()};
+        std::map<std::string, ports::UserThemeSnapshot> userThemes_;
         int detailsViewportWidth_ = 1280;
         QTimer preferencesSaveDebounce_;
     };

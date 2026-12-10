@@ -9,10 +9,13 @@
 #include <catch2/catch_test_macros.hpp>
 #include <sqlite3.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <future>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -108,6 +111,10 @@ namespace {
             auto indicators = port.stageIndicators(request, observedDate);
             REQUIRE(indicators.size() == ssa::domain::kStageDefinitions.size());
             return indicators;
+        }
+
+        [[nodiscard]] const std::filesystem::path& path() const noexcept {
+            return dbPath_;
         }
 
       private:
@@ -234,8 +241,8 @@ TEST_CASE("stage trend is empty for a filtered search", "[infra][stages]") {
     }
 }
 
-// Owner 2026-12-04 (P148 o5): the trend shows only while the newest imported week is the week of
-// the observed day or the one before it.
+// Claude choice 2026-12-04 (P148 o5), proposed and not answered by the owner: the trend shows
+// only while the newest imported week is the week of the observed day or the one before it.
 TEST_CASE("stage trend is empty when the newest week is older than the previous week",
           "[infra][stages]") {
     const StageFixture fixture;
@@ -269,4 +276,54 @@ TEST_CASE("stage trend is empty with fewer than six weeks or a week missing", "[
         // A week without a snapshot is missing data, never a zero stock (contract 6.3).
         CHECK(fixture.count()[1].trend.empty());
     }
+}
+
+// Owner 2026-12-09 (analytics menu disabled at the first start of a week): the whole-base count
+// held the sidecar read lock for its whole length, so the startup capture of the new week could not
+// commit within its wait. A sidecar writer must commit while the count runs.
+TEST_CASE("stage count of the whole base lets a sidecar writer commit while it counts",
+          "[infra][stages]") {
+    const StageFixture fixture;
+    fixture.captureWeeks(sixWeeks());
+    // Enough execution rows for the count to last while the writer commits several times.
+    fixture.executeSql("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n "
+                       "WHERE i < 300000) INSERT INTO ssa_table(numero_ssa, situacao, "
+                       "setor_executor, data_limite, status_execucao_prazo) SELECT 'b' || i, "
+                       "'SPG', 'MEC1', '2026-01-10', 'Dentro do Prazo' FROM n");
+
+    sqlite3* writer = nullptr;
+    const auto sidecar =
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(fixture.path());
+    REQUIRE(sqlite3_open(sidecar.string().c_str(), &writer) == SQLITE_OK);
+    // Long enough for the short trend read, far shorter than the count.
+    REQUIRE(sqlite3_busy_timeout(writer, 200) == SQLITE_OK);
+    execute(writer, "PRAGMA synchronous=OFF");
+    execute(writer, "CREATE TABLE writer_probe(x INTEGER)");
+
+    const ssa::infra::sqlite::SqliteStageIndicatorPort port{fixture.path()};
+    auto counting =
+        std::async(std::launch::async, [&port] { return port.stageIndicators({}, "2026-02-01"); });
+    int commitsWhileCounting = 0;
+    int refused = 0;
+    while (counting.wait_for(std::chrono::milliseconds{0}) != std::future_status::ready) {
+        const bool committed =
+            sqlite3_exec(writer, "BEGIN IMMEDIATE; INSERT INTO writer_probe VALUES(1); COMMIT",
+                         nullptr, nullptr, nullptr) == SQLITE_OK;
+        if (!committed) {
+            ++refused;
+            sqlite3_exec(writer, "ROLLBACK", nullptr, nullptr, nullptr);
+        } else if (counting.wait_for(std::chrono::milliseconds{0}) != std::future_status::ready) {
+            ++commitsWhileCounting;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds{2});
+    }
+    const auto indicators = counting.get();
+    REQUIRE(sqlite3_close(writer) == SQLITE_OK);
+
+    CHECK(refused == 0);
+    // The writer did overlap the count; a count too short would prove nothing.
+    CHECK(commitsWhileCounting >= 3);
+    CHECK(indicators[3].value == 300004);
+    // The trend is still read, after the count.
+    CHECK(indicators[1].trend == Trend{1, 2, 3, 4, 5, 6});
 }

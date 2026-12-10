@@ -17,7 +17,9 @@ Item {
         id: filterStandIn
         property int focusColumnRequest: 0
         property string columnKey: ""
+        property int resetCalls: 0
         function resetFilters() {
+            resetCalls += 1;
         }
     }
 
@@ -97,6 +99,78 @@ Item {
             // New lines start at 0,0 until the grid places them: a click before that lands on
             // the first line.
             tryVerify(() => lineAt(1) !== null && (lineAt(1).x > 0 || lineAt(1).y > 0));
+        }
+
+        function cleanup() {
+            panel.hiddenColumns = [];
+            panel.revealedKey = "";
+        }
+
+        function descendants(item) {
+            let found = [];
+            for (const child of item.children)
+                found = found.concat([child], descendants(child));
+            return found;
+        }
+
+        // Owner 2026-12-07 (icons where an icon fits, no text buttons) and 2026-12-09 ("porque o
+        // botao limpar todos ficou imune a alteracoes por simbolos svg"): the panel has no text
+        // button; "Limpar todos" is the drawing and the hint of the clear button of the applied
+        // filters, and it clears every filter.
+        function test_the_panel_has_icons_and_no_text_button() {
+            columnStandIn.activeFilterCount = 1;
+            const textButtons = descendants(panel).filter(item => item.visible && item.danger !== undefined && item.secondary !== undefined && item.symbol === undefined && typeof item.text === "string" && item.text.length > 0);
+            compare(textButtons.map(item => item.text), []);
+            const clearAll = findChild(panel, "columnFilterClearAll");
+            verify(clearAll !== null);
+            compare(clearAll.symbol, "close");
+            compare(clearAll.hint, "Limpar todos os filtros");
+            filterStandIn.resetCalls = 0;
+            mouseClick(clearAll);
+            compare(filterStandIn.resetCalls, 1);
+            columnStandIn.activeFilterCount = 0;
+        }
+
+        // Owner 2026-12-06 ("Campos..." as in the advanced filters): a hidden line goes away; that
+        // it stays while its filter is active is a Claude choice 2026-12-06, not asked to the
+        // owner; the list offers every line with its name.
+        function test_a_hidden_line_goes_away_unless_its_filter_is_active() {
+            compare(panel.columnChoices.map(choice => choice.key + "=" + choice.label), ["situacao=Situacao", "responsavel_execucao=Responsavel execucao", "setor_executor=Setor executor"]);
+            panel.hiddenColumns = ["responsavel_execucao", "setor_executor"];
+            verify(lineAt(0).visible);
+            verify(lineAt(1).visible, "kept by its filter APV");
+            verify(!lineAt(2).visible);
+            compare(panel.shownKeys, ["situacao", "responsavel_execucao"]);
+
+            const rows = columnStandIn.rows.slice();
+            rows[2] = Object.assign({}, rows[2], {
+                "value": "IEE3"
+            });
+            columnStandIn.rows = rows;
+            verify(lineAt(2).visible);
+            compare(panel.shownKeys, ["situacao", "responsavel_execucao", "setor_executor"]);
+
+            panel.hiddenColumns = [];
+            verify(lineAt(0).visible && lineAt(1).visible && lineAt(2).visible);
+        }
+
+        // "Filtrar por esta coluna" from the table header reaches a hidden line too.
+        function test_a_focus_request_shows_and_focuses_a_hidden_line() {
+            panel.hiddenColumns = ["setor_executor"];
+            verify(!lineAt(2).visible);
+            filterStandIn.columnKey = "setor_executor";
+            filterStandIn.focusColumnRequest += 1;
+            tryVerify(() => lineAt(2).visible && partOf(2, "columnFilterLineInput").activeFocus);
+        }
+
+        // Unchecking a header-revealed column in "Campos..." hides its line again.
+        function test_hiding_a_revealed_column_clears_revealed_key() {
+            filterStandIn.columnKey = "setor_executor";
+            filterStandIn.focusColumnRequest += 1;
+            tryVerify(() => panel.revealedKey === "setor_executor" && lineAt(2).visible);
+            panel.hiddenColumns = ["setor_executor"];
+            compare(panel.revealedKey, "");
+            verify(!lineAt(2).visible);
         }
 
         function test_the_box_holds_the_field_and_the_two_icons_with_their_hints() {

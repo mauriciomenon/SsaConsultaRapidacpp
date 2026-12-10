@@ -20,9 +20,9 @@ FilterCard {
     property string rangeEndDraft: root.week.issueWeekEndFilter
     // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
     readonly property string key: "week_emission"
-    readonly property string label: "Emissao (AnoSemana)"
+    readonly property string label: "Emissão (AnoSemana)"
     // The name in front of the fields: a placeholder would vanish with the typed weeks.
-    readonly property string labelShort: "Emissao"
+    readonly property string labelShort: "Emissão"
     readonly property bool filterActive: root.week.issueWeekStartFilter.length > 0 || root.week.issueWeekEndFilter.length > 0
     readonly property real nameImplicitWidth: cardLabel.implicitWidth
     // The whole name and, while a range is applied, that range (it had a label of its own).
@@ -118,7 +118,7 @@ FilterCard {
             Layout.minimumWidth: 70
             Layout.fillWidth: true
             Layout.preferredHeight: Theme.filterRowHeight
-            placeholderText: "Ate"
+            placeholderText: "Até"
             text: root.rangeEndDraft
             color: rangeEndField.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.text
             inputMethodHints: Qt.ImhDigitsOnly
@@ -139,9 +139,9 @@ FilterCard {
             objectName: "issueWeekClearButton"
             visible: root.filterActive
             symbol: "close"
-            hint: "Limpar Emissao"
+            hint: "Limpar Emissão"
             small: true
-            Accessible.name: "Limpar filtro de semana de emissao"
+            Accessible.name: "Limpar filtro de semana de emissão"
             onClicked: {
                 root.rangeStartDraft = "";
                 root.rangeEndDraft = "";

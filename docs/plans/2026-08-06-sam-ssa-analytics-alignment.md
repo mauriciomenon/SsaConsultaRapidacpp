@@ -991,3 +991,5 @@ The alignment effort is complete only when:
 12. The final commit and both required remote refs are verified.
 
 Until then the plan remains DRAFT.
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

@@ -12,6 +12,8 @@ Item {
     objectName: "analyticsDashboard"
 
     required property var analyticsViewModel
+    // The choices kept in Preferencias (AnalyticsWindow.qml); this tab reads the period at opening.
+    property var options: ({})
 
     readonly property var initialPeriod: analyticsViewModel.currentMonthSelection()
     property int reportFirstYear: initialPeriod.firstYear
@@ -22,43 +24,45 @@ Item {
     property int periodMonth: initialPeriod.month
     property int periodScope: 0
     property alias warningText: warningField.text
-    readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Marco"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
+    readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Março"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
     readonly property var monthModel: root.periodScope === 1 ? [qsTr("Todos")] : root.monthNames
     readonly property int monthComboIndex: root.periodScope === 1 ? 0 : root.periodMonth - 1
     property var lastCompletePeriod: analyticsViewModel.currentMonthSelection()
     readonly property bool canNavigateNextMonth: root.periodScope === 0 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
-    // Lot F (owner 2026-12-01, "faxina"): the charts come in subject groups, same order as before.
+    // Lot F (cleanup asked by the owner 2026-12-01, "faxina"); grouping by subject proposed by the
+    // opencode review and Claude, not asked to the owner: the charts come in subject groups, same
+    // order as before.
     readonly property var chartSections: [qsTr("Executadas"), qsTr("Cadastradas"), qsTr("Pendentes"), qsTr("Emitidas")]
     readonly property var chartDefinitions: [
         {
             "key": "executedBySector",
             "section": 0,
-            "title": qsTr("SSAs executadas no periodo"),
+            "title": qsTr("SSAs executadas no período"),
             "chartType": "stackedBar"
         },
         {
             "key": "executedMonthly",
             "section": 0,
-            "title": qsTr("Historico de executadas"),
+            "title": qsTr("Histórico de executadas"),
             "chartType": "bar"
         },
         {
             "key": "registeredBySector",
             "section": 1,
-            "title": qsTr("SSAs cadastradas no periodo"),
+            "title": qsTr("SSAs cadastradas no período"),
             "chartType": "bar"
         },
         {
             "key": "registeredMonthly",
             "section": 1,
-            "title": qsTr("Historico de cadastradas"),
+            "title": qsTr("Histórico de cadastradas"),
             "chartType": "bar"
         },
         {
             "key": "partialAttentionBySector",
             "section": 2,
-            "title": qsTr("Pendentes com atencao parcial"),
+            "title": qsTr("Pendentes com atenção parcial"),
             "chartType": "stackedBar"
         },
         {
@@ -88,7 +92,7 @@ Item {
         {
             "key": "pendingMonthly",
             "section": 2,
-            "title": qsTr("Historico pendente"),
+            "title": qsTr("Histórico pendente"),
             "chartType": "bar"
         },
         {
@@ -112,7 +116,7 @@ Item {
         {
             "key": "issuedMonthly",
             "section": 3,
-            "title": qsTr("Historico de emitidas"),
+            "title": qsTr("Histórico de emitidas"),
             "chartType": "bar"
         }
     ]
@@ -150,7 +154,7 @@ Item {
         return root.analyticsViewModel.requestDashboard(root.dashboardSelection());
     }
 
-    function applyPeriod(period, scope) {
+    function setPeriod(period, scope) {
         root.periodScope = scope === undefined ? 0 : scope;
         root.periodYear = period.year;
         root.periodMonth = period.month;
@@ -158,7 +162,20 @@ Item {
         root.reportFirstWeek = period.firstWeek;
         root.reportLastYear = period.lastYear;
         root.reportLastWeek = period.lastWeek;
+    }
+
+    function applyPeriod(period, scope) {
+        root.setPeriod(period, scope);
         root.queueDashboardRefresh();
+    }
+
+    // Owner 2026-12-08 (item 18): the period at opening is the shortcut chosen in Preferencias
+    // (0, the last complete civil month, is the one above).
+    function setOpeningPeriod() {
+        if (root.options.dashboard_period === 1)
+            root.setPeriod(root.analyticsViewModel.yearToDateSelection(), 1);
+        else if (root.options.dashboard_period === 2)
+            root.setPeriod(root.analyticsViewModel.currentIsoMonthSelection(), 2);
     }
 
     function applyCalendarMonth(year, month) {
@@ -236,7 +253,10 @@ Item {
         }
     }
 
-    Component.onCompleted: root.reload()
+    Component.onCompleted: {
+        root.setOpeningPeriod();
+        root.reload();
+    }
 
     Connections {
         target: root.analyticsViewModel
@@ -332,13 +352,15 @@ Item {
 
                             // Lot F: the names say which calendar each control uses.
                             Label {
-                                text: qsTr("Mes civil")
+                                text: qsTr("Mês civil")
                                 color: Theme.text
                             }
-                            ActionButton {
+                            // Owner 2026-12-08 (questionnaire item 15; F3 D09): the arrows
+                            // are icons, as in the custom analysis.
+                            IconButton {
                                 objectName: "analyticsDashboardPreviousMonth"
-                                Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
-                                text: "<"
+                                hint: qsTr("Mês anterior")
+                                symbol: "chevron-left"
                                 onClicked: root.previousMonth()
                             }
                             AppComboBox {
@@ -363,28 +385,28 @@ Item {
                                 editable: true
                                 onValueModified: root.applyCalendarMonth(value, root.periodMonth)
                             }
-                            ActionButton {
+                            IconButton {
                                 objectName: "analyticsDashboardNextMonth"
-                                Layout.preferredWidth: Theme.controlHeight * root.compactControlScale
-                                text: ">"
+                                hint: qsTr("Próximo mês")
+                                symbol: "chevron-right"
                                 enabled: root.canNavigateNextMonth
                                 onClicked: root.nextMonth()
                             }
                             ActionButton {
                                 Layout.preferredWidth: Math.max(implicitWidth, 160 * root.compactControlScale)
-                                text: qsTr("Ultimo mes civil completo")
+                                text: qsTr("Último mês civil completo")
                                 onClicked: root.useCurrentMonth()
                             }
                             ActionButton {
                                 objectName: "analyticsDashboardYearToDate"
                                 Layout.preferredWidth: 140 * root.compactControlScale
-                                text: qsTr("Ano ate agora")
+                                text: qsTr("Ano até agora")
                                 onClicked: root.applyYearToDate()
                             }
                             ActionButton {
                                 objectName: "analyticsDashboardIsoMonth"
                                 Layout.preferredWidth: Math.max(implicitWidth, 160 * root.compactControlScale)
-                                text: qsTr("Ultimo mes ISO completo")
+                                text: qsTr("Último mês ISO completo")
                                 onClicked: root.applyIsoMonth()
                             }
                         }
@@ -504,7 +526,7 @@ Item {
                 Layout.leftMargin: Theme.gap
                 Layout.rightMargin: Theme.gap
                 visible: warningField.text.trim().length === 0
-                text: qsTr("Configure a janela de alerta para habilitar os dois graficos de prazo.")
+                text: qsTr("Configure a janela de alerta para habilitar os dois gráficos de prazo.")
                 color: Theme.mutedText
                 wrapMode: Text.Wrap
             }

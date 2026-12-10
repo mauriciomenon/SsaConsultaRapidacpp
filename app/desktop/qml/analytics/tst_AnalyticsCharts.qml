@@ -265,8 +265,9 @@ TestCase {
         verify(layout.tagPlacement === "inside" || layout.tagPlacement === "below");
     }
 
-    // Owner 2026-11-24: an export suggests a name with date and time, so it never overwrites the
-    // previous one; Windows refuses ':' in a file name.
+    // 2026-11-24, said to be the owner's (no written owner source, audit G1/G2 2026-12-08): an
+    // export suggests a name with date and time, so it never overwrites the previous one; Windows
+    // refuses ':' in a file name.
     function test_export_dialogs_suggest_a_timestamped_name_in_documents() {
         const suggested = Theme.suggestedExportFile("analise", "png");
         const fileName = suggested.substring(suggested.lastIndexOf("/") + 1);
@@ -281,7 +282,7 @@ TestCase {
         verify(canvas !== null);
         const layout = item.barSegmentLabelLayout(1, true, true);
         compare(layout.tagPlacement, "below");
-        // drawTagBadge puts a tag below at the bar bottom + 2.
+        // barBadges seats a tag below a short bar at the bar bottom + 2.
         const tagBottom = canvas.topMargin + canvas.plotHeight + 2 + layout.tagBoxHeight;
         verify(canvas.categoryLabelTop >= tagBottom + 2, "category names start " + canvas.categoryLabelTop + ", tag ends " + tagBottom);
 
@@ -569,7 +570,8 @@ TestCase {
         fuzzyCompare(one[0].width, both[0].width * 2, 0.5);
     }
 
-    // Owner 2026-11-16: the legend showed only the color; it now carries the bar tag (initials).
+    // 2026-11-16, said to be the owner's (no written owner source, audit G1/G2 2026-12-08): the
+    // legend showed only the color; it now carries the bar tag (initials).
     function test_legend_entries_carry_the_bar_tags() {
         const tagged = createChart(taggedStackedBarComponent).legendEntries;
         compare(tagged.length, 4);
@@ -602,5 +604,151 @@ TestCase {
 
         compare(item.implicitHeight, 380 + legend.implicitHeight - oneRowLegend.implicitHeight);
         verify(legendBottom <= item.height, "legend ends at " + legendBottom + " in a card of " + item.height);
+    }
+
+    Component {
+        id: hundredsBarComponent
+
+        SimpleBarChart {
+            categories: ["IEE1", "IEE3"]
+            series: [
+                {
+                    "name": "SSAs",
+                    "values": [324, 333]
+                }
+            ]
+        }
+    }
+
+    function test_axis_marks_are_round_numbers_data() {
+        return [
+            {
+                "tag": "hundreds",
+                "minimum": 0,
+                "maximum": 333,
+                "marks": "0 50 100 150 200 250 300"
+            },
+            {
+                "tag": "few",
+                "minimum": 0,
+                "maximum": 5,
+                "marks": "0 1 2 3 4 5"
+            },
+            {
+                "tag": "one",
+                "minimum": 0,
+                "maximum": 1,
+                "marks": "0 1"
+            },
+            {
+                "tag": "percent",
+                "minimum": 0,
+                "maximum": 100,
+                "marks": "0 20 40 60 80 100"
+            },
+            {
+                "tag": "line",
+                "minimum": 10,
+                "maximum": 30,
+                "marks": "10 15 20 25 30"
+            },
+            {
+                "tag": "fractions",
+                "minimum": 0,
+                "maximum": 2.5,
+                "marks": "0 0.5 1 1.5 2 2.5"
+            }
+        ];
+    }
+
+    // Owner capture 2026-12-08: a count of SSAs up to 333 had the marks 266.4, 199.8, 133.2 and
+    // 66.6, and one up to 1 had 0.8, 0.6, 0.4 and 0.2.
+    function test_axis_marks_are_round_numbers(data) {
+        const item = createChart(hundredsBarComponent);
+        const canvas = findChildByObjectName(item, "analyticsChartCanvas");
+        verify(canvas !== null);
+        compare(canvas.axisMarkValues(data.minimum, data.maximum).map(value => canvas.formatNumber(value)).join(" "), data.marks);
+    }
+
+    // The alpha of the pixels the chart canvas painted in a rectangle, read back from its surface.
+    function paintedAlpha(canvas, x, y, width, height) {
+        const surface = canvas.children[0];
+        verify(typeof surface.getContext === "function");
+        const pixels = surface.getContext("2d").getImageData(x, y, width, height).data;
+        const alpha = [];
+        for (let index = 3; index < pixels.length; index += 4)
+            alpha.push(pixels[index]);
+        return alpha;
+    }
+
+    // Owner capture 2026-12-08: grid lines blurred over two pixel rows, one of them sharp.
+    function test_grid_lines_fill_one_pixel_row() {
+        const item = createChart(hundredsBarComponent);
+        const canvas = findChildByObjectName(item, "analyticsChartCanvas");
+        verify(canvas !== null);
+        tryVerify(() => canvas.axisMarks !== undefined && canvas.axisMarks.length > 0);
+        compare(canvas.axisMarks.map(mark => mark.value), [0, 50, 100, 150, 200, 250, 300]);
+        // The scale stays the one of the data: only the marks moved.
+        compare(item.axisMaximum, 333);
+        // A column of the plot left of the first bar: only grid lines cross it.
+        const column = paintedAlpha(canvas, canvas.leftMargin + 2, 0, 1, Math.floor(canvas.height));
+        let offRow = 0;
+        for (const mark of canvas.axisMarks) {
+            const exact = canvas.yFor(mark.value, 0, 333);
+            const row = Math.floor(mark.y);
+            verify(Math.abs(mark.y - exact) <= 0.5, "mark " + mark.value + " at " + mark.y + " for " + exact);
+            compare(column.slice(row - 1, row + 2), [0, 255, 0], "rows around the line of " + mark.value);
+            if (Math.abs(exact - row - 0.5) > 0.01)
+                ++offRow;
+        }
+        verify(offRow > 0, "every line of this chart was on the middle of a row already");
+    }
+
+    // Owner captures 2026-12-08: a chart with nothing to plot drew an axis from 0 to 1 ("1",
+    // "0.8") and its grid lines behind the text that says there is no data.
+    function test_chart_without_data_draws_no_axes_and_no_grid() {
+        const item = createChart(hundredsBarComponent);
+        const canvas = findChildByObjectName(item, "analyticsChartCanvas");
+        verify(canvas !== null);
+        tryVerify(() => canvas.hitRegions.length === 2);
+        verify(paintedAlpha(canvas, 0, 0, Math.floor(canvas.width), Math.floor(canvas.height)).some(alpha => alpha > 0), "a chart with data left its canvas blank");
+
+        item.series = [
+            {
+                "name": "SSAs",
+                "values": [null, null]
+            }
+        ];
+        tryVerify(() => !item.hasData && canvas.hitRegions.length === 0);
+        verify(paintedAlpha(canvas, 0, 0, Math.floor(canvas.width), Math.floor(canvas.height)).every(alpha => alpha === 0), "a chart without data painted on its canvas");
+    }
+
+    // Render audit 2026-12-08 (N01): the axis named every other bar although each name fit its
+    // bar, and began at the second bar.
+    function test_category_names_skip_only_without_room_and_start_at_the_first_bar() {
+        const item = createChart(hundredsBarComponent);
+        const canvas = findChildByObjectName(item, "analyticsChartCanvas");
+        verify(canvas !== null);
+        const names = [];
+        const values = [];
+        for (let index = 0; index < 16; ++index) {
+            names.push("N" + index);
+            values.push(16 - index);
+        }
+        item.categories = names;
+        item.series = [
+            {
+                "name": "SSAs",
+                "values": values
+            }
+        ];
+        tryCompare(canvas, "categoryCount", 16);
+        const slot = canvas.plotWidth / 16;
+        verify(slot > 20 && slot < 70, "this chart needs bars narrower than 70 px: " + slot);
+        const everyBar = canvas.categoryLabelIndices(canvas.categoryLabelStride(slot - 13));
+        compare(everyBar.length, 16);
+        compare(everyBar[0], 0);
+        // Names of two slots: every other bar, from the first one.
+        compare(canvas.categoryLabelIndices(canvas.categoryLabelStride(2 * slot - 13)), [0, 2, 4, 6, 8, 10, 12, 14]);
     }
 }

@@ -18,7 +18,7 @@ Item {
     readonly property real alignedEntryWidth: aligned ? widestEntryWidth() : 0
 
     function entryText(entry) {
-        return String(entry.name) + (entry.hasTrend ? qsTr(" (linha pontilhada: tendencia)") : "");
+        return String(entry.name) + (entry.hasTrend ? qsTr(" (linha pontilhada: tendência)") : "");
     }
 
     function widestEntryWidth() {
@@ -42,7 +42,7 @@ Item {
     implicitHeight: entries.length > 0 ? Math.max(18, legendFlow.childrenRect.height) : 0
     visible: entries.length > 0
     Accessible.role: Accessible.Pane
-    Accessible.name: qsTr("Legenda do grafico")
+    Accessible.name: qsTr("Legenda do gráfico")
 
     FontMetrics {
         id: entryFont

@@ -1,6 +1,7 @@
 // Qt Quick Test of the SAM reports panel (activity B, B-R3a): each row under its family, the open
 // button off for a report without a page, and a click that asks to open the report by its key.
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import "../components" as Components
 
@@ -26,6 +27,7 @@ Item {
                         "main": true,
                         "ready": true,
                         "importable": false,
+                        "note": "",
                         "lastDownload": "03/12/2026 09:07"
                     }
                 ]
@@ -40,6 +42,7 @@ Item {
                         "main": false,
                         "ready": false,
                         "importable": false,
+                        "note": "",
                         "lastDownload": ""
                     },
                     {
@@ -49,6 +52,7 @@ Item {
                         "main": true,
                         "ready": true,
                         "importable": true,
+                        "note": "Datas: a semana atual e a ultima em execucao.",
                         "lastDownload": ""
                     }
                 ]
@@ -85,7 +89,7 @@ Item {
         }
 
         function test_rows_sit_under_their_family() {
-            compare(found("samReportsHeader").text, "Relatorios do SAM");
+            compare(found("samReportsHeader").text, "Relatórios do SAM");
             compare(found("samReportFamily_Emissao").text, "Emissao");
             compare(found("samReportFamily_Execucao").text, "Execucao");
             verify(topOf("samReportsHeader") < topOf("samReportFamily_Emissao"));
@@ -103,13 +107,32 @@ Item {
         function test_open_is_off_for_a_report_without_a_page() {
             const off = found("samReportOpenButton_execucao_parcial");
             verify(!off.enabled);
-            compare(off.hint, "Sem endereco");
+            compare(off.hint, "Sem endereço");
             compare(off.symbol, "external");
             const on = found("samReportOpenButton_executadas");
             verify(on.enabled);
             compare(on.hint, "Abrir");
             mouseClick(off);
             compare(reportsModel.lastOpened, "");
+        }
+
+        // Owner 2026-12-09: the note on running a report and the one-at-a-time warning are tips,
+        // shown on hover only; a report without a note shows none.
+        function test_notes_are_tips_on_hover() {
+            const header = found("samReportsHeader");
+            verify(!header.ToolTip.visible);
+            mouseMove(header, 5, 5);
+            tryVerify(() => header.ToolTip.visible);
+            verify(header.ToolTip.text.startsWith("Um relatório por vez"));
+            const noted = found("samReportTitle_executadas");
+            mouseMove(noted, 5, 5);
+            tryVerify(() => noted.ToolTip.visible);
+            compare(noted.ToolTip.text, "Datas: a semana atual e a ultima em execucao.");
+            const plain = found("samReportTitle_aprovacao_emissao");
+            mouseMove(plain, 5, 5);
+            tryVerify(() => !noted.ToolTip.visible);
+            wait(500);
+            verify(!plain.ToolTip.visible);
         }
 
         function test_click_asks_to_open_the_report_by_its_key() {

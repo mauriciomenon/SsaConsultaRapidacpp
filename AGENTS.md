@@ -138,6 +138,13 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 - Erro tratado por fronteira funcional, nao a cada poucas linhas.
 - Const/imutavel por default.
 
+## Regras de tela do dono (2026-12-09)
+
+- Antes de mudar qualquer janela, aba, popup ou controle QML, ler
+  `docs/development/ui-rules-checklist.md` (as regras de tela do dono, com data) e rodar a
+  checagem da secao 3 dele antes de dizer que terminou. A regra vale para o programa todo, nao
+  so para a tela do pedido.
+
 ## Padrao de popup (QML/Qt)
 
 Aplicar a TODO popup/dropdown do projeto:

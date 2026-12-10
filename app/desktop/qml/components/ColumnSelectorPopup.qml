@@ -20,7 +20,7 @@ Window {
     readonly property int minPopupHeight: 360
     readonly property int maxPopupHeight: 560
 
-    title: "Alterar colunas visiveis"
+    title: "Alterar colunas visíveis"
     // Non modal, as the popup was: the table stays usable while the window is open.
     modality: Qt.NonModal
     flags: Qt.Dialog | Qt.WindowTitleHint | Qt.WindowCloseButtonHint
@@ -94,9 +94,10 @@ Window {
                 onClicked: root.columns.selectAll()
             }
             IconButton {
+                objectName: "columnSelectorRestoreDefault"
                 symbol: "reload"
-                hint: "Restaurar padrao"
-                onClicked: root.columnFlow.resetColumnSettings()
+                hint: "Restaurar padrão"
+                onClicked: columnsRestoreConfirm.open()
             }
 
             Item {
@@ -113,5 +114,11 @@ Window {
                 onClicked: root.columnFlow.discardColumnSettings()
             }
         }
+    }
+
+    RestoreListConfirm {
+        id: columnsRestoreConfirm
+        objectName: "columnSelectorRestoreConfirm"
+        onAccepted: root.columnFlow.resetColumnSettings()
     }
 }

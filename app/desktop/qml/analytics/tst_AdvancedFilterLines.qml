@@ -199,6 +199,33 @@ Item {
         cardHeight: Theme.filterRowHeight + 2 * longCard.padding
     }
 
+    // P155: a name box sized at the edge of the old measure (TextMetrics), and that measure. Below
+    // the scene, so it never covers a card another test clicks.
+    Components.FilterNameBox {
+        id: edgeBox
+        x: 10
+        y: scene.height + 10
+        height: Theme.filterRowHeight
+        fieldName: "Situacao"
+        fieldShortName: "X"
+        applied: false
+        model: []
+    }
+
+    TextMetrics {
+        id: oldNameMetrics
+        font: edgeBox.font
+        text: edgeBox.fieldName
+    }
+
+    Text {
+        id: drawnNameMeasure
+        visible: false
+        textFormat: Text.PlainText
+        font: edgeBox.font
+        text: edgeBox.fieldName
+    }
+
     TestCase {
         name: "AdvancedFilterLines"
         when: windowShown
@@ -207,6 +234,7 @@ Item {
             textCard.textFilter = "";
             textCard.valuesLoading = false;
             shortCard.cardWidth = 400;
+            shortCard.label = "Anomalia";
             longCard.cardWidth = 400;
             derivationModel.derivationMode = "root";
             derivationModel.onlyReprogrammed = true;
@@ -325,18 +353,18 @@ Item {
 
             const reprogrammingBox = findChild(reprogrammingCard, "reprogrammingValueSelector");
             verify(reprogrammingBox !== null);
-            compare(reprogrammingBox.displayText, "Reprogramacoes");
-            compare(reprogrammingBox.Accessible.name, "Reprogramacoes");
+            compare(reprogrammingBox.displayText, "Reprogramações");
+            compare(reprogrammingBox.Accessible.name, "Reprogramações");
 
             derivationModel.derivationMode = "all";
             const derivationBox = findChild(derivationCard, "derivationModeSelector");
             verify(derivationBox !== null);
-            compare(derivationBox.displayText, "Derivacao");
+            compare(derivationBox.displayText, "Derivação");
             verify(Qt.colorEqual(derivationBox.contentItem.color, Theme.mutedText));
 
             // A placeholder would vanish with the typed weeks, so the name stays in front.
-            compare(findChild(emissionCard, "advancedFilterLabel_week_emission").text, "Emissao");
-            compare(findChild(executionCard, "advancedFilterLabel_week_execution").text, "Execucao");
+            compare(findChild(emissionCard, "advancedFilterLabel_week_emission").text, "Emissão");
+            compare(findChild(executionCard, "advancedFilterLabel_week_execution").text, "Execução");
         }
 
         // The whole name when it fits unelided, else the short form; a name with no short form
@@ -355,8 +383,13 @@ Item {
             const plain = findChild(shortCard, "advancedValueSelector_anomalia");
             verify(plain !== null);
             shortCard.cardWidth = 150;
+            // Item 7 (owner answer 2026-12-08): the text has no padding of its own, so "Anomalia"
+            // fits the narrowest box now; a longer name with no short form still elides only when
+            // nothing else fits.
+            shortCard.label = "Responsavel execucao";
             tryVerify(() => plain.contentItem.truncated, 5000, "a name with no short form elides when nothing else fits");
-            compare(plain.displayText, "Anomalia");
+            compare(plain.displayText, "Responsavel execucao");
+            shortCard.label = "Anomalia";
         }
 
         function test_tooltip_carries_the_whole_name_and_the_applied_value() {
@@ -368,15 +401,15 @@ Item {
             textCard.valuesLoading = true;
             compare(textBox.ToolTip.text, "Carregando valores");
 
-            compare(findChild(reprogrammingCard, "reprogrammingValueSelector").ToolTip.text, "Reprogramacoes\nTodas com Reprog.");
-            compare(findChild(derivationCard, "derivationModeSelector").ToolTip.text, "Derivacao\nSo raiz");
+            compare(findChild(reprogrammingCard, "reprogrammingValueSelector").ToolTip.text, "Reprogramações\nTodas com Reprog.");
+            compare(findChild(derivationCard, "derivationModeSelector").ToolTip.text, "Derivação\nSó raiz");
 
             const emissionStart = findChild(emissionCard, "issueWeekStartField");
-            compare(emissionStart.ToolTip.text, "Emissao (AnoSemana)\n202601..202602");
-            compare(findChild(executionCard, "executionWeekEndField").ToolTip.text, "Execucao (AnoSemana)\n202603..202604");
+            compare(emissionStart.ToolTip.text, "Emissão (AnoSemana)\n202601..202602");
+            compare(findChild(executionCard, "executionWeekEndField").ToolTip.text, "Execução (AnoSemana)\n202603..202604");
             weekModel.issueWeekStartFilter = "";
             weekModel.issueWeekEndFilter = "";
-            compare(emissionStart.ToolTip.text, "Emissao (AnoSemana)");
+            compare(emissionStart.ToolTip.text, "Emissão (AnoSemana)");
         }
 
         // An applied filter gives the box the look of an included state shortcut
@@ -494,6 +527,23 @@ Item {
 
             grid.width = 2000;
             tryCompare(grid, "columns", Theme.filterCardMaxColumns);
+        }
+
+        // P155 (2026-12-07): the whole name is shown only when it fits as drawn. TextMetrics can
+        // measure a pixel or more short of the drawn Text, so a box sized at that measure showed
+        // the whole name cut ("Exportar CSV" at 12 px Segoe UI: drawn 68 px, TextMetrics 67 px).
+        function test_whole_name_is_never_cut_at_the_edge_of_the_measure() {
+            for (const name of ["Exportar CSV", "Responsavel execucao", "Responsavel programacao", "Situacao parcial", "Setor executor", "Localizacao", "Status prazo", "Situacao espera"]) {
+                edgeBox.fieldName = name;
+                // Item 7: the paddings count once (the text had its own copy of them).
+                const pad = edgeBox.leftPadding + edgeBox.rightPadding;
+                // At the old TextMetrics width, the whole name must never appear cut.
+                edgeBox.width = Math.ceil(oldNameMetrics.advanceWidth) + pad;
+                tryVerify(() => edgeBox.displayText === "X" || (edgeBox.displayText === name && !edgeBox.contentItem.truncated), 5000, name + ": shown " + edgeBox.displayText + ", cut " + edgeBox.contentItem.truncated);
+                // At the drawn Text width, the whole name must be shown and never cut.
+                edgeBox.width = Math.ceil(drawnNameMeasure.implicitWidth) + pad;
+                tryVerify(() => edgeBox.displayText === name && !edgeBox.contentItem.truncated, 5000, name + ": expected whole unelided, got " + edgeBox.displayText + ", cut " + edgeBox.contentItem.truncated);
+            }
         }
     }
 }

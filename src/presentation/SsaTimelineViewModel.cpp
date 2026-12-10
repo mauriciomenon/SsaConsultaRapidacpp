@@ -49,10 +49,10 @@ namespace ssa::presentation {
             if (const auto since = field(entry, "desde"); !since.isEmpty()) {
                 const auto until = field(entry, "ate");
                 lines << (until.isEmpty() ? QStringLiteral("desde %1").arg(since)
-                                          : QStringLiteral("de %1 ate %2").arg(since, until));
+                                          : QStringLiteral("de %1 at\u00E9 %2").arg(since, until));
             } else if (const auto rescheduled = field(entry, "data_reprogramacao");
                        !rescheduled.isEmpty()) {
-                lines << QStringLiteral("reprogramada em %1: inicio %2 para %3")
+                lines << QStringLiteral("reprogramada em %1: in\u00EDcio %2 para %3")
                              .arg(rescheduled, field(entry, "data_inicio_programada"),
                                   field(entry, "data_inicio_reprogramada"));
             }
@@ -110,7 +110,7 @@ namespace ssa::presentation {
             if (fromRecord) {
                 return QStringLiteral("pelo registro");
             }
-            return fromReport ? QStringLiteral("hora do relatorio") : QString{};
+            return fromReport ? QStringLiteral("hora do relat\u00F3rio") : QString{};
         }
 
         // Owner 2026-11-25: a time not from the report is shown as what is known, the span between
@@ -120,7 +120,7 @@ namespace ssa::presentation {
             if (fromReport) {
                 return displayTime(when);
             }
-            return notBefore.empty() ? QStringLiteral("ate %1").arg(displayTime(when))
+            return notBefore.empty() ? QStringLiteral("at\u00E9 %1").arg(displayTime(when))
                                      : QStringLiteral("entre %1 e %2")
                                            .arg(displayTime(notBefore), displayTime(when));
         }
@@ -168,11 +168,13 @@ namespace ssa::presentation {
                 return {};
             }
             if (next) {
-                return QStringLiteral("Tempo nesta situacao: %1").arg(stayed);
+                return QStringLiteral("Tempo nesta situa\u00E7\u00E3o: %1").arg(stayed);
             }
             return (band.fromRecord
-                        ? QStringLiteral("Tempo nesta situacao: %1 ate o fim do registro (%2)")
-                        : QStringLiteral("Tempo nesta situacao: %1 ate a ultima planilha (%2)"))
+                        ? QStringLiteral(
+                              "Tempo nesta situa\u00E7\u00E3o: %1 at\u00E9 o fim do registro (%2)")
+                        : QStringLiteral("Tempo nesta situa\u00E7\u00E3o: %1 at\u00E9 a "
+                                         "\u00FAltima planilha (%2)"))
                 .arg(stayed, displayTime(band.lastSeen));
         }
 
@@ -210,6 +212,11 @@ namespace ssa::presentation {
     }
 
     void SsaTimelineViewModel::cancel() {
+        for (const auto& window : windows_) {
+            if (window) {
+                window->cancel();
+            }
+        }
         stopSource_.request_stop();
         if (!loading_) {
             return;
@@ -220,7 +227,9 @@ namespace ssa::presentation {
     }
 
     bool SsaTimelineViewModel::running() const {
-        return watcher_.isRunning();
+        return watcher_.isRunning() || std::ranges::any_of(windows_, [](const auto& open) {
+                   return open && open->running();
+               });
     }
 
     QVariantList SsaTimelineViewModel::entries() const {
@@ -253,7 +262,7 @@ namespace ssa::presentation {
         error_.clear();
         loading_ = false;
         if (trimmed.isEmpty() || !port_) {
-            error_ = port_ ? QString{} : QStringLiteral("Linha do tempo indisponivel");
+            error_ = port_ ? QString{} : QStringLiteral("Linha do tempo indispon\u00EDvel");
             emit changed();
             return;
         }
@@ -279,8 +288,18 @@ namespace ssa::presentation {
         }));
     }
 
-    SsaTimelineViewModel* SsaTimelineViewModel::createForWindow(QObject* window) const {
-        return new SsaTimelineViewModel(port_, window);
+    SsaTimelineViewModel* SsaTimelineViewModel::createForWindow(QObject* window) {
+        std::erase_if(windows_, [](const auto& open) { return open.isNull(); });
+        auto* child = new SsaTimelineViewModel(port_, window);
+        connect(child, &SsaTimelineViewModel::runningChanged, this,
+                &SsaTimelineViewModel::runningChanged);
+        connect(child, &QObject::destroyed, this, [this](QObject* dead) {
+            std::erase_if(windows_, [dead](const auto& open) {
+                return open.isNull() || open.data() == dead;
+            });
+            emit runningChanged();
+        });
+        return windows_.emplace_back(child).data();
     }
 
     QVariantList
@@ -299,11 +318,10 @@ namespace ssa::presentation {
                                  : displayTime(entry.when));
             row.insert(QStringLiteral("whenSource"),
                        situation ? timeSource(entry.whenFromReport, entry.fromRecord) : QString{});
-            row.insert(
-                QStringLiteral("title"),
-                situation
-                    ? QStringLiteral("Situacao %1").arg(QString::fromStdString(entry.situacao))
-                    : QString::fromStdString(entry.label).remove(u'#'));
+            row.insert(QStringLiteral("title"),
+                       situation ? QStringLiteral("Situa\u00E7\u00E3o %1")
+                                       .arg(QString::fromStdString(entry.situacao))
+                                 : QString::fromStdString(entry.label).remove(u'#'));
             row.insert(QStringLiteral("detail"),
                        situation ? stayText(entry, nextSituation) : eventDetail(entry));
             if (situation) {

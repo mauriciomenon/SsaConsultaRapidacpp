@@ -141,7 +141,8 @@ HOME="${fixture_root}" \
 grep -Fxq -- '--fresh' "${cmake_args}" || \
   fail "configure must refresh a foreign Windows cache"
 
-# Owner decision 2026-11-30 (audit item 17a: configure-dev.sh follows the 2026-11-29 rule of
+# agy audit 2026-11-30, item 17a (AI reviewer); this existing fixture was changed by Claude,
+# reported to the owner, no answer on record (configure-dev.sh follows the 2026-11-29 rule of
 # configure-dev.ps1, as QtDetection.Tests.ps1 did): was QT_DIR=.../6.12.0/macos with
 # "explicit Qt 6.12.0 must be rejected by the 6.11 family contract"; an explicit 6.12.0 is now
 # accepted with a warning (case at the end), so this contract covers an older minor, still refused.
@@ -175,7 +176,8 @@ grep -Eq '^OK (cmake|ninja|compiler|sqlite) path=.+ version=.+$' <<<"${check_out
 cmp -s "${cache_snapshot}" "${fixture_repo}/build/dev/CMakeCache.txt" || \
   fail "check must leave CMakeCache.txt unchanged"
 
-# Owner decision 2026-11-30 (audit item 17a): was QT_DIR=.../6.12.0/macos expecting
+# agy audit 2026-11-30, item 17a (AI reviewer); this existing fixture was changed by Claude,
+# reported to the owner, no answer on record: was QT_DIR=.../6.12.0/macos expecting
 # "UNSUPPORTED qt path=.../6.12.0/macos version=6.12.0"; 6.12.0 is now an accepted explicit choice.
 if unsupported_output="$({
   HOME="${fixture_root}" \

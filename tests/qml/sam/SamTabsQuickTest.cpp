@@ -1,9 +1,11 @@
 // Qt Quick Test runner for the SAM tabs (P126), offscreen: Qt WebEngine is started before the
 // application object, then Theme and the SAM components are registered from the app sources. The
 // pages the tests save to the temp folder are removed at the end. "realSamPage" is the real view
-// model over the real SamSite, so the "Abrir" rule the tests see is the program's own.
+// model over the real SamSite, so the "Abrir" rule the tests see is the program's own;
+// "realUiSettings" is the real options model, so the zoom range is the program's own too.
 #include "platform/SamSite.h"
 #include "presentation/SamPageViewModel.h"
+#include "presentation/UiSettingsViewModel.h"
 
 #include <QDebug>
 #include <QDir>
@@ -53,6 +55,8 @@ namespace {
 
         void qmlEngineAvailable(QQmlEngine* engine) {
             engine->rootContext()->setContextProperty(QStringLiteral("realSamPage"), &realSamPage_);
+            engine->rootContext()->setContextProperty(QStringLiteral("realUiSettings"),
+                                                      &realUiSettings_);
             engine->rootContext()->setContextProperty(
                 QStringLiteral("authPageUrl"),
                 authServer_.isListening()
@@ -90,6 +94,8 @@ namespace {
             std::make_shared<const ssa::platform::SamSite>(
                 QUrl{QStringLiteral("https://sam.example/SAM_SMA/")}),
             nullptr};
+        // The page mode and the zoom SamArea reads and writes; no preference file behind it.
+        ssa::presentation::UiSettingsViewModel realUiSettings_;
     };
 
 } // namespace

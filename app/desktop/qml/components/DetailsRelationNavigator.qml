@@ -105,7 +105,7 @@ Rectangle {
             objectName: "relationStatus"
             Layout.fillWidth: true
             visible: root.viewModel.relationLoading || root.viewModel.relationError.length > 0
-            text: root.viewModel.relationError.length > 0 ? root.viewModel.relationError : "Carregando relacoes"
+            text: root.viewModel.relationError.length > 0 ? root.viewModel.relationError : "Carregando relações"
             textFormat: Text.PlainText
             color: root.viewModel.relationError.length > 0 ? Theme.danger : Theme.mutedText
             font.pixelSize: Theme.fontSizeMicro
@@ -173,7 +173,7 @@ Rectangle {
                                 border.width: 1
                                 activeFocusOnTab: true
                                 Accessible.role: Accessible.Button
-                                Accessible.name: "Abrir relacao " + relationRow.modelData.ssa
+                                Accessible.name: "Abrir relação " + relationRow.modelData.ssa
                                 Accessible.onPressAction: relationBox.activateRelation()
                                 Keys.onReturnPressed: relationBox.activateRelation()
                                 Keys.onEnterPressed: relationBox.activateRelation()
@@ -299,7 +299,7 @@ Rectangle {
 
             IconButton {
                 symbol: "chevron-right"
-                hint: "Proxima"
+                hint: "Próxima"
                 small: true
                 enabled: root.viewModel.canSelectNextRelation
                 onClicked: root.viewModel.selectNextRelation()

@@ -5,6 +5,11 @@ draw.io in [program-structure.drawio](program-structure.drawio) (open it in draw
 draw.io extension). The layer rules are in [system-overview.md](system-overview.md) and in
 `AGENTS.md`; this page shows how a request crosses them and which thread runs each part.
 
+[correcao 2026-12-09: "Owner request 2026-12-04" acima nao tem fonte escrita; o registro e o plano
+do agente ("doc da estrutura (md com Mermaid + .drawio)"); a pagina foi escolha do agente (Claude),
+sem registro do pedido do dono; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:719 (D82)]
+
 ## 1. Layers
 
 Each arrow is a call into the next layer. Nothing calls upward: results come back by return value
@@ -92,6 +97,10 @@ forced-close timer. The table in section 3 gives each job.
 The list of every job that runs off the GUI thread: who starts it, what it takes, how it stops and
 what close does with it. Next release (owner 2026-12-04): a shared base class for these jobs, with
 the parameters passed through it.
+[correcao 2026-12-09: sem fonte escrita do dono; o unico registro e o plano do agente de explicar
+ao dono que a classe base fica para o proximo release; foi escolha do agente (Claude), nao do dono,
+ate ele confirmar; fonte:
+.clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:721 (D84)]
 
 Inventory of 2026-12-04 (branch `interface-relatorios`, read from the code; `P` is
 `src/presentation`, MVM is `MainViewModel.cpp`). "Close waits" means
@@ -168,3 +177,5 @@ reason in a code comment.
 | Opening a file, folder or page in the system | `LocalOpenCommandHandler.cpp`, `SamCommandHandler.cpp` (`QDesktopServices::openUrl`) | Qt requires `QDesktopServices::openUrl` on the GUI thread; it hands the path to the system and returns. |
 | Writing the log | `RotatingLogWriter` | Each line is on disk when the call returns, so the last lines before a crash are kept; a queue to a worker would lose them. |
 | Whether a finished SAM download opens here (2026-12-04) | `SamSite::canOpenFile` from `SamArea.qml` `withOpenable` | Part of the open-file checks kept above: the name only on Windows; one status read on Linux and macOS, once per finished download. |
+
+Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

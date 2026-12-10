@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -260,6 +261,19 @@ namespace ssa::domain {
             return keys;
         }
 
+        // The entries of order found in keys, in the order of order: unknown and repeated keys
+        // are dropped.
+        std::vector<std::string> keysInOrder(const std::ranges::input_range auto& order,
+                                             const std::vector<std::string>& keys) {
+            std::vector<std::string> found;
+            for (const auto& key : order) {
+                if (std::ranges::find(keys, key) != keys.end()) {
+                    found.emplace_back(key);
+                }
+            }
+            return found;
+        }
+
     } // namespace
 
     std::span<const ColumnDef> ColumnCatalog::all() {
@@ -357,13 +371,18 @@ namespace ssa::domain {
 
     std::vector<std::string>
     ColumnCatalog::normalizedHiddenAdvancedFilterCards(const std::vector<std::string>& keys) {
-        std::vector<std::string> hidden;
-        for (const auto card : advancedFilterCardKeys()) {
-            if (std::ranges::find(keys, card) != keys.end()) {
-                hidden.emplace_back(card);
-            }
-        }
-        return hidden;
+        return keysInOrder(advancedFilterCardKeys(), keys);
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedHiddenColumnFilters(const std::vector<std::string>& keys) {
+        return keysInOrder(orderedFilterColumnKeys(), keys);
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedHiddenDetailsFields(const std::vector<std::string>& keys) {
+        return keysInOrder(keysMatching([](const ColumnDef& column) { return column.key != "id"; }),
+                           keys);
     }
 
     std::string ColumnCatalog::defaultFilterColumnKey() {

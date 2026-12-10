@@ -130,7 +130,7 @@ Dialog {
                 ActionButton {
                     id: cancelDataSetupButton
                     Layout.alignment: Qt.AlignHCenter
-                    text: "Cancelar operacao"
+                    text: "Cancelar operação"
                     enabled: root.viewModel.canCancel
                     implicitWidth: 170
                     onClicked: root.viewModel.cancel()
@@ -160,7 +160,7 @@ Dialog {
         }
 
         ActionButton {
-            text: "Avancar"
+            text: "Avançar"
             visible: wizardStack.depth < 3
             onClicked: wizardStack.push(wizardStack.depth === 1 ? destinationPage : summaryPage)
         }
@@ -192,7 +192,7 @@ Dialog {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "1. Escolha a configuracao inicial dos dados"
+                    text: "1. Escolha a configuração inicial dos dados"
                     color: Theme.text
                     font.family: Theme.fontFamily
                     font.bold: true
@@ -202,7 +202,7 @@ Dialog {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "O assistente criara a arvore canonica e reiniciara o aplicativo com o banco configurado."
+                    text: "O assistente criará a árvore canônica e reiniciará o aplicativo com o banco configurado."
                     color: Theme.mutedText
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeBody
@@ -293,7 +293,7 @@ Dialog {
                 RadioButton {
                     id: destinationHomeRadio
                     objectName: "destinationHomeRadio"
-                    text: "Configurar automaticamente na pasta de usuario"
+                    text: "Configurar automaticamente na pasta de usuário"
                     checked: root.viewModel.destinationMode === 0
                     ButtonGroup.group: destinationGroup
                     palette.windowText: Theme.text
@@ -445,7 +445,7 @@ Dialog {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "Acao: " + root.actionTitle(root.viewModel.action)
+                    text: "Ação: " + root.actionTitle(root.viewModel.action)
                     color: Theme.text
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeBody
@@ -499,7 +499,7 @@ Dialog {
 
                 Label {
                     Layout.fillWidth: true
-                    text: "Ao concluir, o aplicativo sera reiniciado com o banco configurado."
+                    text: "Ao concluir, o aplicativo será reiniciado com o banco configurado."
                     color: Theme.mutedText
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeBody
@@ -550,7 +550,7 @@ Dialog {
     MessageDialog {
         id: errorDialog
         objectName: "errorDialog"
-        title: "Nao foi possivel configurar os dados"
+        title: "Não foi possível configurar os dados"
         text: root.viewModel.errorMessage
         buttons: MessageDialog.Ok
     }

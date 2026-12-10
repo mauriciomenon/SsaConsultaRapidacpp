@@ -4,6 +4,188 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Adicionado
+
+- Filtros, aba "Por coluna": o botao "Campos..." dos filtros avancados agora tambem aparece
+  nela, com a mesma lista de caixas de marcar, para escolher quais colunas tem linha de filtro.
+  A escolha vale para todas as abas de pesquisa e e salva nas opcoes; uma coluna desmarcada
+  continua aparecendo enquanto tiver filtro ativo ("(filtro ativo)" na lista) ou quando o
+  cabecalho da tabela pede para filtrar por ela.
+- Abas do SAM: a pagina do SAM fica escura nos temas escuros e clara nos claros, pelo modo escuro
+  do proprio Qt WebEngine. Um botao de contraste na barra de cada aba troca para o outro jeito em
+  todas as abas ate fechar o programa.
+- Abas do SAM: um globo no fim da barra de abas abre o SAM numa aba nova, e Ctrl+Shift+S abre o
+  SAM no programa mesmo sem nenhuma aba aberta.
+  [2026-12-09: o atalho Ctrl+Shift+S saiu a pedido do dono; o globo continua. Ver "Removido".]
+- Analise personalizada: tres caixas independentes, Divisao, Setor e Pessoa, no lugar da lista de
+  quebras; qualquer combinacao vale, e as series mostram so as partes marcadas.
+- Preferencias: aba nova "Navegador do SAM" com a pagina inicial, o zoom e a largura da coluna,
+  gravados; mudar o zoom ou a largura na propria aba do SAM tambem grava.
+- Detalhes compactos: escolha do numero de colunas (Automatico, 2 ou 3) na aba Detalhes das
+  Preferencias; o modo normal nao muda.
+- Analise personalizada: "Ocultar series sem ocorrencias" ao lado de "Ocultar categorias sem
+  ocorrencias"; antes uma so caixa fazia as duas coisas.
+- Preferencias, aba Aparencia: "Divisao da tela" e "Filtros: Exibir", as mesmas escolhas do menu
+  Exibir.
+- Relatorios do SAM: todos os relatorios da lista do dono abrem a sua pagina no SAM (antes 7 de 16;
+  so a Consulta SSA continua sem endereco). Ao passar o mouse no nome aparece como rodar os mais
+  pesados (dividir "SSAs com Desvio na Programacao" em dois periodos, datas e visualizacao
+  expandida das Derivadas e Relacionadas, datas das Executadas); no titulo do painel, o aviso de
+  rodar um relatorio por vez.
+- Cores do tema (Preferencias, Aparencia, e janela "Personalizar tema"): cada cor tem ao lado uma
+  caixa com o codigo hex, onde se digita um novo; o mouse sobre a cor mostra o hex e o botao
+  direito copia. No topo da caixa de cores, "Testar" aplica as cores digitadas no programa todo
+  sem gravar, "Desfazer" volta as cores do tema e "Salvar" grava as cores como um tema seu, com o
+  nome digitado ao lado. Um tema do programa nunca e sobrescrito; o tema salvo aparece na lista
+  "Tema" e fica gravado na hora. Fechar a janela com um teste nao salvo desfaz o teste.
+- Detalhes da SSA (painel e janela): o botao direito num campo comeca por "Abrir SSA no programa"
+  e "Abrir SSA no navegador externo" (sem as abas do SAM, um item so, que abre no navegador). No
+  grafo de derivadas da janela de detalhes, o botao direito numa SSA abre o mesmo menu para ela.
+
+### Alterado
+
+- SAM: o zoom das abas comeca em 90% e muda em passos de 5% (teclas, botoes da barra e campo das
+  Preferencias); Ctrl+0 e o clique no percentual voltam a 90%.
+- SAM: o login fica guardado; fechar as abas do SAM ou o programa e voltar nao pede o login de
+  novo enquanto a sessao do SAM valer.
+- Preferencias > SAM: "Projeto scrap_report" passa a se chamar "Pasta do coletor SAM".
+- Analises, Analise customizada, caixa "Grafico": as caixas de marcar ficam todas em cima
+  (Divisao, Setor, Pessoa e as quatro opcoes) e as caixas de selecao (Legenda, Ordenacao,
+  Granularidade no tempo) embaixo; as colunas do calendario SOM/ISO ocupam a caixa inteira.
+- Preferencias: Esc fecha a janela como "Descartar" (com uma pergunta ou lista aberta, Esc fecha
+  so ela); na aba Detalhes as linhas das duas colunas ficam na mesma altura; na aba SAM o
+  "Escopo" aparece como texto, nao mais como campo que parecia editavel.
+- SAM: o log registra quanto tempo cada pagina das abas do SAM levou para abrir.
+- Preferencias > Filtros avancados > "Por coluna": a lista de colunas fica em tres colunas (antes
+  duas); "Avancados" e as outras listas continuam como estavam.
+- Analises, Analise customizada: o Periodo comeca por "Data inicial" e "Data final" (calendario do
+  mes ao clicar; o botao Enter aplica os dias escolhidos), depois Ano, Mes (abreviado) e Semana,
+  todos com a mesma largura; os quatro atalhos ficam na caixa "Atalhos" dentro do Periodo; o
+  calendario SOM/ISO fica sempre a direita, com rolagem. "Metricas" (Metrica, Papel da pessoa,
+  Situacao atual, Janela de alerta so com "Prazo das pendentes") e "Grafico" ("Granularidade do
+  grafico", Legenda, Ordenacao, "Granularidade no tempo" e as quatro caixas de marcar, alinhadas)
+  tem a ajuda num "?" ao lado do titulo. "Relatorios rapidos" vem depois de "Grafico". Pessoas
+  ganhou pesquisa; "Selecionar todas" e "Limpar" viraram icones. Um relatorio rapido sem nada
+  escolhido nao escolhe mais divisao e setor sozinho (antes SMIN / IEE3).
+- Preferencias > Analises: saiu a linha "Calendario" (o calendario aparece sempre).
+- Preferencias: botoes de cada grupo com a mesma largura (rodape, cores, Tabela, Outros); cores
+  do tema sempre em duas colunas; a aba Analises so com caixas de selecao de uma largura (o que
+  era sim/nao virou "Não"/"Sim"); as duas colunas de "Por coluna" e "Avancados" bem separadas; as
+  abas internas com a altura das abas de cima; o titulo "Filtros avancados" inteiro em 800 px.
+- Analises, Analise customizada: em janela estreita (760 px) nada passa da borda; rotulos com a
+  fonte e o tamanho do tema; listas com o espacamento do tema; "Situacao atual" com a largura dos
+  outros campos e o "..." dentro dele; pesquisa e icones de cada lista na mesma linha.
+- Abas fixas (detalhes, painel de filtros, Analises, Preferencias): todas as abas de uma barra
+  com a mesma largura, a do titulo maior, e o titulo centralizado.
+- Painel de filtros: na aba "Por coluna", "Limpar todos" virou o icone de limpar dos filtros
+  aplicados; na janela "Campos" das duas abas, a caixa "Todos" no lugar do botao "Mostrar todos";
+  no cartao Macro, "Grafico" virou icone.
+- Botao de importar planilhas: a seta aponta para cima.
+- Preferencias, aba Aparencia: as escolhas ficam em duas colunas (Tema, Densidade e Tamanho da
+  fonte; Divisao da tela e Filtros), todas as caixas com a mesma largura, e "Filtros" virou caixa
+  de selecao (Exibir / Ocultar) como as outras. As cores ficam em linhas juntas, com os nomes em
+  portugues.
+- Graficos: exportar CSV, PNG e SVG e mostrar a tabela viraram icones com o nome do formato, no
+  lugar dos botoes de texto.
+- Preferencias: as abas ocupam a barra inteira sem alargar a janela. A lista de temas saiu da aba
+  Aparencia (o tema e escolhido na caixa "Tema"). Os tres botoes de padrao de cada aba deram lugar
+  a um rodape unico: "Salvar como padrao" e "Carregar padrao" valem para todas as abas, "Aplicar"
+  mantem as mudancas e "Descartar" (ou fechar a janela) volta todas as opcoes como estavam ao abrir.
+  O padrao do programa continua na aba "Padroes globais", com confirmacao.
+- Barra de status: o indicador e a mensagem de carregamento so aparecem quando a consulta passa de
+  cerca de 1 s; numa troca rapida de pagina fica a ultima mensagem, sem piscar.
+- Menu SAM, nas versoes com as abas do SAM: o primeiro item e "Abrir SAM no programa", e os itens
+  que vao ao navegador do sistema passam a se chamar "Abrir SAM no navegador externo" e "Abrir SSA
+  selecionada no navegador externo". Sem as abas do SAM os itens continuam como antes.
+- Analises: as barras "Painel do relatorio / Analise customizada" e "Juntos / Por periodo" usam as
+  mesmas abas da pesquisa e dos detalhes. A janela de Analises nao trava mais a janela principal.
+- Analise personalizada: campo obrigatorio que falta ganha contorno duplo na cor de destaque, e a
+  dica do que falta aparece ao passar o mouse nele; sairam os avisos em texto vermelho. O botao
+  "Gerar grafico" continua.
+- Analise personalizada: depois de Cancelar ou de uma falha, a caixa da lista mostra "Tentar de
+  novo"; o botao "Atualizar opcoes" saiu. A selecao feita continua depois de recarregar as listas.
+- Analise personalizada: as listas de divisao, setor e pessoa seguem as mesmas situacoes do
+  grafico.
+- Analise personalizada, Periodo: os atalhos ficam numa coluna propria; o mes aparece inteiro.
+- Painel do relatorio: os pares ano/semana ficam juntos na mesma linha; as setas do mes viraram
+  desenhos.
+  [2026-12-09: os pares juntos foram desfeitos em 2026-12-09 00:36, antes do commit `4c23ecb7`,
+  porque mudavam o layout sem pedido; o painel segue com a grade de antes ate a decisao do dono
+  (questionario, P4). As setas desenhadas ficaram.]
+- Preferencias: seis abas. "SAM" junta "Navegador do SAM" (em cima) e "Atualizacao do SAM";
+  "Outros" junta "Importar planilhas" e "Padroes globais". Todas as abas tem sempre a mesma
+  largura, e a janela tem a largura da barra de abas. Os nomes das opcoes ficam na mesma letra das
+  caixas de marcar, sem negrito; as frases de ajuda viraram dicas ao passar o mouse; na aba
+  Detalhes as linhas de largura e proporcao alinham com "Campos compactos".
+- Caixas de lista: o texto nao conta mais a margem duas vezes; nomes como "Dezembro" cabem inteiros
+  sem a caixa mudar de tamanho. Nos filtros avancados o nome do campo aparece inteiro com menos
+  largura.
+- Setas de subir/descer e dos campos numericos: desenhos do tema no lugar de letras. A seta do
+  diagrama de relacoes continua "->" como antes: o desenho mudava os detalhes no modo normal.
+- Detalhes compactos: linhas verticais e horizontais na borda suave do tema; todos os rotulos com
+  a largura do maior, sem quebrar; texto longo (emissao, execucao) fica no lugar da ordem escolhida
+  e ocupa a linha inteira. O modo normal nao muda.
+- Preferencias: aba "Filtros avancados" com duas sub-abas, "Avancados" e "Por coluna", com uma
+  caixa de marcar por linha; lista de campos dos detalhes com caixa por campo e "Todos".
+- Preferencias: "Restaurar padrao" das listas pergunta antes ("Restaurar o padrao desta lista?").
+- Preferencias: abas e sub-abas com a mesma face das abas da pesquisa; listas com borda simples e
+  sem a ultima linha cortada; "Padrao: 1.000" no mesmo formato da caixa.
+- Graficos: depois da 12a serie cada volta gira um pouco o tom, sempre em luminancia media; o
+  numero de cada coluna aparece sempre, acima dela quando nao cabe dentro, sem ficar sobre outro.
+
+### Removido
+
+- Abas do SAM: o atalho Ctrl+Shift+S; o globo da barra de abas continua abrindo o SAM.
+
+### Corrigido
+
+- Analise de SSAs: o menu podia ficar desabilitado ao abrir o programa numa semana nova. A
+  contagem dos indicadores de etapa segurava o banco das analises por segundos, e a captura da
+  semana desistia depois de 3 s de espera; agora a contagem le esse banco so depois, numa leitura
+  propria.
+  [2026-12-10: essa correcao nao bastou (o dono viu a falha de novo em 2026-12-09 23h49) e a causa
+  estava descrita errado; ver o item seguinte.]
+- Analise de SSAs: o menu nao fica mais desabilitado ao abrir o programa enquanto a lista ou a
+  contagem leem o banco principal. A preparacao das analises reservava tambem o banco principal e,
+  mesmo sem nada para gravar, desistia depois de 3 s atras de qualquer leitura dele ("database is
+  locked"); agora ela so trava o banco das analises, e so quando grava nele.
+- Analises: salvar a janela de alerta nao falha mais com "database is locked" quando uma lista ou
+  contagem esta lendo o banco principal (mesma causa do item anterior).
+- Janela principal: o aviso "MenuBar: cannot insert menu: menu is null" (Main.qml) nao aparece
+  mais no log; o item "Preferencias" da barra de menus continua no mesmo lugar.
+- Filtros: o botao "Campos..." e os nomes das caixas de filtros avancados passaram a medir a
+  largura real do texto na tela, evitando cortes no final do rotulo; o desenho de texto no Windows
+  voltou ao padrao igual ao do Linux e do macOS.
+- Preferencias: mudancas feitas enquanto a janela esta aberta nao sao mais gravadas em disco antes
+  de clicar em "Aplicar" (nem salvas por engano no encerramento do programa).
+- Filtros por coluna: desmarcar em "Campos..." uma coluna revelada pelo cabecalho volta a
+  esconder a linha.
+- Linha do tempo: o encerramento do programa agora espera tambem pelas janelas de detalhes soltas
+  que ainda estiverem carregando a linha do tempo.
+- "Cancelar tudo" agora para tambem a linha do tempo que esta carregando numa janela de detalhes
+  solta; antes so a do painel da janela principal parava.
+- Graficos com mais de 12 series: a partir da 13a cada serie usa um tom mais escuro ou mais claro
+  da paleta, sem repetir a cor de outra serie.
+- Busca: aplicar um filtro (por exemplo "Filtrar igual" numa celula) logo depois de digitar na
+  busca nao reaplica a mesma consulta 2 s depois; antes a tabela era publicada de novo e a linha
+  selecionada nesse meio tempo se perdia.
+- Preferencias, aba Tabela: com uma aba de pesquisa congelada na frente, fechar a janela pelo X
+  sem aplicar descarta as colunas marcadas nela; antes elas ficavam pendentes para a proxima vez.
+- Analise personalizada com "Incluir pessoas sem ocorrencias": cada pessoa escolhida aparecia com
+  zero em todos os setores (ou divisoes) escolhidos, ate onde nunca trabalhou. Agora o zero so
+  aparece nas areas onde a pessoa tem SSAs no periodo; nos outros setores fica vazio.
+- Analise personalizada, grafico de setor e pessoa no periodo inteiro: "Ocultar categorias sem
+  ocorrencias" tambem esconde o setor em que as pessoas escolhidas so tem zero ou nao trabalham.
+- Analise personalizada: os atalhos de periodo ("Ano ate agora", "Ultimos 12 meses", "Ultimo
+  mes", "Mes atual ate agora") nao trocam mais a divisao e o setor escolhidos pelos padroes
+  quando as listas do novo periodo nao tem a divisao; ela continua marcada, sem dados.
+- Detalhes: a coluna dos rotulos mede com a letra que o rotulo usa e mede de novo quando a
+  densidade muda; antes ficava com a largura antiga e o rotulo mais longo podia passar da coluna.
+- Preferencias e janela de colunas: fechar a janela pelo X com a pergunta "Restaurar o padrao
+  desta lista?" aberta vale como "Cancelar"; antes a pergunta reaparecia ao abrir de novo.
+- Preferencias, Navegador do SAM: uma largura pequena digitada sobre uma maior vira a coluna mais
+  estreita (480), nao a metade da janela.
+
 ## 0.9.108 - 2026-12-05 (tag `v0.9.108`; notas em `docs/release-notes-v0.9.108.md`)
 
 ### Alterado
@@ -60,6 +242,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Indicadores por etapa (pedido do dono de 2026-12-04): a faixa do cartao segue a parcela atrasada
   ou em desvio: verde sem nenhuma, amarela ate 5%, laranja ate 15%, vermelha acima disso (no
   limite exato vale a cor mais branda).
+  [correcao 2026-12-09: sem fonte escrita do dono para os limites 5% e 15% (so registros do
+  agente); ate o dono confirmar, os numeros sao escolha do agente (Claude), nao do dono; fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:150 (D13)]
 
 - Tabela de SSAs, menu do botao direito na celula (pedido do dono de 2026-12-03): os itens de abrir
   vem primeiro ("Abrir no SAM", "Abrir no SAM (navegador)", "Abrir tela de detalhes"), depois
@@ -262,6 +447,10 @@ release 0.9.107".
   SSA no navegador externo". Abrir no programa passa a ser o padrao, tambem no clique em
   "derivada de". Nas versoes sem as abas do SAM (macOS, MinGW) tudo continua indo para o
   navegador, com o item unico "Abrir SAM". O menu SAM nao mudou.
+  [correcao 2026-12-09: o pedido de gestos da tabela e do dono (2026-12-02); quais cliques fazem o
+  que (duplo clique so no numero, clique em "derivada de" na aba do programa, menu SAM) foi escolha
+  do agente (Claude), nao do dono, tomada sem perguntar; fonte:
+  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:696 (D71)]
 - Preferencias, aba Aparencia: a lista de densidade mostra "Compacta", "Normal" e "Confortavel"
   (antes os valores internos compact/normal/comfortable). O valor gravado nao mudou.
 - Preferencias: o botao de minimizar da janela fica desativado (minimizada, ela deixava a janela

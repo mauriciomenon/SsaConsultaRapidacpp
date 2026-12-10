@@ -31,6 +31,10 @@ Menus
   selecionada no programa" (menu SAM) abrem
   o SAM numa aba ao lado de "Consulta"; link que abriria nova janela vira aba. So o endereco do
   SAM abre ali; o resto vai por "Abrir no navegador". Download, anexo e PDF vao para Downloads.
+  O menu SAM tambem comeca por "Abrir SAM no programa"; os itens do navegador do sistema se
+  chamam "... no navegador externo". O globo no fim da barra de abas abre mais uma aba. A pagina
+  acompanha o tema (escura nos temas escuros); o botao de contraste da barra troca para o outro
+  jeito em todas as abas e fica gravado, como em Preferencias, aba "Navegador do SAM".
 - Filtros: desfazer ou voltar filtros, copiar o historico de filtros, aplicar, abrir os filtros
   avancados, exportar a lista, exportar e importar filtros e salvar as preferencias.
 - Exibir: exibir ou ocultar os detalhes das SSAs, exibir ou ocultar os filtros, escolher a

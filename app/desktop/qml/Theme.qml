@@ -7,9 +7,23 @@ import QtQuick
 
 QtObject {
     property string themeName: "ssa-dark"
+    // Owner 2026-12-09: the themes of the user by name, each {base, colors} (Main.qml binds them
+    // from the settings view model), and the colors on test in the colors box ("#rrggbb" by
+    // palette key, Testar / Desfazer). A theme of the program is never changed.
+    property var userThemes: ({})
+    property var testColors: ({})
+    // The theme of the user of that name, or null (own keys only: a name such as "toString"
+    // is not one).
+    function userTheme(name) {
+        return Object.prototype.hasOwnProperty.call(userThemes, name) ? userThemes[name] : null;
+    }
+    // The theme of the program the theme on screen starts from (itself for one of the program).
+    readonly property string baseThemeName: userTheme(themeName) ? userTheme(themeName).base : themeName
+    // The themes of the program, then those of the user in name order.
+    readonly property var allThemeOptions: themeOptions.concat(Object.keys(userThemes).sort((first, second) => first.localeCompare(second)))
 
-    readonly property bool gruvbox: themeName === "gruvbox"
-    readonly property bool refinedNativeTheme: !themeName.endsWith("py")
+    readonly property bool gruvbox: baseThemeName === "gruvbox"
+    readonly property bool refinedNativeTheme: !baseThemeName.endsWith("py")
 
     readonly property var palettes: ({
             "grayscale": {
@@ -920,7 +934,9 @@ QtObject {
                 rowSelected: "#3b4252"
             }
         })
-    readonly property var palette: palettes[themeName] || palettes["classico"]
+    // The palette of the theme of the program, then the colors a theme of the user changes, then
+    // the colors on test.
+    readonly property var palette: Object.assign({}, palettes[baseThemeName] || palettes["classico"], userTheme(themeName) ? userTheme(themeName).colors : {}, testColors)
     readonly property bool dark: palette.isDark
 
     readonly property color window: palette.window
@@ -983,14 +999,28 @@ QtObject {
     readonly property int cardPadding: 12 // between the border of a card and what it holds
     readonly property int controlHeight: 30
     readonly property int detailsLabelWidth: 190
+    readonly property int settingsNumberWidth: 120 // number boxes of the Preferencias tabs
+    readonly property int listRowHeight: controlHeight + gap // rows of the field and column lists
+
+    // Height of a list frame (a 1 px border around the rows) inside room: only whole rows, at
+    // least one, so the last row on screen is never cut (F2-16, applied by Claude).
+    function wholeRowsHeight(room, rowHeight) {
+        return Math.min(room, 2 + rowHeight * Math.max(1, Math.floor((room - 2) / rowHeight)));
+    }
+
+    // The widest of the labels with its colon: the label column of the compact details fields,
+    // which never wraps a label (owner 2026-12-08, questionnaire 13).
+    function detailsLabelFullWidth(metrics, labels) {
+        let widest = 0;
+        for (const label of labels)
+            widest = Math.max(widest, metrics.advanceWidth(label + ":"));
+        return Math.ceil(widest) + 2;
+    }
 
     // Details label column: the widest label on screen with its colon, never past 40% of
     // the row, so no label is cut while there is room (a longer one wraps).
     function detailsLabelColumnWidth(metrics, labels, rowWidth) {
-        let widest = 0;
-        for (const label of labels)
-            widest = Math.max(widest, metrics.advanceWidth(label + ":"));
-        return Math.min(Math.ceil(widest) + 2, Math.floor(rowWidth * 0.4));
+        return Math.min(detailsLabelFullWidth(metrics, labels), Math.floor(rowWidth * 0.4));
     }
     readonly property int relationNodeMinWidth: 92
     readonly property int relationNodeHeight: 40
@@ -1051,6 +1081,18 @@ QtObject {
     readonly property int tabHeight: controlHeight // browser-style tab
     readonly property int tabSpacing: 2 // between browser-style tabs (SAM and search tabs)
     readonly property int chipFontSize: fontSizeBody // applied filter text, with one chip or many
+
+    // ---------------------------------------------------------------------------
+    // AnalyticsForm - owner 2026-12-08: a required field still missing wears two lines in the
+    // accent color (items 1 and 2). Item 4 (nothing erased without a warning), Claude reading of
+    // it: a checked item stays on screen when the lists no longer have it.
+    // ---------------------------------------------------------------------------
+    readonly property int requiredOutlineWidth: 1 // each of the two lines
+    readonly property int requiredOutlineGap: 1 // between the two lines
+    // Claude recommendation, pending owner questionnaire A-Q1: the look of the old "ignored" list.
+    readonly property real withoutDataOpacity: 0.55 // checked item the lists do not have
+    readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
+    readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
 
     // ---------------------------------------------------------------------------
     // PopupMetrics - widths/heights/margins for value popups.

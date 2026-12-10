@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.108
+  VERSION 0.9.109
   LANGUAGES CXX)
 
 if(MSVC
@@ -546,9 +546,12 @@ qt_add_qml_module(
   app/desktop/qml/components/PreferencesDetailsTab.qml
   app/desktop/qml/components/PreferencesTableTab.qml
   app/desktop/qml/components/PreferencesAdvancedFiltersTab.qml
-  app/desktop/qml/components/PreferencesImportTab.qml
-  app/desktop/qml/components/PreferencesDefaultsTab.qml
-  app/desktop/qml/components/PreferencesSectionDefaults.qml
+  app/desktop/qml/components/PreferencesSamTab.qml
+  app/desktop/qml/components/PreferencesAnalyticsTab.qml
+  app/desktop/qml/components/PreferencesOtherTab.qml
+  app/desktop/qml/components/SettingsLabel.qml
+  app/desktop/qml/components/SettingsPartTitle.qml
+  app/desktop/qml/components/RestoreListConfirm.qml
   app/desktop/qml/components/SamReportsPanel.qml
   app/desktop/qml/components/SavedFilterControls.qml
   app/desktop/qml/components/SamRefreshDialog.qml
@@ -575,18 +578,27 @@ qt_add_qml_module(
   app/desktop/qml/icons/chevron-right.svg
   app/desktop/qml/icons/chevron-up.svg
   app/desktop/qml/icons/close.svg
+  app/desktop/qml/icons/contrast.svg
   app/desktop/qml/icons/copy.svg
   app/desktop/qml/icons/download.svg
   app/desktop/qml/icons/enter.svg
+  app/desktop/qml/icons/export-csv.svg
+  app/desktop/qml/icons/export-png.svg
+  app/desktop/qml/icons/export-svg.svg
   app/desktop/qml/icons/external.svg
+  app/desktop/qml/icons/globe.svg
   app/desktop/qml/icons/graph.svg
+  app/desktop/qml/icons/help.svg
   app/desktop/qml/icons/list.svg
   app/desktop/qml/icons/minus.svg
   app/desktop/qml/icons/more.svg
   app/desktop/qml/icons/plus.svg
   app/desktop/qml/icons/reload.svg
+  app/desktop/qml/icons/select-all.svg
   app/desktop/qml/icons/settings.svg
+  app/desktop/qml/icons/table.svg
   app/desktop/qml/icons/undo.svg
+  app/desktop/qml/icons/upload.svg
   SOURCES
   app/desktop/ChartImageExport.cpp)
 

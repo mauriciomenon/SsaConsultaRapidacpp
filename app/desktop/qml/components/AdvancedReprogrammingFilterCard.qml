@@ -30,7 +30,7 @@ FilterCard {
     readonly property string allWithReprogLabel: "Todas com Reprog."
     // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
     readonly property string key: "reprogramming"
-    readonly property string label: "Reprogramacoes"
+    readonly property string label: "Reprogramações"
     readonly property bool filterActive: root.derivation.onlyReprogrammed || root.derivation.reprogrammingValues.length > 0
     readonly property real nameImplicitWidth: valueSelector.nameImplicitWidth
     property var reprogrammingValueOptions: []
@@ -145,7 +145,7 @@ FilterCard {
             symbol: "more"
             hint: "Selecionar valores"
             small: true
-            Accessible.name: "Selecionar valores de reprogramacao"
+            Accessible.name: "Selecionar valores de reprogramação"
             onClicked: {
                 valuesPopup.open();
             }
@@ -156,7 +156,7 @@ FilterCard {
             symbol: "close"
             hint: "Limpar filtro"
             small: true
-            Accessible.name: "Limpar filtro de reprogramacao"
+            Accessible.name: "Limpar filtro de reprogramação"
             onClicked: {
                 root.derivation.onlyReprogrammed = false;
                 root.derivation.reprogrammingValues = [];

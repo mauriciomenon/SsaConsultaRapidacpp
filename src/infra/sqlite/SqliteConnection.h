@@ -97,10 +97,19 @@ namespace ssa::infra::sqlite {
         bool active_{false};
     };
 
+    // Owner 2026-12-09: analytics locked at startup, third time. Immediate (BEGIN IMMEDIATE)
+    // reserves the main database and every attached one at once, and its COMMIT then needs the
+    // exclusive lock on all of them, written or not: a reader of any of them refuses it. Deferred
+    // (BEGIN) locks a database for writing at the first write to it, so its COMMIT needs the
+    // exclusive lock only on the databases it wrote. Deferred is for a writer that holds
+    // SqliteDatabaseWriteLock and reads one database to write another.
+    enum class SqliteWriteBegin { Immediate, Deferred };
+
     class SqliteWriteTransaction final {
       public:
         explicit SqliteWriteTransaction(sqlite3* db,
-                                        const std::atomic_bool* busyCancellationObserved = nullptr);
+                                        const std::atomic_bool* busyCancellationObserved = nullptr,
+                                        SqliteWriteBegin begin = SqliteWriteBegin::Immediate);
         ~SqliteWriteTransaction();
 
         SqliteWriteTransaction(const SqliteWriteTransaction&) = delete;
