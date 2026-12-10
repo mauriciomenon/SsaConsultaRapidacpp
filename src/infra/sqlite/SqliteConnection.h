@@ -12,6 +12,10 @@
 #include <string>
 #include <string_view>
 
+namespace ssa::ports {
+    class OperationError;
+}
+
 namespace ssa::infra::sqlite {
 
     enum class SqliteOpenMode {
@@ -126,6 +130,10 @@ namespace ssa::infra::sqlite {
         const std::atomic_bool* busyCancellationObserved_{nullptr};
         bool active_{false};
     };
+
+    // True when the failing call gave up waiting for another connection that holds the file
+    // (SQLITE_BUSY after the busy wait, or SQLITE_LOCKED): the same work can succeed later.
+    [[nodiscard]] bool isDatabaseLocked(const ports::OperationError& error) noexcept;
 
     // Runs every statement of a script (sqlite3_exec). A cancel observed by SQLite surfaces as
     // operation_canceled, any other error as ports::OperationError(userMessage) whose diagnostic

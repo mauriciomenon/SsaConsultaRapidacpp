@@ -6,6 +6,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Analises: um banco em uso por outro programa na abertura nao fecha mais as Analises pela sessao
+  inteira. Se so a ficha de conferencia nao gravar, as Analises abrem assim mesmo; se a gravacao
+  completa encontrar o banco em uso, abrir o menu Analises tenta de novo. A primeira pagina de um
+  banco sem o resumo de contagem usa a contagem direta enquanto outro programa le o banco, e a
+  limpeza de dados da Manutencao deixa de travar o arquivo de analises.
+
 - Barra de menus: "Preferencias" volta para a esquerda de "Ajuda"; "Ajuda" e de novo a ultima.
 
 - Cartoes de etapa da janela principal: recontam quando o dia vira com o programa aberto (as

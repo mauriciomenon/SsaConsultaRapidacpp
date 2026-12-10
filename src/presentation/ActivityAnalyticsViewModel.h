@@ -31,7 +31,8 @@ namespace ssa::presentation {
     class ActivityAnalyticsViewModel final : public QObject {
         Q_OBJECT
         // False while the startup preparation runs on a worker, and after it failed (owner
-        // 2026-12-04, P148 o7): the analytics window opens only when true.
+        // 2026-12-04, P148 o7): the analytics window opens only when true. A preparation that
+        // found the database in use leaves it false until retryPreparation() succeeds.
         Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
         Q_PROPERTY(bool loading READ loading NOTIFY stateChanged)
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
@@ -134,6 +135,9 @@ namespace ssa::presentation {
         Q_INVOKABLE void loadWarningWindowDays();
         Q_INVOKABLE bool saveWarningWindowDays(int days);
         Q_INVOKABLE void cancel();
+        // Runs the startup preparation again when the last one found the database in use (stress
+        // test 2026-12-10), on a worker; does nothing otherwise. Called when the menu opens.
+        Q_INVOKABLE void retryPreparation();
         // What a close would cut short, so the window reloads only that on the next open.
         Q_INVOKABLE [[nodiscard]] bool dashboardLoading() const noexcept;
         Q_INVOKABLE [[nodiscard]] bool dimensionValuesLoading() const noexcept;
@@ -244,6 +248,8 @@ namespace ssa::presentation {
         QVariant warningWindowDays_;
         QString errorMessage_;
         bool ready_{false};
+        // The last preparation found the database in use; cleared while one runs.
+        bool retryPreparation_{false};
         bool loading_{false};
         bool canceling_{false};
         bool shuttingDown_{false};

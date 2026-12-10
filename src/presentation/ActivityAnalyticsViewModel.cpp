@@ -541,20 +541,33 @@ namespace ssa::presentation {
     // the GUI thread. As before, a failure keeps the analytics closed for this session, with the
     // cause in the log. It has nothing to cancel, so it is not an active operation (it would hold
     // "Cancelando..."); closing the program waits for it through backgroundTasksRunning().
+    // Stress test 2026-12-10: a database in use is no failure; retryPreparation() runs it again.
     void ActivityAnalyticsViewModel::prepare() {
+        enum class Outcome { Failed, InUse, Prepared };
         runInBackground(
             *this, "Activity analytics unavailable:",
             [service = service_] {
                 diagnostics::traceStartupEvent("analytics_start", "thread=worker");
-                service->prepare();
-                diagnostics::traceStartupEvent("analytics_end", "thread=worker outcome=success");
-                return true;
+                const bool prepared = service->prepare();
+                diagnostics::traceStartupEvent("analytics_end",
+                                               prepared ? "thread=worker outcome=success"
+                                                        : "thread=worker outcome=in_use");
+                return prepared ? Outcome::Prepared : Outcome::InUse;
             },
-            false,
-            [this](const bool prepared) {
-                ready_ = prepared;
+            Outcome::Failed,
+            [this](const Outcome outcome) {
+                ready_ = outcome == Outcome::Prepared;
+                retryPreparation_ = outcome == Outcome::InUse;
                 emit readyChanged();
             });
+    }
+
+    void ActivityAnalyticsViewModel::retryPreparation() {
+        if (!retryPreparation_) {
+            return;
+        }
+        retryPreparation_ = false;
+        prepare();
     }
 
     bool ActivityAnalyticsViewModel::ready() const noexcept {

@@ -20,13 +20,18 @@ namespace ssa::infra::sqlite {
         SqliteActivityAnalyticsInitializer(std::filesystem::path dbPath, int observedIsoYearWeek,
                                            std::string observedDate);
 
-        void prepare(const std::stop_token& stopToken) const override;
+        [[nodiscard]] bool prepare(const std::stop_token& stopToken) const override;
 
         [[nodiscard]] static ActivityAnalyticsCaptureResult
         initialize(const std::filesystem::path& dbPath, int observedIsoYearWeek,
                    std::string observedDate, const std::stop_token& stopToken = {});
 
       private:
+        // initialize() once the caller holds the database write lock.
+        [[nodiscard]] static ActivityAnalyticsCaptureResult
+        initializeLocked(const std::filesystem::path& dbPath, int observedIsoYearWeek,
+                         std::string observedDate, const std::stop_token& stopToken);
+
         std::filesystem::path dbPath_;
         int observedIsoYearWeek_;
         std::string observedDate_;
