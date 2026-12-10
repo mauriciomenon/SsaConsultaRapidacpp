@@ -217,6 +217,27 @@ namespace {
             QCOMPARE(port->calls(), 3);
         }
 
+        // Owner 2026-12-10: "atrasadas" is counted against today; a new day with the program
+        // open counts once more, against the new day.
+        void a_new_day_counts_again_once() {
+            const auto port = std::make_shared<FakeStagePort>();
+            StageIndicatorsViewModel model(port, [] { return SsaPageRequest{}; });
+            const auto today = QDate::currentDate();
+            model.refreshIfDayChanged(today.addDays(1));
+            QCOMPARE(port->calls(), 0);
+
+            model.refresh();
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(port->calls(), 1);
+            QCOMPARE(port->lastDate(), today.toString(Qt::ISODate).toStdString());
+            model.refreshIfDayChanged(today);
+            QCOMPARE(port->calls(), 1);
+
+            model.refreshIfDayChanged(today.addDays(1));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            QCOMPARE(port->calls(), 2);
+        }
+
         // Review 2026-12-04: each count scans every filtered row, so hidden cards count nothing;
         // shown again, they count the search in front once.
         void hidden_cards_count_nothing_and_count_once_shown_again() {

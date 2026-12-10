@@ -198,9 +198,9 @@ namespace ssa::presentation {
                     analytics_->invalidateAfterImport();
                 }
                 // The same filters count other rows (and other weekly stocks) after an import.
-                if (workflows->lastSucceeded() || workflows->lastDataChanged()) {
-                    stageIndicators_.refresh();
-                }
+                // Owner 2026-12-10: every data refresh asked for counts again, also one that
+                // brought nothing new.
+                stageIndicators_.refresh();
                 if (!workflows->lastDataChanged()) {
                     // A newer result owns the status bar now: a reload still running for an
                     // earlier workflow must not bring that one back.

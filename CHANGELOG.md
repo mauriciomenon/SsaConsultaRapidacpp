@@ -6,6 +6,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Cartoes de etapa da janela principal: recontam quando o dia vira com o programa aberto (as
+  atrasadas sao contadas contra o dia da contagem) e depois de todo pedido de atualizacao de
+  dados (Atualizar dados, reescaneamento, importacao, atualizacao do SAM), tambem quando nada
+  mudou. Cada contagem grava o tempo no log ("Stage indicators counted in N ms").
+
 - Janela "Personalizar tema" (botao quadrado da cor): abre no tamanho que o conteudo pede
   (810x541 numa tela 1920x1080; antes 560x460, com as cores da direita cortadas e a ultima linha
   por baixo dos botoes). O arranjo de dentro nao mudou; numa tela pequena a janela continua
