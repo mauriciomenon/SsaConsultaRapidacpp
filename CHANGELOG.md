@@ -4,6 +4,22 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Preferencias, janela: 800 px de largura na letra normal, crescendo com o tamanho da letra
+  (736, 800, 920 e 1040 px), nunca maior que a tela. As abas dividem a barra por igual e a sobra
+  do arredondamento vai para "Filtros avancados".
+- Preferencias, aba Detalhes: "Mostrar detalhes" e os dois "Diagrama de relacoes" viram caixas
+  Sim/Nao; "Campos" escolhe entre Padrao e Compactos (automatico, 2 ou 3 colunas); "Largura dos
+  detalhes" escolhe entre Fixa em px e Proporcao da janela.
+- Preferencias, aba SAM: "Habilitar atualizacao SAM" e "Executar automaticamente" viram caixas
+  Nao/Sim. Intervalo com padrao 30 minutos ("Padrao: 30"); um valor ja gravado nao muda. "Largura
+  da coluna (%)" do SAM vai de 30% a 70% de 5 em 5 (padrao 50, metade da janela) e mantem a
+  proporcao quando a janela muda de tamanho. Exemplo e dica sem `scrap_report`.
+- Analises, analise personalizada: a linha do Periodo mostra so as semanas ISO e as quintas-feiras
+  da primeira e da ultima semana; a explicacao completa fica no "?" ao lado de "Periodo". A quinta
+  saia um dia antes, e todo "?" do formulario abria com uma linha so de altura.
+
 ### Corrigido
 
 - Analises: um banco em uso por outro programa na abertura nao fecha mais as Analises pela sessao
