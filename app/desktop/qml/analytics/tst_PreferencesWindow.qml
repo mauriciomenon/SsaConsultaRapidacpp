@@ -275,6 +275,14 @@ Item {
             named("preferencesTabs").currentIndex = index;
         }
 
+        // The width the window takes for the width it wants (audit 2026-12-10, items 7 and 8):
+        // the screen less Theme.windowEdgeMargin on each side caps it, never under 800 px or the
+        // screen.
+        function expectedWidth(wanted) {
+            const screenWidth = dialog.availableScreenWidth;
+            return Math.max(Math.min(screenWidth, 800), Math.min(wanted, screenWidth - 2 * Theme.windowEdgeMargin));
+        }
+
         function init() {
             flowStub.calls = [];
             flowStub.restoreCount = 0;
@@ -366,14 +374,16 @@ Item {
         // Every tab of one width on every tab in front and at every font size; a wider window
         // shares its width. Owner 2026-12-10 (P158 i): the window is 800 px wide at the normal
         // letter and scaled with it, or the screen when that is narrower (was: as wide as a bar of
-        // tabs of the widest title), and the tabs share its bar.
+        // tabs of the widest title), and the tabs share its bar. Audit 2026-12-10 (items 7 and 8):
+        // the screen less Theme.windowEdgeMargin on each side caps it, never under 800 px or the
+        // screen (expectedWidth).
         function test_tabs_share_one_width_and_set_the_window_width() {
             const tabs = named("preferencesTabs");
             const chrome = tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
             compare(dialog.tabTitles[dialog.roomiestTab], "Filtros avançados");
             for (const size of ["normal", "larger", "normal"]) {
                 Theme.fontSize = size;
-                const expected = Math.min(dialog.availableScreenWidth, Math.round(800 * Theme.fontScale));
+                const expected = expectedWidth(Math.round(800 * Math.max(1, Theme.fontScale)));
                 // The content and the tabs follow the new width on the resize event.
                 tryVerify(() => dialog.width === expected && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width + " content " + dialog.contentItem.width);
                 compare(dialog.minimumWidth, dialog.width, size);
@@ -398,29 +408,39 @@ Item {
         }
 
         // Owner 2026-12-10 (P158 i approved: "certificar que existem limites, e eles sao
-        // razoaveis"): at the four letter sizes the window is 736, 800, 920 or 1040 px and never
+        // razoaveis"): at the four letter sizes the window is 800, 800, 920 or 1040 px and never
         // wider or taller than the screen; where the screen leaves the whole width no title is cut.
+        // Claude choice 2026-12-10 (owner informed, audit item 8): never narrower than 800 px, so
+        // the small letter keeps 800 (it was 736, and "Filtros avancados" had 7 px each side).
+        // Audit 2026-12-10 (item 7): the window leaves Theme.windowEdgeMargin on each side for its
+        // frame and title bar (the 800 px floor wins on a work area narrower than 848 px).
         function test_window_size_stays_within_its_limits_at_every_letter_size() {
             const tabs = named("preferencesTabs");
             for (const size of ["small", "normal", "large", "larger"]) {
                 Theme.fontSize = size;
-                const wanted = Math.round(800 * Theme.fontScale);
+                const wanted = Math.round(800 * Math.max(1, Theme.fontScale));
+                const room = dialog.availableScreenWidth - 2 * Theme.windowEdgeMargin;
                 // The window width reads the new value at once; its content, and the tabs shared
                 // from it, follow only on the resize event (until then they keep the last size).
-                tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, wanted) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width + " content " + dialog.contentItem.width);
-                verify(wanted >= 736 && wanted <= 1040, size + " wanted " + wanted);
+                tryVerify(() => dialog.width === expectedWidth(wanted) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width + " content " + dialog.contentItem.width);
+                verify(wanted >= 800 && wanted <= 1040, size + " wanted " + wanted);
                 verify(dialog.height <= dialog.availableScreenHeight, size + " height " + dialog.height);
+                verify(dialog.height <= dialog.availableScreenHeight - 2 * Theme.windowEdgeMargin, size + " height " + dialog.height + " leaves no room for the frame on " + dialog.availableScreenHeight);
+                if (room >= 800)
+                    verify(dialog.width <= room, size + " width " + dialog.width + " leaves no room for the frame on " + dialog.availableScreenWidth);
                 let widestTitle = 0;
                 for (let index = 0; index < tabs.count; ++index) {
                     const tab = tabs.itemAt(index);
                     widestTitle = Math.max(widestTitle, tab.contentItem.implicitWidth + tab.leftPadding + tab.rightPadding);
-                    if (wanted <= dialog.availableScreenWidth)
+                    // Windows letter only, as tst_PreferencesLook.qml: the Linux DejaVu titles
+                    // need more than 800 px (CI note 2026-12-10).
+                    if (wanted <= room && Qt.platform.os === "windows")
                         verify(!tab.contentItem.truncated, size + " cuts " + tab.text + " in " + tab.width);
                 }
                 console.info("P158 i limits", size, "window", dialog.width + "x" + dialog.height, "tab", tabs.itemAt(0).width, "widest title", Math.ceil(widestTitle), "screen", dialog.availableScreenWidth + "x" + dialog.availableScreenHeight);
             }
             Theme.fontSize = "normal";
-            tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, 800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
+            tryVerify(() => dialog.width === expectedWidth(800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
         }
 
         // Owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM" in "SAM"; "Importar
@@ -673,14 +693,19 @@ Item {
             const last = tabs.itemAt(tabs.count - 1);
             tryCompare(last, "x", tabs.availableWidth - last.width);
             verify(tabs.itemAt(0).width > tabs.itemAt(0).implicitWidth);
-            // Owner 2026-12-10 (P158 i): the window is 800 px (was a bar of whole titles), so a
-            // title fits where its tab is at least as wide as it.
+            // Owner 2026-12-10 (P158 i): the window is 800 px (was a bar of whole titles). Audit
+            // 2026-12-10 (item 6): where the screen leaves the window its whole width, with the
+            // Windows letter (the Linux DejaVu one is wider), every tab is as wide as its title and
+            // no title is cut; "..." only where the screen caps the window or on other systems.
+            const whole = dialog.width >= dialog.windowWidth && Qt.platform.os === "windows";
             for (let index = 0; index < tabs.count; ++index) {
                 const tab = tabs.itemAt(index);
-                if (tab.width >= tab.implicitWidth)
-                    verify(!tab.contentItem.truncated, index);
-                else
+                if (whole) {
+                    verify(tab.width >= tab.implicitWidth, tab.text + ": tab " + tab.width + ", title " + tab.implicitWidth);
+                    verify(!tab.contentItem.truncated, tab.text + " cut in " + tab.width);
+                } else {
                     verify(tab.contentItem.elide === Text.ElideRight && tab.contentItem.width <= tab.width, index);
+                }
             }
         }
 

@@ -292,6 +292,8 @@ namespace ssa::presentation {
 
     void BrowseViewModel::reload() {
         invalidateDataSource();
+        // Before the load: whatever page it brings, also one published at once, sees it.
+        emit reloadRequested();
         // External changes may shrink the page count, so start over like the import refresh.
         orchestrator_.loadFirstPage();
     }

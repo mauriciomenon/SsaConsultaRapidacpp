@@ -52,7 +52,10 @@ Window {
     // 800 at the normal letter, scaled with the letter (Claude choice, not asked to the owner: at a
     // fixed 800 the larger letters cut "Filtros avancados" and Aparencia and Detalhes needed up to
     // 82 px more, measured 2026-12-10).
-    readonly property int windowWidth: Math.round(800 * Theme.fontScale)
+    // Claude choice 2026-12-10 (owner informed): never narrower than 800 px, it grows only with
+    // the larger letters; at the small letter (736 px) "Filtros avancados" had 7 px each side,
+    // under the Theme.gap of the breathing-room rule.
+    readonly property int windowWidth: Math.round(800 * Math.max(1, Theme.fontScale))
     // The tab whose title is the longest takes the rest of the equal split (a few px): it needs
     // room the most ("no caso atual temos somente filtros avancados"). By letters, not measured.
     readonly property int roomiestTab: tabTitles.reduce((widest, title, index) => title.length > tabTitles[widest].length ? index : widest, 0)
@@ -62,10 +65,15 @@ Window {
     // No minimize button: a minimized modal window leaves the main window blocked and out of reach.
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
     color: Theme.window
-    minimumWidth: Math.min(availableScreenWidth, windowWidth)
-    minimumHeight: Math.min(620, availableScreenHeight)
+    // Audit 2026-12-10: the screen caps the window less Theme.windowEdgeMargin on each side, room
+    // for its frame and title bar (as ThemeDialog.qml); capped at the whole work area, the footer
+    // went under the taskbar of a 1366x768 laptop at 150% (910x485 logical). The width never goes
+    // under 800 px (owner: "janela em 800px"): on a work area narrower than 848 px the window
+    // fills it, without that room, as before (Claude choice, not asked to the owner).
+    minimumWidth: Theme.clampedWindowDimension(availableScreenWidth, windowWidth, Math.min(availableScreenWidth, 800))
+    minimumHeight: Theme.clampedWindowDimension(availableScreenHeight, 620, 0)
     width: minimumWidth
-    height: Math.min(availableScreenHeight, Math.max(minimumHeight, Math.min(760, availableScreenHeight - 120)))
+    height: Theme.clampedWindowDimension(availableScreenHeight, Math.max(620, Math.min(760, availableScreenHeight - 120)), 0)
 
     // Owner 2026-12-03 (A22): every opening centers the window on the work area of the screen of
     // the main window; until then it used one screen's origin with the whole desktop's size and

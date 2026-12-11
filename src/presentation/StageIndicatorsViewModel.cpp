@@ -177,6 +177,10 @@ namespace ssa::presentation {
         refresh();
     }
 
+    void StageIndicatorsViewModel::countNextPage() {
+        countedFilters_.reset();
+    }
+
     void StageIndicatorsViewModel::refreshIfDayChanged(const QDate today) {
         if (countedDay_.isValid() && countedDay_ != today) {
             refresh();
