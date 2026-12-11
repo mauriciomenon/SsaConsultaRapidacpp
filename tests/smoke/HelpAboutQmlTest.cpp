@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFont>
 #include <QGuiApplication>
 #include <QJSValue>
 #include <QObject>
@@ -30,6 +31,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 // 2026-12-03 (owner A21): the column selector window stays in the work area of the screen.
+#include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QTest>
@@ -361,6 +363,70 @@ namespace {
             QCOMPARE(viewModel.ui()->theme(), themeBefore);
         }
 
+        // Owner 2026-12-10 ("a tela de mudanca de tema esta menor do que o necessario"): opened
+        // by its button in the main window, the theme window shows every color whole where the
+        // screen has room. Its picture is saved for the owner's check (theme-window-opened.png
+        // next to this test).
+        void theme_window_opens_with_every_color_whole() {
+            // The family main() sets and the 9 pt Windows gives it; restored for the next tests.
+            const auto restoreFont =
+                qScopeGuard([font = QGuiApplication::font()] { QGuiApplication::setFont(font); });
+            QFont applicationFont;
+            applicationFont.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("DejaVu Sans"),
+                                         QStringLiteral("Arial")});
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            const auto* theme =
+                harness.engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            auto* button = window->findChild<QQuickItem*>(QStringLiteral("mainThemeButton"));
+            auto* dialog = qobject_cast<QQuickWindow*>(
+                harness.mainWindow->findChild<QObject*>(QStringLiteral("ssaSmokeThemeDialog")));
+            QVERIFY(theme != nullptr);
+            QVERIFY(button != nullptr);
+            QVERIFY(dialog != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(button->isVisible() && button->width() > 0, 1000);
+            const auto center = button->mapToItem(
+                window->contentItem(), QPointF{button->width() / 2.0, button->height() / 2.0});
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+
+            // The column of the colors box: the title row and the grid of colors.
+            const auto* grid = dialog->findChild<QQuickItem*>(QStringLiteral("themeColorsGrid"));
+            QVERIFY(grid != nullptr);
+            const auto* column = grid->parentItem();
+            QTRY_VERIFY_WITH_TIMEOUT(column->width() > 0, 1000);
+            const int edge = theme->property("windowEdgeMargin").toInt();
+            const auto room =
+                dialog->screen()->availableGeometry().size() - QSize{2 * edge, 2 * edge};
+            const auto measured = QStringLiteral("window %1x%2, colors %3x%4 of %5x%6")
+                                      .arg(dialog->width())
+                                      .arg(dialog->height())
+                                      .arg(column->width())
+                                      .arg(column->height())
+                                      .arg(column->implicitWidth())
+                                      .arg(column->implicitHeight());
+            QVERIFY2(dialog->width() >= room.width() || column->width() >= column->implicitWidth(),
+                     qPrintable(measured));
+            QVERIFY2(dialog->height() >= room.height() ||
+                         column->height() >= column->implicitHeight(),
+                     qPrintable(measured));
+            const auto image = dialog->grabWindow();
+            QVERIFY(!image.isNull());
+            QVERIFY(image.save(QDir(QCoreApplication::applicationDirPath())
+                                   .filePath(QStringLiteral("theme-window-opened.png"))));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
+            QTRY_VERIFY_WITH_TIMEOUT(!dialog->isVisible(), 1000);
+        }
+
         void details_pane_width_follows_the_saved_width_and_the_split_handle() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -518,20 +584,21 @@ namespace {
             // Shown on hover only (offscreen windows get no hover events, so not driven here).
             QVERIFY(!toolTipVisible.read().toBool());
 
-            // "Acompanhar a janela" off: back to the fixed width the drag left (372 px).
-            auto* follow = preferencesDialog->findChild<QQuickItem*>(
-                QStringLiteral("detailsWidthFollowsWindowCheck"));
+            // "Acompanhar a janela" off: back to the fixed width the drag left (372 px). Owner
+            // 2026-12-10 (P158 h, H3): "Largura dos detalhes" in "Fixa em px"; the share box
+            // stays open.
+            auto* follow =
+                preferencesDialog->findChild<QQuickItem*>(QStringLiteral("detailsWidthModeCombo"));
             auto* percent = preferencesDialog->findChild<QQuickItem*>(
                 QStringLiteral("detailsWidthPercentInput"));
             QVERIFY(follow != nullptr && percent != nullptr);
-            QVERIFY(follow->property("checked").toBool() && percent->isEnabled());
+            QVERIFY(follow->property("currentIndex").toInt() == 1 && percent->isEnabled());
             QCOMPARE(percent->property("value").toInt(), 32);
-            // Toggled as a click does: a test mouse click on this dialog did not toggle it.
-            QVERIFY(QMetaObject::invokeMethod(follow, "toggle"));
-            QVERIFY(QMetaObject::invokeMethod(follow, "toggled"));
+            // Chosen as a click does: a test mouse click on this dialog did not toggle it.
+            QVERIFY(QMetaObject::invokeMethod(follow, "activated", Q_ARG(int, 0)));
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.ui()->detailsWidthFollowsWindow(), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(detailsPane->width(), 372.0, 1000);
-            QVERIFY(!percent->isEnabled());
+            QVERIFY(percent->isEnabled());
             QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "close"));
         }
 
@@ -1759,6 +1826,176 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
         }
 
+        // Owner 2026-12-10 (questionnaire P158, e, f, g and h): in Preferencias > Detalhes and >
+        // SAM, and in the SAM window, a choice of a few values is a selection box, name left and
+        // box right; "Campos" and "Largura dos detalhes" each hold the two options that locked
+        // each other; the SAM interval shows its default, 30; no "scrap_report" on screen; the
+        // window keeps the width of its tab bar and nothing is cut. The pictures are saved first
+        // (p158 next to this test), for the owner's check.
+        void preferences_details_and_sam_choices_are_selection_boxes() {
+            const auto restoreFont =
+                qScopeGuard([font = QGuiApplication::font()] { QGuiApplication::setFont(font); });
+            QFont applicationFont;
+            applicationFont.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("DejaVu Sans"),
+                                         QStringLiteral("Arial")});
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            QVERIFY(harness.show({1180, 760}) != nullptr);
+            auto* dialog = harness.mainWindow->findChild<QQuickWindow*>(
+                QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(dialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
+            QVERIFY(tabs != nullptr);
+            const QDir folder(QCoreApplication::applicationDirPath());
+            QVERIFY(folder.mkpath(QStringLiteral("p158")));
+            const auto save = [&folder](QQuickWindow& shown, const QString& name) {
+                if (!QQuickTest::qWaitForPolish(&shown)) {
+                    return false;
+                }
+                // The arrows of the combo boxes are Canvas items, drawn after the window has shown
+                // frames of its own: a window grabbed as it opened showed its boxes without
+                // arrows. A window with nothing new to draw shows no frame, so a wait that ends
+                // without one is no failure here; the picture is only for the eye.
+                QSignalSpy frames(&shown, &QQuickWindow::frameSwapped);
+                for (int frame = 0; frame < 3; ++frame) {
+                    shown.requestUpdate();
+                    static_cast<void>(frames.wait(300));
+                }
+                const auto image = shown.grabWindow();
+                qInfo() << name << "window" << shown.size() << "image" << image.size();
+                return !image.isNull() &&
+                       image.save(folder.filePath(QStringLiteral("p158/") + name));
+            };
+            const auto named = [dialog](const char* name) {
+                return findVisualChild(*dialog->contentItem(), QString::fromLatin1(name));
+            };
+            QVERIFY(tabs->setProperty("currentIndex", 1));
+            QVERIFY(save(*dialog, QStringLiteral("preferencias-detalhes.png")));
+            QVERIFY(tabs->setProperty("currentIndex", 4));
+            QVERIFY(save(*dialog, QStringLiteral("preferencias-sam.png")));
+            const int dialogWidth = dialog->width();
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QVERIFY(QMetaObject::invokeMethod(harness.mainWindow.get(), "openSamRefreshDialog"));
+            // UTF-8 escapes: MSVC reads the source without /utf-8.
+            auto* samWindow = qobject_cast<QQuickWindow*>(
+                waitForVisibleWindow(QString::fromUtf8("Atualiza\xC3\xA7\xC3\xA3o SAM")));
+            QVERIFY(samWindow != nullptr);
+            QVERIFY(save(*samWindow, QStringLiteral("janela-atualizacao-sam.png")));
+
+            // The SAM window: both switches are Nao/Sim boxes of one width.
+            auto* windowEnabled = findVisualChild(*samWindow->contentItem(),
+                                                  QStringLiteral("samRefreshEnabledCheck"));
+            auto* windowAuto =
+                findVisualChild(*samWindow->contentItem(), QStringLiteral("samAutoRefreshCombo"));
+            QVERIFY(windowEnabled != nullptr && windowAuto != nullptr);
+            QCOMPARE(windowEnabled->property("count").toInt(), 2);
+            QCOMPARE(windowAuto->width(), windowEnabled->width());
+            samWindow->close();
+
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            // The window is as wide as its tab bar, as before the boxes changed.
+            QCOMPARE(dialog->width(), dialogWidth);
+            QCOMPARE(dialog->width(), dialog->minimumWidth());
+            QVERIFY(tabs->setProperty("currentIndex", 1));
+            QVERIFY(QQuickTest::qWaitForPolish(dialog));
+            auto* ui = viewModel.ui();
+            const auto* options = named("detailsOptionsGrid");
+            QVERIFY(options != nullptr);
+            qInfo() << "Detalhes options" << options->implicitWidth() << "of"
+                    << options->parentItem()->width();
+            QVERIFY2(options->implicitWidth() <= options->parentItem()->width(),
+                     qPrintable(QStringLiteral("top of Detalhes needs %1, has %2")
+                                    .arg(options->implicitWidth())
+                                    .arg(options->parentItem()->width())));
+            // "Campos": the standard fields or the compact ones with their columns, on the keys
+            // details_compact_fields and details_compact_columns as before.
+            auto* fields = named("detailsFieldsCombo");
+            QVERIFY(fields != nullptr);
+            QCOMPARE(fields->property("count").toInt(), 4);
+            QVERIFY(QMetaObject::invokeMethod(fields, "activated", Q_ARG(int, 3)));
+            QVERIFY(ui->detailsCompactFields());
+            QCOMPARE(ui->detailsCompactColumns(), 3);
+            QCOMPARE(fields->property("currentIndex").toInt(), 3);
+            QVERIFY(QMetaObject::invokeMethod(fields, "activated", Q_ARG(int, 0)));
+            QVERIFY(!ui->detailsCompactFields());
+            QCOMPARE(ui->detailsCompactColumns(), 3);
+            QCOMPARE(fields->property("currentIndex").toInt(), 0);
+            QVERIFY(QMetaObject::invokeMethod(fields, "activated", Q_ARG(int, 1)));
+            QVERIFY(ui->detailsCompactFields());
+            QCOMPARE(ui->detailsCompactColumns(), 0);
+            // "Largura dos detalhes": fixed in px or a share of the window; both number boxes
+            // stay open.
+            auto* mode = named("detailsWidthModeCombo");
+            auto* pixels = named("detailsWidthInput");
+            auto* percent = named("detailsWidthPercentInput");
+            QVERIFY(mode != nullptr && pixels != nullptr && percent != nullptr);
+            QCOMPARE(mode->property("count").toInt(), 2);
+            QVERIFY(QMetaObject::invokeMethod(mode, "activated", Q_ARG(int, 1)));
+            QVERIFY(ui->detailsWidthFollowsWindow());
+            QCOMPARE(mode->property("currentIndex").toInt(), 1);
+            QVERIFY(QMetaObject::invokeMethod(mode, "activated", Q_ARG(int, 0)));
+            QVERIFY(!ui->detailsWidthFollowsWindow());
+            QCOMPARE(mode->property("currentIndex").toInt(), 0);
+            QVERIFY(pixels->isEnabled() && percent->isEnabled());
+            // The first three options: Nao/Sim.
+            auto* relations = named("detailsRelationsShownCheck");
+            QVERIFY(relations != nullptr);
+            QCOMPARE(relations->property("count").toInt(), 2);
+            QVERIFY(QMetaObject::invokeMethod(relations, "activated", Q_ARG(int, 0)));
+            QVERIFY(!ui->detailsRelationsShown());
+            QVERIFY(QMetaObject::invokeMethod(relations, "activated", Q_ARG(int, 1)));
+            QVERIFY(ui->detailsRelationsShown());
+
+            // SAM: the two switches are Nao/Sim boxes in the grid, as wide as "Pagina" and at the
+            // x of the other boxes; "Executar automaticamente" waits for "Sim" in the first.
+            QVERIFY(tabs->setProperty("currentIndex", 4));
+            QVERIFY(QQuickTest::qWaitForPolish(dialog));
+            auto* page = named("preferencesSamPageMode");
+            auto* enabled = named("samRefreshEnabledCheck");
+            auto* automatic = named("samAutoRefreshCombo");
+            auto* interval = named("samIntervalSpinBox");
+            auto* intervalDefault = named("samIntervalDefault");
+            auto* folderField = named("samCollectorFolderField");
+            QVERIFY(page != nullptr && enabled != nullptr && automatic != nullptr &&
+                    interval != nullptr && intervalDefault != nullptr && folderField != nullptr);
+            QCOMPARE(enabled->width(), page->width());
+            QCOMPARE(automatic->width(), page->width());
+            QCOMPARE(enabled->mapToScene({}).x(), page->mapToScene({}).x());
+            QCOMPARE(automatic->mapToScene({}).x(), page->mapToScene({}).x());
+            auto* workflows = viewModel.actions()->workflows();
+            QVERIFY(workflows->setProperty("samRefreshEnabled", false));
+            QTRY_VERIFY_WITH_TIMEOUT(!automatic->isEnabled(), 1000);
+            QCOMPARE(enabled->property("currentIndex").toInt(), 0);
+            QVERIFY(QMetaObject::invokeMethod(enabled, "activated", Q_ARG(int, 1)));
+            QTRY_VERIFY_WITH_TIMEOUT(workflows->property("samRefreshEnabled").toBool(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(automatic->isEnabled(), 1000);
+            // Item f, F2: 30 minutes by default (was 30000), written beside the box.
+            QCOMPARE(interval->property("value").toInt(), 30);
+            QCOMPARE(intervalDefault->property("text").toString(),
+                     QString::fromUtf8("Padr\xC3\xA3o: 30"));
+            QVERIFY(intervalDefault->mapToScene({}).x() >
+                    interval->mapToScene({interval->width(), 0}).x());
+            // Item g, G1: the internal name is off the example and the tip.
+            const QQmlProperty tip(enabled, QStringLiteral("ToolTip.text"), qmlContext(enabled));
+            QVERIFY(tip.isValid());
+            QVERIFY(!tip.read().toString().contains(QStringLiteral("scrap_report")));
+            QVERIFY(tip.read().toString().contains(QStringLiteral("senha, token ou segredo")));
+            QVERIFY(!folderField->property("placeholderText")
+                         .toString()
+                         .contains(QStringLiteral("scrap")));
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+        }
+
         void preferences_show_every_title_and_choice_whole() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1787,7 +2024,15 @@ namespace {
             // 2026-12-09: seven tabs since "Analises" came in. When the screen is narrower than
             // the bar of whole titles (the 800 px offscreen screen) the window stops at the
             // screen and a title ends in "...", never over the next one (as tst_PreferencesWindow).
-            const bool barFits = dialog->property("tabBarWidth").toReal() <= tabs->width();
+            // Owner 2026-12-10 (P158 i): the window is 800 px (was the bar of whole titles). Audit
+            // 2026-12-10 (item 6): where the screen leaves the window its whole width, with the
+            // Windows letter (the Linux DejaVu one is wider), every tab holds its whole title;
+            // "..." only where the screen caps the window or on other systems.
+#ifdef Q_OS_WIN
+            const bool whole = dialog->width() >= dialog->property("windowWidth").toInt();
+#else
+            const bool whole = false;
+#endif
             qreal previousRight = 0;
             qreal barEnd = 0;
             for (int index = 0; index < tabs->property("count").toInt(); ++index) {
@@ -1798,7 +2043,12 @@ namespace {
                 const auto title = tab->property("text").toString();
                 const auto* label = tab->property("contentItem").value<QQuickItem*>();
                 QVERIFY2(label != nullptr, qPrintable(title));
-                if (barFits) {
+                if (whole) {
+                    QVERIFY2(tab->implicitWidth() <= tab->width(),
+                             qPrintable(QStringLiteral("%1: tab %2, title %3")
+                                            .arg(title)
+                                            .arg(tab->width())
+                                            .arg(tab->implicitWidth())));
                     QTRY_VERIFY2_WITH_TIMEOUT(label->width() >= label->implicitWidth(),
                                               qPrintable(title), 1000);
                 } else {
@@ -2758,7 +3008,8 @@ namespace {
             viewModel.ui()->setDetailsVisible(false);
             QTRY_VERIFY_WITH_TIMEOUT(!bottomPane->isVisible(), 1000);
 
-            // 3c: dragging the SAM handle preserves width across resize (clamped on shrink).
+            // 3c: dragging the SAM handle preserves width across resize (clamped on shrink). Owner
+            // 2026-12-10: the drag saves a share of the split, kept across resizes (was a width).
             const auto resizeTo = [window](const QSize size) {
                 window->resize(size);
                 return QTest::qWaitFor(
@@ -2778,24 +3029,153 @@ namespace {
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, dropPoint);
             const qreal expectedDragged = initialSamWidth + dragLeft;
             QTRY_VERIFY_WITH_TIMEOUT(std::abs(samColumn->width() - expectedDragged) <= 2.0, 1000);
-            const qreal savedDragged = window->property("samColumnWidth").toReal();
+            const int savedShare = window->property("samColumnPercent").toInt();
+            const int expectedShare =
+                qRound(100.0 * expectedDragged / (workSplit->width() - handleWidth));
             QVERIFY2(
-                std::abs(savedDragged - expectedDragged) <= 2.0,
+                std::abs(savedShare - expectedShare) <= 1,
                 qPrintable(
-                    QStringLiteral("saved=%1 expected=%2").arg(savedDragged).arg(expectedDragged)));
+                    QStringLiteral("saved=%1 expected=%2").arg(savedShare).arg(expectedShare)));
+            // The column keeps the exact share it was dragged to; the preference holds it rounded.
+            const qreal draggedShare = samColumn->width() / (workSplit->width() - handleWidth);
+            const auto shareWidth = [&] {
+                return (workSplit->width() - handleWidth) * draggedShare;
+            };
 
             QVERIFY(resizeTo(QSize{1180, 760}));
             const qreal maxAt1180 = workSplit->width() - 420.0 - handleWidth;
             QTRY_VERIFY_WITH_TIMEOUT(
-                std::abs(samColumn->width() - std::min(savedDragged, maxAt1180)) <= 2.0, 1000);
+                std::abs(samColumn->width() - std::min(shareWidth(), maxAt1180)) <= 2.0, 1000);
 
             QVERIFY(resizeTo(QSize{1580, 940}));
-            QTRY_VERIFY_WITH_TIMEOUT(std::abs(samColumn->width() - savedDragged) <= 2.0, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(std::abs(samColumn->width() - shareWidth()) <= 2.0, 1000);
 
             // 3b: triggering "Abrir filtros avancados" while SAM is open switches back to Consulta.
             QVERIFY(QMetaObject::invokeMethod(openAdvancedMenu, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(!window->property("samShown").toBool(), 1000);
             QTRY_VERIFY_WITH_TIMEOUT(bottomPane->isVisible(), 1000);
+            samAreaLoader->setProperty("sourceComponent", QVariant{});
+        }
+
+        // Owner 2026-12-10 ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): the SAM
+        // column takes its share of the split, half by default, from 30% to 70%; a drag of its
+        // handle saves the share and the column keeps it when the window changes size. Pictures
+        // at 50%, 30% and 70% are saved first (p158 next to this test), for the owner's check.
+        void sam_column_takes_its_share_of_the_window() {
+            const auto restoreFont =
+                qScopeGuard([font = QGuiApplication::font()] { QGuiApplication::setFont(font); });
+            QFont applicationFont;
+            applicationFont.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("DejaVu Sans"),
+                                         QStringLiteral("Arial")});
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1580, 940});
+            QVERIFY(window != nullptr);
+            auto* samAreaLoader = window->findChild<QObject*>(QStringLiteral("samAreaLoader"));
+            auto* samColumn = window->findChild<QQuickItem*>(QStringLiteral("samColumn"));
+            auto* workSplit = window->findChild<QQuickItem*>(QStringLiteral("mainWorkSplitView"));
+            QVERIFY(samAreaLoader != nullptr && samColumn != nullptr && workSplit != nullptr);
+            QQmlComponent fakeSamComponent(&harness.engine);
+            fakeSamComponent.setData(R"QML(
+                import QtQuick
+                import QtQml.Models
+                Item {
+                    property int count: 1
+                    property int currentIndex: 0
+                    property var tabModel: ListModel { ListElement { title: "SAM teste" } }
+                    function closeTab(index) { count = 0; currentIndex = -1; }
+                }
+            )QML",
+                                     QUrl(QStringLiteral("inmemory:/FakeSamColumnArea.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading, 1000);
+            QVERIFY2(fakeSamComponent.isReady(), qPrintable(fakeSamComponent.errorString()));
+            samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&fakeSamComponent));
+            QTRY_VERIFY_WITH_TIMEOUT(samColumn->isVisible() && samColumn->width() > 0, 1000);
+
+            static constexpr qreal handleWidth = 7;
+            const auto room = [workSplit] { return workSplit->width() - handleWidth; };
+            const auto hasShare = [&](const int share) {
+                return std::abs(samColumn->width() - room() * share / 100.0) <= 2.0;
+            };
+            const QDir folder(QCoreApplication::applicationDirPath());
+            QVERIFY(folder.mkpath(QStringLiteral("p158")));
+            const auto save = [window, &folder, &samColumn, &room](const int share) {
+                if (!QQuickTest::qWaitForPolish(window)) {
+                    return false;
+                }
+                const auto image = window->grabWindow();
+                qInfo() << "SAM column" << share << "%:" << samColumn->width() << "of" << room();
+                return !image.isNull() &&
+                       image.save(folder.filePath(
+                           QStringLiteral("p158/janela-principal-sam-%1.png").arg(share)));
+            };
+            auto* ui = viewModel.ui();
+            QVERIFY(save(50));
+            for (const int share : {30, 70}) {
+                QVERIFY(ui->setProperty("samColumnPercent", share));
+                QTRY_VERIFY2_WITH_TIMEOUT(hasShare(share), qPrintable(QString::number(share)),
+                                          1000);
+                QVERIFY(save(share));
+            }
+
+            // Half by default; a share outside 30 to 70 stays at the nearest end.
+            QCOMPARE(ui->property("samColumnPercent").toInt(), 70);
+            QVERIFY(ui->setProperty("samColumnPercent", 10));
+            QCOMPARE(ui->property("samColumnPercent").toInt(), 30);
+            QVERIFY(ui->setProperty("samColumnPercent", 90));
+            QCOMPARE(ui->property("samColumnPercent").toInt(), 70);
+            QVERIFY(ui->setProperty("samColumnPercent", 50));
+            QTRY_VERIFY_WITH_TIMEOUT(hasShare(50), 1000);
+
+            // A drag saves the share it leaves, and the column keeps that share at another size.
+            // The handle where the last layout put it, the pointer over it before the press.
+            const auto drag = [window, samColumn](const int left) {
+                QVERIFY(QQuickTest::qWaitForPolish(window));
+                const auto handle =
+                    samColumn->mapToScene(QPointF{-handleWidth / 2, samColumn->height() / 2})
+                        .toPoint();
+                QTest::mouseMove(window, handle);
+                QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, handle);
+                QTest::mouseMove(window, handle - QPoint{left / 2, 0});
+                QTest::mouseMove(window, handle - QPoint{left, 0});
+                QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier,
+                                    handle - QPoint{left, 0});
+            };
+            const qreal before = samColumn->width();
+            drag(100);
+            QTRY_VERIFY_WITH_TIMEOUT(std::abs(samColumn->width() - (before + 100)) <= 2.0, 1000);
+            // No jump to the whole percent once the layout runs again.
+            QVERIFY(QQuickTest::qWaitForPolish(window));
+            QVERIFY2(std::abs(samColumn->width() - (before + 100)) <= 2.0,
+                     qPrintable(QString::number(samColumn->width())));
+            const qreal dragged = samColumn->width() / room();
+            const int saved = ui->property("samColumnPercent").toInt();
+            QCOMPARE(saved, qRound(100.0 * dragged));
+            QVERIFY(saved > 50 && saved < 70);
+            const auto keepsDragged = [&] {
+                return std::abs(samColumn->width() - room() * dragged) <= 2.0;
+            };
+            const auto resizeTo = [window](const QSize size) {
+                window->resize(size);
+                return QTest::qWaitFor(
+                    [&] { return window->contentItem()->size() == QSizeF{size}; }, 1000);
+            };
+            QVERIFY(resizeTo(QSize{1180, 760}));
+            QTRY_VERIFY2_WITH_TIMEOUT(keepsDragged(), qPrintable(QString::number(dragged)), 1000);
+            QVERIFY(resizeTo(QSize{1580, 940}));
+            QTRY_VERIFY2_WITH_TIMEOUT(keepsDragged(), qPrintable(QString::number(dragged)), 1000);
+
+            // A drag stops at 70% of the split.
+            drag(800);
+            QTRY_COMPARE_WITH_TIMEOUT(ui->property("samColumnPercent").toInt(), 70, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(hasShare(70), 1000);
             samAreaLoader->setProperty("sourceComponent", QVariant{});
         }
 

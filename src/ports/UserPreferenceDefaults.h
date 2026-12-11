@@ -71,16 +71,18 @@ namespace ssa::ports {
     // 2026-12-04: "b2", the details and the filters at the right (Main.qml, splitPlaces).
     inline constexpr std::array<std::string_view, 4> kMainLayoutValues{"today", "a", "b", "b2"};
     // Owner 2026-12-08 (item 17): the page of the SAM browser follows the theme of the program
-    // ("theme") or stays light or dark; its zoom in percent; the width of the SAM column of the
-    // main window, where 0 is half of the window (the 0: Claude recommendation, no owner answer on
-    // it).
+    // ("theme") or stays light or dark; its zoom in percent.
     inline constexpr std::array<std::string_view, 3> kSamPageModeValues{"theme", "light", "dark"};
     inline constexpr int kMinSamZoomPercent = 25;
     inline constexpr int kMaxSamZoomPercent = 500;
     // Owner 2026-12-09: "sugiro passos de 5% na exibicao com exibicao padrao em 90%".
     inline constexpr int kDefaultSamZoomPercent = 90;
-    inline constexpr int kMinSamColumnWidth = 480;
-    inline constexpr int kMaxSamColumnWidth = 3840;
+    // Owner 2026-12-10: the SAM column of the main window takes a share of it, 30% to 70%, half
+    // by default ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"); it was a width in
+    // px with 0 for half.
+    inline constexpr int kMinSamColumnPercent = 30;
+    inline constexpr int kMaxSamColumnPercent = 70;
+    inline constexpr int kDefaultSamColumnPercent = 50;
 
     [[nodiscard]] inline bool isThemeValid(const std::string_view theme) {
         return std::ranges::any_of(
@@ -143,9 +145,8 @@ namespace ssa::ports {
         return std::clamp(value, kMinSamZoomPercent, kMaxSamZoomPercent);
     }
 
-    // Zero (or less) keeps half of the window; a width stays in range.
-    [[nodiscard]] inline int clampSamColumnWidth(const int value) {
-        return value <= 0 ? 0 : std::clamp(value, kMinSamColumnWidth, kMaxSamColumnWidth);
+    [[nodiscard]] inline int clampSamColumnPercent(const int value) {
+        return std::clamp(value, kMinSamColumnPercent, kMaxSamColumnPercent);
     }
 
     [[nodiscard]] inline int clampDetailsPanelWidth(const int value) {

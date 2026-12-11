@@ -208,21 +208,28 @@ namespace ssa::infra::sqlite {
             markAvailable();
             return true;
         } catch (const ports::OperationError& error) {
-            if (!isReadonlyDiagnostic(error.diagnostic())) {
+            // Lock audit 2026-12-10 (R3): a reader refusing the commit is retried as readonly is.
+            const bool locked = isDatabaseLocked(error);
+            if (!locked && !isReadonlyDiagnostic(error.diagnostic())) {
                 std::unique_lock guard(derivedCountSummaryMutex_);
                 derivedCountSummaryInitializing_ = false;
                 throw;
             }
+            const auto failure = locked ? DerivedCountSummaryFailure::LockHeld
+                                        : DerivedCountSummaryFailure::Readonly;
             bool shouldLog = false;
             {
                 std::unique_lock guard(derivedCountSummaryMutex_);
-                shouldLog = derivedCountSummaryFailure_ != DerivedCountSummaryFailure::Readonly;
-                derivedCountSummaryFailure_ = DerivedCountSummaryFailure::Readonly;
+                shouldLog = derivedCountSummaryFailure_ != failure;
+                derivedCountSummaryFailure_ = failure;
                 derivedCountSummaryRetryAfter_ = now_() + std::chrono::seconds{1};
                 derivedCountSummaryInitializing_ = false;
             }
             if (shouldLog) {
-                std::clog << "sqlite derived count summary unavailable in readonly database: "
+                std::clog << (locked ? "sqlite derived count summary unavailable while the "
+                                       "database is in use: "
+                                     : "sqlite derived count summary unavailable in readonly "
+                                       "database: ")
                           << error.diagnostic() << '\n';
             }
             return false;

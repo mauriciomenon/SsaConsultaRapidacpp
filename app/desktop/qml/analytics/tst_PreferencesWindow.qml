@@ -69,11 +69,11 @@ Item {
         // The SAM browser options; the limits are constants of the real model.
         property string samPageMode: "theme"
         property int samZoomPercent: 100
-        property int samColumnWidth: 0
+        property int samColumnPercent: 50
         readonly property int samMinimumZoomPercent: 25
         readonly property int samMaximumZoomPercent: 500
-        readonly property int samMinimumColumnWidth: 480
-        readonly property int samMaximumColumnWidth: 3840
+        readonly property int samMinimumColumnPercent: 30
+        readonly property int samMaximumColumnPercent: 70
         // The Analises choices (owner 2026-12-08, item 18), each change recorded as "<key>:<value>".
         property var analyticsOptions: ({
                 "tab": 0,
@@ -275,6 +275,14 @@ Item {
             named("preferencesTabs").currentIndex = index;
         }
 
+        // The width the window takes for the width it wants (audit 2026-12-10, items 7 and 8):
+        // the screen less Theme.windowEdgeMargin on each side caps it, never under 800 px or the
+        // screen.
+        function expectedWidth(wanted) {
+            const screenWidth = dialog.availableScreenWidth;
+            return Math.max(Math.min(screenWidth, 800), Math.min(wanted, screenWidth - 2 * Theme.windowEdgeMargin));
+        }
+
         function init() {
             flowStub.calls = [];
             flowStub.restoreCount = 0;
@@ -344,14 +352,18 @@ Item {
             showTab(0);
         }
 
-        // The tabs of the bar have one width (the last one takes the rounding rest) and the bar
-        // ends at the end of the area.
+        // The tabs of the bar have one width (owner 2026-12-10, P158 i: the tab of the longest
+        // title takes the rounding rest; it was the last one) and the bar ends at the end of the
+        // area.
         function verifyOneTabWidth(tabs, label) {
             const first = tabs.itemAt(0).width;
-            for (let index = 1; index < tabs.count - 1; ++index)
-                compare(tabs.itemAt(index).width, first, label + " " + tabs.itemAt(index).text);
+            for (let index = 1; index < tabs.count; ++index) {
+                if (index !== dialog.roomiestTab)
+                    compare(tabs.itemAt(index).width, first, label + " " + tabs.itemAt(index).text);
+            }
+            const roomiest = tabs.itemAt(dialog.roomiestTab);
+            verify(roomiest.width >= first && roomiest.width - first < tabs.count, label + " " + roomiest.text + " " + roomiest.width + " first " + first);
             const last = tabs.itemAt(tabs.count - 1);
-            verify(last.width >= first && last.width - first < tabs.count, label + " last " + last.width + " first " + first);
             // On screen: the list of the bar may hold its tabs left of its start after a resize.
             compare(tabs.itemAt(0).mapToItem(tabs, 0, 0).x, 0, label);
             compare(last.mapToItem(tabs, last.width, 0).x, tabs.width, label);
@@ -359,26 +371,26 @@ Item {
         }
 
         // Owner 2026-12-09: "devem ter sempre o mesmo tamanho" and "porque a janela tao larga?".
-        // Every tab of one width on every tab in front and at every font size; the window as wide
-        // as a bar of tabs of the widest title, or as the screen when that is narrower (the
-        // offscreen screen of the test runner is 800 px wide); a wider window shares its width.
+        // Every tab of one width on every tab in front and at every font size; a wider window
+        // shares its width. Owner 2026-12-10 (P158 i): the window is 800 px wide at the normal
+        // letter and scaled with it, or the screen when that is narrower (was: as wide as a bar of
+        // tabs of the widest title), and the tabs share its bar. Audit 2026-12-10 (items 7 and 8):
+        // the screen less Theme.windowEdgeMargin on each side caps it, never under 800 px or the
+        // screen (expectedWidth).
         function test_tabs_share_one_width_and_set_the_window_width() {
             const tabs = named("preferencesTabs");
             const chrome = tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
+            compare(dialog.tabTitles[dialog.roomiestTab], "Filtros avançados");
             for (const size of ["normal", "larger", "normal"]) {
                 Theme.fontSize = size;
-                const need = dialog.tabBarWidth + chrome;
-                tryVerify(() => dialog.width === Math.min(dialog.availableScreenWidth, need) && !isPolishScheduled(tabs), 5000, size + " need " + need + " width " + dialog.width);
+                const expected = expectedWidth(Math.round(800 * Math.max(1, Theme.fontScale)));
+                // The content and the tabs follow the new width on the resize event.
+                tryVerify(() => dialog.width === expected && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width + " content " + dialog.contentItem.width);
                 compare(dialog.minimumWidth, dialog.width, size);
-                let widest = 0;
-                for (let index = 0; index < tabs.count; ++index)
-                    widest = Math.max(widest, tabs.itemAt(index).implicitWidth);
-                verify(dialog.tabWidth >= widest && dialog.tabWidth - widest < 1, size + " " + dialog.tabWidth + " for " + widest);
                 for (let page = 0; page < tabs.count; ++page) {
                     showTab(page);
                     const width = verifyOneTabWidth(tabs, size + " on tab " + page);
-                    if (need <= dialog.availableScreenWidth)
-                        compare(width, dialog.tabWidth, size + " on tab " + page);
+                    compare(width, Math.floor((dialog.width - chrome - tabs.spacing * (tabs.count - 1)) / tabs.count), size + " on tab " + page);
                 }
             }
             // Wider by hand. Since the seventh tab (2026-12-09, item 18) the window already takes
@@ -393,6 +405,42 @@ Item {
             dialog.width = Qt.binding(() => dialog.minimumWidth);
             tryCompare(dialog, "width", startWidth);
             showTab(0);
+        }
+
+        // Owner 2026-12-10 (P158 i approved: "certificar que existem limites, e eles sao
+        // razoaveis"): at the four letter sizes the window is 800, 800, 920 or 1040 px and never
+        // wider or taller than the screen; where the screen leaves the whole width no title is cut.
+        // Claude choice 2026-12-10 (owner informed, audit item 8): never narrower than 800 px, so
+        // the small letter keeps 800 (it was 736, and "Filtros avancados" had 7 px each side).
+        // Audit 2026-12-10 (item 7): the window leaves Theme.windowEdgeMargin on each side for its
+        // frame and title bar (the 800 px floor wins on a work area narrower than 848 px).
+        function test_window_size_stays_within_its_limits_at_every_letter_size() {
+            const tabs = named("preferencesTabs");
+            for (const size of ["small", "normal", "large", "larger"]) {
+                Theme.fontSize = size;
+                const wanted = Math.round(800 * Math.max(1, Theme.fontScale));
+                const room = dialog.availableScreenWidth - 2 * Theme.windowEdgeMargin;
+                // The window width reads the new value at once; its content, and the tabs shared
+                // from it, follow only on the resize event (until then they keep the last size).
+                tryVerify(() => dialog.width === expectedWidth(wanted) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " width " + dialog.width + " content " + dialog.contentItem.width);
+                verify(wanted >= 800 && wanted <= 1040, size + " wanted " + wanted);
+                verify(dialog.height <= dialog.availableScreenHeight, size + " height " + dialog.height);
+                verify(dialog.height <= dialog.availableScreenHeight - 2 * Theme.windowEdgeMargin, size + " height " + dialog.height + " leaves no room for the frame on " + dialog.availableScreenHeight);
+                if (room >= 800)
+                    verify(dialog.width <= room, size + " width " + dialog.width + " leaves no room for the frame on " + dialog.availableScreenWidth);
+                let widestTitle = 0;
+                for (let index = 0; index < tabs.count; ++index) {
+                    const tab = tabs.itemAt(index);
+                    widestTitle = Math.max(widestTitle, tab.contentItem.implicitWidth + tab.leftPadding + tab.rightPadding);
+                    // Windows letter only, as tst_PreferencesLook.qml: the Linux DejaVu titles
+                    // need more than 800 px (CI note 2026-12-10).
+                    if (wanted <= room && Qt.platform.os === "windows")
+                        verify(!tab.contentItem.truncated, size + " cuts " + tab.text + " in " + tab.width);
+                }
+                console.info("P158 i limits", size, "window", dialog.width + "x" + dialog.height, "tab", tabs.itemAt(0).width, "widest title", Math.ceil(widestTitle), "screen", dialog.availableScreenWidth + "x" + dialog.availableScreenHeight);
+            }
+            Theme.fontSize = "normal";
+            tryVerify(() => dialog.width === expectedWidth(800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
         }
 
         // Owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM" in "SAM"; "Importar
@@ -486,18 +534,19 @@ Item {
             // Owner 2026-12-09: one step is 5% (was 10%).
             compare(uiStub.samZoomPercent, 105);
 
-            const width = named("preferencesSamColumnWidth");
-            compare(width.from, 0);
-            compare(width.to, uiStub.samMaximumColumnWidth);
-            uiStub.samColumnWidth = 800;
-            compare(width.value, 800);
-            width.increase();
-            width.valueModified();
-            compare(uiStub.samColumnWidth, 820);
+            // Owner 2026-12-10: the share of the window, 30 to 70 in steps of 5 (was px, 0 for
+            // half).
+            const share = named("preferencesSamColumnPercent");
+            compare(share.from, uiStub.samMinimumColumnPercent);
+            compare(share.to, uiStub.samMaximumColumnPercent);
+            compare(share.value, 50);
+            share.increase();
+            share.valueModified();
+            compare(uiStub.samColumnPercent, 55);
 
             uiStub.samPageMode = "theme";
             uiStub.samZoomPercent = 100;
-            uiStub.samColumnWidth = 0;
+            uiStub.samColumnPercent = 50;
         }
 
         // Owner 2026-12-08 (item 21): "Restaurar padrao" of the Tabela tab asks first; "Cancelar"
@@ -619,6 +668,21 @@ Item {
             showTab(0);
         }
 
+        // Owner 2026-12-10 (P158 i): in the 800 px window the tab of the longest title,
+        // "Filtros avancados", keeps visible room from both of its borders (it had the 4 px of
+        // the tab padding): at least Theme.gap each side with the Windows letter.
+        function test_longest_title_has_room_from_both_borders() {
+            const tabs = named("preferencesTabs");
+            Theme.fontSize = "normal";
+            tryVerify(() => tabs.width > 0 && !isPolishScheduled(tabs), 5000);
+            const tab = tabs.itemAt(dialog.roomiestTab);
+            compare(tab.text, "Filtros avançados");
+            const room = (tab.width - tab.contentItem.implicitWidth) / 2;
+            if (Qt.platform.os === "windows")
+                verify(room >= Theme.gap, "room " + room + " in a tab of " + tab.width);
+            verify(!tab.contentItem.truncated || Qt.platform.os !== "windows", "cut in a tab of " + tab.width);
+        }
+
         // Owner 2026-12-07 (questionnaire 3): the tabs reach the end of the bar, whole titles.
         // Since the seventh tab (2026-12-09, item 18) the bar needs more than the 800 px of the
         // offscreen screen: whole titles where the screen holds the bar, and a title cut with
@@ -629,13 +693,19 @@ Item {
             const last = tabs.itemAt(tabs.count - 1);
             tryCompare(last, "x", tabs.availableWidth - last.width);
             verify(tabs.itemAt(0).width > tabs.itemAt(0).implicitWidth);
-            const fits = dialog.tabBarWidth + tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding) <= dialog.availableScreenWidth;
+            // Owner 2026-12-10 (P158 i): the window is 800 px (was a bar of whole titles). Audit
+            // 2026-12-10 (item 6): where the screen leaves the window its whole width, with the
+            // Windows letter (the Linux DejaVu one is wider), every tab is as wide as its title and
+            // no title is cut; "..." only where the screen caps the window or on other systems.
+            const whole = dialog.width >= dialog.windowWidth && Qt.platform.os === "windows";
             for (let index = 0; index < tabs.count; ++index) {
                 const tab = tabs.itemAt(index);
-                if (fits)
-                    verify(tab.width >= tab.implicitWidth, index);
-                else
+                if (whole) {
+                    verify(tab.width >= tab.implicitWidth, tab.text + ": tab " + tab.width + ", title " + tab.implicitWidth);
+                    verify(!tab.contentItem.truncated, tab.text + " cut in " + tab.width);
+                } else {
                     verify(tab.contentItem.elide === Text.ElideRight && tab.contentItem.width <= tab.width, index);
+                }
             }
         }
 
@@ -739,34 +809,38 @@ Item {
         }
 
         // Owner 2026-12-08 (questionnaire 11): the columns of the compact fields, automatic, 2 or
-        // 3, only for the compact fields. Claude choice, not asked to the owner: the box beside
-        // their switch, open only while the compact fields are on.
+        // 3, only for the compact fields. Owner 2026-12-10 (P158 h, H3): one box "Campos" with
+        // the standard fields and the three compact choices (was a switch and a box of columns
+        // open only while the switch was on); the stored values stay.
         function test_compact_columns_choice_writes_the_stored_value() {
             showTab(1);
-            const combo = named("detailsCompactColumnsCombo");
+            const combo = named("detailsFieldsCombo");
             uiStub.detailsCompactFields = false;
             uiStub.detailsCompactColumns = 0;
-            compare(named("detailsCompactFieldsCheck").text, "Campos compactos");
-            compare(combo.count, 3);
-            compare(combo.textAt(1), "2");
-            compare(combo.textAt(2), "3");
-            compare(combo.displayText, "Automático");
-            verify(!combo.enabled);
-            uiStub.detailsCompactFields = true;
+            compare(combo.count, 4);
+            compare(combo.textAt(0), "Padrão");
+            compare(combo.textAt(1), "Compactos (automático)");
+            compare(combo.textAt(2), "Compactos (2 colunas)");
+            compare(combo.textAt(3), "Compactos (3 colunas)");
+            compare(combo.displayText, "Padrão");
             verify(combo.enabled);
             tryVerify(() => combo.width > 0);
             const width = combo.width;
-            combo.activated(2);
+            combo.activated(3);
+            verify(uiStub.detailsCompactFields);
             compare(uiStub.detailsCompactColumns, 3);
-            compare(combo.displayText, "3");
-            combo.activated(1);
+            compare(combo.displayText, "Compactos (3 colunas)");
+            combo.activated(2);
             compare(uiStub.detailsCompactColumns, 2);
-            compare(combo.displayText, "2");
+            compare(combo.displayText, "Compactos (2 colunas)");
             // The box keeps its size on a new choice.
             compare(combo.width, width);
-            combo.activated(0);
+            combo.activated(1);
             compare(uiStub.detailsCompactColumns, 0);
-            compare(combo.displayText, "Automático");
+            compare(combo.displayText, "Compactos (automático)");
+            combo.activated(0);
+            verify(!uiStub.detailsCompactFields);
+            compare(combo.displayText, "Padrão");
             uiStub.detailsCompactFields = false;
         }
 

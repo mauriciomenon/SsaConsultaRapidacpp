@@ -76,7 +76,7 @@ namespace ssa::infra::sqlite {
                 }
                 return sql + std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
             },
-            stopToken, "database reset completed");
+            stopToken, "database reset completed", SqliteWriteBegin::Immediate);
     }
 
     ports::WorkflowResult
@@ -86,7 +86,7 @@ namespace ssa::infra::sqlite {
                 return "DELETE FROM ssa_table; " +
                        std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
             },
-            stopToken, "database reset completed; history kept");
+            stopToken, "database reset completed; history kept", SqliteWriteBegin::Immediate);
     }
 
     ports::WorkflowResult SqliteMaintenancePort::cleanData(const std::stop_token stopToken) {
@@ -95,17 +95,17 @@ namespace ssa::infra::sqlite {
                 return std::string{
                     "DELETE FROM ssa_table WHERE TRIM(COALESCE(numero_ssa, '')) = ''"};
             },
-            stopToken, "data cleanup completed");
+            stopToken, "data cleanup completed", SqliteWriteBegin::Deferred);
     }
 
     ports::WorkflowResult SqliteMaintenancePort::vacuumAnalyze(const std::stop_token stopToken) {
-        return runCommittedMaintenance({}, stopToken, "vacuum/analyze completed");
+        return runCommittedMaintenance({}, stopToken, "vacuum/analyze completed",
+                                       SqliteWriteBegin::Deferred);
     }
 
-    ports::WorkflowResult
-    SqliteMaintenancePort::runCommittedMaintenance(const MutationSql& mutationSql,
-                                                   const std::stop_token& stopToken,
-                                                   const char* successMessage) {
+    ports::WorkflowResult SqliteMaintenancePort::runCommittedMaintenance(
+        const MutationSql& mutationSql, const std::stop_token& stopToken,
+        const char* successMessage, const SqliteWriteBegin begin) {
         try {
             const SqliteDatabaseWriteLock writeLock(databasePath_);
             if (!writeLock.acquired()) {
@@ -135,7 +135,8 @@ namespace ssa::infra::sqlite {
                 }
             } // finalized here: VACUUM fails while a statement of the connection is pending
             optimizationSql += "ANALYZE";
-            SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved());
+            SqliteWriteTransaction transaction(connection.handle(), busy.cancellationObserved(),
+                                               begin);
 
             auto rollback = [&](ports::WorkflowResult result) {
                 progress.disable();

@@ -7,6 +7,7 @@
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/IActivityAnalyticsPort.h"
+#include "ports/IStageIndicatorPort.h"
 #include "presentation/AdvancedDerivationFilterViewModel.h"
 #include "presentation/AdvancedTextFilterViewModel.h"
 #include "presentation/AdvancedWeekFilterViewModel.h"
@@ -42,6 +43,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -55,6 +57,7 @@
 #include <string>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -748,6 +751,55 @@ namespace {
             QVERIFY(!model.shutdownReady());
             release->store(true);
             QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+        }
+
+        // Owner 2026-12-10: every data refresh request counts the stage cards again. "Arquivo >
+        // Carregar dados" (BrowseViewModel::reload) only loaded the page again, and a page of the
+        // same filters counts nothing (audit 2026-12-10, item 5). Review of the fix (item B): the
+        // count runs once, for the page the reload brought (a search typed and not applied yet
+        // goes with it), never for the page shown before it.
+        void carregar_dados_counts_the_stage_cards_again_with_the_same_filters() {
+            class CountingStagePort final : public ssa::ports::IStageIndicatorPort {
+              public:
+                [[nodiscard]] std::vector<ssa::domain::StageIndicator>
+                stageIndicators(const ssa::domain::SsaPageRequest& request, const std::string&,
+                                std::stop_token) const override {
+                    const std::scoped_lock lock(mutex_);
+                    searches_.push_back(request.searchText);
+                    return {};
+                }
+                [[nodiscard]] std::vector<std::string> searches() const {
+                    const std::scoped_lock lock(mutex_);
+                    return searches_;
+                }
+
+              private:
+                mutable std::mutex mutex_;
+                mutable std::vector<std::string> searches_;
+            };
+            const auto port = std::make_shared<CountingStagePort>();
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                   nullptr, nullptr, nullptr, nullptr, {}, true,
+                                                   nullptr, nullptr, nullptr, nullptr, port);
+            const auto idle = [&model] {
+                return !model.browse()->status()->loading() && !model.stageIndicators()->running();
+            };
+            model.browse()->load();
+            QTRY_COMPARE_WITH_TIMEOUT(port->searches().size(), std::size_t{1}, 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(idle(), 2000);
+
+            model.browse()->search()->setText(QStringLiteral("Teste"));
+            model.browse()->search()->stopTypingApply();
+            model.browse()->reload();
+            // Nothing is counted before the page of the reload arrives.
+            QVERIFY(!model.stageIndicators()->loading());
+            QTRY_COMPARE_WITH_TIMEOUT(port->searches().size(), std::size_t{2}, 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(idle(), 2000);
+            QTest::qWait(50);
+            QCOMPARE(port->searches(), (std::vector<std::string>{"", "Teste"}));
         }
 
         void tests_load_the_qt_they_were_built_with() {
@@ -2368,7 +2420,7 @@ namespace {
             auto initial = preferencesWithFiltersWidthsAndSam();
             initial.samPageMode = "dark";
             initial.samZoomPercent = 150;
-            initial.samColumnWidth = 900;
+            initial.samColumnPercent = 65;
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
             auto preferences = std::make_shared<OptionsFilePreferences>(initial);
@@ -2384,7 +2436,7 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(ui->samZoomPercent(), 90,
                                       1000); // owner 2026-12-09: 90 by default
             QCOMPARE(ui->samPageMode(), QString("theme"));
-            QCOMPARE(ui->samColumnWidth(), 0);
+            QCOMPARE(ui->samColumnPercent(), 50);
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().samZoomPercent, 90, 1000);
             QCOMPARE(preferences->snapshot().samRefresh.executorSectors, std::string("IEE3,MEL4"));
         }
@@ -2456,13 +2508,13 @@ namespace {
                 auto* ui = model.ui();
                 QCOMPARE(ui->samPageMode(), QString("theme"));
                 QCOMPARE(ui->samZoomPercent(), 90); // owner 2026-12-09: 90 by default
-                QCOMPARE(ui->samColumnWidth(), 0);
+                QCOMPARE(ui->samColumnPercent(), 50);
                 QSignalSpy changed(
                     ui, &ssa::presentation::UiSettingsViewModel::samBrowserOptionsChanged);
                 // An unknown mode and values that change nothing are not a change.
                 ui->setSamPageMode("inverted");
                 ui->setSamZoomPercent(90);
-                ui->setSamColumnWidth(0);
+                ui->setSamColumnPercent(50);
                 QCOMPARE(changed.count(), 0);
                 QCOMPARE(ui->samPageMode(), QString("theme"));
 
@@ -2473,19 +2525,10 @@ namespace {
                 ui->setSamZoomPercent(1);
                 QCOMPARE(ui->samZoomPercent(), 25);
                 ui->setSamZoomPercent(150);
-                // 0 is half of the window: a step up from it is the narrowest column, and a step
-                // down from the narrowest column is 0 again.
-                ui->setSamColumnWidth(20);
-                QCOMPARE(ui->samColumnWidth(), 480);
-                ui->setSamColumnWidth(460);
-                QCOMPARE(ui->samColumnWidth(), 0);
-                ui->setSamColumnWidth(99999);
-                QCOMPARE(ui->samColumnWidth(), 3840);
-                // 300 typed over 3840 is the narrowest column, not half of the window.
-                ui->setSamColumnWidth(300);
-                QCOMPARE(ui->samColumnWidth(), 480);
-                ui->setSamColumnWidth(900);
-                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().samColumnWidth, 900, 1000);
+                // Owner 2026-12-10: the share of the SAM column, 30 to 70 (was a width in px,
+                // 0 for half).
+                ui->setSamColumnPercent(65);
+                QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().samColumnPercent, 65, 1000);
                 QCOMPARE(preferences->snapshot().samPageMode, std::string("dark"));
                 QCOMPARE(preferences->snapshot().samZoomPercent, 150);
             }
@@ -2494,7 +2537,7 @@ namespace {
             auto* ui = restored.ui();
             QCOMPARE(ui->samPageMode(), QString("dark"));
             QCOMPARE(ui->samZoomPercent(), 150);
-            QCOMPARE(ui->samColumnWidth(), 900);
+            QCOMPARE(ui->samColumnPercent(), 65);
 
             auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
                 restored.preferenceFlow());
@@ -2502,11 +2545,33 @@ namespace {
             flow->beginOptionsEdit();
             ui->setSamPageMode("light");
             ui->setSamZoomPercent(80);
-            ui->setSamColumnWidth(600);
+            ui->setSamColumnPercent(40);
             flow->discardOptionsEdit();
             QCOMPARE(ui->samPageMode(), QString("dark"));
             QCOMPARE(ui->samZoomPercent(), 150);
-            QCOMPARE(ui->samColumnWidth(), 900);
+            QCOMPARE(ui->samColumnPercent(), 65);
+        }
+
+        // Owner 2026-12-10 ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): the
+        // share of the SAM column is half by default and stays in 30 to 70, every value of the
+        // range its own (no value means "half of the window").
+        void sam_column_share_is_half_by_default_and_stays_in_its_range() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<FakePreferences>();
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* ui = model.ui();
+            QCOMPARE(ui->samColumnPercent(), 50);
+            QCOMPARE(ui->samMinimumColumnPercent(), 30);
+            QCOMPARE(ui->samMaximumColumnPercent(), 70);
+            const std::array<std::pair<int, int>, 7> cases{
+                {{0, 30}, {29, 30}, {30, 30}, {45, 45}, {70, 70}, {71, 70}, {100, 70}}};
+            for (const auto& [typed, kept] : cases) {
+                ui->setSamColumnPercent(typed);
+                QCOMPARE(ui->samColumnPercent(), kept);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().samColumnPercent, 70, 1000);
         }
 
         // Owner 2026-12-08 (items 18, 19): the choices of the Analises window are saved, read

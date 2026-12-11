@@ -484,6 +484,8 @@ namespace {
 
         // Owner 2026-12-03 (A05, A12): Preferencias is a menu bar entry of its own, right of
         // Ajuda, and it opens the dialog with the current search or a search tab in front.
+        // Owner 2026-12-10: left of Ajuda ("corrija deixando na esquerda de ajuda"); Ajuda stays
+        // the last entry.
         void preferences_entry_sits_after_help_and_opens_the_dialog_in_every_tab() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -507,11 +509,10 @@ namespace {
                                               Q_ARG(int, count - 1)));
             QVERIFY(QMetaObject::invokeMethod(
                 menuBar, "itemAt", Q_RETURN_ARG(QQuickItem*, beforeLast), Q_ARG(int, count - 2)));
-            QCOMPARE(last, entry);
-            QVERIFY(beforeLast != nullptr);
-            QCOMPARE(qvariant_cast<QObject*>(beforeLast->property("menu")), helpMenu);
-            QVERIFY(beforeLast->mapToScene({beforeLast->width(), 0}).x() <=
-                    entry->mapToScene({0, 0}).x());
+            QCOMPARE(beforeLast, entry);
+            QVERIFY(last != nullptr);
+            QCOMPARE(qvariant_cast<QObject*>(last->property("menu")), helpMenu);
+            QVERIFY(entry->mapToScene({entry->width(), 0}).x() <= last->mapToScene({0, 0}).x());
 
             // One click on the entry opens the dialog: there is no menu in between.
             QVERIFY(entry->isVisible() && entry->isEnabled());

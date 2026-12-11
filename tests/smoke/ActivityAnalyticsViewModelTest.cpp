@@ -151,11 +151,41 @@ namespace {
     class FunctionalPreparationPort final : public ssa::ports::IActivityAnalyticsPreparationPort {
       public:
         std::function<void()> prepareFunction = [] {};
+        // False: the database was in use (stress test 2026-12-10).
+        std::function<bool()> finished = [] { return true; };
+        // Sees the stop token the view model gives the preparation (audit 2026-12-10, item 4).
+        std::function<void(const std::stop_token&)> stoppableFunction = [](const std::stop_token&) {
+        };
 
-        void prepare(const std::stop_token&) const override {
+        bool prepare(const std::stop_token& stopToken) const override {
             prepareFunction();
+            stoppableFunction(stopToken);
+            return finished();
         }
     };
+
+    // The first preparation waits as the lock retry of the real one does (20 x 250 ms plus the
+    // busy wait), until it is stopped or for 10 s; a stop ends it as the real one ends,
+    // operation_canceled. Later ones end at once.
+    std::shared_ptr<FunctionalPreparationPort>
+    preparationWaitingForAStop(const std::shared_ptr<std::atomic_int>& calls) {
+        auto preparation = std::make_shared<FunctionalPreparationPort>();
+        preparation->stoppableFunction = [calls](const std::stop_token& stopToken) {
+            if (++*calls > 1) {
+                return;
+            }
+            QElapsedTimer waited;
+            waited.start();
+            while (!stopToken.stop_requested() && waited.elapsed() < 10'000) {
+                QThread::msleep(1);
+            }
+            if (stopToken.stop_requested()) {
+                throw std::system_error(std::make_error_code(std::errc::operation_canceled),
+                                        "analytics preparation canceled");
+            }
+        };
+        return preparation;
+    }
 
     double firstChartValue(const QVariantMap& result) {
         const auto series = result.value(QStringLiteral("series")).toList();
@@ -1082,6 +1112,142 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(unavailableReady.count(), 1, 1000);
             QVERIFY(!unavailable.ready());
             QVERIFY(!unavailable.hasActiveOperations());
+        }
+
+        // Stress test 2026-12-10: a preparation that found the database in use keeps the
+        // analytics closed only until the Analises menu opens again; retryPreparation() then runs
+        // it once more on a worker. A failure stays final for the session, as before.
+        void preparationFoundInUseRunsAgainOnRetry() {
+            using ssa::presentation::ActivityAnalyticsViewModel;
+            const auto calls = std::make_shared<std::atomic_int>(0);
+            const auto inUseOnce = std::make_shared<FunctionalPreparationPort>();
+            inUseOnce->finished = [calls] { return ++*calls > 1; };
+            ActivityAnalyticsViewModel model(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr, inUseOnce));
+            QSignalSpy ready(&model, &ActivityAnalyticsViewModel::readyChanged);
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 1000);
+            QVERIFY(!model.ready());
+
+            model.retryPreparation();
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 2, 1000);
+            QVERIFY(model.ready());
+            model.retryPreparation();
+            QTest::qWait(50);
+            QCOMPARE(calls->load(), 2);
+            QCOMPARE(ready.count(), 2);
+
+            const auto failures = std::make_shared<std::atomic_int>(0);
+            const auto failing = std::make_shared<FunctionalPreparationPort>();
+            failing->prepareFunction = [failures] {
+                ++*failures;
+                throw std::runtime_error("sidecar is partial");
+            };
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(
+                                                   "Activity analytics unavailable:.*partial")));
+            ActivityAnalyticsViewModel unavailable(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr, failing));
+            QSignalSpy unavailableReady(&unavailable, &ActivityAnalyticsViewModel::readyChanged);
+            QTRY_COMPARE_WITH_TIMEOUT(unavailableReady.count(), 1, 1000);
+            unavailable.retryPreparation();
+            QTest::qWait(50);
+            QCOMPARE(failures->load(), 1);
+            QCOMPARE(unavailableReady.count(), 1);
+            QVERIFY(!unavailable.ready());
+        }
+
+        // Audit 2026-12-10, item 4: the preparation got a token nothing could stop, so a retry
+        // waiting for the lock (up to 5 s plus the 3 s busy wait) held Cancel All and the exit.
+        // Cancel stops it; a stopped preparation is no failure (nothing in the log says the
+        // analytics are unavailable), the Analises menu runs it again.
+        void cancelStopsThePreparationAndTheMenuRunsItAgain() {
+            using ssa::presentation::ActivityAnalyticsViewModel;
+            QTest::failOnWarning(
+                QRegularExpression(QStringLiteral("Activity analytics unavailable")));
+            const auto calls = std::make_shared<std::atomic_int>(0);
+            ActivityAnalyticsViewModel model(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr,
+                preparationWaitingForAStop(calls)));
+            QSignalSpy ready(&model, &ActivityAnalyticsViewModel::readyChanged);
+            QTRY_COMPARE_WITH_TIMEOUT(calls->load(), 1, 1000);
+
+            model.cancel();
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 1000);
+            QVERIFY(!model.ready());
+
+            model.retryPreparation();
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 2, 1000);
+            QVERIFY(model.ready());
+            QCOMPARE(calls->load(), 2);
+        }
+
+        // Audit 2026-12-10, item 4: a view model destroyed while its preparation waits stops it,
+        // so the worker the exit drain counts (backgroundTasksRunning) ends at once.
+        void destroyedViewModelStopsItsPreparation() {
+            using ssa::presentation::ActivityAnalyticsViewModel;
+            QTest::failOnWarning(
+                QRegularExpression(QStringLiteral("Activity analytics unavailable")));
+            const auto running = ssa::presentation::backgroundTasksRunning().load();
+            const auto calls = std::make_shared<std::atomic_int>(0);
+            {
+                const ActivityAnalyticsViewModel model(std::make_shared<ActivityAnalyticsService>(
+                    std::make_shared<FunctionalAnalyticsPort>(), nullptr,
+                    preparationWaitingForAStop(calls)));
+                QTRY_COMPARE_WITH_TIMEOUT(calls->load(), 1, 1000);
+            }
+            QTRY_COMPARE_WITH_TIMEOUT(ssa::presentation::backgroundTasksRunning().load(), running,
+                                      1000);
+        }
+
+        // Audit 2026-12-10, item 4: the exit stops the preparation and starts no other one,
+        // also when the Analises menu opens while the program closes.
+        void shutdownStopsThePreparationAndStartsNoOther() {
+            using ssa::presentation::ActivityAnalyticsViewModel;
+            QTest::failOnWarning(
+                QRegularExpression(QStringLiteral("Activity analytics unavailable")));
+            const auto calls = std::make_shared<std::atomic_int>(0);
+            ActivityAnalyticsViewModel model(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr,
+                preparationWaitingForAStop(calls)));
+            QSignalSpy ready(&model, &ActivityAnalyticsViewModel::readyChanged);
+            QTRY_COMPARE_WITH_TIMEOUT(calls->load(), 1, 1000);
+
+            model.shutdown();
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 1000);
+            model.retryPreparation();
+            QTest::qWait(50);
+            QCOMPARE(calls->load(), 1);
+            QVERIFY(!model.ready());
+        }
+
+        // Review of the audit fixes 2026-12-10 (item A): a real failure that ends while Cancel All
+        // is pressed stays a failure, closed for the session as before; only a preparation that
+        // was itself stopped (operation_canceled) runs again from the menu.
+        void aFailureEndingDuringCancelIsNotRetried() {
+            using ssa::presentation::ActivityAnalyticsViewModel;
+            const auto calls = std::make_shared<std::atomic_int>(0);
+            const auto failing = std::make_shared<FunctionalPreparationPort>();
+            failing->stoppableFunction = [calls](const std::stop_token& stopToken) {
+                ++*calls;
+                QElapsedTimer waited;
+                waited.start();
+                while (!stopToken.stop_requested() && waited.elapsed() < 10'000) {
+                    QThread::msleep(1);
+                }
+                throw std::runtime_error("sidecar is partial");
+            };
+            ActivityAnalyticsViewModel model(std::make_shared<ActivityAnalyticsService>(
+                std::make_shared<FunctionalAnalyticsPort>(), nullptr, failing));
+            QSignalSpy ready(&model, &ActivityAnalyticsViewModel::readyChanged);
+            QTRY_COMPARE_WITH_TIMEOUT(calls->load(), 1, 1000);
+            QTest::ignoreMessage(QtWarningMsg, QRegularExpression(QStringLiteral(
+                                                   "Activity analytics unavailable:.*partial")));
+
+            model.cancel();
+            QTRY_COMPARE_WITH_TIMEOUT(ready.count(), 1, 1000);
+            model.retryPreparation();
+            QTest::qWait(50);
+            QCOMPARE(calls->load(), 1);
+            QVERIFY(!model.ready());
         }
     };
 

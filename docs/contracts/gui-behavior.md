@@ -105,6 +105,20 @@ entraram direto no codigo, escolha do agente (Claude), nao do dono; fonte:
 
 Added on 2026-12-03; the lines above stay as they were written and this list says what changed.
 
+- [2026-12-10 23h, external audits] "Arquivo > Carregar dados" also counts the stage cards
+  again, once, with the filters of the page it brings; every count logs its time ("Stage
+  indicators counted in N ms"). Analises: a database another program holds at startup leaves the
+  analytics to be prepared again when the Analises menu opens (never closed for the session);
+  "Cancelar tudo" and the exit stop that wait, and a stopped preparation also runs again from the
+  menu. Preferencias: the window is 800 px wide at the letters Pequena and Normal, 920 at Grande and
+  1040 at Maior (owner: "certificar que existem limites, e eles sao razoaveis"), never wider or
+  taller than the work area less `Theme.windowEdgeMargin` on each side, except that it is never
+  narrower than 800 px (on a work area under 848 px it fills it, as before; Claude choice). Esc
+  still closes it without a message (P158 J1).
+- [2026-12-10] Menus: "Preferencias" now sits left of "Ajuda", and "Ajuda" is the last entry
+  again (owner: "corrija deixando na esquerda de ajuda"). The theme window ("Personalizar tema")
+  opens at the size of its content. The stage cards count again when the day changes with the
+  program open and after every data refresh request. The item below keeps its 2026-12-03 wording.
 - Menus (A05-A07): "Preferencias" is an entry of its own in the menu bar, right of "Ajuda", with
   no menu; one click opens the window (on the native macOS menu bar an entry without a menu is
   not documented by Qt: the "Preferencias" button of the search bar stays there). Exibir lists,
@@ -337,6 +351,20 @@ differ this list says what changed.
   the percent box (owner: same letter, rows lined up; the three columns are a Claude choice).
 - Number boxes of Tabela, Outros and Atualizacao do SAM have `Theme.settingsNumberWidth`
   (the SAM interval was 140 px: Claude choice to line them up).
+- [2026-12-10] Questionnaire P158 (owner answers of 2026-12-10). Detalhes (H3): no check box is
+  left; "Mostrar detalhes" and the two diagram options are Nao/Sim boxes; "Campos" is one box
+  (Padrao, Compactos (automatico), Compactos (2 colunas), Compactos (3 colunas)) on the keys
+  `details_compact_fields` and `details_compact_columns`, "Padrao" keeping the columns chosen
+  before; "Largura dos detalhes" (Fixa em px, Proporcao da janela) at the top of the right part
+  replaces "Usar a proporcao", and both number boxes stay open (a share typed while the width is
+  fixed turns the share on, as `details_panel_width_percent` above 0 always meant). One grid of five
+  columns, "Campos" reaching under the width part so the window keeps its width; the Nao/Sim boxes
+  as wide as the number boxes, "Campos" and "Largura dos detalhes" one width (Claude choices, not
+  asked to the owner). Atualizacao do SAM (E2, also in the SAM window): "Habilitar atualizacao SAM"
+  and "Executar automaticamente" are Nao/Sim boxes in the grid, as wide as "Pagina", the second
+  dimmed while the first is "Nao"; "Intervalo (minutos)" shows "Padrao: 30" (F2); the example of
+  the collector folder is "/caminho/para/coletor_sam" and the tip has no "scrap_report" (G1).
+  The two lines of "Detalhes: three columns" above stay as the record of 2026-12-09.
 
 ### Split of the work area and stage indicators (owner 2026-12-03, tests/smoke/LayoutLab.qml)
 
@@ -709,6 +737,14 @@ slice and no longer apply.
   (`sam_column_width`), also shown in Preferencias > Navegador do SAM (owner 2026-12-08 (items 17
   and 19)); 0, the default, is half of the window and 480 is the narrowest column (Claude choice,
   not asked to the owner, X6 recommendation 8; preferences-schema.md).
+  [2026-12-10] The SAM column is a share of the split instead (owner: "0,50 corresponde a metade
+  nao precisa de texto sujando a interface ... deixar faixa entre 30% e 70%"): 30% to 70%, 50 by
+  default, `sam_column_percent`; a drag of the divider saves the share it leaves (whole percent)
+  and the column keeps that share when the window changes size; the left side keeps its own
+  minimum, so a narrow window gives the SAM less than 70%. Preferencias > SAM: "Largura da coluna
+  (%)", 30 to 70 in steps of 5, "Padrao: 50" beside it. No control gives the SAM 0% or 100%; hiding
+  it is the "Consulta" tab of the SAM bar (owner: the extremes belong to the screen, decided later
+  with a drawing).
 
 ## Importacao de derivadas
 

@@ -315,7 +315,7 @@ TEST_CASE("schema 12 preferences migrate to disabled SAM refresh defaults") {
 
     REQUIRE_FALSE(loaded.samRefresh.enabled);
     REQUIRE_FALSE(loaded.samRefresh.autoRefreshEnabled);
-    REQUIRE(loaded.samRefresh.intervalMinutes == 30'000);
+    REQUIRE(loaded.samRefresh.intervalMinutes == 30);
     REQUIRE(loaded.samRefresh.baseUrl == "https://apps.itaipu.gov.br/SAM_SMA_API/rest/SSA_API");
     REQUIRE(loaded.samRefresh.scope == "consulta");
     REQUIRE(loaded.schemaVersion == 14);
@@ -509,7 +509,7 @@ TEST_CASE("json preferences name nested keys and fractions that fell back to the
     const auto loaded = ssa::infra::preferences::JsonUserPreferencesStore(path).load();
 
     REQUIRE(loaded.pageSize == ssa::domain::kDefaultPageSize);
-    REQUIRE(loaded.samRefresh.intervalMinutes == 30'000);
+    REQUIRE(loaded.samRefresh.intervalMinutes == 30);
     REQUIRE(loaded.ignoredKeys ==
             std::vector<std::string>{"page_size", "sam_refresh.interval_minutes"});
 }
@@ -1023,7 +1023,7 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
     const auto older = store.load();
     REQUIRE(older.samPageMode == "theme");
     REQUIRE(older.samZoomPercent == 90);
-    REQUIRE(older.samColumnWidth == 0);
+    REQUIRE(older.samColumnPercent == 50);
     REQUIRE(older.ignoredKeys.empty());
 
     // A first save writes the three keys and their program defaults; a load reads them back.
@@ -1032,47 +1032,47 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
     ssa::ports::UserPreferencesSnapshot chosen;
     chosen.samPageMode = "dark";
     chosen.samZoomPercent = 150;
-    chosen.samColumnWidth = 900;
+    chosen.samColumnPercent = 65;
     freshStore.save(chosen);
     const auto fresh = QJsonDocument::fromJson(readBytes(freshPath)).object();
     REQUIRE(fresh.value("sam_page_mode").toString() == "dark");
     REQUIRE(fresh.value("sam_zoom_percent").toInt() == 150);
-    REQUIRE(fresh.value("sam_column_width").toInt() == 900);
+    REQUIRE(fresh.value("sam_column_percent").toInt() == 65);
     REQUIRE(fresh.value("schema_version").toInt() == 14);
     const auto programDefault =
         fresh.value("factory_defaults").toObject().value("sam_browser").toObject();
     REQUIRE(programDefault.keys() ==
-            QStringList{"sam_column_width", "sam_page_mode", "sam_zoom_percent"});
+            QStringList{"sam_column_percent", "sam_page_mode", "sam_zoom_percent"});
     REQUIRE(programDefault.value("sam_page_mode").toString() == "theme");
     REQUIRE(programDefault.value("sam_zoom_percent").toInt() == 90);
-    REQUIRE(programDefault.value("sam_column_width").toInt(-1) == 0);
+    REQUIRE(programDefault.value("sam_column_percent").toInt(-1) == 50);
     const auto back = freshStore.load();
     REQUIRE(back.samPageMode == "dark");
     REQUIRE(back.samZoomPercent == 150);
-    REQUIRE(back.samColumnWidth == 900);
+    REQUIRE(back.samColumnPercent == 65);
 
-    // An unknown mode reads as the default; the zoom stays in the range of the web view; a
-    // width is zero (half of the window) or at least the narrowest column.
+    // An unknown mode reads as the default; the zoom stays in the range of the web view; the
+    // share of the SAM column in 30 to 70.
     writeObject(path, QJsonObject{{"schema_version", 14},
                                   {"sam_page_mode", "inverted"},
                                   {"sam_zoom_percent", 9000},
-                                  {"sam_column_width", 100}});
+                                  {"sam_column_percent", 100}});
     const auto bounded = store.load();
     REQUIRE(bounded.samPageMode == "theme");
     REQUIRE(bounded.samZoomPercent == 500);
-    REQUIRE(bounded.samColumnWidth == 480);
+    REQUIRE(bounded.samColumnPercent == 70);
 
     // A value of another type keeps the default and is named.
     writeObject(path, QJsonObject{{"schema_version", 14},
                                   {"sam_page_mode", 1},
                                   {"sam_zoom_percent", "grande"},
-                                  {"sam_column_width", 1.5}});
+                                  {"sam_column_percent", 1.5}});
     const auto wrong = store.load();
     REQUIRE(wrong.samPageMode == "theme");
     REQUIRE(wrong.samZoomPercent == 90);
-    REQUIRE(wrong.samColumnWidth == 0);
+    REQUIRE(wrong.samColumnPercent == 50);
     REQUIRE(wrong.ignoredKeys ==
-            std::vector<std::string>{"sam_column_width", "sam_page_mode", "sam_zoom_percent"});
+            std::vector<std::string>{"sam_column_percent", "sam_page_mode", "sam_zoom_percent"});
 
     // The section copies its three values and nothing else.
     ssa::ports::UserPreferencesSnapshot target;
@@ -1082,8 +1082,42 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
     ssa::ports::copyPreferenceSection(*section, chosen, target);
     REQUIRE(target.samPageMode == "dark");
     REQUIRE(target.samZoomPercent == 150);
-    REQUIRE(target.samColumnWidth == 900);
+    REQUIRE(target.samColumnPercent == 65);
     REQUIRE(target.theme == "nord");
+}
+
+// Owner 2026-12-10 ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): the SAM column
+// is a share of the window, 30 to 70, half by default. A width in px saved before has no share to
+// map to: it is not read and not named as a wrong value; the file keeps it as written, like every
+// key this version does not write (JsonUserPreferencesStore.cpp, mergeChanges). Owner
+// 2026-12-10 (P158 f, F2): the SAM refresh interval is 30 minutes by default; a saved interval
+// is read as saved.
+TEST_CASE("json preferences read the sam column share and not the former width") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+
+    REQUIRE(ssa::ports::UserPreferencesSnapshot{}.samColumnPercent == 50);
+    REQUIRE(ssa::ports::UserPreferencesSnapshot{}.samRefresh.intervalMinutes == 30);
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"sam_column_width", 900},
+                                  {"sam_refresh", QJsonObject{{"interval_minutes", 30'000}}}});
+    const auto former = store.load();
+    REQUIRE(former.samColumnPercent == 50);
+    REQUIRE(former.samRefresh.intervalMinutes == 30'000);
+    REQUIRE(former.ignoredKeys.empty());
+    store.save(former);
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE(saved.value("sam_column_width").toInt() == 900);
+    REQUIRE(saved.value("sam_column_percent").toInt() == 50);
+    REQUIRE(saved.value("sam_refresh").toObject().value("interval_minutes").toInt() == 30'000);
+
+    for (const auto& [written, read] :
+         std::vector<std::pair<int, int>>{{10, 30}, {30, 30}, {55, 55}, {70, 70}, {90, 70}}) {
+        writeObject(path, QJsonObject{{"schema_version", 14}, {"sam_column_percent", written}});
+        REQUIRE(store.load().samColumnPercent == read);
+    }
 }
 
 // Owner 2026-12-08 (items 18, 19): the choices of the Analises window are kept, each one in its

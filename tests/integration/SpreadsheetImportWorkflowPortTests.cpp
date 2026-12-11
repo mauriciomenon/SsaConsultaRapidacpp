@@ -1064,6 +1064,93 @@ TEST_CASE("P64 a rescan whose database fails to publish keeps the previous analy
     REQUIRE_FALSE(std::filesystem::exists(std::filesystem::path{sidecar} += ".before-publication"));
 }
 
+// Lock audit 2026-12-10 (R1): the publication copies the rescan into the database the program is
+// reading. A list that ends within the busy wait is waited for; one that outlasts it fails the
+// publication and keeps the previous sidecars, as P64.
+TEST_CASE("a rescan publication waits for a reader of the database within the busy wait") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    const auto sidecar = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(dbPath);
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(dbPath.parent_path());
+    Writer::createEmpty(dbPath, importColumns());
+    const auto workbook = [&](const std::string& name, const std::string& number) {
+        writeWorkbook(input / name,
+                      row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                              inlineCell("C1", "Data de emissao")}) +
+                          row(2, {inlineCell("A2", number), inlineCell("B2", "SSA " + number),
+                                  inlineCell("C2", "2026-07-01")}));
+    };
+    const auto revision = [&] {
+        ssa::infra::sqlite::SqliteConnection analytics(sidecar);
+        return scalarText(analytics.handle(), "SELECT active_source_revision FROM "
+                                              "activity_analytics_meta WHERE dataset='SSA'");
+    };
+    // A read transaction on the database, opened while the rescan runs and ended `hold` after
+    // the publication starts to wait for it.
+    const auto rescanWithReader = [&](const std::chrono::milliseconds busyWait,
+                                      const std::chrono::milliseconds hold) {
+        const auto publicationWaits = std::make_shared<Port::SynchronizationSemaphore>(0);
+        std::optional<ssa::infra::sqlite::SqliteConnection> reader;
+        std::atomic_bool waited{false};
+        std::atomic_int ended{-1};
+        std::jthread releaser;
+        Port::SynchronizationSignals synchronization;
+        synchronization.snapshotLocked = publicationWaits;
+        synchronization.afterFirstSourceChunkRead = [&] {
+            if (reader) {
+                return;
+            }
+            reader.emplace(dbPath, ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+            REQUIRE(sqlite3_exec(reader->handle(), "BEGIN; SELECT COUNT(*) FROM ssa_table", nullptr,
+                                 nullptr, nullptr) == SQLITE_OK);
+            releaser = std::jthread([&reader, &waited, &ended, publicationWaits, hold] {
+                waited = publicationWaits->try_acquire_for(std::chrono::seconds{10});
+                std::this_thread::sleep_for(hold);
+                ended = sqlite3_exec(reader->handle(), "COMMIT", nullptr, nullptr, nullptr);
+            });
+        };
+        Port port(input, dbPath, importColumns(), true, synchronization);
+        ssa::ports::RescanRequest request{ssa::ports::RescanMode::Full};
+        request.execution.sqliteBusyWait = busyWait;
+        auto result = port.rescan(request);
+        if (releaser.joinable()) {
+            releaser.join();
+        }
+        CHECK(waited);
+        CHECK(ended == SQLITE_OK);
+        return result;
+    };
+    workbook("Consulta SSA - 01-07-2026_0900AM.xlsx", "202600001");
+    {
+        Port port(input, dbPath, importColumns());
+        const auto first = port.rescan({ssa::ports::RescanMode::Full});
+        INFO(first.message);
+        REQUIRE(first.ok());
+    }
+    const auto first = revision();
+
+    workbook("Consulta SSA - 02-07-2026_0900AM.xlsx", "202600002");
+    const auto waitedFor = rescanWithReader(
+        ssa::ports::ImportExecutionOptions::kDefaultSqliteBusyWait, std::chrono::milliseconds{300});
+    INFO(waitedFor.message);
+    INFO(waitedFor.diagnostic);
+    REQUIRE(waitedFor.ok());
+    const auto second = revision();
+    REQUIRE(second != first);
+
+    workbook("Consulta SSA - 03-07-2026_0900AM.xlsx", "202600003");
+    const auto outlasted =
+        rescanWithReader(std::chrono::milliseconds{50}, std::chrono::milliseconds{1000});
+    INFO(outlasted.diagnostic);
+    REQUIRE_FALSE(outlasted.ok());
+    REQUIRE(outlasted.diagnostic.find("sqlite backup publication") != std::string::npos);
+    REQUIRE(revision() == second);
+    REQUIRE_FALSE(std::filesystem::exists(std::filesystem::path{sidecar} += ".before-publication"));
+}
+
 // P103: the full rescan rebuilds the import database beside its working copy and publishes it
 // with the database; a failed publication leaves both previous files linked.
 TEST_CASE("P103 a full rescan publishes the import database linked to its database") {

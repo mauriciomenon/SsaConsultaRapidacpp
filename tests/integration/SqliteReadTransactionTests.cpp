@@ -1,14 +1,18 @@
 // Catch2 tests of SQLite connections: query-only reads, runtime version, transactions.
 #include "infra/sqlite/SqliteConnection.h"
 
+#include "ports/OperationError.h"
+
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <exception>
 #include <filesystem>
+#include <optional>
 #include <stop_token>
 #include <string_view>
 #include <system_error>
@@ -99,6 +103,47 @@ TEST_CASE("sqlite write transaction begins while readers open and close") {
 
     CHECK(readerFailures.load() == 0);
     CHECK(writeFailures == 0);
+}
+
+// Audit 2026-12-10, item 3: the program uses no shared cache, so SQLITE_LOCKED comes from the same
+// connection (a statement still reading the table), a bug of the program and not another program
+// holding the file; only SQLITE_BUSY reads as the database in use.
+TEST_CASE("only a lock held by another connection reads as the database in use") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createDatabase(directory);
+    using ssa::infra::sqlite::SqliteConnection;
+    using ssa::infra::sqlite::SqliteOpenMode;
+    using ssa::infra::sqlite::SqliteStatement;
+    const SqliteConnection connection(path, SqliteOpenMode::ReadWrite,
+                                      std::chrono::milliseconds{0});
+    const auto failure =
+        [](SqliteStatement& statement) -> std::optional<ssa::ports::OperationError> {
+        try {
+            statement.executeAndReset();
+        } catch (const ssa::ports::OperationError& error) {
+            return error;
+        }
+        return std::nullopt;
+    };
+    {
+        SqliteStatement reading(connection.handle(), "SELECT value FROM state");
+        REQUIRE(reading.step());
+        SqliteStatement drop(connection.handle(), "DROP TABLE state");
+        const auto locked = failure(drop);
+        REQUIRE(locked.has_value());
+        CHECK((locked->nativeCode() & 0xFF) == SQLITE_LOCKED);
+        CHECK_FALSE(ssa::infra::sqlite::isDatabaseLocked(*locked));
+    }
+    const SqliteConnection other(path, SqliteOpenMode::ReadWrite);
+    REQUIRE(sqlite3_exec(other.handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) ==
+            SQLITE_OK);
+    SqliteStatement insert(connection.handle(), "INSERT INTO state VALUES('later')");
+    const auto busy = failure(insert);
+    REQUIRE(busy.has_value());
+    CHECK((busy->nativeCode() & 0xFF) == SQLITE_BUSY);
+    CHECK(ssa::infra::sqlite::isDatabaseLocked(*busy));
+    REQUIRE(sqlite3_exec(other.handle(), "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
 }
 
 TEST_CASE("sqlite read transaction rolls back on destruction") {
