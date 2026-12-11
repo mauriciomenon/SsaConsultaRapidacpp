@@ -52,6 +52,10 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
   suite da area (`ctest -L import`, analises, QML) e scanners antes de commitar.
 - Relatorio final com: arquivos, testes novos, comandos rodados com resultado real, e o que
   nao foi feito. Nunca alegar teste verde sem ter rodado.
+- (Dono 2026-12-10, "scope creep do cao") Nada fora da lista do pedido: sem teste de desempenho
+  ou de estresse, sem comparacao A/B de tempo, sem stash, sem rodada extra da suite. Um teste que
+  estoura o tempo e rodado sozinho e reportado com as duas saidas, sem investigar. Achado novo
+  fora da lista vai para o relatorio como sugestao, nao para o codigo.
 
 ## Analise estatica sob demanda (CodeQL e Semgrep)
 
