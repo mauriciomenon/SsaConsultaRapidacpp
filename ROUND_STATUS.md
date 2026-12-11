@@ -1,5 +1,25 @@
 # Status Da Rodada
 
+## Release 0.9.110 - 2026-12-11 (so Windows 11 amd64)
+
+- Ordem do dono (2026-12-10 11h59 e 2026-12-11 06h23): fechar a 0.9.110 no ponto estavel, validar o
+  pacote `-Release` na copia do banco e pedir liberacao antes de publicar.
+- Conteudo: a `master` em `180977fd` (merge local `--no-ff` do branch `pos-pr17`, HEAD `73a8a88a`,
+  codigo em `5ac122f5`) mais este commit de versao.
+- Antes do merge: build limpo portatil do `c84b2c60` com suite Release completa 582/582 (4 pulados
+  habituais, 268,04 s); prova real na copia do banco (`verify.ps1 -Runs 1 -Tag c84b2c60`) com
+  `success` nos cenarios A1 e B1 e 0 linhas de trava; zip extraido (1.734 arquivos) sem caminho
+  pessoal nem e-mail; checagem antes de publicar em `origin/master..pos-pr17` (autoria humana
+  noreply sem trailer de IA, gitleaks 0 vazamentos, 8 caminhos com nome de usuario removidos de
+  `ROUND_STATUS.md` em `73a8a88a`).
+- Ordem: commit `release: 0.9.110` na `master`; tag local `v0.9.110`; `scripts\package-windows.ps1
+  -Release -Version 0.9.110` no HEAD da tag (suite Release completa); pacote aberto na copia do banco
+  (`verify.ps1 -Runs 1`, cenarios A e B com `success` e 0 linhas de trava); varredura do zip
+  extraido; push da `master` e da tag e `gh release create` somente apos liberacao explicita do dono.
+- Pacote: Windows 11 amd64; Debian, macOS e arm64 retidos (temporario).
+- O resultado entra numa secao "Resultado do release 0.9.110" acrescentada depois; se ela nao existir,
+  o release nao foi concluido.
+
 ## Branch `pos-pr17` - 2026-12-10 23h55 (PARA CONTINUAR: Claude, agy ou outro agente)
 
 - Estado: codigo em `5ac122f5`, mais os commits so de documento `08b8da89`, `f909345d` e o desta

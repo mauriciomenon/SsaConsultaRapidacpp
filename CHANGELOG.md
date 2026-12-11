@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.110 - 2026-12-11 (tag `v0.9.110`; notas em `docs/release-notes-v0.9.110.md`)
+
 ### Alterado
 
 - Preferencias, janela: 800 px de largura nas letras Pequena e Normal, 920 na Grande e 1040 na
