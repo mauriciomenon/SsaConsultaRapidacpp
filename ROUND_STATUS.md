@@ -2,7 +2,8 @@
 
 ## Branch `pos-pr17` - 2026-12-10 23h55 (PARA CONTINUAR: Claude, agy ou outro agente)
 
-- Estado: HEAD `5ac122f5` publicado (GitHub e GitLab iguais), tree limpo, sem stash. Suite completa
+- Estado: codigo em `5ac122f5`, mais os commits so de documento `08b8da89`, `f909345d` e o desta
+  linha; tudo publicado (GitHub e GitLab iguais), tree limpo, sem stash. Suite completa
   Windows Debug 582/582 (4 pulados de sempre). Versao do branch: 0.9.110 (ainda sem tag).
 - Feito desde a v0.9.109: janela de tema no tamanho do conteudo; cartoes de etapa recontam na virada do
   dia, em todo pedido de atualizacao e em "Arquivo > Carregar dados"; "Preferencias" a esquerda de
