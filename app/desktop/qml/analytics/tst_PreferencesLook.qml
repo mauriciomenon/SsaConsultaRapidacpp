@@ -424,6 +424,9 @@ Item {
                     view.positionViewAtEnd();
                 else
                     view.positionViewAtBeginning();
+                // Package run 2026-12-10 (release build): a row made by the move read width 0
+                // before the list laid it out on its next polish.
+                waitForItemPolished(view);
                 for (const row of rowsOnScreen(view)) {
                     compare(row.x, 0);
                     compare(row.width, view.width);
