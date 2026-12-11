@@ -26,7 +26,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   inteira. Se so a ficha de conferencia nao gravar, as Analises abrem assim mesmo; se a gravacao
   completa encontrar o banco em uso, abrir o menu Analises tenta de novo. A primeira pagina de um
   banco sem o resumo de contagem usa a contagem direta enquanto outro programa le o banco, e a
-  limpeza de dados da Manutencao deixa de travar o arquivo de analises.
+  limpeza de dados da Manutencao conclui mesmo com outro programa lendo o arquivo de analises (a
+  compactacao desse arquivo pode entao terminar com aviso).
 
 - Barra de menus: "Preferencias" volta para a esquerda de "Ajuda"; "Ajuda" e de novo a ultima.
 

@@ -270,6 +270,7 @@ Where rules 1 to 15 were recorded:
     "Avancados" and "Por coluna" as in the filter panel (owner questionnaire 2026-12-08 item 16);
     separate orders for the standard and the compact fields (owner message 2026-12-03).
 53. "Preferencias" is an entry of its own in the menu bar, right of "Ajuda", not in Exibir.
+    (Position replaced by rule 95, owner 2026-12-10: left of "Ajuda", which stays last.)
     "e nao em exibir, isso e outra inconsistencia basica" (owner message 2026-12-03; "ululante
     sim", owner answers 2026-12-03, point 3; docs/contracts/gui-behavior.md:108-110).
 
@@ -450,6 +451,8 @@ Where rules 1 to 15 were recorded:
 
 95. The menu bar keeps "Ajuda" as the last entry; "Preferencias" sits left of it ("corrija
     deixando na esquerda de ajuda", owner 2026-12-10).
+    Replaces the position "right of 'Ajuda'" of rule 53 (the rest of rule 53, an entry of its own
+    and not in Exibir, still holds). Cross-reference added 2026-12-10 after the agy audit.
 
 ## 3. The check before delivering a screen change
 
