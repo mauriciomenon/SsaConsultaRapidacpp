@@ -14,12 +14,12 @@
   `RECOVERY_BACKLOG.md` linhas P158-P160, `docs/development/ui-rules-checklist.md` (antes de qualquer
   tela), `docs/contracts/gui-behavior.md`, `CHANGELOG.md` "Nao publicado".
 - Proximos passos, nesta ordem, sem nada fora deles:
-  1. Exe portatil de build limpo: `pwsh -File C:\Users\mauri\Downloads\Temp\p158_2026-12-10\pacote_portatil.ps1`
+  1. Exe portatil de build limpo: `pwsh -File Downloads\Temp\p158_2026-12-10\pacote_portatil.ps1`
      (chama `scripts\package-windows.ps1`, compila do zero e roda a suite; log `pacote_portatil.txt`);
-     copiar o `.exe` de `dist\windows\amd64\msvc\final\` para `C:\Users\mauri\Downloads\Temp\binarios_recentes\`;
+     copiar o `.exe` de `dist\windows\amd64\msvc\final\` para `Downloads\Temp\binarios_recentes\`;
      abrir o pacote numa copia do banco: extrair o `.zip` do pacote, copiar `qoffscreen.dll` de
      `C:\Qt\6.12.1\msvc2022_64\plugins\platforms\` para a pasta `platforms` dele e rodar
-     `C:\Users\mauri\Downloads\Temp\analytics_verify_2026-12-10\verify.ps1 -Runs 1 -Exe <ssa_consulta_rapida.exe> -Tag <commit>`;
+     `Downloads\Temp\analytics_verify_2026-12-10\verify.ps1 -Runs 1 -Exe <ssa_consulta_rapida.exe> -Tag <commit>`;
      o resultado tem que ser `success` nos cenarios A e B e 0 linhas de trava.
   2. Release 0.9.110 como a 0.9.109 (secao abaixo): checagem antes de publicar (autoria noreply sem
      trailer de IA, gitleaks, sem caminho pessoal), merge local na `master`, tag, `package-windows.ps1
@@ -27,15 +27,15 @@
      liberacao exata do dono.
   3. Branch seguinte (0.9.111) com os mesmos documentos, sem apagar nada.
 - Pendente do dono / depois do release: P158 (k) textos das 22 dicas para aprovar; P160 respostas do
-  questionario `C:\Users\mauri\Downloads\Temp\sam_espaco_2026-12-10\questionario_sam_espaco.html`;
+  questionario `Downloads\Temp\sam_espaco_2026-12-10\questionario_sam_espaco.html`;
   acentos da janela principal ("Descricao SSA", "Situacao", "Localizacao"); achados laterais do P160.
 - Regras do dono desta rodada: nada de scope creep (so o pedido; achado novo vira sugestao); subagente
   nunca roda teste de desempenho, estresse, comparacao A/B nem `git stash`/`checkout`/`restore`/`reset`/
   `clean`; diff nunca no chat; texto de tela com acento, codigo e commit em ASCII; arquivos temporarios em
-  `C:\Users\mauri\Downloads\Temp\<tema>_<data>\`; testes existentes sao contrato.
-- Evidencias: auditorias e revisoes externas em `C:\Users\mauri\Downloads\Temp\auditoria_2026-12-10\`;
-  limites da janela em `C:\Users\mauri\Downloads\Temp\p158_2026-12-10\limites\`; trava no exe real em
-  `C:\Users\mauri\Downloads\Temp\analytics_verify_2026-12-10\`.
+  `Downloads\Temp\<tema>_<data>\`; testes existentes sao contrato.
+- Evidencias: auditorias e revisoes externas em `Downloads\Temp\auditoria_2026-12-10\`;
+  limites da janela em `Downloads\Temp\p158_2026-12-10\limites\`; trava no exe real em
+  `Downloads\Temp\analytics_verify_2026-12-10\`.
 
 ## Branch `pos-pr17` - 2026-12-10 12h15 (em andamento, para o release 0.9.110)
 
