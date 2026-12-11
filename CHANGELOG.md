@@ -6,8 +6,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
-- Preferencias, janela: 800 px de largura na letra normal, crescendo com o tamanho da letra
-  (736, 800, 920 e 1040 px), nunca maior que a tela. As abas dividem a barra por igual e a sobra
+- Preferencias, janela: 800 px de largura nas letras Pequena e Normal, 920 na Grande e 1040 na
+  Maior, nunca maior que a tela; numa tela pequena sobra espaco para a moldura e o rodape nao fica
+  por baixo da barra de tarefas. As abas dividem a barra por igual e a sobra
   do arredondamento vai para "Filtros avancados".
 - Preferencias, aba Detalhes: "Mostrar detalhes" e os dois "Diagrama de relacoes" viram caixas
   Sim/Nao; "Campos" escolhe entre Padrao e Compactos (automatico, 2 ou 3 colunas); "Largura dos
@@ -28,6 +29,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   banco sem o resumo de contagem usa a contagem direta enquanto outro programa le o banco, e a
   limpeza de dados da Manutencao conclui mesmo com outro programa lendo o arquivo de analises (a
   compactacao desse arquivo pode entao terminar com aviso).
+
+- Analises, banco em uso (auditoria 2026-12-10): tambem na reorganizacao das tabelas e na troca
+  do esquema antigo, um banco em uso deixa as Analises para nova tentativa pelo menu, em vez de
+  fecha-las pela sessao; fechar o programa ou "Cancelar tudo" interrompe a espera dessa tentativa.
+  Um erro interno do proprio programa nao e mais tomado por "banco em uso".
+
+- "Arquivo > Carregar dados" reconta os cartoes de etapa, uma vez, com os filtros da pagina
+  carregada.
 
 - Barra de menus: "Preferencias" volta para a esquerda de "Ajuda"; "Ajuda" e de novo a ultima.
 

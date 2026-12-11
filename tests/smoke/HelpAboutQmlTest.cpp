@@ -2024,8 +2024,15 @@ namespace {
             // 2026-12-09: seven tabs since "Analises" came in. When the screen is narrower than
             // the bar of whole titles (the 800 px offscreen screen) the window stops at the
             // screen and a title ends in "...", never over the next one (as tst_PreferencesWindow).
-            // Owner 2026-12-10 (P158 i): the window is 800 px (was the bar of whole titles), so a
-            // title is whole where its tab holds it.
+            // Owner 2026-12-10 (P158 i): the window is 800 px (was the bar of whole titles). Audit
+            // 2026-12-10 (item 6): where the screen leaves the window its whole width, with the
+            // Windows letter (the Linux DejaVu one is wider), every tab holds its whole title;
+            // "..." only where the screen caps the window or on other systems.
+#ifdef Q_OS_WIN
+            const bool whole = dialog->width() >= dialog->property("windowWidth").toInt();
+#else
+            const bool whole = false;
+#endif
             qreal previousRight = 0;
             qreal barEnd = 0;
             for (int index = 0; index < tabs->property("count").toInt(); ++index) {
@@ -2036,7 +2043,12 @@ namespace {
                 const auto title = tab->property("text").toString();
                 const auto* label = tab->property("contentItem").value<QQuickItem*>();
                 QVERIFY2(label != nullptr, qPrintable(title));
-                if (tab->implicitWidth() <= tab->width()) {
+                if (whole) {
+                    QVERIFY2(tab->implicitWidth() <= tab->width(),
+                             qPrintable(QStringLiteral("%1: tab %2, title %3")
+                                            .arg(title)
+                                            .arg(tab->width())
+                                            .arg(tab->implicitWidth())));
                     QTRY_VERIFY2_WITH_TIMEOUT(label->width() >= label->implicitWidth(),
                                               qPrintable(title), 1000);
                 } else {

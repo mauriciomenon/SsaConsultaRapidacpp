@@ -441,8 +441,7 @@ namespace ssa::infra::sqlite {
     }
 
     bool isDatabaseLocked(const ports::OperationError& error) noexcept {
-        const int primary = error.nativeCode() & 0xFF;
-        return primary == SQLITE_BUSY || primary == SQLITE_LOCKED;
+        return (error.nativeCode() & 0xFF) == SQLITE_BUSY;
     }
 
     void executeSqlScript(sqlite3* db, const std::string& script,
@@ -457,8 +456,8 @@ namespace ssa::infra::sqlite {
                                     std::string{operation} + " canceled");
         }
         if (rc != SQLITE_OK) {
-            throw ports::OperationError(userMessage, sqliteErrorMessage(db, operation, rc) +
-                                                         " detail=" + detail);
+            throw ports::OperationError(
+                userMessage, sqliteErrorMessage(db, operation, rc) + " detail=" + detail, rc);
         }
     }
 

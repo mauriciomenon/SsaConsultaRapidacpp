@@ -7,6 +7,7 @@
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/IActivityAnalyticsPort.h"
+#include "ports/IStageIndicatorPort.h"
 #include "presentation/AdvancedDerivationFilterViewModel.h"
 #include "presentation/AdvancedTextFilterViewModel.h"
 #include "presentation/AdvancedWeekFilterViewModel.h"
@@ -750,6 +751,55 @@ namespace {
             QVERIFY(!model.shutdownReady());
             release->store(true);
             QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+        }
+
+        // Owner 2026-12-10: every data refresh request counts the stage cards again. "Arquivo >
+        // Carregar dados" (BrowseViewModel::reload) only loaded the page again, and a page of the
+        // same filters counts nothing (audit 2026-12-10, item 5). Review of the fix (item B): the
+        // count runs once, for the page the reload brought (a search typed and not applied yet
+        // goes with it), never for the page shown before it.
+        void carregar_dados_counts_the_stage_cards_again_with_the_same_filters() {
+            class CountingStagePort final : public ssa::ports::IStageIndicatorPort {
+              public:
+                [[nodiscard]] std::vector<ssa::domain::StageIndicator>
+                stageIndicators(const ssa::domain::SsaPageRequest& request, const std::string&,
+                                std::stop_token) const override {
+                    const std::scoped_lock lock(mutex_);
+                    searches_.push_back(request.searchText);
+                    return {};
+                }
+                [[nodiscard]] std::vector<std::string> searches() const {
+                    const std::scoped_lock lock(mutex_);
+                    return searches_;
+                }
+
+              private:
+                mutable std::mutex mutex_;
+                mutable std::vector<std::string> searches_;
+            };
+            const auto port = std::make_shared<CountingStagePort>();
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   nullptr, nullptr, nullptr, nullptr, nullptr,
+                                                   nullptr, nullptr, nullptr, nullptr, {}, true,
+                                                   nullptr, nullptr, nullptr, nullptr, port);
+            const auto idle = [&model] {
+                return !model.browse()->status()->loading() && !model.stageIndicators()->running();
+            };
+            model.browse()->load();
+            QTRY_COMPARE_WITH_TIMEOUT(port->searches().size(), std::size_t{1}, 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(idle(), 2000);
+
+            model.browse()->search()->setText(QStringLiteral("Teste"));
+            model.browse()->search()->stopTypingApply();
+            model.browse()->reload();
+            // Nothing is counted before the page of the reload arrives.
+            QVERIFY(!model.stageIndicators()->loading());
+            QTRY_COMPARE_WITH_TIMEOUT(port->searches().size(), std::size_t{2}, 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(idle(), 2000);
+            QTest::qWait(50);
+            QCOMPARE(port->searches(), (std::vector<std::string>{"", "Teste"}));
         }
 
         void tests_load_the_qt_they_were_built_with() {

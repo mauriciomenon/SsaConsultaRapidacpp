@@ -383,42 +383,46 @@ namespace ssa::infra::sqlite {
                                        "thread=worker state=" + std::string{baselineName} +
                                            (pointsScanned ? " points=scanned" : ""));
         if (baseline.state == BaselineState::Ready) {
+            const bool recapture = baseline.lastWeek == observedIsoYearWeek &&
+                                   !SqliteActivityAnalyticsProjection::pendingRuleCurrent(
+                                       connection.handle(), busy.cancellationObserved());
             // Stress test 2026-12-10: the check row only spares the next start the point scan,
             // so a reader that refuses its commit must not close valid analytics. A write made
-            // before it (tables moved out of main) still has to commit.
+            // before it (tables moved out of main) still has to commit. Audit 2026-12-10: nor a
+            // writer that refuses the row itself (its CREATE or INSERT).
             const bool checkRowOnly =
-                pointsScanned &&
+                !recapture && pointsScanned &&
                 sqlite3_txn_state(connection.handle(), nullptr) != SQLITE_TXN_WRITE;
-            if (pointsScanned) {
-                SqliteStatement create(
-                    connection.handle(),
-                    "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_check("
-                    "dataset TEXT PRIMARY KEY NOT NULL, signature TEXT NOT NULL)",
-                    busy.cancellationObserved());
-                create.executeAndReset();
-                SqliteStatement record(connection.handle(),
-                                       "INSERT OR REPLACE INTO analytics.activity_analytics_check("
-                                       "dataset, signature) VALUES(?, ?)",
-                                       busy.cancellationObserved());
-                record.bindTextOneBased(1, std::string{kDataset});
-                record.bindTextOneBased(2, baseline.checkedPoints);
-                record.executeAndReset();
-            }
-            if (baseline.lastWeek != observedIsoYearWeek ||
-                SqliteActivityAnalyticsProjection::pendingRuleCurrent(
-                    connection.handle(), busy.cancellationObserved())) {
-                try {
-                    transaction.commit();
-                } catch (const ports::OperationError& error) {
-                    if (!checkRowOnly || !isDatabaseLocked(error)) {
-                        throw;
-                    }
-                    transaction.rollback();
-                    qWarning().noquote()
-                        << "Activity analytics check not stored, the database is in use; the "
-                           "next start scans the points again:"
-                        << QString::fromStdString(error.diagnostic());
+            try {
+                if (pointsScanned) {
+                    SqliteStatement create(
+                        connection.handle(),
+                        "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_check("
+                        "dataset TEXT PRIMARY KEY NOT NULL, signature TEXT NOT NULL)",
+                        busy.cancellationObserved());
+                    create.executeAndReset();
+                    SqliteStatement record(
+                        connection.handle(),
+                        "INSERT OR REPLACE INTO analytics.activity_analytics_check("
+                        "dataset, signature) VALUES(?, ?)",
+                        busy.cancellationObserved());
+                    record.bindTextOneBased(1, std::string{kDataset});
+                    record.bindTextOneBased(2, baseline.checkedPoints);
+                    record.executeAndReset();
                 }
+                if (!recapture) {
+                    transaction.commit();
+                    return {};
+                }
+            } catch (const ports::OperationError& error) {
+                if (!checkRowOnly || !isDatabaseLocked(error)) {
+                    throw;
+                }
+                transaction.rollback();
+                qWarning().noquote()
+                    << "Activity analytics check not stored, the database is in use; the "
+                       "next start scans the points again:"
+                    << QString::fromStdString(error.diagnostic());
                 return {};
             }
             // P137 (owner 2026-12-01): the current week was captured with another pending rule

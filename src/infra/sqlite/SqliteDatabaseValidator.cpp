@@ -173,9 +173,10 @@ namespace ssa::infra::sqlite {
             return {ports::DatabaseValidationStatus::Invalid,
                     "O arquivo nao e um banco SQLite valido", exception.what()};
         } catch (const ports::OperationError& exception) {
-            // A good file that another program holds is not an invalid one.
+            // A good file that another program holds is not an invalid one. Only SQLITE_BUSY, as
+            // isDatabaseLocked: SQLITE_LOCKED comes from this connection (audit 2026-12-10).
             const auto primaryCode = exception.nativeCode() & 0xFF;
-            if (primaryCode == SQLITE_BUSY || primaryCode == SQLITE_LOCKED) {
+            if (primaryCode == SQLITE_BUSY) {
                 return {ports::DatabaseValidationStatus::Failed,
                         "O banco esta em uso por outro programa", exception.diagnostic()};
             }

@@ -401,14 +401,9 @@ namespace ssa::infra::sqlite {
                 outcome.warningWindowDays = outdated.columnInt64(0);
             }
         }
-        char* error = nullptr;
-        const int result = sqlite3_exec(db, kDropSidecarTablesSql.data(), nullptr, nullptr, &error);
-        const std::string detail = error == nullptr ? std::string{} : std::string{error};
-        sqlite3_free(error);
-        if (result != SQLITE_OK) {
-            throw ports::OperationError("Falha ao inicializar analises",
-                                        "cannot drop the outdated analytics schema: " + detail);
-        }
+        // Audit 2026-12-10: with SQLite's result code, so another writer reads as "in use".
+        executeSqlScript(db, std::string{kDropSidecarTablesSql}, busyCancellationObserved,
+                         "drop outdated analytics schema", "Falha ao inicializar analises");
         return outcome;
     }
 

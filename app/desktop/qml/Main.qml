@@ -714,8 +714,11 @@ ApplicationWindow {
                         root.samColumnDragStartWidth = samColumn.width;
                         root.detailsDragStartWidth = detailsSidePane.width;
                     } else if (root.samShown && Math.abs(samColumn.width - root.samColumnDragStartWidth) >= 1) {
-                        root.samColumnShare = samColumn.width / samColumn.splitRoom;
-                        root.vm.ui.samColumnPercent = Math.round(100 * root.samColumnShare);
+                        // A split without room has no share to save (never a division by 0).
+                        if (samColumn.splitRoom > 0) {
+                            root.samColumnShare = samColumn.width / samColumn.splitRoom;
+                            root.vm.ui.samColumnPercent = Math.round(100 * root.samColumnShare);
+                        }
                     } else if (detailsSidePane.visible && Math.abs(detailsSidePane.width - root.detailsDragStartWidth) >= 1)
                         root.vm.ui.detailsPanelWidth = detailsSidePane.width;
                 }

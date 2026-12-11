@@ -99,6 +99,8 @@ namespace ssa::presentation {
         void preferencesSaveRequested();
         void filterHistoryChanged();
         void backgroundActivityChanged();
+        // "Carregar dados" asked for the data again (reload()).
+        void reloadRequested();
 
       public slots:
         void load();

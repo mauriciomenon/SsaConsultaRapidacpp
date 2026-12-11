@@ -52,6 +52,9 @@ namespace ssa::presentation {
         // Counts only when the filters of the search in front differ from the last count; a new
         // page, sort or column set selects the same rows.
         void refreshIfFiltersChanged();
+        // "Carregar dados" (owner 2026-12-10, every data refresh counts again): the next page
+        // counts, with its own filters, even when they are the same.
+        void countNextPage();
         // Owner 2026-12-10: "atrasadas" is counted against the day of the count, so a new day
         // with the program open counts again. Checked each minute: a timer to midnight would
         // fire late after a standby.
