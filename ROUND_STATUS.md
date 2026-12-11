@@ -1,5 +1,22 @@
 # Status Da Rodada
 
+## Branch `pos-v0.9.110` - 2026-12-11 07h56 (PARA CONTINUAR)
+
+- Estado: branch `pos-v0.9.110` aberto a partir da `master` (`ec97b59f`, tag `v0.9.110` publicada no
+  GitLab, no GitHub e no GitHub Releases); versao do branch: `0.9.111` (backup de `CMakeLists.txt`
+  em `CMakeLists.txt.bak-2026-12-11T07-55-00-0300`, fora do Git). Tree limpo, stash vazio, todos os
+  documentos preservados sem apagar nada.
+- Ler antes de mexer: `AGENTS.md`, esta secao, `RECOVERY_BACKLOG.md` linhas P158-P160,
+  `docs/development/ui-rules-checklist.md` (antes de qualquer tela), `docs/contracts/gui-behavior.md`
+  e `CHANGELOG.md`.
+- Pendencias em fila para decisao ou entrada do dono:
+  1. P158 (k): redigir os textos das 22 dicas (ToolTip) de Preferencias e apresentar para aprovacao
+     do dono antes de aplicar.
+  2. P160: respostas do dono ao questionario `Downloads\Temp\sam_espaco_2026-12-10\questionario_sam_espaco.html`
+     (SAM oculto / modos de espaco inteiro) e achados laterais (texto preto/colado na aba "Consulta"
+     em `SamTabBar.qml:45-56`; perfil web do SAM nao muda com `--config-dir`).
+  3. Acentos da janela principal ("Descricao SSA", "Situacao", "Localizacao").
+
 ## Release 0.9.110 - 2026-12-11 (so Windows 11 amd64)
 
 - Ordem do dono (2026-12-10 11h59 e 2026-12-11 06h23): fechar a 0.9.110 no ponto estavel, validar o
@@ -19,6 +36,27 @@
 - Pacote: Windows 11 amd64; Debian, macOS e arm64 retidos (temporario).
 - O resultado entra numa secao "Resultado do release 0.9.110" acrescentada depois; se ela nao existir,
   o release nao foi concluido.
+
+### Resultado do release 0.9.110 (2026-12-11 07h56)
+
+- Pacote `scripts\package-windows.ps1 -Release -Version 0.9.110` no HEAD da tag (`ec97b59f`),
+  `tagged_release: True`, SAM tabs (Qt WebEngine 6.12.1) ON, FTS5 verificado, suite Release 582/582
+  (0 falhas, 4 pulados habituais, 228,10 s; log em `Downloads\Temp\release_0.9.110_2026-12-11\package_release.txt`).
+- Pacote aberto na copia do banco (`Downloads\Temp\analytics_verify_2026-12-10\verify.ps1 -Runs 1
+  -Tag v0.9.110`, exe `5EBBDB18597F`): cenarios A1 (sozinho) e B1 (leitor externo segurando
+  `ssas.db`, confirmado por `database is locked`) ambos com `Outcome=success`, `AnalyticsEnd=success`,
+  `CheckRows 1->0->1` e 0 linhas de trava (barreira "Activity analytics unavailable" / "database is
+  locked": passou).
+- Zip extraido (1.734 arquivos): 0 ocorrencias de caminho pessoal ou e-mail; `gitleaks` em
+  `origin/master..master` (21 commits): 0 vazamentos; autoria 100% humana noreply sem trailers de IA.
+- Publicado com liberacao explicita do dono: `git push origin master` (`724eefd4..ec97b59f`) e
+  `git push origin v0.9.110` (`dd7ea0e8`), conferidos identicos no GitLab (`origin`) e no GitHub
+  (`github`).
+- `gh release create v0.9.110` (`https://github.com/mauriciomenon/SsaConsultaRapidacpp/releases/tag/v0.9.110`,
+  Latest): instalador (122.325.363 bytes, SHA-256 `b95cc242...7924`), zip (172.103.624 bytes,
+  SHA-256 `6bd79c01...4ec6`) e `SHA256SUMS` (357.264 bytes); portatil local (122.369.897 bytes,
+  SHA-256 `1e639bee...376a`).
+- Branch seguinte: `pos-v0.9.110` a partir da `master`, versao `0.9.111`.
 
 ## Branch `pos-pr17` - 2026-12-10 23h55 (PARA CONTINUAR: Claude, agy ou outro agente)
 
