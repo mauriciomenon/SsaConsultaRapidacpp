@@ -105,6 +105,16 @@ entraram direto no codigo, escolha do agente (Claude), nao do dono; fonte:
 
 Added on 2026-12-03; the lines above stay as they were written and this list says what changed.
 
+- [2026-12-10 23h, external audits] "Arquivo > Carregar dados" also counts the stage cards
+  again, once, with the filters of the page it brings; every count logs its time ("Stage
+  indicators counted in N ms"). Analises: a database another program holds at startup leaves the
+  analytics to be prepared again when the Analises menu opens (never closed for the session);
+  "Cancelar tudo" and the exit stop that wait, and a stopped preparation also runs again from the
+  menu. Preferencias: the window is 800 px wide at the letters Pequena and Normal, 920 at Grande and
+  1040 at Maior (owner: "certificar que existem limites, e eles sao razoaveis"), never wider or
+  taller than the work area less `Theme.windowEdgeMargin` on each side, except that it is never
+  narrower than 800 px (on a work area under 848 px it fills it, as before; Claude choice). Esc
+  still closes it without a message (P158 J1).
 - [2026-12-10] Menus: "Preferencias" now sits left of "Ajuda", and "Ajuda" is the last entry
   again (owner: "corrija deixando na esquerda de ajuda"). The theme window ("Personalizar tema")
   opens at the size of its content. The stage cards count again when the day changes with the
