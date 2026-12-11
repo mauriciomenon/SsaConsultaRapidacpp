@@ -390,6 +390,175 @@ TEST_CASE("startup preparation commits while readers hold the databases it does 
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+// Stress test of 2026-12-10: a reader holding the sidecar for the whole start refused the commit
+// of the check row, and the analytics stayed closed for the session. The row only lets the next
+// start skip the point scan; the history is valid, so the start succeeds without it and a later
+// start stores it.
+TEST_CASE("startup succeeds when only the check row cannot commit behind a sidecar reader") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    using ssa::infra::sqlite::SqliteActivityAnalyticsInitializer;
+    REQUIRE(SqliteActivityAnalyticsInitializer::initialize(path, 202605, "2026-02-01").changed);
+    const auto checkTables = [&path] {
+        sqlite3* db = openReadWrite(path);
+        const auto count = scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
+                                         "WHERE name='activity_analytics_check'");
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+        return count;
+    };
+    REQUIRE(checkTables() == 0);
+
+    sqlite3* sidecarReader = nullptr;
+    const auto sidecar = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(path);
+    REQUIRE(sqlite3_open(sidecar.string().c_str(), &sidecarReader) == SQLITE_OK);
+    execute(sidecarReader, "BEGIN; SELECT COUNT(*) FROM activity_analytics_point");
+    ssa::infra::sqlite::ActivityAnalyticsCaptureResult locked;
+    REQUIRE_NOTHROW(locked =
+                        SqliteActivityAnalyticsInitializer::initialize(path, 202605, "2026-02-01"));
+    CHECK_FALSE(locked.changed);
+    execute(sidecarReader, "COMMIT");
+    REQUIRE(sqlite3_close(sidecarReader) == SQLITE_OK);
+    CHECK(checkTables() == 0);
+
+    REQUIRE_NOTHROW(SqliteActivityAnalyticsInitializer::initialize(path, 202605, "2026-02-01"));
+    sqlite3* db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_check") == 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// Stress test of 2026-12-10: when the capture itself cannot commit behind a reader, the
+// preparation writes nothing and says so, instead of closing the analytics for the session; a
+// later preparation captures the week.
+TEST_CASE("startup preparation that a sidecar reader keeps from committing can run again") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    const auto sidecar = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(path);
+    sqlite3* sidecarReader = nullptr;
+    REQUIRE(sqlite3_open(sidecar.string().c_str(), &sidecarReader) == SQLITE_OK);
+    execute(sidecarReader, "BEGIN; SELECT COUNT(*) FROM sqlite_master");
+    const ssa::infra::sqlite::SqliteActivityAnalyticsInitializer preparation(path, 202605,
+                                                                             "2026-02-01");
+
+    bool prepared = true;
+    REQUIRE_NOTHROW(prepared = preparation.prepare({}));
+    CHECK_FALSE(prepared);
+    execute(sidecarReader, "COMMIT");
+    REQUIRE(sqlite3_close(sidecarReader) == SQLITE_OK);
+    sqlite3* db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
+                        "WHERE name LIKE 'activity_analytics_%'") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    REQUIRE_NOTHROW(prepared = preparation.prepare({}));
+    CHECK(prepared);
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_snapshot") == 6);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// Audit 2026-12-10, item 1: a script (sqlite3_exec) refused by another program's write lock lost
+// SQLite's result code, so the preparation failed for the session instead of reporting the
+// database in use. Here the script that moves the tables an older build kept in main.
+TEST_CASE("a script that moves old tables behind another writer leaves the preparation in use") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                               "2026-02-01")
+                .changed);
+    sqlite3* db = openReadWrite(path);
+    for (const std::string table :
+         {"activity_analytics_meta", "activity_analytics_snapshot", "activity_analytics_point"}) {
+        execute(db, "CREATE TABLE main." + table + " AS SELECT * FROM analytics." + table);
+    }
+    execute(db, std::string{
+                    ssa::infra::sqlite::SqliteActivityAnalyticsProjection::kDropSidecarTablesSql});
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    sqlite3* writer = nullptr;
+    REQUIRE(sqlite3_open(path.string().c_str(), &writer) == SQLITE_OK);
+    execute(writer, "BEGIN IMMEDIATE");
+    const ssa::infra::sqlite::SqliteActivityAnalyticsInitializer preparation(path, 202605,
+                                                                             "2026-02-01");
+
+    bool prepared = true;
+    REQUIRE_NOTHROW(prepared = preparation.prepare({}));
+    CHECK_FALSE(prepared);
+    execute(writer, "COMMIT");
+    REQUIRE(sqlite3_close(writer) == SQLITE_OK);
+    REQUIRE_NOTHROW(prepared = preparation.prepare({}));
+    CHECK(prepared);
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM main.sqlite_master "
+                        "WHERE name LIKE 'activity_analytics%'") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// Audit 2026-12-10, item 1: the reset of an outdated history (dropOutdatedSchema) ran its own
+// sqlite3_exec without the result code, so a writer holding the sidecar failed the preparation.
+TEST_CASE("an outdated schema reset behind another writer leaves the preparation in use") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    REQUIRE(ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                               "2026-02-01")
+                .changed);
+    sqlite3* db = openReadWrite(path);
+    execute(db, "UPDATE activity_analytics_meta SET schema_version=1 WHERE dataset='SSA'");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    const auto sidecar = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(path);
+    sqlite3* writer = nullptr;
+    REQUIRE(sqlite3_open(sidecar.string().c_str(), &writer) == SQLITE_OK);
+    execute(writer, "BEGIN IMMEDIATE");
+    const ssa::infra::sqlite::SqliteActivityAnalyticsInitializer preparation(path, 202605,
+                                                                             "2026-02-01");
+
+    bool prepared = true;
+    REQUIRE_NOTHROW(prepared = preparation.prepare({}));
+    CHECK_FALSE(prepared);
+    execute(writer, "COMMIT");
+    REQUIRE(sqlite3_close(writer) == SQLITE_OK);
+    REQUIRE_NOTHROW(prepared = preparation.prepare({}));
+    CHECK(prepared);
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT schema_version FROM activity_analytics_meta "
+                        "WHERE dataset='SSA'") == 2);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// Audit 2026-12-10, item 2: with a valid history only the check row was new, but its CREATE and
+// INSERT ran outside the tolerance of a lock on the commit, so a writer holding the sidecar
+// reported valid analytics as in use. The start succeeds without the row; a later start stores it.
+TEST_CASE("valid analytics are prepared when a sidecar writer refuses only the check row") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    using ssa::infra::sqlite::SqliteActivityAnalyticsInitializer;
+    REQUIRE(SqliteActivityAnalyticsInitializer::initialize(path, 202605, "2026-02-01").changed);
+    const auto sidecar = ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(path);
+    sqlite3* writer = nullptr;
+    REQUIRE(sqlite3_open(sidecar.string().c_str(), &writer) == SQLITE_OK);
+    execute(writer, "BEGIN IMMEDIATE");
+    const SqliteActivityAnalyticsInitializer preparation(path, 202605, "2026-02-01");
+
+    bool prepared = false;
+    REQUIRE_NOTHROW(prepared = preparation.prepare({}));
+    CHECK(prepared);
+    execute(writer, "COMMIT");
+    REQUIRE(sqlite3_close(writer) == SQLITE_OK);
+    sqlite3* db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
+                        "WHERE name='activity_analytics_check'") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    REQUIRE_NOTHROW(prepared = preparation.prepare({}));
+    CHECK(prepared);
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.activity_analytics_check") == 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
 TEST_CASE("import capture over a version 1 history restarts it and keeps the warning window") {
     // Devin review on GitLab MR !1 (2026-11-04): an import (the CLI path) captured on top of a
     // version 1 sidecar, wrote version 2 metadata and kept the old weeks, so the next startup

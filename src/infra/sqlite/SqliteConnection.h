@@ -12,6 +12,10 @@
 #include <string>
 #include <string_view>
 
+namespace ssa::ports {
+    class OperationError;
+}
+
 namespace ssa::infra::sqlite {
 
     enum class SqliteOpenMode {
@@ -127,9 +131,15 @@ namespace ssa::infra::sqlite {
         bool active_{false};
     };
 
+    // True when the failing call gave up waiting for another connection that holds the file
+    // (SQLITE_BUSY after the busy wait): the same work can succeed later. Audit 2026-12-10: not
+    // SQLITE_LOCKED, which without a shared cache (never enabled here) comes from this same
+    // connection, a statement still open, and is a bug to report, not a database in use.
+    [[nodiscard]] bool isDatabaseLocked(const ports::OperationError& error) noexcept;
+
     // Runs every statement of a script (sqlite3_exec). A cancel observed by SQLite surfaces as
     // operation_canceled, any other error as ports::OperationError(userMessage) whose diagnostic
-    // starts with `operation`.
+    // starts with `operation`, with SQLite's result code as its native code.
     void executeSqlScript(sqlite3* db, const std::string& script,
                           const std::atomic_bool* busyCancellationObserved = nullptr,
                           std::string_view operation = "sqlite script",

@@ -435,6 +435,49 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     REQUIRE(sqlite3_exec(reader.handle(), "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
 }
 
+// Lock audit 2026-12-10 (R3): the first page of the first start creates the summary, and a reader
+// of the database refused its commit, so the page failed. As in a read-only database, the page
+// uses the computed count and a page after the retry delay creates the summary.
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "the first page uses the computed count while a reader refuses the summary") {
+    executeSql(path, R"SQL(
+        INSERT INTO ssa_table VALUES
+            ('202500004','APV','202500002','LOC-5','Tomada dagua','EQ-E',202501,'2025-01-05','Ajustar valvula','Ajuste','SEM','SMM','Ari','Beto','Clio','SAM','SYS','e.xlsx','2025-01-05','I','J',202502,202503,0,0,NULL,NULL,NULL);
+    )SQL");
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    request.excludeScaSesSte = false;
+    request.columnFilters = {{"numero_ssa", "=202500002"}};
+    request.visibleColumns = {"numero_ssa", "qtd_derivadas"};
+    auto now = std::chrono::steady_clock::time_point{};
+    const ssa::infra::sqlite::SqliteSsaRepository firstStart(path, ssa::query::SqlQueryBuilder{},
+                                                             [&now] { return now; });
+    const auto summaryExists = [this] {
+        ssa::infra::sqlite::SqliteConnection connection(path);
+        ssa::infra::sqlite::SqliteStatement summary(
+            connection.handle(), "SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table' "
+                                 "AND name = 'ssa_table_derived_counts'");
+        REQUIRE(summary.step());
+        return summary.columnInt64(0) == 1;
+    };
+    ssa::infra::sqlite::SqliteConnection reader(path, ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+    REQUIRE(sqlite3_exec(reader.handle(), "BEGIN; SELECT COUNT(*) FROM ssa_table", nullptr, nullptr,
+                         nullptr) == SQLITE_OK);
+
+    ssa::domain::SsaPageResult page;
+    REQUIRE_NOTHROW(page = firstStart.page(request));
+    REQUIRE(sqlite3_exec(reader.handle(), "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(page.rows.size() == 1);
+    REQUIRE(page.rows.front().valueOf("qtd_derivadas") == "1");
+    REQUIRE_FALSE(summaryExists());
+
+    now += std::chrono::seconds{1};
+    const auto later = firstStart.page(request);
+    REQUIRE(later.rows.size() == 1);
+    REQUIRE(later.rows.front().valueOf("qtd_derivadas") == "1");
+    REQUIRE(summaryExists());
+}
+
 TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository keeps derived count reads readonly while write lock is held") {
     executeSql(path, R"SQL(
@@ -953,6 +996,38 @@ TEST_CASE("sqlite maintenance keeps committed mutation when optional vacuum is c
     ssa::infra::sqlite::SqliteStatement integrity(verification.handle(), "PRAGMA integrity_check");
     REQUIRE(integrity.step());
     REQUIRE(integrity.columnText(0) == "ok");
+}
+
+// Lock audit 2026-12-10 (R5): the data cleanup writes the main database only. Begun IMMEDIATE it
+// reserved the attached analytics sidecar too, and its COMMIT then waited for every reader of it.
+TEST_CASE("sqlite data cleanup commits while a reader holds the analytics sidecar") {
+    const SqliteFixture fixture;
+    executeSql(fixture.path, "INSERT INTO ssa_table(numero_ssa) VALUES('')");
+    const auto sidecar =
+        ssa::infra::sqlite::SqliteActivityAnalyticsProjection::sidecarPath(fixture.path);
+    executeSql(sidecar, "CREATE TABLE IF NOT EXISTS probe(value INTEGER)");
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+    const auto result = [&] {
+        ssa::infra::sqlite::SqliteConnection reader(sidecar,
+                                                    ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+        REQUIRE(sqlite3_exec(reader.handle(), "BEGIN; SELECT COUNT(*) FROM probe", nullptr, nullptr,
+                             nullptr) == SQLITE_OK);
+        auto cleaned = maintenance.cleanData();
+        REQUIRE(sqlite3_exec(reader.handle(), "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+        return cleaned;
+    }();
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    {
+        ssa::infra::sqlite::SqliteConnection verification(fixture.path);
+        ssa::infra::sqlite::SqliteStatement blankRows(
+            verification.handle(), "SELECT COUNT(*) FROM ssa_table WHERE numero_ssa = ''");
+        REQUIRE(blankRows.step());
+        REQUIRE(blankRows.columnInt64(0) == 0);
+    }
+    std::filesystem::remove(sidecar);
 }
 
 TEST_CASE("sqlite derivadas port counts orphan derivadas and keeps the SAM column") {

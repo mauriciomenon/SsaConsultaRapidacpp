@@ -539,22 +539,52 @@ namespace ssa::presentation {
 
     // Owner 2026-12-04 (P148 o7): the sidecar preparation (write lock, current week capture) left
     // the GUI thread. As before, a failure keeps the analytics closed for this session, with the
-    // cause in the log. It has nothing to cancel, so it is not an active operation (it would hold
-    // "Cancelando..."); closing the program waits for it through backgroundTasksRunning().
+    // cause in the log. It is not an active operation (it would hold "Cancelando..."); closing the
+    // program waits for it through backgroundTasksRunning().
+    // Stress test 2026-12-10: a database in use is no failure; retryPreparation() runs it again.
+    // Audit 2026-12-10: Cancel All, the exit and the destructor stop it (its lock retry waits up
+    // to 5 s and the busy wait 3 s more); a stopped one runs again from the menu too.
     void ActivityAnalyticsViewModel::prepare() {
+        enum class Outcome { Failed, InUse, Canceled, Prepared };
+        preparationStop_ = {};
         runInBackground(
             *this, "Activity analytics unavailable:",
-            [service = service_] {
+            [service = service_, stopToken = preparationStop_.get_token()] {
                 diagnostics::traceStartupEvent("analytics_start", "thread=worker");
-                service->prepare();
-                diagnostics::traceStartupEvent("analytics_end", "thread=worker outcome=success");
-                return true;
+                try {
+                    const bool prepared = service->prepare(stopToken);
+                    diagnostics::traceStartupEvent("analytics_end",
+                                                   prepared ? "thread=worker outcome=success"
+                                                            : "thread=worker outcome=in_use");
+                    return prepared ? Outcome::Prepared : Outcome::InUse;
+                } catch (const std::system_error& error) {
+                    if (error.code() != std::make_error_code(std::errc::operation_canceled)) {
+                        throw;
+                    }
+                    diagnostics::traceStartupEvent("analytics_end",
+                                                   "thread=worker outcome=canceled");
+                    return Outcome::Canceled;
+                }
             },
-            false,
-            [this](const bool prepared) {
-                ready_ = prepared;
+            Outcome::Failed,
+            [this](const Outcome outcome) {
+                ready_ = outcome == Outcome::Prepared;
+                retryPreparation_ = outcome == Outcome::InUse || outcome == Outcome::Canceled;
                 emit readyChanged();
             });
+    }
+
+    void ActivityAnalyticsViewModel::retryPreparation() {
+        if (!retryPreparation_ || preparationClosed_) {
+            return;
+        }
+        retryPreparation_ = false;
+        prepare();
+    }
+
+    void ActivityAnalyticsViewModel::shutdown() {
+        preparationClosed_ = true;
+        preparationStop_.request_stop();
     }
 
     bool ActivityAnalyticsViewModel::ready() const noexcept {
@@ -563,6 +593,7 @@ namespace ssa::presentation {
 
     ActivityAnalyticsViewModel::~ActivityAnalyticsViewModel() {
         shuttingDown_ = true;
+        preparationStop_.request_stop();
         ++generation_;
         for (const auto& operation : operations_) {
             disconnect(&operation->watcher, nullptr, this, nullptr);
@@ -1089,6 +1120,8 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::cancel() {
+        // The preparation is no active operation (nothing shows "Cancelando..."): stopped apart.
+        preparationStop_.request_stop();
         if (!canCancel()) {
             return;
         }

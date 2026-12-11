@@ -23,6 +23,7 @@
 #include <QQuickWindow>
 #include <QRectF>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStringList>
 #include <QTemporaryDir>
@@ -1830,6 +1831,105 @@ namespace {
             QVERIFY(!button->isEnabled());
             QVERIFY(custom->property("unknownStateCodes").toStringList().isEmpty());
             QVERIFY(!warning->isVisible());
+        }
+
+        // Owner 2026-12-10 (questionnaire P158, c): under the period fields one line names the ISO
+        // weeks of the range and the Thursday of its first and of its last week; the ISO week
+        // and the Thursday rule are behind a "?" beside "Periodo", as in the other areas. The
+        // line never makes the box taller: the shortcuts beside it reach lower. Pictures of the
+        // box and of the open help are saved first (p158 next to this test).
+        void custom_period_line_names_the_thursdays_and_the_help_explains_them() {
+            const auto restoreFont =
+                qScopeGuard([font = QGuiApplication::font()] { QGuiApplication::setFont(font); });
+            QFont applicationFont;
+            applicationFont.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("DejaVu Sans"),
+                                         QStringLiteral("Arial")});
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* custom = object->findChild<QObject*>(QStringLiteral("analyticsCustomAnalysis"));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(custom != nullptr && window != nullptr);
+            QVERIFY(invoke(*object, "selectTab", 1));
+            window->show();
+            const QDir folder(QCoreApplication::applicationDirPath());
+            QVERIFY(folder.mkpath(QStringLiteral("p158")));
+            const auto item = [window](const char* name) {
+                return findVisualChild(*window->contentItem(), QString::fromLatin1(name));
+            };
+            const auto bottom = [window](const QQuickItem& shown) {
+                return shown.mapToItem(window->contentItem(), QPointF{0, shown.height()}).y();
+            };
+            for (const int width : {1180, 760}) {
+                window->setGeometry(0, 0, width, 900);
+                QVERIFY(waitForRenderedFrames(*window));
+                QTRY_VERIFY_WITH_TIMEOUT(item("analyticsCustomIsoRangeSummary") != nullptr, 1000);
+                QVERIFY(window->grabWindow().save(
+                    folder.filePath(QStringLiteral("p158/analise-periodo-%1.png").arg(width))));
+            }
+            window->setGeometry(0, 0, 1180, 900);
+            QVERIFY(waitForRenderedFrames(*window));
+            auto* help = item("analyticsCustomPeriodAreaHelp");
+            QVERIFY(help != nullptr);
+            QVERIFY(help->isVisible());
+            QTest::mouseClick(
+                window, Qt::LeftButton, Qt::NoModifier,
+                help->mapToScene(QPointF{help->width() / 2, help->height() / 2}).toPoint());
+            auto* popup = object->findChild<QObject*>(QStringLiteral("analyticsAreaHelpPopup"));
+            QVERIFY(popup != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(popup->property("opened").toBool(), 1000);
+            // The whole text shows: the window has room for it (it opened one line high).
+            auto* helpView = popup->property("contentItem").value<QQuickItem*>();
+            QVERIFY(helpView != nullptr);
+            QTRY_VERIFY2_WITH_TIMEOUT(
+                helpView->property("contentHeight").toReal() <= helpView->height() + 0.5,
+                qPrintable(QStringLiteral("help needs %1, has %2")
+                               .arg(helpView->property("contentHeight").toReal())
+                               .arg(helpView->height())),
+                1000);
+            QVERIFY(window->grabWindow().save(
+                folder.filePath(QStringLiteral("p158/analise-periodo-ajuda-1180.png"))));
+            // UTF-8 escapes: MSVC reads the source without /utf-8.
+            QCOMPARE(popup->property("title").toString(), QString::fromUtf8("Per\xC3\xADodo"));
+            const auto helpText = popup->property("text").toString();
+            QVERIFY(helpText.contains(QStringLiteral("segunda a domingo")));
+            QVERIFY(helpText.contains(QStringLiteral("quinta-feira")));
+            QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+
+            // The weeks as the fields show them and the Thursday of the first and of the last.
+            const auto week = [custom](const char* year, const char* number) {
+                return QStringLiteral("%1%2")
+                    .arg(custom->property(year).toInt())
+                    .arg(custom->property(number).toInt(), 2, 10, QChar(u'0'));
+            };
+            const auto thursday = [custom](const char* year, const char* number) {
+                const QDate january4(custom->property(year).toInt(), 1, 4);
+                return january4
+                    .addDays(4 - january4.dayOfWeek() + 7 * (custom->property(number).toInt() - 1))
+                    .toString(QStringLiteral("dd/MM/yyyy"));
+            };
+            const auto expected =
+                QStringLiteral("Semanas ISO de %1 a %2, quintas-feiras de %3 a %4.")
+                    .arg(week("firstYear", "firstWeek"), week("lastYear", "lastWeek"),
+                         thursday("firstYear", "firstWeek"), thursday("lastYear", "lastWeek"));
+            // 760 first: the window is at 1180 now, and a size it already has draws no frame.
+            for (const int width : {760, 1180}) {
+                window->setGeometry(0, 0, width, 900);
+                QVERIFY(waitForRenderedFrames(*window));
+                auto* summary = item("analyticsCustomIsoRangeSummary");
+                auto* shortcuts = item("analyticsCustomPeriodShortcutsArea");
+                QVERIFY(summary != nullptr && shortcuts != nullptr);
+                QCOMPARE(summary->property("text").toString(), expected);
+                QCOMPARE(summary->property("lineCount").toInt(), 1);
+                QVERIFY2(bottom(*summary) <= bottom(*shortcuts),
+                         qPrintable(QStringLiteral("line ends at %1, shortcuts at %2")
+                                        .arg(bottom(*summary))
+                                        .arg(bottom(*shortcuts))));
+            }
         }
 
         // Owner 2026-12-01 (P141 b): three areas in the order period, metrics, quick reports. In

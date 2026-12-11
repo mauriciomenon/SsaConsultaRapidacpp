@@ -75,10 +75,8 @@ namespace ssa::application {
         return preparationPort_ != nullptr;
     }
 
-    void ActivityAnalyticsService::prepare(const std::stop_token& stopToken) const {
-        if (preparationPort_) {
-            preparationPort_->prepare(stopToken);
-        }
+    bool ActivityAnalyticsService::prepare(const std::stop_token& stopToken) const {
+        return !preparationPort_ || preparationPort_->prepare(stopToken);
     }
 
     domain::AnalyticsSeriesResult

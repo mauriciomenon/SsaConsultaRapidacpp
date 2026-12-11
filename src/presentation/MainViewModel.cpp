@@ -198,9 +198,9 @@ namespace ssa::presentation {
                     analytics_->invalidateAfterImport();
                 }
                 // The same filters count other rows (and other weekly stocks) after an import.
-                if (workflows->lastSucceeded() || workflows->lastDataChanged()) {
-                    stageIndicators_.refresh();
-                }
+                // Owner 2026-12-10: every data refresh asked for counts again, also one that
+                // brought nothing new.
+                stageIndicators_.refresh();
                 if (!workflows->lastDataChanged()) {
                     // A newer result owns the status bar now: a reload still running for an
                     // earlier workflow must not bring that one back.
@@ -221,6 +221,10 @@ namespace ssa::presentation {
                 browse_.invalidateDataSource();
                 browse_.apply();
             });
+        // Owner 2026-12-10: "Carregar dados" is a data refresh too; its page of the same filters
+        // would count nothing (audit 2026-12-10). The page it brings counts, with its own filters.
+        connect(&browse_, &BrowseViewModel::reloadRequested, &stageIndicators_,
+                &StageIndicatorsViewModel::countNextPage);
         connect(&browse_, &BrowseViewModel::pageChanged, this, [this] {
             if (!pendingWorkflowRefresh_) {
                 return;
@@ -400,6 +404,9 @@ namespace ssa::presentation {
             qWarning() << "Failed to build final preferences snapshot: unknown error";
         }
         requestCancelAll();
+        if (analytics_) {
+            analytics_->shutdown();
+        }
         // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
         // not asked to the owner: closing waits for a SAM download or PDF still writing, so its
         // file is not cut, and says that is what it waits for.

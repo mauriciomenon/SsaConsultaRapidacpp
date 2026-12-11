@@ -4,6 +4,52 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Preferencias, janela: 800 px de largura nas letras Pequena e Normal, 920 na Grande e 1040 na
+  Maior, nunca maior que a tela; numa tela pequena sobra espaco para a moldura e o rodape nao fica
+  por baixo da barra de tarefas. As abas dividem a barra por igual e a sobra
+  do arredondamento vai para "Filtros avancados".
+- Preferencias, aba Detalhes: "Mostrar detalhes" e os dois "Diagrama de relacoes" viram caixas
+  Sim/Nao; "Campos" escolhe entre Padrao e Compactos (automatico, 2 ou 3 colunas); "Largura dos
+  detalhes" escolhe entre Fixa em px e Proporcao da janela.
+- Preferencias, aba SAM: "Habilitar atualizacao SAM" e "Executar automaticamente" viram caixas
+  Nao/Sim. Intervalo com padrao 30 minutos ("Padrao: 30"); um valor ja gravado nao muda. "Largura
+  da coluna (%)" do SAM vai de 30% a 70% de 5 em 5 (padrao 50, metade da janela) e mantem a
+  proporcao quando a janela muda de tamanho. Exemplo e dica sem `scrap_report`.
+- Analises, analise personalizada: a linha do Periodo mostra so as semanas ISO e as quintas-feiras
+  da primeira e da ultima semana; a explicacao completa fica no "?" ao lado de "Periodo". A quinta
+  saia um dia antes, e todo "?" do formulario abria com uma linha so de altura.
+
+### Corrigido
+
+- Analises: um banco em uso por outro programa na abertura nao fecha mais as Analises pela sessao
+  inteira. Se so a ficha de conferencia nao gravar, as Analises abrem assim mesmo; se a gravacao
+  completa encontrar o banco em uso, abrir o menu Analises tenta de novo. A primeira pagina de um
+  banco sem o resumo de contagem usa a contagem direta enquanto outro programa le o banco, e a
+  limpeza de dados da Manutencao conclui mesmo com outro programa lendo o arquivo de analises (a
+  compactacao desse arquivo pode entao terminar com aviso).
+
+- Analises, banco em uso (auditoria 2026-12-10): tambem na reorganizacao das tabelas e na troca
+  do esquema antigo, um banco em uso deixa as Analises para nova tentativa pelo menu, em vez de
+  fecha-las pela sessao; fechar o programa ou "Cancelar tudo" interrompe a espera dessa tentativa.
+  Um erro interno do proprio programa nao e mais tomado por "banco em uso".
+
+- "Arquivo > Carregar dados" reconta os cartoes de etapa, uma vez, com os filtros da pagina
+  carregada.
+
+- Barra de menus: "Preferencias" volta para a esquerda de "Ajuda"; "Ajuda" e de novo a ultima.
+
+- Cartoes de etapa da janela principal: recontam quando o dia vira com o programa aberto (as
+  atrasadas sao contadas contra o dia da contagem) e depois de todo pedido de atualizacao de
+  dados (Atualizar dados, reescaneamento, importacao, atualizacao do SAM), tambem quando nada
+  mudou. Cada contagem grava o tempo no log ("Stage indicators counted in N ms").
+
+- Janela "Personalizar tema" (botao quadrado da cor): abre no tamanho que o conteudo pede
+  (810x541 numa tela 1920x1080; antes 560x460, com as cores da direita cortadas e a ultima linha
+  por baixo dos botoes). O arranjo de dentro nao mudou; numa tela pequena a janela continua
+  limitada a area da tela.
+
 ## 0.9.109 - 2026-12-10 (tag `v0.9.109`; notas em `docs/release-notes-v0.9.109.md`)
 
 ### Adicionado

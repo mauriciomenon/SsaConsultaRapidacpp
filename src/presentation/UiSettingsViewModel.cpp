@@ -236,18 +236,12 @@ namespace ssa::presentation {
         return {};
     }
 
-    void UiSettingsViewModel::setSamColumnWidth(const int value) {
-        // A step down from the narrowest column is 0, half of the window; a step up from 0 is
-        // the narrowest column (the box of Preferencias walks both ways). A small width typed
-        // over a wider one is the narrowest column, not half of the window.
-        const bool belowNarrowest = value > 0 && value < ports::kMinSamColumnWidth;
-        const int bounded = belowNarrowest && samColumnWidth_ == ports::kMinSamColumnWidth
-                                ? 0
-                                : ports::clampSamColumnWidth(value);
-        if (samColumnWidth_ == bounded) {
+    void UiSettingsViewModel::setSamColumnPercent(const int value) {
+        const int bounded = ports::clampSamColumnPercent(value);
+        if (samColumnPercent_ == bounded) {
             return;
         }
-        samColumnWidth_ = bounded;
+        samColumnPercent_ = bounded;
         samBrowserOptionEdited();
     }
 
@@ -511,7 +505,7 @@ namespace ssa::presentation {
         applyChoiceValue(samPageMode_, QString::fromStdString(snapshot.samPageMode),
                          ports::isSamPageModeValid(snapshot.samPageMode));
         samZoomPercent_ = ports::clampSamZoomPercent(snapshot.samZoomPercent);
-        samColumnWidth_ = ports::clampSamColumnWidth(snapshot.samColumnWidth);
+        samColumnPercent_ = ports::clampSamColumnPercent(snapshot.samColumnPercent);
         for (const auto& option : ports::kAnalyticsOptions) {
             const auto value = snapshot.analyticsOptions.find(std::string{option.key});
             analyticsOptions_[std::string{option.key}] =
@@ -560,7 +554,7 @@ namespace ssa::presentation {
         snapshot.bottomPaneHeight = bottomPaneHeight_;
         snapshot.samPageMode = samPageMode_.toStdString();
         snapshot.samZoomPercent = samZoomPercent_;
-        snapshot.samColumnWidth = samColumnWidth_;
+        snapshot.samColumnPercent = samColumnPercent_;
         snapshot.analyticsOptions = analyticsOptions_;
         snapshot.userThemes = userThemes_;
         snapshot.detailsFieldOrder = detailsFieldOrder_.order();

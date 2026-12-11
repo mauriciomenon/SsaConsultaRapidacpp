@@ -1,5 +1,61 @@
 # Status Da Rodada
 
+## Branch `pos-pr17` - 2026-12-10 23h55 (PARA CONTINUAR: Claude, agy ou outro agente)
+
+- Estado: codigo em `5ac122f5`, mais os commits so de documento `08b8da89`, `f909345d` e o desta
+  linha; tudo publicado (GitHub e GitLab iguais), tree limpo, sem stash. Suite completa
+  Windows Debug 582/582 (4 pulados de sempre). Versao do branch: 0.9.110 (ainda sem tag).
+- Feito desde a v0.9.109: janela de tema no tamanho do conteudo; cartoes de etapa recontam na virada do
+  dia, em todo pedido de atualizacao e em "Arquivo > Carregar dados"; "Preferencias" a esquerda de
+  "Ajuda"; trava das Analises (banco em uso nunca fecha as Analises pela sessao; nova tentativa ao abrir
+  o menu; cancelavel ao sair); P158 c, e, f, f2, g, h, i (janela de Preferencias 800/920/1040 px pela
+  letra, cabe em tela pequena); testes afrouxados voltaram a valer. Detalhe no CHANGELOG "Nao publicado".
+- Ler antes de mexer: `AGENTS.md` (regras, inclusive "Regras para agentes delegados"), esta secao,
+  `RECOVERY_BACKLOG.md` linhas P158-P160, `docs/development/ui-rules-checklist.md` (antes de qualquer
+  tela), `docs/contracts/gui-behavior.md`, `CHANGELOG.md` "Nao publicado".
+- Proximos passos, nesta ordem, sem nada fora deles:
+  1. Exe portatil de build limpo: `pwsh -File Downloads\Temp\p158_2026-12-10\pacote_portatil.ps1`
+     (chama `scripts\package-windows.ps1`, compila do zero e roda a suite; log `pacote_portatil.txt`);
+     copiar o `.exe` de `dist\windows\amd64\msvc\final\` para `Downloads\Temp\binarios_recentes\`;
+     abrir o pacote numa copia do banco: extrair o `.zip` do pacote, copiar `qoffscreen.dll` de
+     `C:\Qt\6.12.1\msvc2022_64\plugins\platforms\` para a pasta `platforms` dele e rodar
+     `Downloads\Temp\analytics_verify_2026-12-10\verify.ps1 -Runs 1 -Exe <ssa_consulta_rapida.exe> -Tag <commit>`;
+     o resultado tem que ser `success` nos cenarios A e B e 0 linhas de trava.
+  2. Release 0.9.110 como a 0.9.109 (secao abaixo): checagem antes de publicar (autoria noreply sem
+     trailer de IA, gitleaks, sem caminho pessoal), merge local na `master`, tag, `package-windows.ps1
+     -Release -Version 0.9.110`, pacote na copia do banco. O push da `master` e da tag so com a
+     liberacao exata do dono.
+  3. Branch seguinte (0.9.111) com os mesmos documentos, sem apagar nada.
+- Pendente do dono / depois do release: P158 (k) textos das 22 dicas para aprovar; P160 respostas do
+  questionario `Downloads\Temp\sam_espaco_2026-12-10\questionario_sam_espaco.html`;
+  acentos da janela principal ("Descricao SSA", "Situacao", "Localizacao"); achados laterais do P160.
+- Regras do dono desta rodada: nada de scope creep (so o pedido; achado novo vira sugestao); subagente
+  nunca roda teste de desempenho, estresse, comparacao A/B nem `git stash`/`checkout`/`restore`/`reset`/
+  `clean`; diff nunca no chat; texto de tela com acento, codigo e commit em ASCII; arquivos temporarios em
+  `Downloads\Temp\<tema>_<data>\`; testes existentes sao contrato.
+- Evidencias: auditorias e revisoes externas em `Downloads\Temp\auditoria_2026-12-10\`;
+  limites da janela em `Downloads\Temp\p158_2026-12-10\limites\`; trava no exe real em
+  `Downloads\Temp\analytics_verify_2026-12-10\`.
+
+## Branch `pos-pr17` - 2026-12-10 12h15 (em andamento, para o release 0.9.110)
+
+- Ordem do dono (11h59): "no que atingir um ponto estavel, commit, push release e ja partimos para o
+  proximo minor release sem parar nada, com os mesmos documentos ... sem acoes grandes de apagar".
+- Publicado ate `5339d94d` (GitHub e GitLab): janela de tema no tamanho do conteudo (`205e875a`);
+  cartoes de etapa recontam na virada do dia e em todo pedido de atualizacao, com o tempo no log
+  (`1978616e`); "Preferencias" a esquerda de "Ajuda" (`5e274a32`); regras 94 e 95 do checklist de tela.
+- Trava das Analises, verificacao no exe real do release 0.9.109 (copias do banco do dono, exe antigo
+  `390cde5ed740` como controle; `Downloads\Temp\analytics_verify_2026-12-10\`): release passa sozinho,
+  com leitor no `ssas.db`, com duas copias do programa, com arquivo de analises novo e com leitor no
+  indice; falha 5/5 so com um leitor externo segurando `ssas.analytics.db` por mais de 3 s (cenario C).
+  O exe antigo falha tambem com leitor no `ssas.db` (o caso do dono as 08:10).
+- Em andamento (subagentes Opus, conferidos por mim antes de cada commit): correcoes de trava (Analises
+  nunca fechadas a sessao por trava; publicacao do rescan; resumo de contagem; manutencao; importacao so
+  com teste que reproduz); P158 (c, e, f, g, h; largura da coluna do SAM 30-70%; proposta (i) de 800 px);
+  diagnostico do SAM oculto e questionario dos modos de espaco inteiro (decisao do dono depois).
+- Release: pacote `-Release` compilado do zero (dono: "proxima compilacao deve ser a partir de um make
+  clean"); push da `master` e da tag so com a concessao do dono.
+
 ## Release 0.9.109 - 2026-12-10 (so Windows 11 amd64)
 
 - Ordem do dono (2026-12-09 23h): "ver se tem algo de relevante no pr e se necessario corrigir, senao
@@ -21,6 +77,22 @@
 - Pacote: Windows 11 amd64; Debian, macOS e arm64 retidos (temporario).
 - O resultado entra numa secao "Resultado do release 0.9.109" acrescentada depois; se ela nao existir,
   o release nao foi concluido.
+
+### Resultado do release 0.9.109 (2026-12-10 06h01)
+
+- Pacote `scripts\package-windows.ps1 -Release -Version 0.9.109` no HEAD da tag (`724eefd4`), 17 min,
+  suite Release 572/572.
+- Pacote aberto na copia do banco (backup so leitura de `ssas.db` e `ssas.analytics.db`, perfil
+  temporario com `--project-root`, `--db` e `--config-dir`): saida 0 em 25 s, 1284/104599 SSAs na
+  semana 202650, caixas de etapa carregadas; nenhuma linha no log (barreira "Activity analytics
+  unavailable" / "database is locked": passou).
+- Zip extraido (1734 arquivos) sem caminho pessoal nem e-mail; unico achado o endereco do SAM
+  (`src/platform/StartupOptions.cpp:137`), o mesmo da 0.9.108.
+- Publicado com a concessao do dono ("sim"): `git push origin master` (a83884c1..724eefd4) e
+  `git push origin v0.9.109`, conferidos no GitHub e no GitLab; PR 17 marcado MERGED pelo GitHub.
+- `gh release create v0.9.109`: instalador (122.338.924 bytes), zip (172.095.706 bytes) e `SHA256SUMS`;
+  Latest. SHA-256: instalador `aaffc949...e57a`, zip `23705531...57ad`.
+- Branch seguinte: `pos-pr17` a partir da `master`, versao 0.9.110 (`097ae353`).
 
 ## Branch `pos-pr15` - 2026-12-08 18h10 (Lote 1 + Lote 2: reversao do texto nativo, Opcao A P155, rascunho de Preferencias e linha do tempo)
 

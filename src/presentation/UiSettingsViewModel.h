@@ -74,22 +74,22 @@ namespace ssa::presentation {
         Q_PROPERTY(int bottomPaneHeight READ bottomPaneHeight WRITE setBottomPaneHeight NOTIFY
                        bottomPaneOptionsChanged)
         // Owner 2026-12-08 (items 17 and 19): the page of the SAM browser ("theme" follows the
-        // theme of the program, "light" or "dark"), its zoom in percent and the width of the SAM
-        // column of the main window (0: half of the window, Claude recommendation, no owner answer
-        // on it). Saved whether changed in Preferencias or on screen (the SAM bar, the zoom keys,
-        // a drag of the column).
+        // theme of the program, "light" or "dark"), its zoom in percent and the share of the main
+        // window the SAM column takes, 30 to 70 (owner 2026-12-10; was a width in px). Saved
+        // whether changed in Preferencias or on screen (the SAM bar, the zoom keys, a drag of the
+        // column).
         Q_PROPERTY(QString samPageMode READ samPageMode WRITE setSamPageMode NOTIFY
                        samBrowserOptionsChanged)
         Q_PROPERTY(int samZoomPercent READ samZoomPercent WRITE setSamZoomPercent NOTIFY
                        samBrowserOptionsChanged)
-        Q_PROPERTY(int samColumnWidth READ samColumnWidth WRITE setSamColumnWidth NOTIFY
+        Q_PROPERTY(int samColumnPercent READ samColumnPercent WRITE setSamColumnPercent NOTIFY
                        samBrowserOptionsChanged)
         // The limits of the two numbers, for the screens.
         Q_PROPERTY(int samMinimumZoomPercent READ samMinimumZoomPercent CONSTANT)
         Q_PROPERTY(int samMaximumZoomPercent READ samMaximumZoomPercent CONSTANT)
         Q_PROPERTY(int samDefaultZoomPercent READ samDefaultZoomPercent CONSTANT)
-        Q_PROPERTY(int samMinimumColumnWidth READ samMinimumColumnWidth CONSTANT)
-        Q_PROPERTY(int samMaximumColumnWidth READ samMaximumColumnWidth CONSTANT)
+        Q_PROPERTY(int samMinimumColumnPercent READ samMinimumColumnPercent CONSTANT)
+        Q_PROPERTY(int samMaximumColumnPercent READ samMaximumColumnPercent CONSTANT)
         Q_PROPERTY(DetailsFieldOrderModel* detailsFieldOrder READ detailsFieldOrder CONSTANT)
         // Owner 2026-12-03 (A26): the field order of the compact "Campos" grid, apart from the
         // standard one.
@@ -186,10 +186,10 @@ namespace ssa::presentation {
             return samZoomPercent_;
         }
         void setSamZoomPercent(int value);
-        [[nodiscard]] int samColumnWidth() const {
-            return samColumnWidth_;
+        [[nodiscard]] int samColumnPercent() const {
+            return samColumnPercent_;
         }
-        void setSamColumnWidth(int value);
+        void setSamColumnPercent(int value);
         [[nodiscard]] static int samMinimumZoomPercent() {
             return ports::kMinSamZoomPercent;
         }
@@ -200,11 +200,11 @@ namespace ssa::presentation {
         [[nodiscard]] static int samDefaultZoomPercent() {
             return ports::kDefaultSamZoomPercent;
         }
-        [[nodiscard]] static int samMinimumColumnWidth() {
-            return ports::kMinSamColumnWidth;
+        [[nodiscard]] static int samMinimumColumnPercent() {
+            return ports::kMinSamColumnPercent;
         }
-        [[nodiscard]] static int samMaximumColumnWidth() {
-            return ports::kMaxSamColumnWidth;
+        [[nodiscard]] static int samMaximumColumnPercent() {
+            return ports::kMaxSamColumnPercent;
         }
         [[nodiscard]] DetailsFieldOrderModel* detailsFieldOrder();
         [[nodiscard]] DetailsFieldOrderModel* detailsCompactFieldOrder() {
@@ -336,7 +336,7 @@ namespace ssa::presentation {
         int bottomPaneHeight_ = 0;
         QString samPageMode_ = "theme";
         int samZoomPercent_ = ports::kDefaultSamZoomPercent;
-        int samColumnWidth_ = 0;
+        int samColumnPercent_ = ports::kDefaultSamColumnPercent;
         std::map<std::string, int> analyticsOptions_{ports::defaultAnalyticsOptions()};
         std::map<std::string, ports::UserThemeSnapshot> userThemes_;
         int detailsViewportWidth_ = 1280;

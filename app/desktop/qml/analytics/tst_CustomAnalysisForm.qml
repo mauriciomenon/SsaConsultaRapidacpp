@@ -572,7 +572,8 @@ Item {
             compare(monthStart.displayText, "Dez");
             compare(monthEnd.displayText, "Nov");
             verify(summary.visible && summary.text.indexOf("202549") >= 0 && summary.text.indexOf("202648") >= 0, summary.text);
-            verify(summary.text.indexOf("quinta-feira dela") >= 0, summary.text);
+            // Owner 2026-12-10 (P158 c): the Thursday of the first and of the last week, by date.
+            verify(summary.text.indexOf("quintas-feiras de 04/12/2025 a 26/11/2026") >= 0, summary.text);
             compare(card.title, "");
             t.form.applyLastMonth();
             compare(t.form.periodMonth, 11);
