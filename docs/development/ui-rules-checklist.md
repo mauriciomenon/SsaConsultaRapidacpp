@@ -454,6 +454,12 @@ Where rules 1 to 15 were recorded:
     Replaces the position "right of 'Ajuda'" of rule 53 (the rest of rule 53, an entry of its own
     and not in Exibir, still holds). Cross-reference added 2026-12-10 after the agy audit.
 
+96. A window sized by a number (Preferencias: 800 px scaled by the letter) has stated limits and
+    they are reasonable: checked at every letter size, never wider or taller than the work area
+    less `Theme.windowEdgeMargin` on each side (`Theme.clampedWindowDimension`), and tested on a
+    wide screen too, not only on the 800 px offscreen test screen ("de acordo mas certificar que
+    existem limites, e eles sao razoaveis", owner 2026-12-10).
+
 ## 3. The check before delivering a screen change
 
 1. List the rules of section 2 that the change touches.
