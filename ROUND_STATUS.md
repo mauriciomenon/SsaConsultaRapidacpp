@@ -1,6 +1,30 @@
 # Status Da Rodada
 
-## Branch `pos-v0.9.110` - 2026-12-11 07h56 (PARA CONTINUAR)
+## Branch `pos-v0.9.110` - 2026-12-13 00h17 (organizacao dos docs: Slices D1 e D2 da auditoria de 2026-12-11)
+
+- Pedido do dono: "continue" depois do reinicio do computador. O handoff mandava aplicar os Slices
+  D1 e D2 do relatorio `Downloads\Temp\auditoria_docs_2026-12-11\RELATORIO_CONSOLIDADO.md` (fora
+  do Git). So documentos, tudo por acrescimo: nenhum texto antigo apagado (conferido com
+  `git diff -U0 -- <arquivo> | rg '^-'`).
+- `RECOVERY_BACKLOG.md`: P156, P158, P159 e P160 com as 6 colunas da tabela (faltavam Tipo, Status
+  ou Evidencia). P154 ja tinha 6: o `\|` escapado dentro dela enganou a contagem da auditoria.
+  Novos: P161 (acentos da janela principal; os rotulos da tabela vem de
+  `src/application/SsaColumnLabelCatalog.cpp`) e P162 (4 escolhas do Claude e ordens abertas nas
+  regras de tela). Lista integrada de 2026-12-13 no topo; a de 2026-12-07 ficou como ANTERIOR. Nota
+  de 2026-12-13 abaixo do cabecalho do plano ativo.
+- `ROUND_STATUS.md`: as secoes de 2026-12-10 23h55 e 12h15 ficaram como ANTERIOR.
+- `AGENTS.md`: notas datadas sobre os remotes de antes da P109, a skill `qml_runtime_measurement`
+  (nao existe), a pasta `build\windows\...` (superada) e o `compile_commands.json` do Windows.
+- `docs/contracts/gui-behavior.md` e `docs/contracts/preferences-schema.md`: notas de 2026-12-13 da
+  setima secao e aba (Analises, `analytics_options`) e dos rotulos do rodape; F2-Q1 a F2-Q4
+  ligados ao P162.
+- `docs/development/ui-rules-checklist.md`: as regras 60, 72 e 83 foram ligadas ao P162. Os ponteiros
+  de linha para `gui-behavior.md`, `ROUND_STATUS.md`, `preferences-schema.md` e
+  `RECOVERY_BACKLOG.md` foram atualizados. Cada ponteiro foi achado pelo texto que ele citava no
+  commit que o escreveu (`git blame`), e o numero antigo ficou ao lado como "was :N".
+- A fila do dono continua a mesma: P158 (k), P160 e P161 (antes "acentos da janela principal").
+
+## Branch `pos-v0.9.110` - 2026-12-11 07h56 (PARA CONTINUAR) - ANTERIOR (a fila continua a mesma; vale a secao do topo)
 
 - Estado: branch `pos-v0.9.110` aberto a partir da `master` (`ec97b59f`, tag `v0.9.110` publicada no
   GitLab, no GitHub e no GitHub Releases); versao do branch: `0.9.111` (backup de `CMakeLists.txt`
@@ -58,7 +82,7 @@
   SHA-256 `1e639bee...376a`).
 - Branch seguinte: `pos-v0.9.110` a partir da `master`, versao `0.9.111`.
 
-## Branch `pos-pr17` - 2026-12-10 23h55 (PARA CONTINUAR: Claude, agy ou outro agente)
+## Branch `pos-pr17` - 2026-12-10 23h55 (PARA CONTINUAR: Claude, agy ou outro agente) - ANTERIOR (registro; feito no release 0.9.110, vale a secao do topo)
 
 - Estado: codigo em `5ac122f5`, mais os commits so de documento `08b8da89`, `f909345d` e o desta
   linha; tudo publicado (GitHub e GitLab iguais), tree limpo, sem stash. Suite completa
@@ -95,7 +119,7 @@
   limites da janela em `Downloads\Temp\p158_2026-12-10\limites\`; trava no exe real em
   `Downloads\Temp\analytics_verify_2026-12-10\`.
 
-## Branch `pos-pr17` - 2026-12-10 12h15 (em andamento, para o release 0.9.110)
+## Branch `pos-pr17` - 2026-12-10 12h15 (em andamento, para o release 0.9.110) - ANTERIOR (registro; o release 0.9.110 saiu em 2026-12-11)
 
 - Ordem do dono (11h59): "no que atingir um ponto estavel, commit, push release e ja partimos para o
   proximo minor release sem parar nada, com os mesmos documentos ... sem acoes grandes de apagar".

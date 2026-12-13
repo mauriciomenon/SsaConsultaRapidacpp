@@ -103,13 +103,20 @@ Current fields:
     [2026-12-09] The window changed, the file did not: "Navegador do SAM" is now the top part of
     the "SAM" tab, above "Atualizacao do SAM", and "Restaurar tudo" sits in the "Outros" tab with
     "Importar planilhas" (owner 2026-12-09). The six sections and their keys are the same.
+    [2026-12-13] Seven sections since 2026-12-08: the seventh, analytics = analytics_options, the
+    Analises tab (owner 2026-12-08, items 18 and 19; `src/ports/IUserPreferencesStore.h:202-211`).
+    analytics_options is an object with one integer per key of `ports::kAnalyticsOptions`
+    (`src/ports/UserPreferenceDefaults.h:183`, 18 keys), always all of them; a missing,
+    wrong-typed or out-of-range value reads as its default, and a wrong-typed one is named in
+    ignoredKeys (`UserPreferencesJsonCodec.cpp:782-788`). In sam_browser, sam_column_width above
+    is sam_column_percent since 2026-12-10 (bullet of 2026-12-10 in the sam_browser keys below).
   - "Restaurar tudo" first copies the file beside itself as `<name>.backup-<yyyyMMdd-HHmmss>.json`,
     under the same lock file as a save; a copy that already exists is never overwritten. If the
     copy fails, or there is no file, nothing changes. Then the five sections take the code
     defaults and `user_defaults` is kept.
     Correction 2026-12-08 (P148 o1, 2026-12-04): when there is no saved preferences file yet,
     there is nothing to copy, so "Restaurar tudo" applies the program defaults and reports
-    "Nenhuma preferencia salva; padrao do programa aplicado." (gui-behavior.md:192-194).
+    "Nenhuma preferencia salva; padrao do programa aplicado." (gui-behavior.md:192-194; [2026-12-13] now gui-behavior.md:265-270).
     [2026-12-09] "the five sections" above are six since 2026-12-08: "Restaurar tudo" also puts
     the page, the zoom and the column width of the SAM browser back to their defaults (Claude
     choice, not asked to the owner: a consequence of the sam_browser section, X6 recommendation
@@ -118,6 +125,9 @@ Current fields:
     unreadable, of a newer schema, or has any wrong-typed key, and then nothing changes.
     Otherwise it applies the five sections, and also the file's `user_defaults` when it has any.
     [2026-12-09] Six sections since 2026-12-08 (sam_browser included).
+    [2026-12-13] Seven since 2026-12-08 (analytics included): "Restaurar tudo" and "Recuperar de
+    arquivo" apply every section of `ports::kPreferenceSections`
+    (`MainPreferenceFlowCoordinator.cpp:731`).
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown

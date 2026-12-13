@@ -174,7 +174,7 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   every field a record can show, the floor of the value width, one column in a narrow panel, and
   the last cell stretching too. The label column is measured with the font the label really
   draws and measures again when the label size changes (2026-12-09; Claude choice, not asked to
-  the owner).
+  the owner). [2026-12-13] F2-Q1 to F2-Q4 still open with the owner: RECOVERY_BACKLOG.md P162.
 - SAM bar (gallery section 7): back, forward, reload, zoom out, zoom in, downloads and open in
   the browser are icon buttons with hints; the zoom percent is a label that still returns to
   100% on a click; the downloads count sits beside its button in muted micro text and hides at
@@ -257,6 +257,11 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   [2026-12-09] Six sections since 2026-12-08: "Restaurar tudo" also puts the page, the zoom and the
   column width of the SAM browser back to their defaults (Claude choice, not asked to the owner,
   X6 recommendation 5; preferences-schema.md, section sam_browser).
+  [2026-12-13] Seven sections since 2026-12-08: the seventh is analytics = `analytics_options`, the
+  Analises tab (owner 2026-12-08, item 18; `ports::kPreferenceSections`,
+  `src/ports/IUserPreferencesStore.h:202-211`). "Restaurar tudo" and "Recuperar de arquivo" apply
+  every section of that list (`MainPreferenceFlowCoordinator.cpp:731`); the lines above stay as
+  written.
 - Owner 2026-12-04 (P148 o1, o2, o7): the copy and the reading of a file run on a worker, never on
   the GUI thread; the sections change when they are done, and a second request meanwhile only
   says "Aguarde: a operacao anterior ainda esta em andamento". The options on screen are saved
@@ -331,6 +336,12 @@ differ this list says what changed.
   plain muted names with a soft line between them, and the boxes of both parts start at one x
   (Claude choice, not asked to the owner). The red sentence of Padroes globais became the tip of
   "Restaurar tudo..." (owner: help text in tips).
+  [2026-12-13] Seven tabs since 2026-12-08: Aparencia, Detalhes, Tabela, Filtros avancados, SAM,
+  Analises, Outros (`tabTitles`, `app/desktop/qml/components/PreferencesDialog.qml:47`). The footer
+  on screen says "Salvar como padrao", "Carregar padrao", "Descartar" and "Aplicar", with accents
+  (`PreferencesDialog.qml:281,291,321,332`), as the footer bullet of 2026-12-07 above; the P148
+  labels "Salvar como padrao do usuario" and "Aplicar padrao do usuario" are history. The list
+  above stays as written.
 - Every tab always has the same width, on every tab and at every font size (owner, repeated).
   The width is the widest title plus `Theme.gap` on each side; the window opens as wide as that bar
   (not wider than the screen), so the boxes no longer stretch to a far right edge (owner: "porque
