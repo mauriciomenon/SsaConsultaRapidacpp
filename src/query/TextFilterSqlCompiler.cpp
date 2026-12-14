@@ -208,15 +208,17 @@ namespace ssa::query {
             bindings.push_back(compiled.pattern);
         }
 
-        void appendInclusiveColumnTerms(std::ostringstream& where,
-                                        std::vector<std::string>& bindings, const std::string& key,
-                                        const std::vector<SearchTerm>& terms,
-                                        const bool matchDisplayedDate, bool& hasCondition) {
+        // The terms of one side, joined by OR: the plain ones as a group, the negated ones as a
+        // group that excludes (NULL counts as no match).
+        void appendColumnTermGroup(std::ostringstream& where, std::vector<std::string>& bindings,
+                                   const std::string& key, const std::vector<SearchTerm>& terms,
+                                   const bool matchDisplayedDate, const bool negated,
+                                   bool& hasCondition) {
             std::ostringstream group;
             std::vector<std::string> groupBindings;
             bool hasPredicate = false;
             for (const auto& term : terms) {
-                if (term.text.empty() || term.negated) {
+                if (term.text.empty() || term.negated != negated) {
                     continue;
                 }
                 if (hasPredicate) {
@@ -230,34 +232,11 @@ namespace ssa::query {
                 return;
             }
             appendSqlAndSeparator(where, hasCondition);
-            where << "(" << group.str() << ")";
-            bindings.insert(bindings.end(), groupBindings.begin(), groupBindings.end());
-            hasCondition = true;
-        }
-
-        void appendExclusiveColumnTerms(std::ostringstream& where,
-                                        std::vector<std::string>& bindings, const std::string& key,
-                                        const std::vector<SearchTerm>& terms,
-                                        const bool matchDisplayedDate, bool& hasCondition) {
-            std::ostringstream group;
-            std::vector<std::string> groupBindings;
-            bool hasPredicate = false;
-            for (const auto& term : terms) {
-                if (term.text.empty() || !term.negated) {
-                    continue;
-                }
-                if (hasPredicate) {
-                    group << " OR ";
-                }
-                const CompiledSearchTerm compiled = compileColumnSearchTerm(key, term);
-                appendColumnTermPredicate(group, groupBindings, key, compiled, matchDisplayedDate);
-                hasPredicate = true;
+            if (negated) {
+                where << "NOT COALESCE((" << group.str() << "), 0)";
+            } else {
+                where << "(" << group.str() << ")";
             }
-            if (!hasPredicate) {
-                return;
-            }
-            appendSqlAndSeparator(where, hasCondition);
-            where << "NOT COALESCE((" << group.str() << "), 0)";
             bindings.insert(bindings.end(), groupBindings.begin(), groupBindings.end());
             hasCondition = true;
         }
@@ -269,10 +248,10 @@ namespace ssa::query {
                 throw std::invalid_argument("filters are not supported for derived count");
             }
             const bool matchDisplayedDate = matchesDisplayedDate(key, terms);
-            appendInclusiveColumnTerms(where, bindings, key, terms, matchDisplayedDate,
-                                       hasCondition);
-            appendExclusiveColumnTerms(where, bindings, key, terms, matchDisplayedDate,
-                                       hasCondition);
+            appendColumnTermGroup(where, bindings, key, terms, matchDisplayedDate, false,
+                                  hasCondition);
+            appendColumnTermGroup(where, bindings, key, terms, matchDisplayedDate, true,
+                                  hasCondition);
         }
 
         void appendStatusExclusion(std::ostringstream& where, std::vector<std::string>& bindings,

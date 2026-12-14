@@ -208,14 +208,6 @@ namespace ssa::application {
             return keys;
         }
 
-        domain::IsoWeek nextIsoWeek(const domain::IsoWeek value) {
-            const domain::IsoWeek sameYear{value.year, value.week + 1};
-            if (domain::isValidIsoWeek(sameYear)) {
-                return sameYear;
-            }
-            return {value.year + 1, 1};
-        }
-
         std::string staleSnapshotQuality(const domain::AnalyticsRequest& request,
                                          const domain::AnalyticsSeriesResult& result) {
             if (isEventMetric(request.metric)) {
@@ -237,7 +229,7 @@ namespace ssa::application {
             }
             int weeksBehind = 0;
             while (observed < request.period.last) {
-                observed = nextIsoWeek(observed);
+                observed = domain::nextIsoWeek(observed);
                 ++weeksBehind;
             }
             if (weeksBehind <= 1) {
@@ -259,7 +251,7 @@ namespace ssa::application {
                 if (week == request.period.last) {
                     break;
                 }
-                week = nextIsoWeek(week);
+                week = domain::nextIsoWeek(week);
             }
             return categories;
         }
@@ -710,17 +702,6 @@ namespace ssa::application {
             }
             model.total = optionalTotal(known, total);
             return model;
-        }
-
-        domain::AnalyticsRequest dashboardRequest(const domain::AnalyticsMetric metric,
-                                                  const domain::AnalyticsPeriod& period,
-                                                  const domain::TimeGrain grain,
-                                                  const domain::Breakdown breakdown) {
-            return {.metric = metric,
-                    .period = period,
-                    .grain = grain,
-                    .breakdown = breakdown,
-                    .personRole = domain::PersonRole::Executor};
         }
 
     } // namespace

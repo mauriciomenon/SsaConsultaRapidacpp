@@ -3,6 +3,7 @@
 
 #include "domain/AsciiText.h"
 #include "domain/SsaImportPolicy.h"
+#include "domain/StageIndicators.h"
 
 #include <algorithm>
 #include <array>
@@ -44,16 +45,14 @@ namespace ssa::domain {
         // Owner decision 2026-11-25: the waits too. Their report "Desde" (from "Execucao
         // Parcial") is the entry, and so is the start of the deviation, partial or wait record
         // of the same state still open (survey of 2026-11-24, both sources agree to the minute
-        // in 95% of the bands that have both).
-        constexpr std::array<std::string_view, 11> kWaits{"AAD", "AAT", "ACC", "ACS", "ADM", "AIM",
-                                                          "ALE", "AMP", "APV", "ASL", "ASO"};
-
+        // in 95% of the bands that have both). The waits are the section 4.2 states,
+        // kDeviationCodes.
         bool sameCode(const std::string_view left, const std::string_view right) {
             return std::ranges::equal(left, right, {}, ascii::toUpper, ascii::toUpper);
         }
 
         bool isWait(const std::string& situacao) {
-            return std::ranges::any_of(kWaits, [&situacao](const std::string_view code) {
+            return std::ranges::any_of(kDeviationCodes, [&situacao](const std::string_view code) {
                 return sameCode(code, situacao);
             });
         }

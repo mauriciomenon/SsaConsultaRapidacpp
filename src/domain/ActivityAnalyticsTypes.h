@@ -212,6 +212,8 @@ namespace ssa::domain {
     };
 
     [[nodiscard]] bool isValidIsoWeek(IsoWeek value) noexcept;
+    // The week after value; past the last week of the year it is week 1 of the next year.
+    [[nodiscard]] IsoWeek nextIsoWeek(IsoWeek value);
     [[nodiscard]] std::optional<IsoWeek> isoWeekForDate(std::string_view isoDate) noexcept;
     [[nodiscard]] int toIsoYearWeek(IsoWeek value);
     [[nodiscard]] std::string isoReferenceMonth(IsoWeek value);

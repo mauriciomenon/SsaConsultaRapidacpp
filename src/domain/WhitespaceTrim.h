@@ -61,8 +61,8 @@ namespace ssa::domain {
     } // namespace whitespace_detail
 
     // Trims what Python str.strip() trims (ASCII and Unicode whitespace) from UTF-8 text that
-    // spreadsheets carry; a multi-byte sequence is never split.
-    [[nodiscard]] inline std::string trimWhitespace(std::string_view value) {
+    // spreadsheets carry; a multi-byte sequence is never split. The result views value.
+    [[nodiscard]] constexpr std::string_view trimWhitespaceView(std::string_view value) noexcept {
         while (!value.empty()) {
             const auto size = whitespace_detail::leadingSpace(value);
             if (size == 0) {
@@ -77,7 +77,11 @@ namespace ssa::domain {
             }
             value.remove_suffix(size);
         }
-        return std::string{value};
+        return value;
+    }
+
+    [[nodiscard]] inline std::string trimWhitespace(const std::string_view value) {
+        return std::string{trimWhitespaceView(value)};
     }
 
 } // namespace ssa::domain

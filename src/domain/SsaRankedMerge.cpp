@@ -14,15 +14,6 @@ namespace ssa::domain {
 
         using Values = SsaImportPolicy::Values;
 
-        // The state of the SSA and where it came from: decided by one row, never mixed.
-        constexpr std::array<std::string_view, 5> kStateFields{
-            "situacao", "arquivo_origem", "data_planilha", "data_arquivo_origem",
-            "data_criacao_arquivo"};
-
-        bool isStateField(const std::string_view key) {
-            return std::ranges::find(kStateFields, key) != kStateFields.end();
-        }
-
         std::string valueOf(const Values& values, const std::string& key) {
             const auto found = values.find(key);
             return found == values.end() ? std::string{} : trimWhitespace(found->second);

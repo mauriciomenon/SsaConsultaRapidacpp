@@ -35,20 +35,20 @@ namespace ssa::application {
             }
         }
 
-        domain::AnalyticsRequest
-        dashboardRequest(const domain::AnalyticsMetric metric,
-                         const domain::AnalyticsPeriod& period, const domain::TimeGrain grain,
-                         const domain::Breakdown breakdown,
-                         const std::optional<int> warningWindowDays = std::nullopt) {
-            return {.metric = metric,
-                    .period = period,
-                    .grain = grain,
-                    .breakdown = breakdown,
-                    .personRole = domain::PersonRole::Executor,
-                    .warningWindowDays = warningWindowDays};
-        }
-
     } // namespace
+
+    domain::AnalyticsRequest dashboardRequest(const domain::AnalyticsMetric metric,
+                                              const domain::AnalyticsPeriod& period,
+                                              const domain::TimeGrain grain,
+                                              const domain::Breakdown breakdown,
+                                              const std::optional<int> warningWindowDays) {
+        return {.metric = metric,
+                .period = period,
+                .grain = grain,
+                .breakdown = breakdown,
+                .personRole = domain::PersonRole::Executor,
+                .warningWindowDays = warningWindowDays};
+    }
 
     const domain::AnalyticsSeriesResult&
     ActivityAnalyticsDashboard::pendingDeadlinePercentage() const noexcept {

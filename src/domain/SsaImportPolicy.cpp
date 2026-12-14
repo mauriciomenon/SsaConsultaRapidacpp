@@ -30,13 +30,8 @@ namespace ssa::domain {
             return found == values.end() ? std::string{} : trimWhitespace(found->second);
         }
 
-        std::string uppercase(std::string value) {
-            std::ranges::transform(value, value.begin(), ascii::toUpper);
-            return value;
-        }
-
         bool isTerminalStatusValue(const std::string& status) {
-            const auto normalized = uppercase(trimWhitespace(status));
+            const auto normalized = ascii::uppercase(trimWhitespace(status));
             return normalized == "STE" || normalized.starts_with("STE ") || normalized == "SCA" ||
                    normalized.starts_with("SCA ");
         }
@@ -412,7 +407,7 @@ namespace ssa::domain {
                                             *parsePart(match[5].str()),
                                             0};
                 if (dayFirst) {
-                    const auto marker = uppercase(match[6].str());
+                    const auto marker = ascii::uppercase(match[6].str());
                     if (marker == "PM" && timestamp.hour != 12) {
                         timestamp.hour += 12;
                     } else if (marker == "AM" && timestamp.hour == 12) {
@@ -441,6 +436,14 @@ namespace ssa::domain {
             std::snprintf(buffer.data(), buffer.size(), "%04d%02d%02d%02d%02d%02d", timestamp.year,
                           timestamp.month, timestamp.day, timestamp.hour, timestamp.minute,
                           timestamp.second);
+            return buffer.data();
+        }
+
+        std::string timestampText(const SnapshotTimestamp& timestamp) {
+            std::array<char, 20> buffer{};
+            std::snprintf(buffer.data(), buffer.size(), "%04d-%02d-%02d %02d:%02d:%02d",
+                          timestamp.year, timestamp.month, timestamp.day, timestamp.hour,
+                          timestamp.minute, timestamp.second);
             return buffer.data();
         }
 
@@ -538,7 +541,7 @@ namespace ssa::domain {
         if (left.empty() || right.empty()) {
             return false;
         }
-        if (isCodedField(key) && uppercase(left) == uppercase(right)) {
+        if (isCodedField(key) && ascii::uppercase(left) == ascii::uppercase(right)) {
             return true;
         }
         // Numeric spelling ("1.0" == "1", "1e3" == "1000") but never a code with leading
@@ -765,48 +768,8 @@ namespace ssa::domain {
         return text;
     }
 
-    namespace {
-
-        // Byte length of the Python whitespace character (str.isspace) at the start of text, or 0.
-        std::size_t pythonSpaceLength(const std::string_view text) {
-            const auto byte = static_cast<unsigned char>(text.front());
-            if ((byte >= 0x09 && byte <= 0x0D) || (byte >= 0x1C && byte <= 0x20)) {
-                return 1;
-            }
-            for (const std::string_view space :
-                 {"\xC2\x85", "\xC2\xA0", "\xE1\x9A\x80", "\xE2\x80\xA8", "\xE2\x80\xA9",
-                  "\xE2\x80\xAF", "\xE2\x81\x9F", "\xE3\x80\x80"}) {
-                if (text.starts_with(space)) {
-                    return space.size();
-                }
-            }
-            // U+2000..U+200A
-            const bool enSpaces = text.size() >= 3 && text[0] == '\xE2' && text[1] == '\x80' &&
-                                  static_cast<unsigned char>(text[2]) <= 0x8A &&
-                                  static_cast<unsigned char>(text[2]) >= 0x80;
-            return enSpaces ? 3 : 0;
-        }
-
-    } // namespace
-
     std::string_view SsaImportPolicy::stripPythonWhitespace(const std::string_view value) {
-        std::size_t begin = 0;
-        while (begin < value.size()) {
-            const auto length = pythonSpaceLength(value.substr(begin));
-            if (length == 0) {
-                break;
-            }
-            begin += length;
-        }
-        std::size_t end = begin;
-        for (std::size_t index = begin; index < value.size();) {
-            const auto length = pythonSpaceLength(value.substr(index));
-            index += length == 0 ? 1 : length;
-            if (length == 0) {
-                end = index;
-            }
-        }
-        return value.substr(begin, end - begin);
+        return trimWhitespaceView(value);
     }
 
     std::string SsaImportPolicy::normalizeStrictNumber(const std::string_view value) {
@@ -827,7 +790,8 @@ namespace ssa::domain {
             } else if (text[index] == '-') {
                 hadDash = true;
                 ++index;
-            } else if (const auto length = pythonSpaceLength(text.substr(index)); length != 0) {
+            } else if (const auto length = whitespace_detail::leadingSpace(text.substr(index));
+                       length != 0) {
                 index += length;
             } else {
                 return {};
@@ -1091,26 +1055,12 @@ namespace ssa::domain {
 
     std::string SsaImportPolicy::normalizeSnapshotTimestamp(const std::string& value) {
         const auto timestamp = parseExactTimestamp(trimWhitespace(value));
-        if (!timestamp) {
-            return {};
-        }
-        std::array<char, 20> buffer{};
-        std::snprintf(buffer.data(), buffer.size(), "%04d-%02d-%02d %02d:%02d:%02d",
-                      timestamp->year, timestamp->month, timestamp->day, timestamp->hour,
-                      timestamp->minute, timestamp->second);
-        return buffer.data();
+        return timestamp ? timestampText(*timestamp) : std::string{};
     }
 
     std::string SsaImportPolicy::normalizeFilenameTimestamp(const std::string& filename) {
         const auto timestamp = filenameTimestamp(filename);
-        if (!timestamp) {
-            return {};
-        }
-        std::array<char, 20> buffer{};
-        std::snprintf(buffer.data(), buffer.size(), "%04d-%02d-%02d %02d:%02d:%02d",
-                      timestamp->year, timestamp->month, timestamp->day, timestamp->hour,
-                      timestamp->minute, timestamp->second);
-        return buffer.data();
+        return timestamp ? timestampText(*timestamp) : std::string{};
     }
 
     bool SsaImportPolicy::isTerminalStatus(const std::string& status) {
