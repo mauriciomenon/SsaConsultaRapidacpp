@@ -22,10 +22,19 @@ namespace ssa::infra::preferences {
 
         // The entries of written that differ from baseline replace those of current and the ones
         // this window removed are removed; the entries another window changed meanwhile stay.
+        // depth > 0 merges a changed object entry that many levels deeper instead of replacing it.
         QJsonObject mergeEntries(QJsonObject current, const QJsonObject& written,
-                                 const QJsonObject& baseline) {
+                                 const QJsonObject& baseline, const int depth = 0) {
             for (auto entry = written.begin(); entry != written.end(); ++entry) {
-                if (baseline.value(entry.key()) != *entry) {
+                const auto before = baseline.value(entry.key());
+                if (before == *entry) {
+                    continue;
+                }
+                const auto onDisk = current.value(entry.key());
+                if (depth > 0 && entry->isObject() && before.isObject() && onDisk.isObject()) {
+                    current.insert(entry.key(), mergeEntries(onDisk.toObject(), entry->toObject(),
+                                                             before.toObject(), depth - 1));
+                } else {
                     current.insert(entry.key(), *entry);
                 }
             }
@@ -74,8 +83,11 @@ namespace ssa::infra::preferences {
                     }
                     current.insert(value.key(), filters);
                 } else if (value->isObject() && before.isObject() && onDisk.isObject()) {
+                    // A user theme merges down to its colors: one the user edits keeps in the
+                    // file the keys and colors this version did not read (PR #18 review).
+                    const int depth = value.key() == QLatin1StringView{"user_themes"} ? 2 : 0;
                     current.insert(value.key(), mergeEntries(onDisk.toObject(), value->toObject(),
-                                                             before.toObject()));
+                                                             before.toObject(), depth));
                 } else {
                     current.insert(value.key(), *value);
                 }

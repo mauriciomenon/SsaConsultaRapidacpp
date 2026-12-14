@@ -18,12 +18,16 @@
 #include <memory>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
 namespace ssa::presentation {
 
     namespace {
+        // The ignored key of a user theme left out on reading (UserPreferencesJsonCodec).
+        constexpr std::string_view kUserThemeKeyPrefix{"user_themes."};
+
         std::filesystem::path localFilePath(const QUrl& url) {
             return qt::toFileSystemPath(url.toLocalFile());
         }
@@ -691,11 +695,15 @@ namespace ssa::presentation {
             setDefaultsMessage(QStringLiteral("Arquivo recusado: %1").arg(error));
             return;
         }
-        if (!snapshot.ignoredKeys.empty()) {
-            QStringList keys;
-            for (const auto& key : snapshot.ignoredKeys) {
+        // PR #18 review: a user theme this version cannot read does not refuse the file (the
+        // message after the recovery names it); any other ignored key still does.
+        QStringList keys;
+        for (const auto& key : snapshot.ignoredKeys) {
+            if (!key.starts_with(kUserThemeKeyPrefix)) {
                 keys << QString::fromStdString(key);
             }
+        }
+        if (!keys.isEmpty()) {
             setDefaultsMessage(QStringLiteral("Arquivo recusado: valor de tipo errado em %1")
                                    .arg(keys.join(QStringLiteral(", "))));
             return;
@@ -740,8 +748,17 @@ namespace ssa::presentation {
         const auto copied =
             copyName.isEmpty() ? QString{} : QStringLiteral(" C\u00F3pia em %1.").arg(copyName);
         if (imported) {
-            setDefaultsMessage(QStringLiteral("Op\u00E7\u00F5es recuperadas de %1.%2")
-                                   .arg(replacement.source, copied));
+            // finishRead let through only the ignored keys of user themes.
+            QStringList themes;
+            for (const auto& key : replacement.values.ignoredKeys) {
+                themes << QString::fromStdString(key.substr(kUserThemeKeyPrefix.size()));
+            }
+            // Claude choice (PR #18 review, not asked to the owner): the wording of this note.
+            const auto unread = themes.isEmpty() ? QString{}
+                                                 : QStringLiteral(" Temas n\u00E3o lidos: %1.")
+                                                       .arg(themes.join(QStringLiteral(", ")));
+            setDefaultsMessage(QStringLiteral("Op\u00E7\u00F5es recuperadas de %1.%2%3")
+                                   .arg(replacement.source, copied, unread));
         } else if (copyName.isEmpty()) {
             setDefaultsMessage(QStringLiteral(
                 "Nenhuma prefer\u00EAncia salva; padr\u00E3o do programa aplicado."));
