@@ -507,6 +507,23 @@ namespace ssa::platform {
                                      << registrationError;
             }
         });
+        // Ends the process tree of group (on Windows the job object holds the tree).
+        const auto stopTree = [&](const qint64 group) {
+#ifdef Q_OS_WIN
+            return terminateTree(process, job, group);
+#else
+            return terminateTree(process, group);
+#endif
+        };
+        // A tree that did not stop stays tracked, and its leader is stopped.
+        const auto retainFailedTree = [&]([[maybe_unused]] const qint64 group) {
+#ifdef Q_OS_WIN
+            recordStopFailureTracking(retainFailedProcessTree(job.get()));
+#else
+            recordStopFailureTracking(retainFailedProcessTree(group));
+#endif
+            stopProcessLeader(process);
+        };
         process.start();
         while (process.state() == QProcess::Starting) {
             const bool forced = forceStopRequested.load(std::memory_order_relaxed);
@@ -514,19 +531,9 @@ namespace ssa::platform {
                 process.waitForStarted(static_cast<int>(kPollInterval.count()));
                 const auto startingProcessGroup =
                     processGroup > 0 ? processGroup : process.processId();
-#ifdef Q_OS_WIN
-                const auto stopped = terminateTree(process, job, startingProcessGroup);
-#else
-                const auto stopped = terminateTree(process, startingProcessGroup);
-#endif
+                const auto stopped = stopTree(startingProcessGroup);
                 if (!stopped) {
-#ifdef Q_OS_WIN
-                    const auto tracked = retainFailedProcessTree(job.get());
-#else
-                    const auto tracked = retainFailedProcessTree(startingProcessGroup);
-#endif
-                    recordStopFailureTracking(tracked);
-                    stopProcessLeader(process);
+                    retainFailedTree(startingProcessGroup);
                 }
                 return {stopped ? SupervisedProcessStatus::Canceled
                                 : SupervisedProcessStatus::FailedToStop,
@@ -536,19 +543,9 @@ namespace ssa::platform {
                 process.waitForStarted(static_cast<int>(kPollInterval.count()));
                 const auto startingProcessGroup =
                     processGroup > 0 ? processGroup : process.processId();
-#ifdef Q_OS_WIN
-                const auto stopped = terminateTree(process, job, startingProcessGroup);
-#else
-                const auto stopped = terminateTree(process, startingProcessGroup);
-#endif
+                const auto stopped = stopTree(startingProcessGroup);
                 if (!stopped) {
-#ifdef Q_OS_WIN
-                    const auto tracked = retainFailedProcessTree(job.get());
-#else
-                    const auto tracked = retainFailedProcessTree(startingProcessGroup);
-#endif
-                    recordStopFailureTracking(tracked);
-                    stopProcessLeader(process);
+                    retainFailedTree(startingProcessGroup);
                 }
                 return {stopped ? SupervisedProcessStatus::TimedOut
                                 : SupervisedProcessStatus::FailedToStop,
@@ -569,19 +566,9 @@ namespace ssa::platform {
                     diagnosticText(process, standardError, standardOutput)};
         }
         if (!registeredTree.has_value() || !registeredTree->valid()) {
-#ifdef Q_OS_WIN
-            const auto stopped = terminateTree(process, job, processGroup);
-#else
-            const auto stopped = terminateTree(process, processGroup);
-#endif
+            const auto stopped = stopTree(processGroup);
             if (!stopped) {
-#ifdef Q_OS_WIN
-                const auto tracked = retainFailedProcessTree(job.get());
-#else
-                const auto tracked = retainFailedProcessTree(processGroup);
-#endif
-                recordStopFailureTracking(tracked);
-                stopProcessLeader(process);
+                retainFailedTree(processGroup);
             }
             return {stopped ? SupervisedProcessStatus::StartFailed
                             : SupervisedProcessStatus::FailedToStop,
@@ -595,11 +582,7 @@ namespace ssa::platform {
             drainProcess(process, standardError, standardOutput);
             const bool forced = forceStopRequested.load(std::memory_order_relaxed);
             if (stopToken.stop_requested() || forced) {
-#ifdef Q_OS_WIN
-                const auto stopped = terminateTree(process, job, processGroup);
-#else
-                const auto stopped = terminateTree(process, processGroup);
-#endif
+                const auto stopped = stopTree(processGroup);
                 if (!stopped) {
                     registeredTree->retain();
                     stopProcessLeader(process);
@@ -610,11 +593,7 @@ namespace ssa::platform {
                         process.exitCode(), diagnosticText(process, standardError, standardOutput)};
             }
             if (std::chrono::steady_clock::now() >= deadline) {
-#ifdef Q_OS_WIN
-                const auto stopped = terminateTree(process, job, processGroup);
-#else
-                const auto stopped = terminateTree(process, processGroup);
-#endif
+                const auto stopped = stopTree(processGroup);
                 if (!stopped) {
                     registeredTree->retain();
                     stopProcessLeader(process);
@@ -629,11 +608,7 @@ namespace ssa::platform {
         drainProcess(process, standardError, standardOutput);
 
         if (forceStopRequested.load(std::memory_order_relaxed)) {
-#ifdef Q_OS_WIN
-            const auto stopped = terminateTree(process, job, processGroup);
-#else
-            const auto stopped = terminateTree(process, processGroup);
-#endif
+            const auto stopped = stopTree(processGroup);
             if (!stopped) {
                 registeredTree->retain();
             }
@@ -649,11 +624,10 @@ namespace ssa::platform {
             QThread::msleep(static_cast<unsigned long>(kPollInterval.count()));
             residualTree = treeActive(job, processGroup);
         }
-        const auto stoppedResidual = !residualTree || terminateTree(process, job, processGroup);
 #else
         const auto residualTree = treeActive(processGroup);
-        const auto stoppedResidual = !residualTree || terminateTree(process, processGroup);
 #endif
+        const auto stoppedResidual = !residualTree || stopTree(processGroup);
         if (!stoppedResidual) {
             registeredTree->retain();
             return {SupervisedProcessStatus::FailedToStop, process.exitCode(),
