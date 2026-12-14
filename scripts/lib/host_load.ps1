@@ -27,6 +27,29 @@ function Write-HostLoadWarning {
         $(if ($Load.OnBattery) { 'bateria' } else { 'tomada' }), $Load.CpuLoadPercent, $Load.FreeMemoryPercent)
 }
 
+# Owner 2026-12-14: a build with no tests configured is not a failure (building is already a test), but it must be
+# impossible to miss: a framed warning at the start and again at the end of the run.
+function Write-NoTestsBanner {
+    param([Parameter(Mandatory)] [string]$BuildDir)
+    $rule = '#' * 78
+    Write-Warning $rule
+    Write-Warning "##  NENHUM TESTE CONFIGURADO NESTE BUILD: SO O BUILD FOI CONFERIDO"
+    Write-Warning "##  $BuildDir"
+    Write-Warning "##  Confira SSA_BUILD_TESTS e a pasta do build antes de confiar no resultado."
+    Write-Warning $rule
+}
+
+# Number of tests ctest lists for a build folder; 0 when the folder has no CTest configuration.
+function Get-ConfiguredTestCount {
+    param([Parameter(Mandatory)] [string]$BuildDir)
+    if (-not (Test-Path -LiteralPath (Join-Path $BuildDir 'DartConfiguration.tcl'))) {
+        return 0
+    }
+    $total = & ctest --test-dir $BuildDir -N 2>&1 | Select-String -Pattern 'Total Tests:\s*(\d+)' | Select-Object -First 1
+    if ($total) { return [int]$total.Matches[0].Groups[1].Value }
+    return 0
+}
+
 # Time limit of the slow GUI tests: the default CMake wrote (SSA_SLOW_TEST_TIMEOUT, the slowest measured Debug run
 # with a 1.5 margin) scaled by the load. Battery adds 1.5 (measured: about 2.5 times slower), busy CPU up to 1,
 # low memory 0.5.

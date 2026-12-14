@@ -336,21 +336,28 @@ if ($SkipTests) {
 if ($LASTEXITCODE -ne 0) {
     throw "SQLite FTS5 trigram support is required. Install sqlite3[fts5] for the target vcpkg triplet."
 }
+$noTestsConfigured = $false
 if (-not $SkipTests) {
-    # The slow GUI tests take their limit from the machine state (scripts/lib/host_load.ps1). A build without
-    # DartConfiguration.tcl has no tests configured, and --no-tests=error below fails it without --timeout.
+    # The slow GUI tests take their limit from the machine state (scripts/lib/host_load.ps1).
     $load = Get-HostLoad
     Write-HostLoadWarning -Load $load
-    $ctestArgs = @('--test-dir', $buildDir, '--output-on-failure', '--no-tests=error')
-    $dartConfig = Join-Path $buildDir 'DartConfiguration.tcl'
-    if (Test-Path -LiteralPath $dartConfig) {
+    $ctestArgs = @('--test-dir', $buildDir, '--output-on-failure')
+    $noTestsConfigured = (Get-ConfiguredTestCount -BuildDir $buildDir) -eq 0
+    if ($noTestsConfigured) {
+        # Owner 2026-12-14: a build with no tests is not a failure (the build is already a test); a framed warning
+        # shows now and again at the end. Until then an empty suite failed the package.
+        Write-NoTestsBanner -BuildDir $buildDir
+        $ctestArgs += '--no-tests=ignore'
+    }
+    else {
+        $dartConfig = Join-Path $buildDir 'DartConfiguration.tcl'
         $dartTimeout = Select-String -LiteralPath $dartConfig -Pattern '^TimeOut:\s*(\d+)' | Select-Object -First 1
         if (-not $dartTimeout) {
             throw "TimeOut missing from $dartConfig."
         }
-        $ctestArgs += @('--timeout', (Get-SlowTestTimeout -DefaultSeconds ([int]$dartTimeout.Matches[0].Groups[1].Value) -Load $load))
+        $ctestArgs += @('--no-tests=error', '--timeout',
+            (Get-SlowTestTimeout -DefaultSeconds ([int]$dartTimeout.Matches[0].Groups[1].Value) -Load $load))
     }
-    # An empty suite (tests disabled or a wrong folder) is a failure, never a pass.
     ctest @ctestArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Windows tests failed with exit code $LASTEXITCODE."
@@ -745,3 +752,6 @@ if ($taggedRelease) {
 }
 Write-Output "  current: $artifactRoot\current.json"
 Write-Output "  tagged_release: $taggedRelease"
+if ($noTestsConfigured) {
+    Write-NoTestsBanner -BuildDir $buildDir
+}

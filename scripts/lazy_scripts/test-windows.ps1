@@ -39,12 +39,15 @@ $layout = Resolve-WindowsBuildLayout -RepoRoot $repoRoot -Preset $Preset -Arch $
     -QtDir $QtDir -QtSubdir $QtSubdir -Toolchain $Toolchain
 $buildDir = $layout.BuildDir
 $dartConfig = Join-Path $buildDir "DartConfiguration.tcl"
-if (-not (Test-Path $dartConfig)) {
-    throw "No test configuration in $buildDir. Build first with scripts\lazy_scripts\build-windows.ps1 -Preset $Preset."
-}
 
 $load = Get-HostLoad
 Write-HostLoadWarning -Load $load
+if ((Get-ConfiguredTestCount -BuildDir $buildDir) -eq 0) {
+    # Owner 2026-12-14: no tests is a framed warning, not a failure (the build is already a test).
+    Write-NoTestsBanner -BuildDir $buildDir
+    Write-Output "Build first with scripts\lazy_scripts\build-windows.ps1 -Preset $Preset, with SSA_BUILD_TESTS on."
+    exit 0
+}
 $timeout = $SlowTestTimeout
 if ($timeout -le 0) {
     $match = Select-String -Path $dartConfig -Pattern '^TimeOut:\s*(\d+)' | Select-Object -First 1
