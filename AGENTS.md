@@ -153,6 +153,9 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 - Interfaces pequenas, nomes concretos, ownership explicito.
 - Erro tratado por fronteira funcional, nao a cada poucas linhas.
 - Const/imutavel por default.
+- (Dono 2026-12-14) Valor fixo (numero, limite, tempo, tamanho, lista de codigos) vai numa constante com nome no
+  comeco da funcao ou do arquivo, nunca solto no meio do codigo. Codigo repetido e conferido por ferramenta
+  (`jscpd`), nao so por leitura; ver P166 do `RECOVERY_BACKLOG.md`.
 
 ## Regras de tela do dono (2026-12-09)
 
@@ -193,6 +196,13 @@ Aplicar a TODO popup/dropdown do projeto:
 - Smoke QML para startup e fluxo basico.
 - Testes devem validar contrato real, nao apenas "nao trava".
 - Incluir novos testes em casos de omissao.
+- (Dono 2026-12-14) Os 7 testes lentos de tela (`help_about`, `advanced_popup`, `activity_analytics`,
+  `analytics_charts`, `activity_analytics_window`, `workflow_progress_dialog`, `frozen_search`) nao tem `TIMEOUT`
+  fixo: rodar a suite com `scripts\lazy_scripts\test-windows.ps1`, que mede energia (bateria), CPU e memoria e passa
+  `ctest --timeout`; sem ele vale `SSA_SLOW_TEST_TIMEOUT` (400 s, `CMakeLists.txt`). Nunca subir timeout como
+  correcao. Build, pacote e testes avisam quando a maquina esta na bateria (`scripts/lib/host_load.ps1`).
+- (Dono 2026-12-14) Teste ou assert removido falha no CI (job `test-guard`, `scripts/checks/test_guard.py`) e no hook
+  `test-guard` do pre-commit, a menos que a ordem do dono esteja em `docs/development/approved-test-removals.md`.
 - (Dono 2026-11-30, auditoria externa) Teste de perfil limpo, do app ou do pacote, passa
   `--project-root`, `--db` e `--config-dir` numa pasta temporaria. Trocar so o HOME nao isola:
   no Windows `QDir::home()` segue o perfil (USERPROFILE), e `StartupOptions` sobe as pastas do
