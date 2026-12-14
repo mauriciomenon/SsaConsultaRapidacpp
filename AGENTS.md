@@ -206,8 +206,20 @@ Aplicar a TODO popup/dropdown do projeto:
   tambem mede a velocidade real rodando antes um teste curto de referencia (`workflow_progress_dialog`, 5 s) e
   multiplica o padrao pela razao; o CI do Windows usa o mesmo runner (no CI o `help_about` variou 255, 324 e mais de
   400 s entre rodadas, e o teste curto 5,1, 6,2 e 8,4 s).
+  Nota 2026-12-14 (tarde; o texto acima fica como registro): o `--timeout` unico e o `SSA_SLOW_TEST_TIMEOUT` sairam.
+  Cada um dos 7 tem uma base em segundos por sistema (`SSA_SLOW_TESTS` e `SSA_SLOW_TEST_BASE_SECONDS` em
+  `CMakeLists.txt`, com a regra da conta no comentario), e o ctest multiplica a base pela velocidade que o runner mediu
+  (`SSA_TEST_SPEED_PERCENT`, aplicada por `cmake/SsaSlowTestTimeouts.cmake.in`, incluido por
+  `tests/slow_gui_timeouts/CMakeLists.txt`). O runner roda o teste curto 2 vezes e usa a menor: fator = tempo / 5 s,
+  entre 1 e 3; na bateria, no minimo 2,5. Sem o runner (CI de Linux e macOS, ctest direto) vale a base. O teste
+  `ssa_slow_gui_timeouts_applied` falha se algum dos 7 ficar sem `TIMEOUT` (nome trocado ou include fora de ordem).
+  Conferir o limite aplicado: `ctest --test-dir <build> --show-only=json-v1`, campo `TIMEOUT`.
 - (Dono 2026-12-14) Teste ou assert removido falha no CI (job `test-guard`, `scripts/checks/test_guard.py`) e no hook
   `test-guard` do pre-commit, a menos que a ordem do dono esteja em `docs/development/approved-test-removals.md`.
+  Nota 2026-12-14 14h (texto acima fica como registro): o dono renomeou a ferramenta para `trava_remocao_testes`
+  (arquivo `scripts/checks/trava_remocao_testes.py`, job `trava-remocao-testes`, hook `trava-remocao-testes` do
+  pre-commit). Desde 2026-12-14 o pre-commit esta instalado neste clone (`.git/hooks/pre-commit`, chamado pelo hook
+  global de `core.hooksPath`); antes nenhum hook do `.pre-commit-config.yaml` rodava sozinho aqui.
 - (Dono 2026-11-30, auditoria externa) Teste de perfil limpo, do app ou do pacote, passa
   `--project-root`, `--db` e `--config-dir` numa pasta temporaria. Trocar so o HOME nao isola:
   no Windows `QDir::home()` segue o perfil (USERPROFILE), e `StartupOptions` sobe as pastas do
