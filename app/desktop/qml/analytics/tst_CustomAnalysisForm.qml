@@ -672,6 +672,33 @@ Item {
             verify(!apply.enabled);
         }
 
+        // PR #18 review: the calendar ends inside the window when it opens, and again after the
+        // window shrinks under it while it is open.
+        function test_calendar_stays_inside_the_window() {
+            const t = makeForm();
+            t.model.publish(scene.lists);
+            const lastDate = findChild(t.form, "analyticsCustomLastDate");
+            lastDate.openCalendar();
+            const picker = findChild(lastDate, "analyticsDatePicker");
+            tryVerify(() => picker.opened);
+            const overlay = picker.parent;
+            const inside = () => picker.x >= 0 && picker.y >= 0 && picker.x + picker.width <= overlay.width && picker.y + picker.height <= overlay.height;
+            verify(inside(), "open: " + picker.y + " + " + picker.height + " in " + overlay.height);
+            const win = overlay.Window.window;
+            const savedHeight = win.height;
+            // Shorter than the bottom of the calendar where it is now.
+            const shorter = Math.floor(picker.y + picker.height) - 40;
+            console.info("calendar", picker.x, picker.y, picker.width, picker.height, "window", win.width, win.height, "overlay", overlay.width, overlay.height, "shorter", shorter);
+            win.height = shorter;
+            tryCompare(overlay, "height", shorter);
+            console.info("calendar after", picker.x, picker.y, picker.width, picker.height, "overlay", overlay.width, overlay.height);
+            tryVerify(inside, 1000, "calendar outside the shorter window");
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !picker.visible);
+            win.height = savedHeight;
+            tryCompare(overlay, "height", savedHeight);
+        }
+
         // Owner 2026-12-09: the shortcuts in a box of their own inside the period box, with what
         // each one selects behind its "?".
         function test_shortcuts_box_inside_the_period_with_its_help() {
