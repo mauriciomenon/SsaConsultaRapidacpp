@@ -11,6 +11,18 @@ caminho do arquivo, quando so caem asserts) e a frase do dono. A guarda aceita o
 Limite conhecido: a guarda nao ve um teste afrouxado sem perder assert (um valor esperado trocado); isso continua na
 revisao do diff, que le primeiro as linhas removidas.
 
+Nota 2026-12-14 14h (o texto acima fica como registro): a ferramenta agora se chama `trava_remocao_testes`
+(`scripts/checks/trava_remocao_testes.py`, job `trava-remocao-testes`, hook `trava-remocao-testes` do pre-commit; ordem
+do dono). Desde a mesma data so conta a linha de aprovacao que a propria mudanca acrescenta aqui: uma linha antiga nao
+libera uma remocao nova, entao cada remocao tem a sua linha. Ela tambem roda como hook do Claude e bloqueia a edicao que
+tira teste ou assert antes de acontecer.
+
 ## Remocoes aprovadas
 
 (nenhuma desde 2026-12-14, quando a guarda entrou)
+
+- 2026-12-14 15h: `test_names` e os 40 asserts de `scripts/checks/test_guard.py`. Nao e teste apagado: e a propria
+  trava renomeada para `scripts/checks/trava_remocao_testes.py`; o nome antigo comeca com "test_" e por isso contava
+  como arquivo de teste do Python. Ordem do dono: as 13h56 escolheu a opcao "trava_remocao_testes" na pergunta "Nome"
+  (descricao: pasta, arquivo, job do CI, hook e AGENTS.md mudam de nome; a sessao do SSA renomeia no SSA), e as 14h58
+  escreveu "faça o commit imediatamente".

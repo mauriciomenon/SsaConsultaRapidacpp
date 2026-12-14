@@ -133,7 +133,8 @@ jobs:
   # Owner 2026-12-14: a fix never deletes an earlier test. Fails when a test (Catch2 TEST_CASE, QtTest slot, QML
   # test_ function) or an assert of a test file disappears without the owner's order written in
   # docs/development/approved-test-removals.md. A tool checks it, not an agent's memory.
-  test-guard:
+  # Named trava-remocao-testes since 2026-12-14 (owner), test-guard before.
+  trava-remocao-testes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -147,13 +148,13 @@ jobs:
           PUSH_BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          python3 scripts/checks/test_guard.py --self-test
+          python3 scripts/checks/trava_remocao_testes.py --self-test
           base="${PR_BASE_SHA:-${PUSH_BEFORE:-}}"
           if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
-            base="$(git merge-base origin/master HEAD)" || { echo "test_guard: no merge base with origin/master"; exit 1; }
+            base="$(git merge-base origin/master HEAD)" || { echo "trava_remocao_testes: no merge base with origin/master"; exit 1; }
           fi
           if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
-          python3 scripts/checks/test_guard.py --base "$base" --head HEAD
+          python3 scripts/checks/trava_remocao_testes.py --base "$base" --head HEAD
 
   linux:
     runs-on: ubuntu-24.04

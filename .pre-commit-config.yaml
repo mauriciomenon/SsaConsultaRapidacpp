@@ -12,10 +12,11 @@ repos:
   - repo: local
     hooks:
       # Owner 2026-12-14: a test or an assert never disappears without the owner's order
-      # (docs/development/approved-test-removals.md). The CI job test-guard runs the same check.
-      - id: test-guard
-        name: test-guard (no test or assert removed)
-        entry: uv run --script scripts/checks/test_guard.py --staged
+      # (docs/development/approved-test-removals.md). The CI job trava-remocao-testes runs the same check.
+      # Named trava_remocao_testes since 2026-12-14 (owner), test_guard before.
+      - id: trava-remocao-testes
+        name: trava-remocao-testes (no test or assert removed)
+        entry: uv run --script scripts/checks/trava_remocao_testes.py --staged
         language: system
         pass_filenames: false
         always_run: true
@@ -35,6 +36,9 @@ repos:
         language: system
         files: (CMakeLists\.txt|.*\.cmake)$
         exclude: ^build/
+        # Owner 2026-12-14: manual until the owner decides to format CMakeLists.txt (338 lines out of format); as a
+        # commit hook it would rewrite the whole file on the next commit that touches it.
+        stages: [manual]
 
       - id: shellcheck
         name: shellcheck (scripts)

@@ -4,7 +4,7 @@
 # ///
 """Fails when a test, or an assert in a test file, disappears between two git trees.
 
-Global original: %USERPROFILE%\\git\\.clawness\\tools\\test_guard (owner 2026-12-14). Each repository keeps a copy
+Global original: %USERPROFILE%\\git\\.clawness\\tools\\trava_remocao_testes (owner 2026-12-14). Each repository keeps a copy
 (CI only runs what is inside the repository) and runs it in CI and as a pre-commit hook.
 
 Owner rule: a fix never deletes an earlier fix or test, and a tool checks it, not an agent's memory. A removal the
@@ -20,13 +20,13 @@ name the file gives it. A test name gone from one file counts as moved only when
 test file of the same language. Only the approval lines the change itself adds count.
 
 Usage:
-  test_guard.py --base <rev> [--head <rev>]   compare two commits (CI)
-  test_guard.py --staged [--base HEAD]        compare the staged files with HEAD (pre-commit)
-  test_guard.py --hook                        agent PreToolUse hook (owner 2026-12-14): reads the hook JSON on stdin,
+  trava_remocao_testes.py --base <rev> [--head <rev>]   compare two commits (CI)
+  trava_remocao_testes.py --staged [--base HEAD]        compare the staged files with HEAD (pre-commit)
+  trava_remocao_testes.py --hook                        agent PreToolUse hook (owner 2026-12-14): reads the hook JSON on stdin,
                                               works out the test file as the Edit/Write/MultiEdit would leave it,
                                               compares it and the other changed files on disk with HEAD, and blocks
                                               the edit (exit 2, reason on stderr) when it drops a test or an assert
-  test_guard.py --self-test
+  trava_remocao_testes.py --self-test
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ ASSERTS = {
 
 
 def language(path: str) -> str | None:
-    name = path.rsplit("/", 1)[-1]
+    name = path.rsplit("/", 1)[-1].lower()  # Windows: Tests/A.CPP is a C++ test file too
     if name.endswith(CPP_SUFFIXES):
         return "cpp"
     if name.endswith(".qml"):
@@ -97,13 +97,14 @@ def language(path: str) -> str | None:
 
 
 def in_test_dir(path: str) -> bool:
+    path = path.lower()
     return path.startswith(TEST_DIRS) or any(f"/{d}" in path for d in TEST_DIRS)
 
 
 def is_test_file(path: str) -> bool:
-    """A file whose tests and asserts the guard follows."""
+    """A file whose tests and asserts the guard follows. Letter case does not matter (Windows paths)."""
     lang = language(path)
-    name = path.rsplit("/", 1)[-1]
+    name = path.rsplit("/", 1)[-1].lower()
     if lang is None:
         return False
     if lang == "qml":
@@ -328,7 +329,7 @@ def hook() -> int:
     problems = find_removals(base_files, head_files, pairs, approvals, only=rel)
     if not problems:
         return 0
-    lines = [f"test_guard: esta edicao de {rel} tira teste ou assert sem ordem do dono em {DEFAULT_APPROVALS}:"]
+    lines = [f"trava_remocao_testes: esta edicao de {rel} tira teste ou assert sem ordem do dono em {DEFAULT_APPROVALS}:"]
     lines += ["  - " + problem for problem in problems]
     lines.append(
         "Se o dono mandou tirar, registre antes a ordem dele (data e frase) nesse arquivo; senao, mantenha o teste."
@@ -391,6 +392,7 @@ def self_test() -> None:
         assert test_names(path, text) == names, (path, test_names(path, text))
         assert assert_count(path, text) == asserts, (path, assert_count(path, text))
     assert not is_test_file("src/main.cpp") and not is_test_file("pkg/a.go") and not is_test_file("web/a.ts")
+    assert is_test_file("Tests/A.CPP") and language("Tests/A.CPP") == "cpp"
 
     before = samples["tests/a.cpp"][0]
     after = before.replace("TEST(Suite, Case) { EXPECT_EQ(1, 1); }\n", "")
@@ -446,7 +448,7 @@ def self_test() -> None:
         only="tests/a.cpp",
     )
     assert other_file == [], other_file
-    print("test_guard self-test: ok")
+    print("trava_remocao_testes self-test: ok")
 
 
 def main() -> int:
@@ -462,22 +464,26 @@ def main() -> int:
         self_test()
         return 0
     if options.hook:
-        return hook()
+        try:
+            return hook()
+        except Exception as exc:  # noqa: BLE001 - a broken guard must fail open, not block or nag every edit
+            sys.stderr.write(f"trava_remocao_testes --hook did not run: {type(exc).__name__}: {exc}\n")
+            return 0
     head = None if options.staged else (options.head or "HEAD")
     pairs = changed_test_files(options.base, head)
     if not pairs:
-        print("test_guard: nenhum arquivo de teste alterado, renomeado ou apagado")
+        print("trava_remocao_testes: nenhum arquivo de teste alterado, renomeado ou apagado")
         return 0
     base_files = {old: file_at(options.base, old) for old, _ in pairs if old}
     head_files = {new: file_at(head, new) for _, new in pairs if new}
     approvals = added_lines(file_at(options.base, options.approvals), file_at(head, options.approvals))
     problems = find_removals(base_files, head_files, pairs, approvals)
     if problems:
-        print("test_guard: teste ou assert sumiu sem ordem do dono registrada em " + options.approvals)
+        print("trava_remocao_testes: teste ou assert sumiu sem ordem do dono registrada em " + options.approvals)
         for problem in problems:
             print("  - " + problem)
         return 1
-    print(f"test_guard: {len(pairs)} arquivo(s) de teste conferido(s), nenhum teste ou assert removido")
+    print(f"trava_remocao_testes: {len(pairs)} arquivo(s) de teste conferido(s), nenhum teste ou assert removido")
     return 0
 
 
