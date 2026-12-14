@@ -117,6 +117,14 @@ namespace ssa::infra::preferences {
         // The file as read: a key this version migrated or bounded differs from it, so the next
         // save writes the migrated value too.
         baseline_ = document.object();
+        // Owner 2026-12-13: except the themes of the user. The baseline holds only the themes
+        // read, so a save never takes out of the file one this version could not read (the
+        // load names it in the ignored keys); before, the next save deleted it.
+        if (baseline_.contains(QLatin1StringView{"user_themes"})) {
+            baseline_.insert(QLatin1StringView{"user_themes"},
+                             UserPreferencesJsonCodec{}.documentFromSnapshot(loaded).object().value(
+                                 QLatin1StringView{"user_themes"}));
+        }
         return loaded;
     }
 
