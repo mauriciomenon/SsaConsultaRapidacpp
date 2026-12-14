@@ -56,7 +56,8 @@ function Get-ConfiguredTestCount {
 function Get-SlowTestTimeout {
     param(
         [Parameter(Mandatory)] [int]$DefaultSeconds,
-        [Parameter(Mandatory)] $Load
+        [Parameter(Mandatory)] $Load,
+        [double]$SpeedFactor = 1.0
     )
     $batteryExtra = 1.5
     $lowMemoryPercent = 15
@@ -64,5 +65,21 @@ function Get-SlowTestTimeout {
     $factor = 1.0 + $Load.CpuLoadPercent / 100.0
     if ($Load.OnBattery) { $factor += $batteryExtra }
     if ($Load.FreeMemoryPercent -lt $lowMemoryPercent) { $factor += $lowMemoryExtra }
-    return [int][Math]::Ceiling($DefaultSeconds * $factor)
+    return [int][Math]::Ceiling($DefaultSeconds * [Math]::Max($factor, $SpeedFactor))
+}
+
+# Speed of this machine right now, measured, not guessed: the time of a short GUI test against its reference time.
+# Windows CI Debug measured 5.1, 6.2 and 8.4 s for it while help_about took 255 s, 324 s and over 400 s, so the
+# ratio follows the slow tests (a slow CI machine, battery, load). Never below 1.
+function Measure-HostSpeedFactor {
+    param([Parameter(Mandatory)] [string]$BuildDir)
+    $referenceTest = 'ssa_qml_workflow_progress_dialog_tests'
+    $referenceSeconds = 5.0
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $null = & ctest --test-dir $BuildDir -R "^$referenceTest$" 2>&1
+    $watch.Stop()
+    $factor = [Math]::Max(1.0, $watch.Elapsed.TotalSeconds / $referenceSeconds)
+    Write-Host ("Velocidade medida: {0} levou {1:N1} s (referencia {2:N1} s), fator {3:N2}" -f `
+        $referenceTest, $watch.Elapsed.TotalSeconds, $referenceSeconds, $factor)
+    return $factor
 }

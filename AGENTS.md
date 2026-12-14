@@ -202,7 +202,10 @@ Aplicar a TODO popup/dropdown do projeto:
   `analytics_charts`, `activity_analytics_window`, `workflow_progress_dialog`, `frozen_search`) nao tem `TIMEOUT`
   fixo: rodar a suite com `scripts\lazy_scripts\test-windows.ps1`, que mede energia (bateria), CPU e memoria e passa
   `ctest --timeout`; sem ele vale `SSA_SLOW_TEST_TIMEOUT` (400 s, `CMakeLists.txt`). Nunca subir timeout como
-  correcao. Build, pacote e testes avisam quando a maquina esta na bateria (`scripts/lib/host_load.ps1`).
+  correcao. Build, pacote e testes avisam quando a maquina esta na bateria (`scripts/lib/host_load.ps1`). O runner
+  tambem mede a velocidade real rodando antes um teste curto de referencia (`workflow_progress_dialog`, 5 s) e
+  multiplica o padrao pela razao; o CI do Windows usa o mesmo runner (no CI o `help_about` variou 255, 324 e mais de
+  400 s entre rodadas, e o teste curto 5,1, 6,2 e 8,4 s).
 - (Dono 2026-12-14) Teste ou assert removido falha no CI (job `test-guard`, `scripts/checks/test_guard.py`) e no hook
   `test-guard` do pre-commit, a menos que a ordem do dono esteja em `docs/development/approved-test-removals.md`.
 - (Dono 2026-11-30, auditoria externa) Teste de perfil limpo, do app ou do pacote, passa

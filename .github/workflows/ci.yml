@@ -347,8 +347,11 @@ jobs:
       # -T Test keeps each test's exit code in Testing/<tag>/Test.xml for the next step.
       # It needs --test-dir: with --preset, ctest -T Test searches the source tree and
       # finds no tests.
+      # Owner 2026-12-14: the slow GUI tests take their limit from the measured speed of this runner (it varied
+      # 1.65 times between runs: help_about 255 s, 324 s and over 400 s), through the same script used locally.
       - name: Test
-        run: ctest --test-dir build/Windows/native/dev --output-on-failure -T Test
+        shell: pwsh
+        run: ./scripts/lazy_scripts/test-windows.ps1 -BuildDir build/Windows/native/dev -CtestExtraArgs @('-T', 'Test')
       # Failed QML tests on this runner printed nothing through ctest and passed on rerun.
       # Show the exit code ctest saw, then rerun each one with a QtTest file log.
       - name: Diagnose failed tests
