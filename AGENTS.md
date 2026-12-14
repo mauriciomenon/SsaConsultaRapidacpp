@@ -155,7 +155,9 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 - Const/imutavel por default.
 - (Dono 2026-12-14) Valor fixo (numero, limite, tempo, tamanho, lista de codigos) vai numa constante com nome no
   comeco da funcao ou do arquivo, nunca solto no meio do codigo. Codigo repetido e conferido por ferramenta
-  (`jscpd`), nao so por leitura; ver P166 do `RECOVERY_BACKLOG.md`.
+  (`jscpd`), nao so por leitura; ver P166 do `RECOVERY_BACKLOG.md`. Ferramentas instaladas no Windows do dono, com
+  versao, caminho de cada copia e como chamar outra versao: `%USERPROFILE%\FERRAMENTAS.md` (citado no AGENTS.md
+  global, regra "Qualidade de codigo" de 2026-12-14).
 
 ## Regras de tela do dono (2026-12-09)
 
