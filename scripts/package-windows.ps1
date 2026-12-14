@@ -337,17 +337,21 @@ if ($LASTEXITCODE -ne 0) {
     throw "SQLite FTS5 trigram support is required. Install sqlite3[fts5] for the target vcpkg triplet."
 }
 if (-not $SkipTests) {
-    # The slow GUI tests take their limit from the machine state (scripts/lib/host_load.ps1).
+    # The slow GUI tests take their limit from the machine state (scripts/lib/host_load.ps1). A build without
+    # DartConfiguration.tcl has no tests configured, and --no-tests=error below fails it without --timeout.
     $load = Get-HostLoad
     Write-HostLoadWarning -Load $load
-    $dartTimeout = Select-String -Path (Join-Path $buildDir 'DartConfiguration.tcl') -Pattern '^TimeOut:\s*(\d+)' |
-        Select-Object -First 1
-    if (-not $dartTimeout) {
-        throw "TimeOut missing from $buildDir\DartConfiguration.tcl."
+    $ctestArgs = @('--test-dir', $buildDir, '--output-on-failure', '--no-tests=error')
+    $dartConfig = Join-Path $buildDir 'DartConfiguration.tcl'
+    if (Test-Path -LiteralPath $dartConfig) {
+        $dartTimeout = Select-String -LiteralPath $dartConfig -Pattern '^TimeOut:\s*(\d+)' | Select-Object -First 1
+        if (-not $dartTimeout) {
+            throw "TimeOut missing from $dartConfig."
+        }
+        $ctestArgs += @('--timeout', (Get-SlowTestTimeout -DefaultSeconds ([int]$dartTimeout.Matches[0].Groups[1].Value) -Load $load))
     }
-    $slowTestTimeout = Get-SlowTestTimeout -DefaultSeconds ([int]$dartTimeout.Matches[0].Groups[1].Value) -Load $load
     # An empty suite (tests disabled or a wrong folder) is a failure, never a pass.
-    ctest --test-dir $buildDir --output-on-failure --no-tests=error --timeout $slowTestTimeout
+    ctest @ctestArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Windows tests failed with exit code $LASTEXITCODE."
     }
