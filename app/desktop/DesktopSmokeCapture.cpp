@@ -27,6 +27,7 @@ namespace ssa::app::desktop {
         constexpr int smokeCaptureFailureExitCode = 2;
         constexpr int smokeCaptureTimeoutMs = 12000;
         constexpr int defaultScreenshotDelayMs = 900;
+        constexpr int smokeWindowSizeReapplyLimit = 3;
 
         struct DesktopSmokeCaptureOptions {
             QString screenshotPath;
@@ -85,6 +86,36 @@ namespace ssa::app::desktop {
                    options.windowWidth >= 0 && options.windowHeight >= 0 && requestedWindows <= 1;
         }
 
+        // A real Windows window can take back its QML size after the smoke size was set
+        // (2026-12-14, packaged app: 6 of 9 captures asked at 1366x768, 1180x760 and 1500x900 came
+        // out at 1580x940). Set the requested size again when the window changes it, a bounded
+        // number of times; offscreen the first set already holds.
+        void keepRequestedSize(QQuickWindow& window, const DesktopSmokeCaptureOptions& options) {
+            const auto reapplied = std::make_shared<int>(0);
+            const QPointer<QQuickWindow> guardedWindow{&window};
+            const auto reapply = [guardedWindow, options, reapplied] {
+                if (guardedWindow.isNull() || *reapplied >= smokeWindowSizeReapplyLimit) {
+                    return;
+                }
+                const bool wrongWidth =
+                    options.windowWidth > 0 && guardedWindow->width() != options.windowWidth;
+                const bool wrongHeight =
+                    options.windowHeight > 0 && guardedWindow->height() != options.windowHeight;
+                if (!wrongWidth && !wrongHeight) {
+                    return;
+                }
+                ++*reapplied;
+                if (wrongWidth) {
+                    guardedWindow->setWidth(options.windowWidth);
+                }
+                if (wrongHeight) {
+                    guardedWindow->setHeight(options.windowHeight);
+                }
+            };
+            QObject::connect(&window, &QWindow::widthChanged, &window, reapply);
+            QObject::connect(&window, &QWindow::heightChanged, &window, reapply);
+        }
+
         void prepareCapture(QQmlApplicationEngine& engine,
                             const DesktopSmokeCaptureOptions& options,
                             const QPointer<DesktopSmokeController>& controller,
@@ -111,6 +142,9 @@ namespace ssa::app::desktop {
             }
             if (options.windowHeight > 0) {
                 rootWindow->setHeight(options.windowHeight);
+            }
+            if (options.windowWidth > 0 || options.windowHeight > 0) {
+                keepRequestedSize(*rootWindow, options);
             }
             if (options.probeLayout) {
                 if ((options.windowWidth > 0 && rootWindow->width() != options.windowWidth) ||
@@ -207,11 +241,24 @@ namespace ssa::app::desktop {
             }
             const DesktopSmokeCaptureTarget target = targetForRequest(
                 options.openPreferences, options.openAdvancedFilters, options.openDetailsWindow);
+            // A requested size that did not hold fails the capture instead of saving a picture of
+            // the wrong size (external review 2026-12-14).
+            const QPointer<QQuickWindow> guardedRoot{rootWindow};
             QTimer::singleShot(
                 options.screenshotDelayMs, guardedEngine,
-                [guardedEngine, screenshotPath = options.screenshotPath, target, completion] {
-                    DesktopSmokeWindowWaiter::capture(*guardedEngine, screenshotPath, target,
-                                                      completion);
+                [guardedEngine, guardedRoot, options, target, completion] {
+                    if (!guardedRoot.isNull() &&
+                        ((options.windowWidth > 0 && guardedRoot->width() != options.windowWidth) ||
+                         (options.windowHeight > 0 &&
+                          guardedRoot->height() != options.windowHeight))) {
+                        qWarning().noquote() << "Smoke capture: window is" << guardedRoot->width()
+                                             << "x" << guardedRoot->height() << "instead of"
+                                             << options.windowWidth << "x" << options.windowHeight;
+                        completion(smokeCaptureFailureExitCode);
+                        return;
+                    }
+                    DesktopSmokeWindowWaiter::capture(*guardedEngine, options.screenshotPath,
+                                                      target, completion);
                 });
         }
 
