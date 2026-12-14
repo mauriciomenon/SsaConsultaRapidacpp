@@ -11,6 +11,15 @@
 repos:
   - repo: local
     hooks:
+      # Owner 2026-12-14: a test or an assert never disappears without the owner's order
+      # (docs/development/approved-test-removals.md). The CI job test-guard runs the same check.
+      - id: test-guard
+        name: test-guard (no test or assert removed)
+        entry: uv run --script scripts/checks/test_guard.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+
       - id: clang-format
         name: clang-format (C++)
         description: Format C/C++ sources; formatting changes block the commit.

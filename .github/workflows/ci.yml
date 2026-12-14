@@ -130,6 +130,26 @@ jobs:
           path: dist/macos/arm64/*-macos-arm64-*.zip
           if-no-files-found: error
 
+  # Owner 2026-12-14: a fix never deletes an earlier test. Fails when a test (Catch2 TEST_CASE, QtTest slot, QML
+  # test_ function) or an assert of a test file disappears without the owner's order written in
+  # docs/development/approved-test-removals.md. A tool checks it, not an agent's memory.
+  test-guard:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: No test or assert removed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          python3 scripts/checks/test_guard.py --self-test
+          base="${PR_BASE_SHA:-$(git merge-base origin/master HEAD)}"
+          python3 scripts/checks/test_guard.py --base "$base" --head HEAD
+
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
