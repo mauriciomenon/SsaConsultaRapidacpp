@@ -1223,7 +1223,48 @@ TEST_CASE("json preferences keep the user themes and leave out the invalid ones"
     REQUIRE(loaded.userThemes.at("Claro meu").base == "paper");
     REQUIRE(loaded.userThemes.at("Claro meu").colors ==
             std::map<std::string, std::string>{{"window", "#AABBCC"}});
-    REQUIRE(loaded.ignoredKeys.empty());
+    // Owner 2026-12-13 ("nao valida deixa dar merda e depois apaga"): each theme left out,
+    // whole or in part, is named, so the user is told (was: no key named).
+    REQUIRE(loaded.ignoredKeys ==
+            std::vector<std::string>{"user_themes.Claro meu", "user_themes.Outro",
+                                     "user_themes.Sistema", "user_themes.catppuccin"});
+}
+
+// Owner 2026-12-13: a theme of the user this version cannot read stays in the file when another
+// preference or another theme is saved; before, the next save deleted it.
+TEST_CASE("json preferences keep in the file the user themes they cannot read") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    writeObject(
+        path,
+        QJsonObject{
+            {"schema_version", 14},
+            {"user_themes",
+             QJsonObject{{"catppuccin", QJsonObject{{"base", "nord"}, {"colors", QJsonObject{}}}},
+                         {"Meu", QJsonObject{{"base", "paper"},
+                                             {"colors", QJsonObject{{"window", "#AABBCC"}}}}}}}});
+    auto loaded = store.load();
+    REQUIRE(loaded.userThemes.size() == 1);
+    REQUIRE(loaded.ignoredKeys == std::vector<std::string>{"user_themes.catppuccin"});
+
+    loaded.theme = "nord";
+    loaded.userThemes["Novo"] = {"nord", {{"accent", "#112233"}}};
+    store.save(loaded);
+    const auto themes =
+        QJsonDocument::fromJson(readBytes(path)).object().value("user_themes").toObject();
+    REQUIRE(themes.value("catppuccin").toObject().value("base").toString() == "nord");
+    REQUIRE(themes.contains("Meu"));
+    REQUIRE(themes.contains("Novo"));
+    // The theme the user deletes still leaves the file.
+    loaded.userThemes.erase("Novo");
+    store.save(loaded);
+    const auto after =
+        QJsonDocument::fromJson(readBytes(path)).object().value("user_themes").toObject();
+    REQUIRE(after.contains("catppuccin"));
+    REQUIRE(after.contains("Meu"));
+    REQUIRE_FALSE(after.contains("Novo"));
 }
 
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {

@@ -20,7 +20,7 @@
 - Em andamento: o `ssa_qml_frozen_search_tests` passou do limite de 180 s pelo `ctest` em duas
   rodadas; rodado direto passa 16 de 16 em 83 a 97 s, e pelo `ctest` ja levava 139 a 158 s antes.
   Proximo: decidir se e lentidao ou travamento, suite completa, commits por tema, checagens de
-  publicacao, push, `ci` do branch por `workflow_dispatch` (Linux e macOS). [22h05] Decidido: lentidao com a maquina carregada, nao trava (117,10 s pelo `ctest` sozinho; 16 de 16 direto); registrado no P98.
+  publicacao, push, `ci` do branch por `workflow_dispatch` (Linux e macOS). [22h05] Decidido: lentidao com a maquina carregada, nao trava (117,10 s pelo `ctest` sozinho; 16 de 16 direto); registrado no P98. [22h53] Commits `2dd7f2dc`, `cc79801e`, `595f2414`, `478d900d` publicados; `ci` do branch (run 49190642582) verde nos 5 jobs. Depois: tema do usuario que a versao nao le passou a ser avisado e mantido no arquivo (P163 (4), ordem do dono). Proximo: PR para o `master`, merge se nao houver comentario de revisao (comentario vai para a lista de verificar), depois branch novo do `master`.
 - Espera o dono: P163 (4), tema do usuario invalido apagado do arquivo sem aviso (teste existente
   fixa o comportamento), e o resto da fila do `RECOVERY_BACKLOG.md`.
 

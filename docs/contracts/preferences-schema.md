@@ -184,7 +184,7 @@ Current fields:
   `saved_filters` drops an entry without a name). `theme` may name one of these themes. Like
   `saved_filters`, no section holds the key: a restore, an import or "Descartar" never removes a
   theme, and "Salvar" in the colors box writes it at once, also while Preferencias is open (the
-  other options there still wait for "Aplicar"). Two windows merge the object by theme name.
+  other options there still wait for "Aplicar"). Two windows merge the object by theme name. [2026-12-13, owner: "porque e invalido se o usuario usa o programa? ... nao valida deixa dar merda e depois apaga"; replaces the Claude choice above, kept as written] A theme left out on reading, whole or in part (another type included), is named in the ignored keys as `user_themes.<name>`, so the startup notice tells the user, and it stays in the file: the store keeps only the themes read in its baseline (`JsonUserPreferencesStore::load`), so no save takes the others out (before, the next save deleted them). Saving through the program already refuses each rule above (`UiSettingsViewModel::saveUserTheme`); a theme it saved can still be left out after an update (a new theme of the program with its name, a base or a palette key taken out) or when two windows merge past 50 themes. Tests: `JsonPreferencesStoreTests.cpp`, "json preferences keep the user themes and leave out the invalid ones" and "json preferences keep in the file the user themes they cannot read".
 - `sam_refresh`: optional object with the local SAM REST refresh settings:
   - `scrap_report_root`: local path to the `scrap_report` project.
   - `ca_file`: local path to the CA certificate file.

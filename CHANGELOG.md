@@ -14,6 +14,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Registro: quando a busca geral volta do indice para a busca simples, cada motivo novo vai para o
   log (antes so o primeiro da sessao); a trava de escrita do banco registra quando nao consegue
   resolver o caminho do arquivo.
+- Temas do usuario: um tema que esta versao nao consegue ler (por exemplo, um tema novo do programa
+  com o mesmo nome, ou mais de 50 temas depois de duas janelas salvarem) nao some mais do arquivo
+  de preferencias no proximo salvamento, e o aviso de inicio diz qual tema ficou de fora.
 
 ## 0.9.110 - 2026-12-11 (tag `v0.9.110`; notas em `docs/release-notes-v0.9.110.md`)
 
