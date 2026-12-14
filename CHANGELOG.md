@@ -17,6 +17,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Temas do usuario: um tema que esta versao nao consegue ler (por exemplo, um tema novo do programa
   com o mesmo nome, ou mais de 50 temas depois de duas janelas salvarem) nao some mais do arquivo
   de preferencias no proximo salvamento, e o aviso de inicio diz qual tema ficou de fora.
+- Temas do usuario: editar um tema lido so em parte nao apaga mais do arquivo as cores que esta
+  versao nao le; "Recuperar de arquivo" com um tema nao lido aplica o resto do arquivo e diz qual
+  tema ficou de fora.
+- O calendario das Analises se reposiciona quando a janela muda de tamanho com ele aberto.
 
 ## 0.9.110 - 2026-12-11 (tag `v0.9.110`; notas em `docs/release-notes-v0.9.110.md`)
 
