@@ -781,6 +781,17 @@ install(FILES THIRD_PARTY_NOTICES.md third_party/tinted-themes/LICENSE
 
 if(SSA_BUILD_TESTS)
   enable_testing()
+  # Owner 2026-12-14: the slow GUI tests (help_about, advanced_popup, activity_analytics, analytics_charts,
+  # activity_analytics_window, workflow_progress_dialog, frozen_search) have no fixed TIMEOUT. The test runner
+  # (scripts/lazy_scripts/test-windows.ps1) passes ctest --timeout from the power source and the load; without it
+  # ctest uses this default: the slowest Debug run measured (help_about, 255 s on Windows CI) with a 1.5 margin.
+  # Every other test keeps its own TIMEOUT.
+  set(SSA_SLOW_TEST_TIMEOUT
+      400
+      CACHE STRING "Default time limit in seconds of the slow GUI tests when ctest gets no --timeout")
+  set(DART_TESTING_TIMEOUT
+      ${SSA_SLOW_TEST_TIMEOUT}
+      CACHE STRING "Default ctest timeout, from SSA_SLOW_TEST_TIMEOUT" FORCE)
   include(CTest)
   include(Catch)
   if(WIN32)
@@ -1029,7 +1040,7 @@ if(SSA_BUILD_TESTS)
   target_link_libraries(ssa_qml_frozen_search_tests PRIVATE ssa_presentation ssa_query
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
   add_test(NAME ssa_qml_frozen_search_tests COMMAND ssa_qml_frozen_search_tests)
-  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 180
+  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search"
     RUN_SERIAL TRUE ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   add_executable(ssa_qt_presentation_tests
                  tests/smoke/PresentationSmokeTest.cpp)
@@ -1246,8 +1257,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_advanced_popup_tests
     PROPERTIES LABELS
                "qml"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1264,8 +1273,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_activity_analytics_tests
     PROPERTIES LABELS
                "qml;analytics"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1287,8 +1294,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_analytics_charts_tests
     PROPERTIES LABELS
                "qml;analytics"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1317,8 +1322,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_activity_analytics_window_tests
     PROPERTIES LABELS
                "qml;analytics"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1335,8 +1338,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_workflow_progress_dialog_tests
     PROPERTIES LABELS
                "qml"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1381,8 +1382,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_help_about_tests
     PROPERTIES LABELS
                "qml"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT

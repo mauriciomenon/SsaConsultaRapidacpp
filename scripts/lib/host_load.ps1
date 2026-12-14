@@ -1,0 +1,45 @@
+# Power source and load of this Windows host, read before builds, packages and test runs.
+# Owner 2026-12-14: on battery the machine is far slower (a GUI test went from about 200 s to past 540 s), and the
+# owner wants to see it at once; the slow tests get their time limit from this state, never from a guessed constant.
+# Dot-sourced by build-windows.ps1, package-windows.ps1 and lazy_scripts\test-windows.ps1.
+
+function Get-HostLoad {
+    # root/WMI BatteryStatus reports PowerOnline per battery; a desktop has none and is always on AC.
+    $battery = Get-CimInstance -Namespace root/WMI -ClassName BatteryStatus -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    $charge = Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
+    $cpu = (Get-CimInstance -ClassName Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
+    $os = Get-CimInstance -ClassName Win32_OperatingSystem
+    [pscustomobject]@{
+        OnBattery         = $null -ne $battery -and -not $battery.PowerOnline
+        ChargePercent     = if ($null -ne $charge) { [int]$charge.EstimatedChargeRemaining } else { $null }
+        CpuLoadPercent    = [int]$cpu
+        FreeMemoryPercent = [int](100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize)
+    }
+}
+
+function Write-HostLoadWarning {
+    param([Parameter(Mandatory)] $Load)
+    if ($Load.OnBattery) {
+        Write-Warning ("NA BATERIA ({0}%): build, testes e pacote ficam bem mais lentos. Ligue o carregador antes de medir tempo." -f $Load.ChargePercent)
+    }
+    Write-Host ("Maquina: energia {0}, CPU {1}%, memoria livre {2}%" -f `
+        $(if ($Load.OnBattery) { 'bateria' } else { 'tomada' }), $Load.CpuLoadPercent, $Load.FreeMemoryPercent)
+}
+
+# Time limit of the slow GUI tests: the default CMake wrote (SSA_SLOW_TEST_TIMEOUT, the slowest measured Debug run
+# with a 1.5 margin) scaled by the load. Battery adds 1.5 (measured: about 2.5 times slower), busy CPU up to 1,
+# low memory 0.5.
+function Get-SlowTestTimeout {
+    param(
+        [Parameter(Mandatory)] [int]$DefaultSeconds,
+        [Parameter(Mandatory)] $Load
+    )
+    $batteryExtra = 1.5
+    $lowMemoryPercent = 15
+    $lowMemoryExtra = 0.5
+    $factor = 1.0 + $Load.CpuLoadPercent / 100.0
+    if ($Load.OnBattery) { $factor += $batteryExtra }
+    if ($Load.FreeMemoryPercent -lt $lowMemoryPercent) { $factor += $lowMemoryExtra }
+    return [int][Math]::Ceiling($DefaultSeconds * $factor)
+}

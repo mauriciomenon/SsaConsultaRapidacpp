@@ -31,6 +31,9 @@ if ($ReuseBuild -and
     throw "ReuseBuild is internal. Use scripts\lazy_scripts\build-windows.ps1."
 }
 . (Join-Path $scriptDir "lib\windows_build_layout.ps1")
+. (Join-Path $scriptDir "lib\host_load.ps1")
+# Owner 2026-12-14: say at once when the machine is on battery (builds and tests are far slower).
+Write-HostLoadWarning -Load (Get-HostLoad)
 $configureScript = Join-Path $repoRoot "tools\configure-dev.ps1"
 $preset = if ($Preset) { $Preset } else { "dev" }
 $layout = Resolve-WindowsBuildLayout -RepoRoot $repoRoot -Preset $preset -Arch $Arch `
