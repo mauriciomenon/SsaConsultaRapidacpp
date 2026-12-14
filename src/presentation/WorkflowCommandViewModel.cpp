@@ -337,8 +337,9 @@ namespace ssa::presentation {
         }
         runInBackground(
             *this, "Workflow report save failed:",
-            [writer = textWriter_, path = qt::toFileSystemPath(file.toLocalFile()),
-             utf8 = text.toUtf8()] {
+            // The UTF-8 copy is made in the worker: a long report never encodes on the GUI thread.
+            [writer = textWriter_, path = qt::toFileSystemPath(file.toLocalFile()), text] {
+                const auto utf8 = text.toUtf8();
                 return writer->writeText(
                     path,
                     std::string_view{utf8.constData(), static_cast<std::size_t>(utf8.size())});
