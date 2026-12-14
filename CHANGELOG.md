@@ -4,6 +4,17 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Linux e macOS: na analise personalizada a linha das semanas ISO fica numa linha so, e o topo da
+  aba Detalhes das Preferencias cabe na janela de 800 px com as letras do Linux (dois testes
+  falhavam no CI do Linux e do macOS desde a 0.9.110). No Windows a tela nao muda.
+- Os menus "Filtros", "Mais filtros salvos" e o do cabecalho da tabela abrem presos a janela, e o
+  calendario das Analises nunca fica mais alto que a janela.
+- Registro: quando a busca geral volta do indice para a busca simples, cada motivo novo vai para o
+  log (antes so o primeiro da sessao); a trava de escrita do banco registra quando nao consegue
+  resolver o caminho do arquivo.
+
 ## 0.9.110 - 2026-12-11 (tag `v0.9.110`; notas em `docs/release-notes-v0.9.110.md`)
 
 ### Alterado

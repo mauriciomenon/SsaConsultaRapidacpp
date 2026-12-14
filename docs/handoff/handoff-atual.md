@@ -1,5 +1,29 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-13 21h45 (acrescentado; este arquivo estava parado desde 2026-12-04 16h46)
+- Desde 2026-12-04: releases publicadas `v0.9.108` (`a83884c1`, PR 15 `interface-relatorios`),
+  `v0.9.109` (`724eefd4`, PR 17 `pos-pr15`) e `v0.9.110` (`ec97b59f`, `pos-pr17` em `180977fd`). O
+  status de cada sessao esta no `ROUND_STATUS.md` (secoes por data, a do topo vale); a fila e o
+  `RECOVERY_BACKLOG.md` ("Lista integrada" de 2026-12-13 e a tabela "Fila aberta").
+- Branch atual `pos-v0.9.110` (versao `0.9.111`), sem PR. Commits: `3baca979` (versao), `7e56f0a9`
+  (docs da 0.9.110), `61212354` (organizacao dos docs da auditoria de 2026-12-11), publicados no
+  GitHub e no GitLab.
+- CI: o `ci` do push da 0.9.110 no `master` (run 48768143460) ficou vermelho no Linux e no macOS em
+  `ssa_qml_activity_analytics_window_tests` e `ssa_qml_help_about_tests` (texto que nao cabia com as
+  letras DejaVu). Corrigido no working tree deste branch, reproduzido no Windows com as fontes
+  DejaVu do WSL; as capturas do Windows nao mudaram (hash).
+- Revisao de regras, modulos e estrutura de 2026-12-13 (pi, omp, Codex, OpenCode; achados
+  conferidos no arquivo:linha): corrigidos no working tree e abertos registrados no P163 do
+  `RECOVERY_BACKLOG.md`. A presentation nao grava mais arquivo: porta `ports/ITextFileWriter.h`,
+  implementacao `src/infra/export/AtomicTextFileWriter.h` (nota em `AGENTS.md`, "Separacao
+  Obrigatoria"). O diff foi revisado por Codex e omp; os achados procedentes foram corrigidos.
+- Em andamento: o `ssa_qml_frozen_search_tests` passou do limite de 180 s pelo `ctest` em duas
+  rodadas; rodado direto passa 16 de 16 em 83 a 97 s, e pelo `ctest` ja levava 139 a 158 s antes.
+  Proximo: decidir se e lentidao ou travamento, suite completa, commits por tema, checagens de
+  publicacao, push, `ci` do branch por `workflow_dispatch` (Linux e macOS). [22h05] Decidido: lentidao com a maquina carregada, nao trava (117,10 s pelo `ctest` sozinho; 16 de 16 direto); registrado no P98.
+- Espera o dono: P163 (4), tema do usuario invalido apagado do arquivo sem aviso (teste existente
+  fixa o comportamento), e o resto da fila do `RECOVERY_BACKLOG.md`.
+
 ## ESTADO 2026-12-04 16h46 (acrescentado; onda 3 lote 2 commitado, ver ROUND_STATUS 16h46)
 - P148 o1/o2/o5/o7/o8/o9/o10, limiares dos indicadores, data do SAM sem UTC, motivos de manter na
   thread da tela anotados, documento `docs/architecture/program-structure.md` + `.drawio`.

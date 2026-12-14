@@ -22,7 +22,7 @@
   de linha para `gui-behavior.md`, `ROUND_STATUS.md`, `preferences-schema.md` e
   `RECOVERY_BACKLOG.md` foram atualizados. Cada ponteiro foi achado pelo texto que ele citava no
   commit que o escreveu (`git blame`), e o numero antigo ficou ao lado como "was :N".
-- A fila do dono continua a mesma: P158 (k), P160 e P161 (antes "acentos da janela principal").
+- A fila do dono continua a mesma: P158 (k), P160 e P161 (antes "acentos da janela principal"). [2026-12-13 21h, em uma linha para nao deslocar os ponteiros de linha que os docs fazem para este arquivo] CI: o `ci` do push da 0.9.110 no `master` (run 48768143460) falhou no Linux e no macOS em `ssa_qml_activity_analytics_window_tests` e `ssa_qml_help_about_tests` (texto que nao cabia com as letras DejaVu); corrigido neste branch e reproduzido no Windows com as fontes DejaVu do WSL; as capturas do Windows ficaram identicas (hash). Revisao de regras com pi, omp, Codex e OpenCode: corrigidos e abertos no P163 do `RECOVERY_BACKLOG.md`; o `ci` do branch roda por `workflow_dispatch`.
 
 ## Branch `pos-v0.9.110` - 2026-12-11 07h56 (PARA CONTINUAR) - ANTERIOR (a fila continua a mesma; vale a secao do topo)
 
