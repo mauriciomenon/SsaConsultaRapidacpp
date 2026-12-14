@@ -219,7 +219,9 @@ Aplicar a TODO popup/dropdown do projeto:
   Nota 2026-12-14 14h (texto acima fica como registro): o dono renomeou a ferramenta para `trava_remocao_testes`
   (arquivo `scripts/checks/trava_remocao_testes.py`, job `trava-remocao-testes`, hook `trava-remocao-testes` do
   pre-commit). Desde 2026-12-14 o pre-commit esta instalado neste clone (`.git/hooks/pre-commit`, chamado pelo hook
-  global de `core.hooksPath`); antes nenhum hook do `.pre-commit-config.yaml` rodava sozinho aqui.
+  global de `core.hooksPath`); antes nenhum hook do `.pre-commit-config.yaml` rodava sozinho aqui. Nota 15h15: o
+  cppcheck roda em todo commit (era manual) e o hook `jscpd` barra copia nova de codigo contra o HEAD
+  (`--changed`, baseline em `.git/jscpd-baseline.json`); o cmake-format continua manual.
 - (Dono 2026-11-30, auditoria externa) Teste de perfil limpo, do app ou do pacote, passa
   `--project-root`, `--db` e `--config-dir` numa pasta temporaria. Trocar so o HOME nao isola:
   no Windows `QDir::home()` segue o perfil (USERPROFILE), e `StartupOptions` sobe as pastas do

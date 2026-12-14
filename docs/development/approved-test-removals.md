@@ -25,4 +25,4 @@ tira teste ou assert antes de acontecer.
   trava renomeada para `scripts/checks/trava_remocao_testes.py`; o nome antigo comeca com "test_" e por isso contava
   como arquivo de teste do Python. Ordem do dono: as 13h56 escolheu a opcao "trava_remocao_testes" na pergunta "Nome"
   (descricao: pasta, arquivo, job do CI, hook e AGENTS.md mudam de nome; a sessao do SSA renomeia no SSA), e as 14h58
-  escreveu "faça o commit imediatamente".
+  escreveu "faça o commit imediatamente". Logo depois, por volta das 15h, confirmou: "aprovo renomear test_guard para trava_remocao_testes".
