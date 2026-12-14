@@ -665,6 +665,18 @@ Item {
         onAboutToShow: picker.applyGeometry()
         onOpened: picker.applyGeometry()
 
+        // The window can change size with the calendar open (PR #18 review): resolve again.
+        Connections {
+            target: picker.parent
+            enabled: picker.opened
+            function onWidthChanged() {
+                picker.applyGeometry();
+            }
+            function onHeightChanged() {
+                picker.applyGeometry();
+            }
+        }
+
         function stepMonth(step) {
             const first = new Date(picker.shownYear, picker.shownMonth + step, 1);
             picker.shownYear = first.getFullYear();

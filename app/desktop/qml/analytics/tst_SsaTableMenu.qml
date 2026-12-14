@@ -174,6 +174,23 @@ Item {
             tryCompare(menu, "visible", false);
         }
 
+        // PR #18 review: the column menu opened at the right end of a header ends inside the
+        // window.
+        function test_header_menu_stays_inside_the_window() {
+            const cell = findChild(tabbedTable, "ssaHeaderCell_descricao");
+            verify(cell !== null);
+            const menu = cell.contextMenuForSmoke;
+            verify(menu !== null);
+            mouseClick(cell, cell.width - 12, cell.height / 2, Qt.RightButton);
+            tryVerify(() => menu.opened);
+            const overlay = menu.parent;
+            const r = menu.background.mapToItem(overlay, 0, 0, menu.background.width, menu.background.height);
+            console.info("header menu at", r.x, r.y, r.width, r.height, "in", overlay.width, overlay.height);
+            verify(r.x >= 0 && r.y >= 0 && r.x + r.width <= overlay.width && r.y + r.height <= overlay.height);
+            menu.close();
+            tryCompare(menu, "visible", false);
+        }
+
         function test_cell_label_property_is_gone() {
             verify(tabbedTable.contextCellLabel === undefined);
         }

@@ -261,6 +261,7 @@ Item {
 
                     Menu {
                         id: savedFilterOverflowMenu
+                        objectName: "savedFilterOverflowMenu"
 
                         Repeater {
                             model: savedFilterOverflowMenu.visible ? root.preferenceFlow.savedFilters : []
