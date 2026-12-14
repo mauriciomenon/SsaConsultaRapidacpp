@@ -8,8 +8,11 @@
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
+#include <functional>
 #include <mutex>
+#include <set>
 #include <stop_token>
+#include <string>
 #include <string_view>
 #include <thread>
 
@@ -43,7 +46,8 @@ namespace ssa::infra::sqlite {
         std::condition_variable_any wake_;
         bool pending_{false};
         bool running_{false};
-        bool fallbackLogged_{false};
+        // The reasons logged since the index last served a search.
+        std::set<std::string, std::less<>> loggedFallbackReasons_;
         std::chrono::steady_clock::time_point retryAfter_{};
         std::jthread worker_;
     };
