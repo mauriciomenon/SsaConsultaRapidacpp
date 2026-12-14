@@ -781,17 +781,32 @@ install(FILES THIRD_PARTY_NOTICES.md third_party/tinted-themes/LICENSE
 
 if(SSA_BUILD_TESTS)
   enable_testing()
-  # Owner 2026-12-14: the slow GUI tests (help_about, advanced_popup, activity_analytics, analytics_charts,
-  # activity_analytics_window, workflow_progress_dialog, frozen_search) have no fixed TIMEOUT. The test runner
-  # (scripts/lazy_scripts/test-windows.ps1) passes ctest --timeout from the power source and the load; without it
-  # ctest uses this default: the slowest Debug run measured (help_about, 255 s on Windows CI) with a 1.5 margin.
-  # Every other test keeps its own TIMEOUT.
-  set(SSA_SLOW_TEST_TIMEOUT
-      400
-      CACHE STRING "Default time limit in seconds of the slow GUI tests when ctest gets no --timeout")
-  set(DART_TESTING_TIMEOUT
-      ${SSA_SLOW_TEST_TIMEOUT}
-      CACHE STRING "Default ctest timeout, from SSA_SLOW_TEST_TIMEOUT" FORCE)
+  # Owner 2026-12-14: the seven slow GUI tests have no fixed TIMEOUT. Each has a
+  # base in seconds at speed factor 1, and ctest multiplies it by the speed the
+  # test runner measured (SSA_TEST_SPEED_PERCENT, tests/slow_gui_timeouts).
+  # Windows base: 2 times the slowest Debug run of the Windows CI normalized by
+  # the reference test of the runner, rounded up to 10 s, at least 30 s
+  # (help_about 255, 324, over 400 s with the reference at 5.1, 6.2, 8.4 s:
+  # normalized up to 261 s). The 2 covers the speed change inside one run
+  # (reference 6.7 s at the start and 12.45 s at the end of a local run). Linux
+  # and macOS CI run them without the runner: about 3 times the measured
+  # (help_about 42 s and 29 s). Same order as SSA_SLOW_TESTS.
+  set(SSA_SLOW_TESTS
+      ssa_qml_help_about_tests
+      ssa_qml_frozen_search_tests
+      ssa_qml_activity_analytics_window_tests
+      ssa_qml_analytics_charts_tests
+      ssa_qml_advanced_popup_tests
+      ssa_qml_activity_analytics_tests
+      ssa_qml_workflow_progress_dialog_tests)
+  if(WIN32)
+    set(SSA_SLOW_TEST_BASE_SECONDS 530 210 130 110 40 30 30)
+  elseif(APPLE)
+    set(SSA_SLOW_TEST_BASE_SECONDS 100 30 30 60 50 30 30)
+  else()
+    set(SSA_SLOW_TEST_BASE_SECONDS 120 40 30 50 30 30 30)
+  endif()
+  add_subdirectory(tests/slow_gui_timeouts)
   include(CTest)
   include(Catch)
   if(WIN32)

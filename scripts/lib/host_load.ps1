@@ -50,36 +50,45 @@ function Get-ConfiguredTestCount {
     return 0
 }
 
-# Time limit of the slow GUI tests: the default CMake wrote (SSA_SLOW_TEST_TIMEOUT, the slowest measured Debug run
-# with a 1.5 margin) scaled by the load. Battery adds 1.5 (measured: about 2.5 times slower), busy CPU up to 1,
-# low memory 0.5.
-function Get-SlowTestTimeout {
+# Speed of this machine right now, measured, not guessed, as a percent for SSA_TEST_SPEED_PERCENT (100 = factor 1):
+# the faster of two runs of a short GUI test against its reference time. Windows CI Debug measured 5.1, 6.2 and
+# 8.4 s for it while help_about took 255 s, 324 s and over 400 s, so the ratio follows the slow tests. External
+# review on 2026-12-14: two runs (a cold first run inflates it), each with its own limit and exit code checked, a
+# floor of 2.5 on battery (this notebook measured 2.5 times slower there: a conscious choice, so a battery run does
+# not fail on a slow phase the short probe missed) and a ceiling of 3, so a bad sample never turns into an endless
+# limit. Each slow test limit = its base in CMakeLists.txt times this factor.
+function Measure-HostSpeedPercent {
     param(
-        [Parameter(Mandatory)] [int]$DefaultSeconds,
-        [Parameter(Mandatory)] $Load,
-        [double]$SpeedFactor = 1.0
+        [Parameter(Mandatory)] [string]$BuildDir,
+        [Parameter(Mandatory)] $Load
     )
-    $batteryExtra = 1.5
-    $lowMemoryPercent = 15
-    $lowMemoryExtra = 0.5
-    $factor = 1.0 + $Load.CpuLoadPercent / 100.0
-    if ($Load.OnBattery) { $factor += $batteryExtra }
-    if ($Load.FreeMemoryPercent -lt $lowMemoryPercent) { $factor += $lowMemoryExtra }
-    return [int][Math]::Ceiling($DefaultSeconds * [Math]::Max($factor, $SpeedFactor))
-}
-
-# Speed of this machine right now, measured, not guessed: the time of a short GUI test against its reference time.
-# Windows CI Debug measured 5.1, 6.2 and 8.4 s for it while help_about took 255 s, 324 s and over 400 s, so the
-# ratio follows the slow tests (a slow CI machine, battery, load). Never below 1.
-function Measure-HostSpeedFactor {
-    param([Parameter(Mandatory)] [string]$BuildDir)
     $referenceTest = 'ssa_qml_workflow_progress_dialog_tests'
     $referenceSeconds = 5.0
-    $watch = [Diagnostics.Stopwatch]::StartNew()
-    $null = & ctest --test-dir $BuildDir -R "^$referenceTest$" 2>&1
-    $watch.Stop()
-    $factor = [Math]::Max(1.0, $watch.Elapsed.TotalSeconds / $referenceSeconds)
-    Write-Host ("Velocidade medida: {0} levou {1:N1} s (referencia {2:N1} s), fator {3:N2}" -f `
-        $referenceTest, $watch.Elapsed.TotalSeconds, $referenceSeconds, $factor)
-    return $factor
+    $probeRuns = 2
+    $batteryFloor = 2.5
+    $ceiling = 3.0
+    $percentScale = 100
+    # The probe itself runs at the ceiling, so a slow machine is measured instead of killed by its own base limit.
+    $env:SSA_TEST_SPEED_PERCENT = "$([int]($ceiling * $percentScale))"
+    $best = [double]::MaxValue
+    try {
+        for ($run = 1; $run -le $probeRuns; $run++) {
+            $watch = [Diagnostics.Stopwatch]::StartNew()
+            $null = & ctest --test-dir $BuildDir -R "^$referenceTest$" --no-tests=error 2>&1
+            $watch.Stop()
+            if ($LASTEXITCODE -ne 0) {
+                throw "The speed reference test $referenceTest failed (exit $LASTEXITCODE); fix it before the suite."
+            }
+            $best = [Math]::Min($best, $watch.Elapsed.TotalSeconds)
+        }
+    }
+    finally {
+        Remove-Item Env:SSA_TEST_SPEED_PERCENT
+    }
+    $factor = [Math]::Max(1.0, $best / $referenceSeconds)
+    if ($Load.OnBattery) { $factor = [Math]::Max($factor, $batteryFloor) }
+    $factor = [Math]::Min($factor, $ceiling)
+    Write-Host ("Velocidade medida: {0} levou {1:N1} s no melhor de {2} (referencia {3:N1} s), fator {4:N2}" -f `
+        $referenceTest, $best, $probeRuns, $referenceSeconds, $factor)
+    return [int][Math]::Ceiling($factor * $percentScale)
 }

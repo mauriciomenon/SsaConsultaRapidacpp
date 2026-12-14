@@ -1,0 +1,23 @@
+# Generated from cmake/SsaSlowTestTimeouts.cmake.in by tests/slow_gui_timeouts/CMakeLists.txt; ctest includes it
+# after it loads the tests of the top directory (TEST_INCLUDE_FILES of that subdirectory).
+# Owner 2026-12-14: the slow GUI tests have no fixed timeout. Each one gets its base (seconds at speed factor 1)
+# times the speed the test runner measured, passed in SSA_TEST_SPEED_PERCENT (100 = factor 1). Without it the
+# factor is 1 and the base applies.
+set(_ssa_percent_scale 100)
+set(_ssa_max_percent 300) # the ceiling of the runner (scripts/lib/host_load.ps1)
+set(_ssa_speed_percent "$ENV{SSA_TEST_SPEED_PERCENT}")
+if(_ssa_speed_percent STREQUAL "")
+  set(_ssa_speed_percent ${_ssa_percent_scale})
+elseif(NOT _ssa_speed_percent MATCHES "^[0-9]+$" OR _ssa_speed_percent LESS _ssa_percent_scale
+       OR _ssa_speed_percent GREATER _ssa_max_percent)
+  message(WARNING "SSA_TEST_SPEED_PERCENT=${_ssa_speed_percent} is not a whole number from ${_ssa_percent_scale} "
+                  "to ${_ssa_max_percent}; the slow GUI tests use their base limit.")
+  set(_ssa_speed_percent ${_ssa_percent_scale})
+endif()
+set(_ssa_tests @SSA_SLOW_TESTS@)
+set(_ssa_bases @SSA_SLOW_TEST_BASE_SECONDS@)
+foreach(_ssa_test _ssa_base IN ZIP_LISTS _ssa_tests _ssa_bases)
+  # Rounded up, so the limit is never below base x factor.
+  math(EXPR _ssa_limit "(${_ssa_base} * ${_ssa_speed_percent} + ${_ssa_percent_scale} - 1) / ${_ssa_percent_scale}")
+  set_tests_properties(${_ssa_test} PROPERTIES TIMEOUT ${_ssa_limit})
+endforeach()

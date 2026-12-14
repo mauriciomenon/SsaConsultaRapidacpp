@@ -350,15 +350,17 @@ if (-not $SkipTests) {
         $ctestArgs += '--no-tests=ignore'
     }
     else {
-        $dartConfig = Join-Path $buildDir 'DartConfiguration.tcl'
-        $dartTimeout = Select-String -LiteralPath $dartConfig -Pattern '^TimeOut:\s*(\d+)' | Select-Object -First 1
-        if (-not $dartTimeout) {
-            throw "TimeOut missing from $dartConfig."
-        }
-        $ctestArgs += @('--no-tests=error', '--timeout',
-            (Get-SlowTestTimeout -DefaultSeconds ([int]$dartTimeout.Matches[0].Groups[1].Value) -Load $load))
+        # Each slow GUI test limit = its base in CMakeLists.txt times the measured speed (SSA_TEST_SPEED_PERCENT).
+        $env:SSA_TEST_SPEED_PERCENT = "$(Measure-HostSpeedPercent -BuildDir $buildDir -Load $load)"
+        $ctestArgs += '--no-tests=error'
     }
-    ctest @ctestArgs
+    try {
+        ctest @ctestArgs
+    }
+    finally {
+        # The factor lives only for this ctest: a plain ctest later in the same shell uses the bases again.
+        Remove-Item Env:SSA_TEST_SPEED_PERCENT -ErrorAction SilentlyContinue
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "Windows tests failed with exit code $LASTEXITCODE."
     }
