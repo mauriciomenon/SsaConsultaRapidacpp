@@ -1076,7 +1076,9 @@ namespace ssa::presentation {
         }
         runInBackground(
             *this, "Analytics export write failed:",
-            [writer = textWriter_, file = qt::toFileSystemPath(path), utf8 = content.toUtf8()] {
+            // The UTF-8 copy is made in the worker: a large export never encodes on the GUI thread.
+            [writer = textWriter_, file = qt::toFileSystemPath(path), content] {
+                const auto utf8 = content.toUtf8();
                 return writer->writeText(
                     file,
                     std::string_view{utf8.constData(), static_cast<std::size_t>(utf8.size())});
