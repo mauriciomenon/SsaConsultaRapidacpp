@@ -103,13 +103,20 @@ Current fields:
     [2026-12-09] The window changed, the file did not: "Navegador do SAM" is now the top part of
     the "SAM" tab, above "Atualizacao do SAM", and "Restaurar tudo" sits in the "Outros" tab with
     "Importar planilhas" (owner 2026-12-09). The six sections and their keys are the same.
+    [2026-12-13] Seven sections since 2026-12-08: the seventh, analytics = analytics_options, the
+    Analises tab (owner 2026-12-08, items 18 and 19; `src/ports/IUserPreferencesStore.h:202-211`).
+    analytics_options is an object with one integer per key of `ports::kAnalyticsOptions`
+    (`src/ports/UserPreferenceDefaults.h:183`, 18 keys), always all of them; a missing,
+    wrong-typed or out-of-range value reads as its default, and a wrong-typed one is named in
+    ignoredKeys (`UserPreferencesJsonCodec.cpp:809-815`, was :782-788; the wrong-typed name comes from `appendWrongTypeKeys`, :737-753). In sam_browser, sam_column_width above
+    is sam_column_percent since 2026-12-10 (bullet of 2026-12-10 in the sam_browser keys below).
   - "Restaurar tudo" first copies the file beside itself as `<name>.backup-<yyyyMMdd-HHmmss>.json`,
     under the same lock file as a save; a copy that already exists is never overwritten. If the
     copy fails, or there is no file, nothing changes. Then the five sections take the code
     defaults and `user_defaults` is kept.
     Correction 2026-12-08 (P148 o1, 2026-12-04): when there is no saved preferences file yet,
     there is nothing to copy, so "Restaurar tudo" applies the program defaults and reports
-    "Nenhuma preferencia salva; padrao do programa aplicado." (gui-behavior.md:192-194).
+    "Nenhuma preferencia salva; padrao do programa aplicado." (gui-behavior.md:192-194; [2026-12-13] now gui-behavior.md:265-270).
     [2026-12-09] "the five sections" above are six since 2026-12-08: "Restaurar tudo" also puts
     the page, the zoom and the column width of the SAM browser back to their defaults (Claude
     choice, not asked to the owner: a consequence of the sam_browser section, X6 recommendation
@@ -118,6 +125,9 @@ Current fields:
     unreadable, of a newer schema, or has any wrong-typed key, and then nothing changes.
     Otherwise it applies the five sections, and also the file's `user_defaults` when it has any.
     [2026-12-09] Six sections since 2026-12-08 (sam_browser included).
+    [2026-12-13] Seven since 2026-12-08 (analytics included): "Restaurar tudo" and "Recuperar de
+    arquivo" apply every section of `ports::kPreferenceSections`
+    (`MainPreferenceFlowCoordinator.cpp:731`).
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown
@@ -174,7 +184,7 @@ Current fields:
   `saved_filters` drops an entry without a name). `theme` may name one of these themes. Like
   `saved_filters`, no section holds the key: a restore, an import or "Descartar" never removes a
   theme, and "Salvar" in the colors box writes it at once, also while Preferencias is open (the
-  other options there still wait for "Aplicar"). Two windows merge the object by theme name.
+  other options there still wait for "Aplicar"). Two windows merge the object by theme name. [2026-12-13, owner: "porque e invalido se o usuario usa o programa? ... nao valida deixa dar merda e depois apaga"; replaces the Claude choice above, kept as written] A theme left out on reading, whole or in part (another type included), is named in the ignored keys as `user_themes.<name>`, so the startup notice tells the user, and it stays in the file: the store keeps only the themes read in its baseline (`JsonUserPreferencesStore::load`), so no save takes the others out (before, the next save deleted them). Saving through the program already refuses each rule above (`UiSettingsViewModel::saveUserTheme`); a theme it saved can still be left out after an update (a new theme of the program with its name, a base or a palette key taken out) or when two windows merge past 50 themes. Tests: `JsonPreferencesStoreTests.cpp`, "json preferences keep the user themes and leave out the invalid ones" and "json preferences keep in the file the user themes they cannot read". [2026-12-13 23h40, PR #18 review, owner "corrija tudo"] A theme read only in part and then edited by the user keeps in the file the colors and keys this version did not read: `user_themes` merges by theme and then by color (`JsonUserPreferencesStore.cpp`, `mergeEntries` with depth 2); a color the user takes out still leaves the file, and a `colors` value of another type is replaced by the colors the user saves. "Recuperar de arquivo" no longer refuses a file whose only ignored keys are `user_themes.<name>`: the rest is applied and the message ends with "Temas nao lidos: <names>." (Claude choice of wording; `MainPreferenceFlowCoordinator::finishRead` and `finishBackup`); any other ignored key still refuses the file. In the ignored key, a control character of the name shows as `?` and a name over 40 characters is cut with `...` (`ignoredThemeKey`), because the key reaches the startup notice and the log. Tests: "json preferences keep the unread colors of a user theme the user edits", "json preferences name an unread user theme without control characters or excess" (`JsonPreferencesStoreTests.cpp`) and `options_import_applies_a_file_with_an_unread_user_theme_and_names_it` (`PresentationSmokeTest.cpp`).
 - `sam_refresh`: optional object with the local SAM REST refresh settings:
   - `scrap_report_root`: local path to the `scrap_report` project.
   - `ca_file`: local path to the CA certificate file.

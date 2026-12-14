@@ -1223,7 +1223,116 @@ TEST_CASE("json preferences keep the user themes and leave out the invalid ones"
     REQUIRE(loaded.userThemes.at("Claro meu").base == "paper");
     REQUIRE(loaded.userThemes.at("Claro meu").colors ==
             std::map<std::string, std::string>{{"window", "#AABBCC"}});
-    REQUIRE(loaded.ignoredKeys.empty());
+    // Owner 2026-12-13 ("nao valida deixa dar merda e depois apaga"): each theme left out,
+    // whole or in part, is named, so the user is told (was: no key named).
+    REQUIRE(loaded.ignoredKeys ==
+            std::vector<std::string>{"user_themes.Claro meu", "user_themes.Outro",
+                                     "user_themes.Sistema", "user_themes.catppuccin"});
+}
+
+// Owner 2026-12-13: a theme of the user this version cannot read stays in the file when another
+// preference or another theme is saved; before, the next save deleted it.
+TEST_CASE("json preferences keep in the file the user themes they cannot read") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    writeObject(
+        path,
+        QJsonObject{
+            {"schema_version", 14},
+            {"user_themes",
+             QJsonObject{{"catppuccin", QJsonObject{{"base", "nord"}, {"colors", QJsonObject{}}}},
+                         {"Meu", QJsonObject{{"base", "paper"},
+                                             {"colors", QJsonObject{{"window", "#AABBCC"}}}}}}}});
+    auto loaded = store.load();
+    REQUIRE(loaded.userThemes.size() == 1);
+    REQUIRE(loaded.ignoredKeys == std::vector<std::string>{"user_themes.catppuccin"});
+
+    loaded.theme = "nord";
+    loaded.userThemes["Novo"] = {"nord", {{"accent", "#112233"}}};
+    store.save(loaded);
+    const auto themes =
+        QJsonDocument::fromJson(readBytes(path)).object().value("user_themes").toObject();
+    REQUIRE(themes.value("catppuccin").toObject().value("base").toString() == "nord");
+    REQUIRE(themes.contains("Meu"));
+    REQUIRE(themes.contains("Novo"));
+    // The theme the user deletes still leaves the file.
+    loaded.userThemes.erase("Novo");
+    store.save(loaded);
+    const auto after =
+        QJsonDocument::fromJson(readBytes(path)).object().value("user_themes").toObject();
+    REQUIRE(after.contains("catppuccin"));
+    REQUIRE(after.contains("Meu"));
+    REQUIRE_FALSE(after.contains("Novo"));
+}
+
+// PR #18 review: a theme read only in part, then edited by the user, keeps in the file the
+// colors and keys this version did not read; before, the edit replaced the whole theme.
+TEST_CASE("json preferences keep the unread colors of a user theme the user edits") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    writeObject(
+        path,
+        QJsonObject{
+            {"schema_version", 14},
+            {"user_themes",
+             QJsonObject{{"Meu", QJsonObject{{"base", "paper"},
+                                             {"font", "Mono"},
+                                             {"colors", QJsonObject{{"window", "#AABBCC"},
+                                                                    {"accent", "red"},
+                                                                    {"glow", "#000000"}}}}}}}});
+    auto loaded = store.load();
+    REQUIRE(loaded.ignoredKeys == std::vector<std::string>{"user_themes.Meu"});
+
+    loaded.userThemes["Meu"].colors["window"] = "#010203";
+    loaded.userThemes["Meu"].colors["text"] = "#ffffff";
+    store.save(loaded);
+    const auto theme = QJsonDocument::fromJson(readBytes(path))
+                           .object()
+                           .value("user_themes")
+                           .toObject()
+                           .value("Meu")
+                           .toObject();
+    const auto colors = theme.value("colors").toObject();
+    REQUIRE(colors.value("window").toString() == "#010203");
+    REQUIRE(colors.value("text").toString() == "#ffffff");
+    REQUIRE(colors.value("accent").toString() == "red");
+    REQUIRE(colors.value("glow").toString() == "#000000");
+    REQUIRE(theme.value("font").toString() == "Mono");
+
+    // A color the user takes out still leaves the file.
+    loaded.userThemes["Meu"].colors.erase("text");
+    store.save(loaded);
+    const auto after = QJsonDocument::fromJson(readBytes(path))
+                           .object()
+                           .value("user_themes")
+                           .toObject()
+                           .value("Meu")
+                           .toObject()
+                           .value("colors")
+                           .toObject();
+    REQUIRE_FALSE(after.contains("text"));
+    REQUIRE(after.value("accent").toString() == "red");
+}
+
+// PR #18 review: the ignored key of a theme goes to the startup notice and the log, so a control
+// character in its name shows as '?' and a name over the limit is cut.
+TEST_CASE("json preferences name an unread user theme without control characters or excess") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    const auto longName = QString(60, u'x');
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"user_themes",
+                                   QJsonObject{{"a\nb", QJsonObject{{"base", "nada"}}},
+                                               {longName, QJsonObject{{"base", "paper"}}}}}});
+    REQUIRE(
+        store.load().ignoredKeys ==
+        std::vector<std::string>{"user_themes.a?b", "user_themes." + std::string(40, 'x') + "..."});
 }
 
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {

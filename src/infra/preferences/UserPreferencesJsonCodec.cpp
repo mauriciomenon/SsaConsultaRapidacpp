@@ -476,26 +476,53 @@ namespace ssa::infra::preferences {
         // Owner 2026-12-09: the themes of the user, by name. A theme whose name or base is not
         // accepted is left out, and so is a color that is not "#rrggbb" of a palette key: the
         // program keeps its own themes. An object by name, so two windows merge by theme.
-        std::map<std::string, ports::UserThemeSnapshot> readUserThemes(const QJsonObject& root) {
+        // Owner 2026-12-13 ("nao verifica nao valida deixa dar merda e depois apaga"): a theme
+        // left out, whole or in part, is named in the ignored keys, so the user is told; the
+        // store keeps it in the file (JsonUserPreferencesStore::load). A theme saved by the
+        // program can still be left out after an update: a new theme of the program with its
+        // name, a base or a palette key taken out, or two windows merging past 50 themes.
+        // The name reaches the startup notice and the log (PR #18 review): a control character
+        // shows as '?' and a name over the limit is cut, so a hand-edited file breaks neither.
+        std::string ignoredThemeKey(QString name) {
+            const auto limit = static_cast<qsizetype>(ports::kMaxUserThemeNameLength);
+            const bool cut = name.size() > limit;
+            name.truncate(limit);
+            for (auto& character : name) {
+                if (character.category() == QChar::Other_Control) {
+                    character = u'?';
+                }
+            }
+            return "user_themes." + (cut ? name + QStringLiteral("...") : name).toStdString();
+        }
+
+        std::map<std::string, ports::UserThemeSnapshot>
+        readUserThemes(const QJsonObject& root, std::vector<std::string>& ignoredKeys) {
             std::map<std::string, ports::UserThemeSnapshot> themes;
             const auto saved = root.value("user_themes").toObject();
-            for (auto entry = saved.begin();
-                 entry != saved.end() && themes.size() < ports::kMaxUserThemes; ++entry) {
+            for (auto entry = saved.begin(); entry != saved.end(); ++entry) {
                 const auto name = entry.key().toStdString();
                 const auto object = entry->toObject();
                 ports::UserThemeSnapshot theme;
                 theme.base = object.value("base").toString().toStdString();
-                if (!ports::isUserThemeNameValid(name) ||
+                if (themes.size() >= ports::kMaxUserThemes || !entry->isObject() ||
+                    !ports::isUserThemeNameValid(name) ||
                     !ports::isUserThemeBaseValid(theme.base)) {
+                    ignoredKeys.push_back(ignoredThemeKey(entry.key()));
                     continue;
                 }
+                bool partly = object.contains("colors") && !object.value("colors").isObject();
                 const auto colors = object.value("colors").toObject();
                 for (auto color = colors.begin(); color != colors.end(); ++color) {
                     const auto key = color.key().toStdString();
                     const auto value = color->toString().toStdString();
                     if (ports::isThemeColorKey(key) && ports::isHexColor(value)) {
                         theme.colors.emplace(key, value);
+                    } else {
+                        partly = true;
                     }
+                }
+                if (partly) {
+                    ignoredKeys.push_back(ignoredThemeKey(entry.key()));
                 }
                 themes.emplace(name, std::move(theme));
             }
@@ -807,7 +834,7 @@ namespace ssa::infra::preferences {
         snapshot.columnFilterHiddenColumns = domain::ColumnCatalog::normalizedHiddenColumnFilters(
             readKeyList(root, QLatin1StringView{"column_filter_hidden_columns"}));
         snapshot.savedFilters = readSavedFilters(root);
-        snapshot.userThemes = readUserThemes(root);
+        snapshot.userThemes = readUserThemes(root, snapshot.ignoredKeys);
         snapshot.samRefresh = readSamRefreshPreferences(root);
         snapshot.importExecution = readImportExecutionPreferences(root);
         migrateDefaultColumnWidths(snapshot);

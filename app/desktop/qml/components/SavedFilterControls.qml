@@ -24,6 +24,8 @@ Item {
     implicitHeight: controls.implicitHeight
 
     readonly property int savedFilterCount: preferenceFlow === null ? 0 : preferenceFlow.savedFilters.length
+    // Cache visible count once per strip or filter change instead of scanning in every tag delegate.
+    readonly property int visibleSavedFilters: visibleSavedFilterCount()
 
     function savedFilterChipWidth(filterName) {
         return Math.min(120, Math.max(64, Math.ceil(filterName.length * Theme.fontSizeMicro * 0.62) + 42));
@@ -76,12 +78,12 @@ Item {
             ToolTip.visible: hovered
             ToolTip.text: "Filtros"
             Accessible.name: "Filtros"
-            onClicked: filterMenu.open()
+            // Open in Overlay.overlay and clamp to window bounds below the button.
+            onClicked: Theme.openPopupAt(filterMenu, Overlay.overlay, filterMenuButton, 0, filterMenuButton.height)
 
             Menu {
                 id: filterMenu
                 objectName: "mainFiltersMenu"
-                y: filterMenuButton.height
 
                 MenuItem {
                     text: "Salvar Filtro"
@@ -166,7 +168,7 @@ Item {
                         required property var modelData
                         readonly property string filterName: modelData.name !== undefined ? modelData.name : ""
                         readonly property color effectiveBackground: savedFilterMouse.containsMouse ? Theme.accentSoft : Theme.panelRaised
-                        visible: index < root.visibleSavedFilterCount()
+                        visible: index < root.visibleSavedFilters
                         implicitWidth: root.savedFilterChipWidth(filterName)
                         implicitHeight: 26
                         padding: 0
@@ -238,7 +240,7 @@ Item {
                 ToolButton {
                     id: savedFilterOverflowButton
                     objectName: "savedFilterOverflowButton"
-                    visible: root.visibleSavedFilterCount() < root.savedFilterCount
+                    visible: root.visibleSavedFilters < root.savedFilterCount
                     width: 22
                     height: 22
                     text: "..."
@@ -248,7 +250,8 @@ Item {
                     ToolTip.visible: hovered
                     ToolTip.text: "Mais filtros salvos"
                     Accessible.name: "Mais filtros salvos"
-                    onClicked: savedFilterOverflowMenu.open()
+                    // Open in Overlay.overlay to escape savedFilterStrip clip and clamp to window bounds.
+                    onClicked: Theme.openPopupAt(savedFilterOverflowMenu, Overlay.overlay, savedFilterOverflowButton, 0, savedFilterOverflowButton.height)
 
                     background: Rectangle {
                         color: savedFilterOverflowButton.hovered ? Theme.accentSoft : Theme.panelRaised
@@ -258,7 +261,7 @@ Item {
 
                     Menu {
                         id: savedFilterOverflowMenu
-                        y: savedFilterOverflowButton.height
+                        objectName: "savedFilterOverflowMenu"
 
                         Repeater {
                             model: savedFilterOverflowMenu.visible ? root.preferenceFlow.savedFilters : []

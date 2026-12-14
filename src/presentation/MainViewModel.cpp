@@ -27,7 +27,8 @@ namespace ssa::presentation {
         std::shared_ptr<const ports::ISsaTimelinePort> timelinePort,
         std::shared_ptr<const ports::ISamSitePort> samSitePort,
         std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort,
-        std::shared_ptr<const ports::IStageIndicatorPort> stageIndicatorPort)
+        std::shared_ptr<const ports::IStageIndicatorPort> stageIndicatorPort,
+        std::shared_ptr<const ports::ITextFileWriter> textFileWriter)
         : QObject(parent), browse_(std::move(browsePort), std::move(reportPort), this),
           columns_(this), ui_(this), preferences_(std::move(preferencesStore), this),
           databaseSwitch_(std::move(databaseValidator), applicationLauncher, this),
@@ -38,7 +39,7 @@ namespace ssa::presentation {
           actions_(
               std::move(commandPort), std::move(workflowService), [this] { return exportSource(); },
               *browse_.status(), preferences_, this, std::move(samSitePort),
-              std::move(samSavedFilesPort)),
+              std::move(samSavedFilesPort), textFileWriter),
           // tabs_ is built later too: the table section asks for the tab on screen only when its
           // buttons are used.
           preferencesFlow_(browse_, ui_, columns_, *actions_.workflows(), preferences_,
@@ -83,8 +84,8 @@ namespace ssa::presentation {
         connect(actions_.samPage(), &SamPageViewModel::activeTransfersChanged, this,
                 &MainViewModel::handleActivityStateChanged);
         if (analyticsService) {
-            analytics_ =
-                std::make_unique<ActivityAnalyticsViewModel>(std::move(analyticsService), this);
+            analytics_ = std::make_unique<ActivityAnalyticsViewModel>(
+                std::move(analyticsService), this, std::move(textFileWriter));
             connect(analytics_.get(), &ActivityAnalyticsViewModel::activeOperationsChanged, this,
                     &MainViewModel::handleActivityStateChanged);
             connect(analytics_.get(), &ActivityAnalyticsViewModel::stateChanged, this,

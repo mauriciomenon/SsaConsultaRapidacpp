@@ -17,6 +17,7 @@
 #include <charconv>
 #include <cstdint>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <random>
 #include <set>
@@ -192,44 +193,52 @@ namespace ssa::infra::importing {
             }
         }
 
-        // A regular file opened for DELETE whose parent is the anchored directory, or
-        // INVALID_HANDLE_VALUE with `error` set.
-        HANDLE openAnchoredSource(const DirectoryHandle& sourceDirectory,
-                                  const std::filesystem::path& source, std::error_code& error) {
-            HANDLE sourceHandle =
+        // Closes the source handle on every return, also when a step in between throws (review
+        // 2026-12-13: the handle was closed by hand on eight paths).
+        struct HandleCloser {
+            void operator()(const HANDLE handle) const noexcept {
+                CloseHandle(handle);
+            }
+        };
+        using OwnedHandle = std::unique_ptr<void, HandleCloser>;
+
+        // A regular file opened for DELETE whose parent is the anchored directory, or an empty
+        // handle with `error` set.
+        OwnedHandle openAnchoredSource(const DirectoryHandle& sourceDirectory,
+                                       const std::filesystem::path& source,
+                                       std::error_code& error) {
+            const HANDLE opened =
                 CreateFileW(source.c_str(), DELETE | FILE_READ_ATTRIBUTES,
                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                             OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-            if (sourceHandle == INVALID_HANDLE_VALUE) {
+            if (opened == INVALID_HANDLE_VALUE) {
                 error = {static_cast<int>(GetLastError()), std::system_category()};
-                return INVALID_HANDLE_VALUE;
+                return {};
             }
+            OwnedHandle sourceHandle{opened};
             FILE_ATTRIBUTE_TAG_INFO attributes{};
-            if (GetFileInformationByHandleEx(sourceHandle, FileAttributeTagInfo, &attributes,
+            if (GetFileInformationByHandleEx(sourceHandle.get(), FileAttributeTagInfo, &attributes,
                                              sizeof(attributes)) == 0) {
                 error = {static_cast<int>(GetLastError()), std::system_category()};
-                CloseHandle(sourceHandle);
-                return INVALID_HANDLE_VALUE;
+                return {};
             }
             if ((attributes.FileAttributes &
                  (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT)) != 0) {
                 error = std::make_error_code(std::errc::permission_denied);
-                CloseHandle(sourceHandle);
-                return INVALID_HANDLE_VALUE;
+                return {};
             }
             std::error_code parentError;
             const auto sourceParent = finalHandlePath(sourceDirectory.native(), parentError);
             std::error_code sourceError;
-            const auto openedSource = finalHandlePath(sourceHandle, sourceError);
+            const auto openedSource = finalHandlePath(sourceHandle.get(), sourceError);
             if (parentError || sourceError ||
                 CompareStringOrdinal(std::filesystem::path{openedSource}.parent_path().c_str(), -1,
                                      std::filesystem::path{sourceParent}.c_str(), -1,
                                      TRUE) != CSTR_EQUAL) {
-                CloseHandle(sourceHandle);
                 error = parentError   ? parentError
                         : sourceError ? sourceError
                                       : std::make_error_code(std::errc::permission_denied);
-                return INVALID_HANDLE_VALUE;
+                return {};
             }
             error.clear();
             return sourceHandle;
@@ -241,15 +250,14 @@ namespace ssa::infra::importing {
         bool removeAnchored(const DirectoryHandle& sourceDirectory,
                             const std::filesystem::path& source,
                             const std::string_view expectedFile, std::error_code& error) {
-            const HANDLE sourceHandle = openAnchoredSource(sourceDirectory, source, error);
-            if (sourceHandle == INVALID_HANDLE_VALUE) {
+            const auto sourceHandle = openAnchoredSource(sourceDirectory, source, error);
+            if (!sourceHandle) {
                 return false;
             }
             if (!expectedFile.empty()) {
                 BY_HANDLE_FILE_INFORMATION information{};
-                if (GetFileInformationByHandle(sourceHandle, &information) == 0) {
+                if (GetFileInformationByHandle(sourceHandle.get(), &information) == 0) {
                     error = {static_cast<int>(GetLastError()), std::system_category()};
-                    CloseHandle(sourceHandle);
                     return false;
                 }
                 const auto index = (static_cast<std::uint64_t>(information.nFileIndexHigh) << 32) |
@@ -258,17 +266,16 @@ namespace ssa::infra::importing {
                         std::to_string(index) !=
                     expectedFile) {
                     error = std::make_error_code(std::errc::operation_not_permitted);
-                    CloseHandle(sourceHandle);
                     return false;
                 }
             }
             FILE_DISPOSITION_INFO disposition{TRUE};
-            const bool removed = SetFileInformationByHandle(sourceHandle, FileDispositionInfo,
+            const bool removed = SetFileInformationByHandle(sourceHandle.get(), FileDispositionInfo,
                                                             &disposition, sizeof(disposition)) != 0;
             if (!removed) {
                 error = {static_cast<int>(GetLastError()), std::system_category()};
             }
-            CloseHandle(sourceHandle);
+            // The file goes when the handle closes, at the return.
             return removed;
         }
 
@@ -276,8 +283,8 @@ namespace ssa::infra::importing {
                              const DirectoryHandle& destinationDirectory,
                              const std::filesystem::path& source,
                              const std::filesystem::path& destination, std::error_code& error) {
-            const HANDLE sourceHandle = openAnchoredSource(sourceDirectory, source, error);
-            if (sourceHandle == INVALID_HANDLE_VALUE) {
+            const auto sourceHandle = openAnchoredSource(sourceDirectory, source, error);
+            if (!sourceHandle) {
                 return false;
             }
             // Relative to the anchored handle: a junction swapped in at the path cannot redirect
@@ -302,14 +309,13 @@ namespace ssa::infra::importing {
                 reinterpret_cast<void*>(GetProcAddress(ntdll, "RtlNtStatusToDosError")));
             if (setInformation == nullptr || statusToError == nullptr) {
                 error = {static_cast<int>(ERROR_PROC_NOT_FOUND), std::system_category()};
-                CloseHandle(sourceHandle);
                 return false;
             }
             constexpr int kFileRenameInformation = 10;
             IO_STATUS_BLOCK status{};
             const LONG result =
-                setInformation(sourceHandle, &status, rename, static_cast<ULONG>(buffer.size()),
-                               kFileRenameInformation);
+                setInformation(sourceHandle.get(), &status, rename,
+                               static_cast<ULONG>(buffer.size()), kFileRenameInformation);
             const bool renamed = result >= 0;
             if (!renamed) {
                 const auto nativeError = statusToError(result);
@@ -320,7 +326,6 @@ namespace ssa::infra::importing {
             } else {
                 error.clear();
             }
-            CloseHandle(sourceHandle);
             return renamed;
         }
 #else

@@ -6,6 +6,7 @@
 #include "qt/FilesystemPath.h"
 
 #include <QCryptographicHash>
+#include <QDebug>
 #include <QDir>
 #include <QLockFile>
 
@@ -52,6 +53,11 @@ namespace ssa::infra::sqlite {
             std::error_code error;
             auto normalized = std::filesystem::weakly_canonical(databasePath, error);
             if (error) {
+                // Logged (review 2026-12-13): a process that resolved the path keys another lock
+                // file, so the two writers would not exclude each other.
+                qWarning().noquote()
+                    << "database write lock uses the unresolved path:"
+                    << qt::toQString(databasePath) << QString::fromStdString(error.message());
                 normalized = std::filesystem::absolute(databasePath).lexically_normal();
             }
             const auto digest = QCryptographicHash::hash(qt::toQString(normalized).toUtf8(),

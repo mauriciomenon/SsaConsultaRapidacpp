@@ -28,6 +28,16 @@ Rectangle {
         const texts = fieldsCombo.model.concat(widthModeCombo.model);
         return Math.ceil(Math.max(...texts.map(text => choiceMetrics.advanceWidth(text)))) + 2 + fieldsCombo.leftPadding + fieldsCombo.rightPadding + Theme.gap;
     }
+    // The room between the two parts of the options, added to the column spacing. CI 2026-12-11:
+    // with the letters of Linux (DejaVu) the options needed 737 px where the 800 px window gives
+    // 732; this room gives way by what is missing (the column spacing, Theme.gap, always stays),
+    // so on Windows (673 px) it stays as before.
+    readonly property int fullPartsGap: 2 * Theme.cardPadding - Theme.gap
+    property int partsGap: fullPartsGap
+    function fitPartsGap() {
+        const room = optionsContent.width - (optionsGrid.implicitWidth - root.partsGap);
+        root.partsGap = Math.max(0, Math.min(root.fullPartsGap, Math.floor(room)));
+    }
 
     color: Theme.surface
     border.color: Theme.border
@@ -39,9 +49,12 @@ Rectangle {
     }
 
     ColumnLayout {
+        id: optionsContent
+
         anchors.fill: parent
         anchors.margins: Theme.cardPadding
         spacing: Theme.cardGap
+        onWidthChanged: Qt.callLater(root.fitPartsGap)
 
         // Owner 2026-12-09: what is shown at the left, the width of the panel at the right ("usou
         // as duas opcoes que se referem aos detalhes de largura e proporcao e acompanhar janela na
@@ -60,6 +73,7 @@ Rectangle {
             columns: 5
             columnSpacing: Theme.gap
             rowSpacing: Theme.gap
+            onImplicitWidthChanged: Qt.callLater(root.fitPartsGap)
 
             SettingsLabel {
                 text: "Mostrar detalhes"
@@ -75,7 +89,7 @@ Rectangle {
             // with the share.
             SettingsLabel {
                 objectName: "detailsWidthModeLabel"
-                Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
+                Layout.leftMargin: root.partsGap
                 text: "Largura dos detalhes"
             }
             AppComboBox {
@@ -104,7 +118,7 @@ Rectangle {
             }
             SettingsLabel {
                 objectName: "detailsWidthLabel"
-                Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
+                Layout.leftMargin: root.partsGap
                 text: "Largura detalhes"
                 ToolTip.visible: detailsWidthLabelHover.hovered
                 ToolTip.text: root.detailsWidthHelp
@@ -145,7 +159,7 @@ Rectangle {
             // Item 15 (a): the width as a share of the window, so it grows and shrinks with it.
             SettingsLabel {
                 objectName: "detailsWidthShareLabel"
-                Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
+                Layout.leftMargin: root.partsGap
                 text: "Proporção detalhes"
             }
             // Shows the share the details take now, also with the width fixed in pixels; a

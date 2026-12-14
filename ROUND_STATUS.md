@@ -1,5 +1,46 @@
 # Status Da Rodada
 
+## Branch `pos-v0.9.110` - 2026-12-13 00h17 (organizacao dos docs: Slices D1 e D2 da auditoria de 2026-12-11)
+
+- Pedido do dono: "continue" depois do reinicio do computador. O handoff mandava aplicar os Slices
+  D1 e D2 do relatorio `Downloads\Temp\auditoria_docs_2026-12-11\RELATORIO_CONSOLIDADO.md` (fora
+  do Git). So documentos, tudo por acrescimo: nenhum texto antigo apagado (conferido com
+  `git diff -U0 -- <arquivo> | rg '^-'`).
+- `RECOVERY_BACKLOG.md`: P156, P158, P159 e P160 com as 6 colunas da tabela (faltavam Tipo, Status
+  ou Evidencia). P154 ja tinha 6: o `\|` escapado dentro dela enganou a contagem da auditoria.
+  Novos: P161 (acentos da janela principal; os rotulos da tabela vem de
+  `src/application/SsaColumnLabelCatalog.cpp`) e P162 (4 escolhas do Claude e ordens abertas nas
+  regras de tela). Lista integrada de 2026-12-13 no topo; a de 2026-12-07 ficou como ANTERIOR. Nota
+  de 2026-12-13 abaixo do cabecalho do plano ativo.
+- `ROUND_STATUS.md`: as secoes de 2026-12-10 23h55 e 12h15 ficaram como ANTERIOR.
+- `AGENTS.md`: notas datadas sobre os remotes de antes da P109, a skill `qml_runtime_measurement`
+  (nao existe), a pasta `build\windows\...` (superada) e o `compile_commands.json` do Windows.
+- `docs/contracts/gui-behavior.md` e `docs/contracts/preferences-schema.md`: notas de 2026-12-13 da
+  setima secao e aba (Analises, `analytics_options`) e dos rotulos do rodape; F2-Q1 a F2-Q4
+  ligados ao P162.
+- `docs/development/ui-rules-checklist.md`: as regras 60, 72 e 83 foram ligadas ao P162. Os ponteiros
+  de linha para `gui-behavior.md`, `ROUND_STATUS.md`, `preferences-schema.md` e
+  `RECOVERY_BACKLOG.md` foram atualizados. Cada ponteiro foi achado pelo texto que ele citava no
+  commit que o escreveu (`git blame`), e o numero antigo ficou ao lado como "was :N".
+- A fila do dono continua a mesma: P158 (k), P160 e P161 (antes "acentos da janela principal"). [2026-12-13 21h, em uma linha para nao deslocar os ponteiros de linha que os docs fazem para este arquivo] CI: o `ci` do push da 0.9.110 no `master` (run 48768143460) falhou no Linux e no macOS em `ssa_qml_activity_analytics_window_tests` e `ssa_qml_help_about_tests` (texto que nao cabia com as letras DejaVu); corrigido neste branch e reproduzido no Windows com as fontes DejaVu do WSL; as capturas do Windows ficaram identicas (hash). Revisao de regras com pi, omp, Codex e OpenCode: corrigidos e abertos no P163 do `RECOVERY_BACKLOG.md`; o `ci` do branch roda por `workflow_dispatch`. [22h53] O run 49190642582 (`478d900d`) fechou verde nos 5 jobs (linux, macos, windows, linux-sam-tabs, macos-sam-tabs). Correcao seguinte por ordem do dono: tema do usuario que a versao nao le e avisado e fica no arquivo (P163 (4)). Proximo: PR `pos-v0.9.110` -> `master` (nao existia); sem comentario de revisao, merge; com comentario, cada um vai para a lista de verificar; depois do merge, branch novo do `master`. [23h30] Commit `17522c94` (P163 (4)) publicado; suite dev 584 de 584. PR #18 aberta 23h08 (MERGEABLE): as 23h26, 18 checks verdes (macos, macos-sam-tabs, linux-sam-tabs, Analysis entre eles), linux e windows ainda rodando, `DeepSource: Error` falha por `.deepsource.toml` antigo (a PR #17 tambem). Copilot e cubic deixaram 9 itens, registrados no P164 do `RECOVERY_BACKLOG.md`; 3 sao regressoes deste branch. Ordem do dono 23h20: "corrija tudo" (nao houve merge). Branch seguinte, depois do merge: `v0.9.112-dev` (nome pela versao, ordem do dono). [23h45] P164 corrigido (V1 a V9; o caminho do banco no log ficou, regra do dono): testes das areas 40 de 40 (preferencias, presentation, analytics view model, workflow runner, runner QML de analytics); os testes novos do V1 e do V8 foram vistos falhando sem a correcao; clang-format, qmlformat, qmllint, semgrep, cppcheck, detect-secrets e trufflehog limpos nos arquivos mudados. Suite completa local nao rodada nesta correcao (o CI da PR roda Linux, macOS e Windows).
+
+## Branch `pos-v0.9.110` - 2026-12-11 07h56 (PARA CONTINUAR) - ANTERIOR (a fila continua a mesma; vale a secao do topo)
+
+- Estado: branch `pos-v0.9.110` aberto a partir da `master` (`ec97b59f`, tag `v0.9.110` publicada no
+  GitLab, no GitHub e no GitHub Releases); versao do branch: `0.9.111` (backup de `CMakeLists.txt`
+  em `CMakeLists.txt.bak-2026-12-11T07-55-00-0300`, fora do Git). Tree limpo, stash vazio, todos os
+  documentos preservados sem apagar nada.
+- Ler antes de mexer: `AGENTS.md`, esta secao, `RECOVERY_BACKLOG.md` linhas P158-P160,
+  `docs/development/ui-rules-checklist.md` (antes de qualquer tela), `docs/contracts/gui-behavior.md`
+  e `CHANGELOG.md`.
+- Pendencias em fila para decisao ou entrada do dono:
+  1. P158 (k): redigir os textos das 22 dicas (ToolTip) de Preferencias e apresentar para aprovacao
+     do dono antes de aplicar.
+  2. P160: respostas do dono ao questionario `Downloads\Temp\sam_espaco_2026-12-10\questionario_sam_espaco.html`
+     (SAM oculto / modos de espaco inteiro) e achados laterais (texto preto/colado na aba "Consulta"
+     em `SamTabBar.qml:45-56`; perfil web do SAM nao muda com `--config-dir`).
+  3. Acentos da janela principal ("Descricao SSA", "Situacao", "Localizacao").
+
 ## Release 0.9.110 - 2026-12-11 (so Windows 11 amd64)
 
 - Ordem do dono (2026-12-10 11h59 e 2026-12-11 06h23): fechar a 0.9.110 no ponto estavel, validar o
@@ -20,7 +61,28 @@
 - O resultado entra numa secao "Resultado do release 0.9.110" acrescentada depois; se ela nao existir,
   o release nao foi concluido.
 
-## Branch `pos-pr17` - 2026-12-10 23h55 (PARA CONTINUAR: Claude, agy ou outro agente)
+### Resultado do release 0.9.110 (2026-12-11 07h56)
+
+- Pacote `scripts\package-windows.ps1 -Release -Version 0.9.110` no HEAD da tag (`ec97b59f`),
+  `tagged_release: True`, SAM tabs (Qt WebEngine 6.12.1) ON, FTS5 verificado, suite Release 582/582
+  (0 falhas, 4 pulados habituais, 228,10 s; log em `Downloads\Temp\release_0.9.110_2026-12-11\package_release.txt`).
+- Pacote aberto na copia do banco (`Downloads\Temp\analytics_verify_2026-12-10\verify.ps1 -Runs 1
+  -Tag v0.9.110`, exe `5EBBDB18597F`): cenarios A1 (sozinho) e B1 (leitor externo segurando
+  `ssas.db`, confirmado por `database is locked`) ambos com `Outcome=success`, `AnalyticsEnd=success`,
+  `CheckRows 1->0->1` e 0 linhas de trava (barreira "Activity analytics unavailable" / "database is
+  locked": passou).
+- Zip extraido (1.734 arquivos): 0 ocorrencias de caminho pessoal ou e-mail; `gitleaks` em
+  `origin/master..master` (21 commits): 0 vazamentos; autoria 100% humana noreply sem trailers de IA.
+- Publicado com liberacao explicita do dono: `git push origin master` (`724eefd4..ec97b59f`) e
+  `git push origin v0.9.110` (`dd7ea0e8`), conferidos identicos no GitLab (`origin`) e no GitHub
+  (`github`).
+- `gh release create v0.9.110` (`https://github.com/mauriciomenon/SsaConsultaRapidacpp/releases/tag/v0.9.110`,
+  Latest): instalador (122.325.363 bytes, SHA-256 `b95cc242...7924`), zip (172.103.624 bytes,
+  SHA-256 `6bd79c01...4ec6`) e `SHA256SUMS` (357.264 bytes); portatil local (122.369.897 bytes,
+  SHA-256 `1e639bee...376a`).
+- Branch seguinte: `pos-v0.9.110` a partir da `master`, versao `0.9.111`.
+
+## Branch `pos-pr17` - 2026-12-10 23h55 (PARA CONTINUAR: Claude, agy ou outro agente) - ANTERIOR (registro; feito no release 0.9.110, vale a secao do topo)
 
 - Estado: codigo em `5ac122f5`, mais os commits so de documento `08b8da89`, `f909345d` e o desta
   linha; tudo publicado (GitHub e GitLab iguais), tree limpo, sem stash. Suite completa
@@ -57,7 +119,7 @@
   limites da janela em `Downloads\Temp\p158_2026-12-10\limites\`; trava no exe real em
   `Downloads\Temp\analytics_verify_2026-12-10\`.
 
-## Branch `pos-pr17` - 2026-12-10 12h15 (em andamento, para o release 0.9.110)
+## Branch `pos-pr17` - 2026-12-10 12h15 (em andamento, para o release 0.9.110) - ANTERIOR (registro; o release 0.9.110 saiu em 2026-12-11)
 
 - Ordem do dono (11h59): "no que atingir um ponto estavel, commit, push release e ja partimos para o
   proximo minor release sem parar nada, com os mesmos documentos ... sem acoes grandes de apagar".

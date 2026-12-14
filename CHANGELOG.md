@@ -4,6 +4,24 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Linux e macOS: na analise personalizada a linha das semanas ISO fica numa linha so, e o topo da
+  aba Detalhes das Preferencias cabe na janela de 800 px com as letras do Linux (dois testes
+  falhavam no CI do Linux e do macOS desde a 0.9.110). No Windows a tela nao muda.
+- Os menus "Filtros", "Mais filtros salvos" e o do cabecalho da tabela abrem presos a janela, e o
+  calendario das Analises nunca fica mais alto que a janela.
+- Registro: quando a busca geral volta do indice para a busca simples, cada motivo novo vai para o
+  log (antes so o primeiro da sessao); a trava de escrita do banco registra quando nao consegue
+  resolver o caminho do arquivo.
+- Temas do usuario: um tema que esta versao nao consegue ler (por exemplo, um tema novo do programa
+  com o mesmo nome, ou mais de 50 temas depois de duas janelas salvarem) nao some mais do arquivo
+  de preferencias no proximo salvamento, e o aviso de inicio diz qual tema ficou de fora.
+- Temas do usuario: editar um tema lido so em parte nao apaga mais do arquivo as cores que esta
+  versao nao le; "Recuperar de arquivo" com um tema nao lido aplica o resto do arquivo e diz qual
+  tema ficou de fora.
+- O calendario das Analises se reposiciona quando a janela muda de tamanho com ele aberto.
+
 ## 0.9.110 - 2026-12-11 (tag `v0.9.110`; notas em `docs/release-notes-v0.9.110.md`)
 
 ### Alterado

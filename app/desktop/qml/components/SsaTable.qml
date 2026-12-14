@@ -32,6 +32,8 @@ Rectangle {
     readonly property int textSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int fallbackColumnWidth: 120
     readonly property var tableColumns: root.viewModel.tableHeaders
+    // Single list of centered columns shared by header and cell delegates.
+    readonly property var centeredColumnKeys: ["situacao", "derivada_de", "localizacao_codigo", "setor_emissor", "setor_executor", "qtd_derivadas", "data_cadastro", "semana_cadastro", "semana_programada", "semana_executada"]
     property int previewColumnIndex: -1
     property int previewColumnWidth: 0
     property int draggedColumnIndex: -1
@@ -201,7 +203,7 @@ Rectangle {
                         required property var modelData
                         readonly property bool hasColumnKey: modelData.key !== undefined && modelData.key !== null && modelData.key !== ""
                         readonly property string columnKey: hasColumnKey ? modelData.key : ""
-                        readonly property bool centerText: columnKey === "situacao" || columnKey === "derivada_de" || columnKey === "localizacao_codigo" || columnKey === "setor_emissor" || columnKey === "setor_executor" || columnKey === "qtd_derivadas" || columnKey === "data_cadastro" || columnKey === "semana_cadastro" || columnKey === "semana_programada" || columnKey === "semana_executada"
+                        readonly property bool centerText: root.centeredColumnKeys.indexOf(columnKey) >= 0
                         readonly property int modelWidth: modelData.width !== undefined && modelData.width !== null ? modelData.width : root.fallbackColumnWidth
                         readonly property string effectiveLabel: {
                             const shortLabel = modelData.label !== undefined ? modelData.label : "";
@@ -261,7 +263,8 @@ Rectangle {
                             acceptedButtons: Qt.LeftButton | Qt.RightButton
                             onClicked: function (mouse) {
                                 if (mouse.button === Qt.RightButton) {
-                                    headerMenu.popup();
+                                    // Reparent to Overlay.overlay and clamp to window bounds at the click point.
+                                    Theme.openPopupAt(headerMenu, Overlay.overlay, headerMouseArea, mouse.x, mouse.y);
                                     return;
                                 }
                                 root.viewModel.sortByColumn(headerCell.index);
@@ -489,7 +492,7 @@ Rectangle {
                 readonly property string cellText: hasCellText ? String(displayValue) : ""
                 readonly property bool isDerivationLink: columnConfig.key === "derivada_de" && hasCellText
                 readonly property bool opensDerivationGraph: columnConfig.key === "qtd_derivadas" && Number(cellText) > 0
-                readonly property bool centerText: columnConfig.key === "situacao" || columnConfig.key === "derivada_de" || columnConfig.key === "localizacao_codigo" || columnConfig.key === "setor_emissor" || columnConfig.key === "setor_executor" || columnConfig.key === "qtd_derivadas" || columnConfig.key === "data_cadastro" || columnConfig.key === "semana_cadastro" || columnConfig.key === "semana_programada" || columnConfig.key === "semana_executada"
+                readonly property bool centerText: root.centeredColumnKeys.indexOf(columnConfig.key) >= 0
                 Accessible.role: Accessible.Cell
                 Accessible.name: cellText
                 Accessible.description: cellMouse.statusDescription

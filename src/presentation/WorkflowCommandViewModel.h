@@ -4,6 +4,7 @@
 #pragma once
 
 #include "application/SsaWorkflowService.h"
+#include "ports/ITextFileWriter.h"
 #include "ports/IUserPreferencesStore.h"
 #include "presentation/WorkflowCommandRunner.h"
 
@@ -57,7 +58,8 @@ namespace ssa::presentation {
 
       public:
         explicit WorkflowCommandViewModel(
-            std::shared_ptr<application::SsaWorkflowService> workflows, QObject* parent = nullptr);
+            std::shared_ptr<application::SsaWorkflowService> workflows, QObject* parent = nullptr,
+            std::shared_ptr<const ports::ITextFileWriter> textWriter = nullptr);
 
         [[nodiscard]] const QString& lastMessage() const;
         [[nodiscard]] bool lastSucceeded() const;
@@ -189,6 +191,8 @@ namespace ssa::presentation {
         QString fileReportText_;
         QUrl suggestedReportUrl_;
         QTimer samRefreshTimer_;
+        // Writes the report saved from the progress dialog; none: reportSaved(false).
+        std::shared_ptr<const ports::ITextFileWriter> textWriter_;
         QString samScrapReportRoot_;
         QString samCaFile_;
         QString samBaseUrl_;

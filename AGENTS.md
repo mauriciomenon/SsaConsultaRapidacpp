@@ -27,6 +27,9 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
   `github` busca e publica no GitHub; nao existe remote `gitlab`. Ali, comparar com
   `github/<branch>` (GitHub) e `origin/<branch>` (GitLab) e verificar o push com
   `git ls-remote origin` e `git ls-remote github`.
+- Nota 2026-12-13 (auditoria de docs de 2026-12-11): os bullets acima que dizem `origin` = GitHub,
+  remote `gitlab` e `git pull` pelo GitHub sao de antes da P109 e valem so num clone configurado
+  assim. No clone Windows vale a correcao P109 (conferido com `git remote -v` em 2026-12-13).
 
 ## Regras para agentes delegados (Codex, Devin e outros) - erros ja cometidos
 
@@ -117,6 +120,15 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 - `src/platform`: comandos dependentes de SO.
 - `src/presentation`: modelos/viewmodels Qt para QML.
 - `app/desktop/qml`: visual e interacao, sem SQL e sem regra de negocio.
+- Nota 2026-12-13 (revisao de regras; descreve o codigo de hoje, nao e regra nova do dono): tres
+  pastas existem e nao estavam na lista acima. `src/application`: servicos de caso de uso sobre
+  `ports` (liga so em `ssa_domain` e `ssa_ports`, `CMakeLists.txt:234`; sem Qt, sem SQL, sem
+  include de infra/platform); a presentation os usa. `src/qt`: conversao `QString` <->
+  `std::filesystem::path` (`src/qt/FilesystemPath.h`), usada por infra, platform e presentation.
+  `src/diagnostics`: o trace de inicio (`StartupTrace.h`). `src/qml` so tem `.gitkeep`. Arquivo
+  escolhido pelo usuario (relatorio, exportacao) e gravado pela porta `ports/ITextFileWriter.h`,
+  implementada em `src/infra/export/AtomicTextFileWriter.h` e ligada na montagem
+  (`app/desktop/DesktopMainViewModelFactory.cpp`); a presentation nao grava arquivo.
 
 ## Proibido
 
@@ -171,6 +183,8 @@ Aplicar a TODO popup/dropdown do projeto:
 6. Validar posicionamento/altura com `console.info` + offscreen
    (`QT_QPA_PLATFORM=offscreen`) antes de confiar na tela - a fonte da
    verdade e o runtime, nao a visao. Ver skill `qml_runtime_measurement`.
+   (Nota 2026-12-13: essa skill nao existe no repo, em `~/.claude/skills` nem em
+   `~/.agents/skills`; o metodo e o desta regra: `console.info` + `QT_QPA_PLATFORM=offscreen`.)
 
 ## Testes
 
@@ -194,6 +208,7 @@ Aplicar a TODO popup/dropdown do projeto:
   `build\windows\<arch>\<toolchain>\<kit>\dev`. Validar com
   `ctest --test-dir build\windows\amd64\msvc\msvc2022_64\dev --output-on-failure --no-tests=error`.
   Os presets de teste falham quando nao acham testes (`noTestsAction: error`): antes passavam vazios.
+  (Superado em 2026-11-12 pela entrada seguinte, pasta `build\w\...`; o texto fica como registro.)
 - Windows (2026-11-12, dono): pasta de build encurtada para `build\w\<arch>\<toolchain>\<kit curto>\<preset
   curto>` (`msvc2022_64`/`msvc2022_arm64` -> `msvc22`, `mingw_64` -> `mingw`, `release` -> `rel`), porque o
   objeto qmlcache mais longo passava de CMAKE_OBJECT_PATH_MAX (250). Validar com
@@ -375,7 +390,7 @@ Deve entregar report final por pedido:
 
 ### TOOL SELECTION (C++/Qt/QML)
 
-- **Static analysis**: `clang-format --dry-run --Werror`, `clang-tidy -p build/dev`, `pre-commit run cppcheck --hook-stage manual --files <arquivos de producao alterados>`, `cmake --build --preset dev --target all_qmllint`, comparacao nao mutante com `bash -o pipefail -c 'qmlformat "$1" | diff -u "$1" -' -- <arquivo>`, `include-what-you-use` quando disponivel.
+- **Static analysis**: `clang-format --dry-run --Werror`, `clang-tidy -p build/dev` (no Windows o `compile_commands.json` fica em `build\w\amd64\msvc\msvc22\dev`, conferido em 2026-12-13), `pre-commit run cppcheck --hook-stage manual --files <arquivos de producao alterados>`, `cmake --build --preset dev --target all_qmllint`, comparacao nao mutante com `bash -o pipefail -c 'qmlformat "$1" | diff -u "$1" -' -- <arquivo>`, `include-what-you-use` quando disponivel.
 - **Security**: `semgrep --config=p/c --config=p/security-audit`, `gitleaks dir . --redact`, `detect-secrets-hook --baseline .secrets.baseline <arquivos alterados>`, `trufflehog git file://. --results=verified,unknown --fail --fail-on-scan-errors --no-update` e `trufflehog filesystem <arquivo alterado> --results=verified,unknown --fail --fail-on-scan-errors --no-update`.
 - **PR review**: Code Rabbit (automatic via GitHub App).
 - **Local patch review**: `clawpatch` when configured (`.clawpatch/` present in repo).

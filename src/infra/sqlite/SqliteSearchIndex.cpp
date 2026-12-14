@@ -157,11 +157,13 @@ namespace ssa::infra::sqlite {
         return std::filesystem::path(path).replace_extension(".search.db");
     }
 
+    // Every search asks again: each reason is logged once until the index serves a search, then
+    // again (it was logged only once per process before). A set, not the last reason: two
+    // reasons taking turns would log on every search (review 2026-12-13).
     void SqliteSearchIndex::logFallback(const std::string_view reason) {
         std::scoped_lock guard(mutex_);
-        if (!fallbackLogged_) {
+        if (loggedFallbackReasons_.emplace(reason).second) {
             std::clog << "sqlite general search uses LIKE: " << reason << '\n';
-            fallbackLogged_ = true;
         }
     }
 
@@ -190,6 +192,8 @@ namespace ssa::infra::sqlite {
                         db, "SELECT rowid FROM search.ssa_fts WHERE ssa_fts MATCH ? LIMIT 0");
                     probe.bindTextOneBased(1, "\"probe\"");
                     static_cast<void>(probe.step());
+                    std::scoped_lock guard(mutex_);
+                    loggedFallbackReasons_.clear();
                     return true;
                 }
             }

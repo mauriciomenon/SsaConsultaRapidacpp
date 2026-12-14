@@ -9,7 +9,7 @@
 #include "domain/ColumnCatalog.h"
 #include "domain/SamOrganizationalUnits.h"
 #include "presentation/BackgroundTask.h"
-#include "presentation/TextFileWriter.h"
+#include "qt/FilesystemPath.h"
 
 #include <QDate>
 #include <QDebug>
@@ -27,6 +27,7 @@
 #include <numeric>
 #include <ranges>
 #include <stdexcept>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -525,8 +526,9 @@ namespace ssa::presentation {
     } // namespace
 
     ActivityAnalyticsViewModel::ActivityAnalyticsViewModel(
-        std::shared_ptr<const application::ActivityAnalyticsService> service, QObject* parent)
-        : QObject(parent), service_(std::move(service)) {
+        std::shared_ptr<const application::ActivityAnalyticsService> service, QObject* parent,
+        std::shared_ptr<const ports::ITextFileWriter> textWriter)
+        : QObject(parent), service_(std::move(service)), textWriter_(std::move(textWriter)) {
         if (!service_) {
             throw std::invalid_argument("activity analytics service is required");
         }
@@ -1067,10 +1069,21 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::writeExportFile(const QString& path, const QString& content) {
+        if (!textWriter_) {
+            qWarning() << "Analytics export write failed: no text file writer";
+            emit exportFileWritten(false);
+            return;
+        }
         runInBackground(
             *this, "Analytics export write failed:",
-            [path, content] { return writeTextFileAtomically(path, content); }, false,
-            [this](const bool succeeded) { emit exportFileWritten(succeeded); });
+            // The UTF-8 copy is made in the worker: a large export never encodes on the GUI thread.
+            [writer = textWriter_, file = qt::toFileSystemPath(path), content] {
+                const auto utf8 = content.toUtf8();
+                return writer->writeText(
+                    file,
+                    std::string_view{utf8.constData(), static_cast<std::size_t>(utf8.size())});
+            },
+            false, [this](const bool succeeded) { emit exportFileWritten(succeeded); });
     }
 
     void ActivityAnalyticsViewModel::reportExportFailure() {

@@ -1,5 +1,29 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-13 21h45 (acrescentado; este arquivo estava parado desde 2026-12-04 16h46)
+- Desde 2026-12-04: releases publicadas `v0.9.108` (`a83884c1`, PR 15 `interface-relatorios`),
+  `v0.9.109` (`724eefd4`, PR 17 `pos-pr15`) e `v0.9.110` (`ec97b59f`, `pos-pr17` em `180977fd`). O
+  status de cada sessao esta no `ROUND_STATUS.md` (secoes por data, a do topo vale); a fila e o
+  `RECOVERY_BACKLOG.md` ("Lista integrada" de 2026-12-13 e a tabela "Fila aberta").
+- Branch atual `pos-v0.9.110` (versao `0.9.111`), sem PR. Commits: `3baca979` (versao), `7e56f0a9`
+  (docs da 0.9.110), `61212354` (organizacao dos docs da auditoria de 2026-12-11), publicados no
+  GitHub e no GitLab.
+- CI: o `ci` do push da 0.9.110 no `master` (run 48768143460) ficou vermelho no Linux e no macOS em
+  `ssa_qml_activity_analytics_window_tests` e `ssa_qml_help_about_tests` (texto que nao cabia com as
+  letras DejaVu). Corrigido no working tree deste branch, reproduzido no Windows com as fontes
+  DejaVu do WSL; as capturas do Windows nao mudaram (hash).
+- Revisao de regras, modulos e estrutura de 2026-12-13 (pi, omp, Codex, OpenCode; achados
+  conferidos no arquivo:linha): corrigidos no working tree e abertos registrados no P163 do
+  `RECOVERY_BACKLOG.md`. A presentation nao grava mais arquivo: porta `ports/ITextFileWriter.h`,
+  implementacao `src/infra/export/AtomicTextFileWriter.h` (nota em `AGENTS.md`, "Separacao
+  Obrigatoria"). O diff foi revisado por Codex e omp; os achados procedentes foram corrigidos.
+- Em andamento: o `ssa_qml_frozen_search_tests` passou do limite de 180 s pelo `ctest` em duas
+  rodadas; rodado direto passa 16 de 16 em 83 a 97 s, e pelo `ctest` ja levava 139 a 158 s antes.
+  Proximo: decidir se e lentidao ou travamento, suite completa, commits por tema, checagens de
+  publicacao, push, `ci` do branch por `workflow_dispatch` (Linux e macOS). [22h05] Decidido: lentidao com a maquina carregada, nao trava (117,10 s pelo `ctest` sozinho; 16 de 16 direto); registrado no P98. [22h53] Commits `2dd7f2dc`, `cc79801e`, `595f2414`, `478d900d` publicados; `ci` do branch (run 49190642582) verde nos 5 jobs. Depois: tema do usuario que a versao nao le passou a ser avisado e mantido no arquivo (P163 (4), ordem do dono). Proximo: PR para o `master`, merge se nao houver comentario de revisao (comentario vai para a lista de verificar), depois branch novo do `master`.
+- Espera o dono: P163 (4), tema do usuario invalido apagado do arquivo sem aviso (teste existente
+  fixa o comportamento), e o resto da fila do `RECOVERY_BACKLOG.md`. [23h30] P163 (4) FEITO no `17522c94` (a linha acima ficou desatualizada). Commits publicados no GitLab e no GitHub; PR #18 (`pos-v0.9.110` -> `master`) aberta 23h08. Copilot e cubic acharam 9 itens (P164 do `RECOVERY_BACKLOG.md`): 3 regressoes deste branch (tema lido em parte e editado; "Recuperar de arquivo" recusa tema nao lido; UTF-8 da exportacao na thread da tela), ponteiros de docs, menus e calendario na borda, logs, `.deepsource.toml`. Ordem do dono 23h20: "corrija tudo". Depois: CI da PR, comentarios novos, merge, branch `v0.9.112-dev` do `master` (nome pela versao, ordem do dono). [23h45] P164 feito (detalhe na linha P164 do `RECOVERY_BACKLOG.md`); testes das areas 40 de 40, checagens limpas; commits e push em seguida; o caminho do banco no log ficou como esta (regra de caminho em log e do dono).
+
 ## ESTADO 2026-12-04 16h46 (acrescentado; onda 3 lote 2 commitado, ver ROUND_STATUS 16h46)
 - P148 o1/o2/o5/o7/o8/o9/o10, limiares dos indicadores, data do SAM sem UTC, motivos de manter na
   thread da tela anotados, documento `docs/architecture/program-structure.md` + `.drawio`.

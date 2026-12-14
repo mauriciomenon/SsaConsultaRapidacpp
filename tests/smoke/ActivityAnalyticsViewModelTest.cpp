@@ -3,6 +3,7 @@
 #include "application/ActivityAnalyticsService.h"
 #include "domain/ActivityAnalyticsTypes.h"
 #include "domain/ColumnCatalog.h"
+#include "infra/export/AtomicTextFileWriter.h"
 #include "ports/IActivityAnalyticsPort.h"
 #include "ports/IActivityAnalyticsPreparationPort.h"
 #include "ports/IActivityAnalyticsSettingsPort.h"
@@ -202,7 +203,10 @@ namespace {
       private slots:
         void writeExportFilePersistsContent() {
             const auto port = std::make_shared<FunctionalAnalyticsPort>();
-            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            // Review 2026-12-13: the file is written by the infra writer the app passes in.
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(port), nullptr,
+                std::make_shared<const ssa::infra::exporting::AtomicTextFileWriter>());
             QTemporaryDir directory;
             QVERIFY(directory.isValid());
             const QString path = directory.filePath(QStringLiteral("analytics-export.svg"));
@@ -220,6 +224,22 @@ namespace {
             QFile reader(path);
             QVERIFY(reader.open(QIODevice::ReadOnly));
             QCOMPARE(reader.readAll(), QByteArray("header\r\nvalue\r\n"));
+        }
+
+        // Review 2026-12-13: without the writer of the app the export says it failed and writes
+        // nothing; the view model never writes the file itself.
+        void writeExportFileWithoutWriterFailsAndWritesNothing() {
+            const auto port = std::make_shared<FunctionalAnalyticsPort>();
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const QString path = directory.filePath(QStringLiteral("analytics-export.csv"));
+            QSignalSpy written(&model,
+                               &ssa::presentation::ActivityAnalyticsViewModel::exportFileWritten);
+            model.writeExportFile(path, QStringLiteral("header\r\n"));
+            QCOMPARE(written.count(), 1);
+            QCOMPARE(written.front().at(0).toBool(), false);
+            QVERIFY(!QFile::exists(path));
         }
 
         void customAnalysisStartsImmediatelyAndOnlyLatestPublishes() {
