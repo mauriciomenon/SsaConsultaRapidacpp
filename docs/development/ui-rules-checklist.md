@@ -380,7 +380,7 @@ Where rules 1 to 15 were recorded:
     oferecer algumas opcoes" (owner 2026-12-03; ROUND_STATUS.md:878-880, was :702-704; agent notes).
 78. Screen tests run offscreen, with no test window on the owner's screen while he works (owner
     2026-11-29; .clawness/handoff.md:2326-2327); with the owner at the machine, no test that starts a
-    console program (owner 2026-12-03; docs/handoff/handoff-atual.md:95-97).
+    console program (owner 2026-12-03; docs/handoff/handoff-atual.md:119-121, was :95-97).
 79. Questionnaire answers: an observation the owner typed is his answer, even beside "(sem
     resposta)"; only an observation that defers ("check X before deciding") keeps the item open; the
     options stay within what he complained about; a point he decided is never asked again (owner
