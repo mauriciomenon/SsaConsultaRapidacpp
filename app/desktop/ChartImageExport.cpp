@@ -2,8 +2,9 @@
 // never leaves a truncated export; the SVG embeds the raster image.
 #include "ChartImageExport.h"
 
+#include "infra/export/AtomicTextFileWriter.h"
 #include "presentation/BackgroundTask.h"
-#include "presentation/TextFileWriter.h"
+#include "qt/FilesystemPath.h"
 
 #include <QBuffer>
 #include <QDebug>
@@ -11,6 +12,7 @@
 #include <QSaveFile>
 #include <QUrl>
 
+#include <string_view>
 #include <utility>
 
 namespace ssa::app::desktop {
@@ -57,7 +59,10 @@ namespace ssa::app::desktop {
                     .arg(shown.width())
                     .arg(shown.height()) +
                 QString::fromLatin1(pngBytes.toBase64()) + QStringLiteral("\"/></svg>");
-            return presentation::writeTextFileAtomically(path, svg);
+            const auto utf8 = svg.toUtf8();
+            return infra::exporting::AtomicTextFileWriter{}.writeText(
+                qt::toFileSystemPath(path),
+                std::string_view{utf8.constData(), static_cast<std::size_t>(utf8.size())});
         }
 
         // The answer goes to QML on the GUI thread; without a context it follows the exporter.

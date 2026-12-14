@@ -5,6 +5,7 @@
 
 #include "application/ActivityAnalyticsService.h"
 #include "domain/ActivityAnalyticsTypes.h"
+#include "ports/ITextFileWriter.h"
 
 #include <QDate>
 #include <QFutureWatcher>
@@ -75,7 +76,8 @@ namespace ssa::presentation {
 
         explicit ActivityAnalyticsViewModel(
             std::shared_ptr<const application::ActivityAnalyticsService> service,
-            QObject* parent = nullptr);
+            QObject* parent = nullptr,
+            std::shared_ptr<const ports::ITextFileWriter> textWriter = nullptr);
         ~ActivityAnalyticsViewModel() override;
 
         [[nodiscard]] bool ready() const noexcept;
@@ -235,6 +237,8 @@ namespace ssa::presentation {
         void clearErrorMessageOf(RequestKind kind);
 
         std::shared_ptr<const application::ActivityAnalyticsService> service_;
+        // Writes the exports chosen in QML; none: exportFileWritten(false).
+        std::shared_ptr<const ports::ITextFileWriter> textWriter_;
         std::vector<std::unique_ptr<Operation>> operations_;
         // One latest-wins slot per request kind; the warning-window load and save share one.
         static constexpr std::size_t requestSlotCount = 5;

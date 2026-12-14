@@ -37,7 +37,8 @@ namespace ssa::presentation {
                                 StatusViewModel& status, UserPreferencesCoordinator& preferences,
                                 QObject* parent = nullptr,
                                 std::shared_ptr<const ports::ISamSitePort> samSite = nullptr,
-                                std::shared_ptr<ports::ISamSavedFilesPort> samSavedFiles = nullptr);
+                                std::shared_ptr<ports::ISamSavedFilesPort> samSavedFiles = nullptr,
+                                std::shared_ptr<const ports::ITextFileWriter> textWriter = nullptr);
 
         [[nodiscard]] CommandViewModel* commands();
         [[nodiscard]] ExportViewModel* exports();

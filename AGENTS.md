@@ -120,6 +120,15 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 - `src/platform`: comandos dependentes de SO.
 - `src/presentation`: modelos/viewmodels Qt para QML.
 - `app/desktop/qml`: visual e interacao, sem SQL e sem regra de negocio.
+- Nota 2026-12-13 (revisao de regras; descreve o codigo de hoje, nao e regra nova do dono): tres
+  pastas existem e nao estavam na lista acima. `src/application`: servicos de caso de uso sobre
+  `ports` (liga so em `ssa_domain` e `ssa_ports`, `CMakeLists.txt:234`; sem Qt, sem SQL, sem
+  include de infra/platform); a presentation os usa. `src/qt`: conversao `QString` <->
+  `std::filesystem::path` (`src/qt/FilesystemPath.h`), usada por infra, platform e presentation.
+  `src/diagnostics`: o trace de inicio (`StartupTrace.h`). `src/qml` so tem `.gitkeep`. Arquivo
+  escolhido pelo usuario (relatorio, exportacao) e gravado pela porta `ports/ITextFileWriter.h`,
+  implementada em `src/infra/export/AtomicTextFileWriter.h` e ligada na montagem
+  (`app/desktop/DesktopMainViewModelFactory.cpp`); a presentation nao grava arquivo.
 
 ## Proibido
 
