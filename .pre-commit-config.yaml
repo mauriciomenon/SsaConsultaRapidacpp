@@ -80,7 +80,18 @@ repos:
         files: \.(cpp|h|hpp|cc)$
         exclude: ^build/|^build-dev/|^_deps/|^tests/
         pass_filenames: true
-        stages: [manual]
+        # Owner 2026-12-14: runs on every commit (was manual), not from an agent's memory; about 3 s per file.
+
+      # Owner 2026-12-14: copied code is found by a tool on every commit. Reports only clones that are new against
+      # HEAD and touch a changed file (the old copies are the first task of 0.9.113); the baseline lives in .git.
+      - id: jscpd
+        name: jscpd (no new copied code, 70 tokens)
+        entry: jscpd --changed --baseline .git/jscpd-baseline.json --min-tokens 70 --exit-code 1 --reporters console
+          --formats-exts javascript:qml src app/desktop/qml
+        language: system
+        files: \.(cpp|h|hpp|cc|qml|js)$
+        exclude: ^build/
+        pass_filenames: false
 
       - id: qmllint
         name: qmllint
