@@ -1267,6 +1267,74 @@ TEST_CASE("json preferences keep in the file the user themes they cannot read") 
     REQUIRE_FALSE(after.contains("Novo"));
 }
 
+// PR #18 review: a theme read only in part, then edited by the user, keeps in the file the
+// colors and keys this version did not read; before, the edit replaced the whole theme.
+TEST_CASE("json preferences keep the unread colors of a user theme the user edits") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    writeObject(
+        path,
+        QJsonObject{
+            {"schema_version", 14},
+            {"user_themes",
+             QJsonObject{{"Meu", QJsonObject{{"base", "paper"},
+                                             {"font", "Mono"},
+                                             {"colors", QJsonObject{{"window", "#AABBCC"},
+                                                                    {"accent", "red"},
+                                                                    {"glow", "#000000"}}}}}}}});
+    auto loaded = store.load();
+    REQUIRE(loaded.ignoredKeys == std::vector<std::string>{"user_themes.Meu"});
+
+    loaded.userThemes["Meu"].colors["window"] = "#010203";
+    loaded.userThemes["Meu"].colors["text"] = "#ffffff";
+    store.save(loaded);
+    const auto theme = QJsonDocument::fromJson(readBytes(path))
+                           .object()
+                           .value("user_themes")
+                           .toObject()
+                           .value("Meu")
+                           .toObject();
+    const auto colors = theme.value("colors").toObject();
+    REQUIRE(colors.value("window").toString() == "#010203");
+    REQUIRE(colors.value("text").toString() == "#ffffff");
+    REQUIRE(colors.value("accent").toString() == "red");
+    REQUIRE(colors.value("glow").toString() == "#000000");
+    REQUIRE(theme.value("font").toString() == "Mono");
+
+    // A color the user takes out still leaves the file.
+    loaded.userThemes["Meu"].colors.erase("text");
+    store.save(loaded);
+    const auto after = QJsonDocument::fromJson(readBytes(path))
+                           .object()
+                           .value("user_themes")
+                           .toObject()
+                           .value("Meu")
+                           .toObject()
+                           .value("colors")
+                           .toObject();
+    REQUIRE_FALSE(after.contains("text"));
+    REQUIRE(after.value("accent").toString() == "red");
+}
+
+// PR #18 review: the ignored key of a theme goes to the startup notice and the log, so a control
+// character in its name shows as '?' and a name over the limit is cut.
+TEST_CASE("json preferences name an unread user theme without control characters or excess") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    const auto longName = QString(60, u'x');
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"user_themes",
+                                   QJsonObject{{"a\nb", QJsonObject{{"base", "nada"}}},
+                                               {longName, QJsonObject{{"base", "paper"}}}}}});
+    REQUIRE(
+        store.load().ignoredKeys ==
+        std::vector<std::string>{"user_themes.a?b", "user_themes." + std::string(40, 'x') + "..."});
+}
+
 TEST_CASE("json preferences without hidden advanced filter cards show every card") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

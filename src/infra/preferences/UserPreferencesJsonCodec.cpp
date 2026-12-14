@@ -481,6 +481,20 @@ namespace ssa::infra::preferences {
         // store keeps it in the file (JsonUserPreferencesStore::load). A theme saved by the
         // program can still be left out after an update: a new theme of the program with its
         // name, a base or a palette key taken out, or two windows merging past 50 themes.
+        // The name reaches the startup notice and the log (PR #18 review): a control character
+        // shows as '?' and a name over the limit is cut, so a hand-edited file breaks neither.
+        std::string ignoredThemeKey(QString name) {
+            const auto limit = static_cast<qsizetype>(ports::kMaxUserThemeNameLength);
+            const bool cut = name.size() > limit;
+            name.truncate(limit);
+            for (auto& character : name) {
+                if (character.category() == QChar::Other_Control) {
+                    character = u'?';
+                }
+            }
+            return "user_themes." + (cut ? name + QStringLiteral("...") : name).toStdString();
+        }
+
         std::map<std::string, ports::UserThemeSnapshot>
         readUserThemes(const QJsonObject& root, std::vector<std::string>& ignoredKeys) {
             std::map<std::string, ports::UserThemeSnapshot> themes;
@@ -493,7 +507,7 @@ namespace ssa::infra::preferences {
                 if (themes.size() >= ports::kMaxUserThemes || !entry->isObject() ||
                     !ports::isUserThemeNameValid(name) ||
                     !ports::isUserThemeBaseValid(theme.base)) {
-                    ignoredKeys.push_back("user_themes." + name);
+                    ignoredKeys.push_back(ignoredThemeKey(entry.key()));
                     continue;
                 }
                 bool partly = object.contains("colors") && !object.value("colors").isObject();
@@ -508,7 +522,7 @@ namespace ssa::infra::preferences {
                     }
                 }
                 if (partly) {
-                    ignoredKeys.push_back("user_themes." + name);
+                    ignoredKeys.push_back(ignoredThemeKey(entry.key()));
                 }
                 themes.emplace(name, std::move(theme));
             }

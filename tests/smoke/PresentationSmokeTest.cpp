@@ -2350,6 +2350,34 @@ namespace {
             QCOMPARE(ui->theme(), QString("nord"));
         }
 
+        // PR #18 review: a user theme this version cannot read no longer refuses the whole
+        // file; the rest is applied and the message names the theme. Another ignored key still
+        // refuses it (slot above).
+        void options_import_applies_a_file_with_an_unread_user_theme_and_names_it() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            initial.theme = "nord";
+            auto file = ssa::ports::defaultUserPreferences();
+            file.theme = "gruvbox";
+            file.ignoredKeys = {"user_themes.Meu tema"};
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            preferences->setFile(file);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+
+            flow->importFrom(QUrl::fromLocalFile(QStringLiteral("/opcoes/outro.json")));
+            QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("gruvbox"), 1000);
+            QCOMPARE(flow->defaultsMessage(),
+                     QString("Op\xC3\xA7\xC3\xB5"
+                             "es recuperadas de outro.json. C\xC3\xB3pia em "
+                             "ssa_cpp_preferences.backup-20261203-120000.json. Temas "
+                             "n\xC3\xA3o lidos: Meu tema."));
+        }
+
         // Plan finding 12 (2026-12-03): a value changed just before a restore, whose delayed save
         // is still waiting, must not come back once the save queue drains.
         void options_restore_wins_over_a_change_still_waiting_to_be_saved() {
