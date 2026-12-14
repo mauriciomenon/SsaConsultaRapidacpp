@@ -1,5 +1,20 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-14 16h05 (fim de sessao; vale esta secao)
+
+- Versao 0.9.112. Publicado (GitLab = GitHub) ate `03cb72fe` as 15h08; as 16h1x sobem `ca0d4b1d`, `b9a91331`,
+  `702d5ffd`, `6a18df7e`, a correcao do `app/desktop/DesktopSmokeCapture.cpp` (o tamanho pedido por
+  `--smoke-window-width/-height` volta a valer na janela real do Windows; 9 de 9 e 6 de 6 capturas certas, 7/7 testes de
+  smoke) e este doc. Conferir com `git ls-remote origin` e `git ls-remote github`.
+- Primeira tarefa da proxima sessao: P169, a regressao da "aba gigante" nos filtros do lado direito inferior.
+- CI: o GitHub nao criou run para os pushes de 13h37 e 15h08 (0 runs). Provavel cota das Actions esgotada; nao
+  confirmado. Ultimo run (27b46cb3): Windows, Linux e a trava passaram; macOS sem maquina.
+- Feito hoje: release 0.9.111; 18 repeticoes juntadas (P163); limite por teste dos 7 testes lentos com teste que prova o
+  limite (`ssa_slow_gui_timeouts_applied`); trava `trava_remocao_testes` (CI, pre-commit e hook do agente); pre-commit
+  instalado neste clone com cppcheck e jscpd; aviso de bateria. Detalhes: `RECOVERY_BACKLOG.md` P166, P167, P168.
+- Proximo: commit da correcao do tamanho e portatil de teste; seguranca do CI balanceada (segredos e dados pessoais
+  bloqueiam); questionario de tela (P168); capturas das telas de menu; push no intervalo de uma hora.
+
 ## Branch `pos-v0.9.110` - 2026-12-13 00h17 (organizacao dos docs: Slices D1 e D2 da auditoria de 2026-12-11)
 
 - Pedido do dono: "continue" depois do reinicio do computador. O handoff mandava aplicar os Slices
