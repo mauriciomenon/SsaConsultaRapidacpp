@@ -25,6 +25,9 @@
 #include <cstdio>
 #include <future>
 #include <iostream>
+#include <sstream>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -203,6 +206,42 @@ TEST_CASE("P114 a stale search sidecar is never left attached to the reader", "[
         CHECK(databases.columnText(0) != "search");
     }
     transaction.commit();
+}
+
+// Review 2026-12-13: the reason of the LIKE fallback was logged once per process, so a later
+// failure left no trace. A reason is logged once while it lasts, and again after the index served.
+TEST_CASE("a search fallback reason is logged again after the index served searches", "[fts5]") {
+    if (!SqliteSearchIndex::supportsFts5()) {
+        SKIP("runtime SQLite lacks FTS5 trigram");
+    }
+    SearchFixture fixture;
+    std::ostringstream captured;
+    auto* const previous = std::clog.rdbuf(captured.rdbuf());
+    const auto restore = qScopeGuard([previous] { std::clog.rdbuf(previous); });
+    const auto timesLogged = [&captured](const std::string_view line, const std::size_t from) {
+        const auto text = captured.str();
+        int times = 0;
+        for (auto at = text.find(line, from); at != std::string::npos;
+             at = text.find(line, at + 1)) {
+            ++times;
+        }
+        return times;
+    };
+    {
+        // Disabled: no worker, so the same reason on every search is logged once.
+        SqliteSearchIndex disabled(fixture.path, false);
+        REQUIRE_FALSE(fixture.attached(disabled));
+        REQUIRE_FALSE(fixture.attached(disabled));
+        REQUIRE(timesLogged("uses LIKE: FTS5 disabled or unavailable", 0) == 1);
+    }
+    // Declared after the capture: destroyed first, so its worker stops before std::clog is
+    // restored. The rebuild never takes the write lock, so the test waits for it to publish.
+    SqliteSearchIndex index(fixture.path);
+    REQUIRE(awaitCurrent(fixture, index));
+    const auto served = captured.str().size();
+    fixture.execute("UPDATE ssa_table SET descricao_ssa='changed' WHERE id=1");
+    REQUIRE_FALSE(fixture.attached(index));
+    REQUIRE(timesLogged("uses LIKE: index missing, stale or rebuilding", served) == 1);
 }
 
 TEST_CASE("P10 sidecar leaves source bytes and live WAL unchanged", "[fts5]") {
