@@ -10,6 +10,7 @@
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QThread>
 #include <QTimer>
@@ -518,6 +519,22 @@ namespace {
             QCOMPARE(labels.mid(labels.size() - 2),
                      (QStringList{QStringLiteral("SSAs no banco depois"),
                                   QStringLiteral("Tempo total")}));
+        }
+
+        // Review 2026-12-13: without the writer of the app the report save says it failed and
+        // writes nothing; the view model never writes the file itself.
+        void report_save_without_writer_fails_and_writes_nothing() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                std::make_shared<ReportImportPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto path = directory.filePath(QStringLiteral("relatorio.txt"));
+            QSignalSpy saved(&model, &ssa::presentation::WorkflowCommandViewModel::reportSaved);
+            model.saveReport(QUrl::fromLocalFile(path), QStringLiteral("relatorio"));
+            QCOMPARE(saved.count(), 1);
+            QCOMPARE(saved.front().at(0).toBool(), false);
+            QVERIFY(!QFileInfo::exists(path));
         }
 
         // 2026-11-16: an import of derivadas sheets only shows the active derivations, last before

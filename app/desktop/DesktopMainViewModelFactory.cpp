@@ -7,6 +7,7 @@
 #include "application/SsaWorkflowService.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
+#include "infra/export/AtomicTextFileWriter.h"
 #include "infra/export/CsvExportPort.h"
 #include "infra/import/DataSetupPort.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
@@ -182,7 +183,8 @@ namespace ssa::app::desktop {
             // No database, no count: the cards say "Indicadores indisponiveis".
             hasDatabase ? std::make_shared<ssa::infra::sqlite::SqliteStageIndicatorPort>(
                               databasePath(options))
-                        : nullptr);
+                        : nullptr,
+            std::make_shared<const ssa::infra::exporting::AtomicTextFileWriter>());
         viewModel->databaseSwitch()->setCurrentDatabase(databasePath(options));
         return viewModel;
     }

@@ -77,7 +77,8 @@ namespace ssa::presentation {
             std::shared_ptr<const ports::ISsaTimelinePort> timelinePort = nullptr,
             std::shared_ptr<const ports::ISamSitePort> samSitePort = nullptr,
             std::shared_ptr<ports::ISamSavedFilesPort> samSavedFilesPort = nullptr,
-            std::shared_ptr<const ports::IStageIndicatorPort> stageIndicatorPort = nullptr);
+            std::shared_ptr<const ports::IStageIndicatorPort> stageIndicatorPort = nullptr,
+            std::shared_ptr<const ports::ITextFileWriter> textFileWriter = nullptr);
         ~MainViewModel() override;
 
         [[nodiscard]] BrowseViewModel* browse();

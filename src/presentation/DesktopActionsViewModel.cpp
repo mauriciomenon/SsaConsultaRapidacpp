@@ -24,10 +24,11 @@ namespace ssa::presentation {
         ExportViewModel::RequestFactory requestFactory, StatusViewModel& status,
         UserPreferencesCoordinator& preferences, QObject* parent,
         std::shared_ptr<const ports::ISamSitePort> samSite,
-        std::shared_ptr<ports::ISamSavedFilesPort> samSavedFiles)
+        std::shared_ptr<ports::ISamSavedFilesPort> samSavedFiles,
+        std::shared_ptr<const ports::ITextFileWriter> textWriter)
         : QObject(parent), commands_(requireCommandPort(std::move(commandPort)), this),
           exports_(workflowService, std::move(requestFactory), nullptr, this),
-          workflows_(std::move(workflowService), this), currentWeek_(this),
+          workflows_(std::move(workflowService), this, std::move(textWriter)), currentWeek_(this),
           samReports_(samSite, this), samPage_(std::move(samSite), std::move(samSavedFiles), this),
           statusCoordinator_(commands_, exports_, workflows_, status, preferences, this) {}
 

@@ -2,10 +2,10 @@
 #include "presentation/WorkflowCommandViewModel.h"
 
 #include "presentation/BackgroundTask.h"
-#include "presentation/TextFileWriter.h"
 #include "qt/FilesystemPath.h"
 
 #include <QDateTime>
+#include <QDebug>
 #include <QDir>
 #include <QLocale>
 #include <QLoggingCategory>
@@ -18,6 +18,7 @@
 #include <array>
 #include <exception>
 #include <optional>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -310,8 +311,10 @@ namespace ssa::presentation {
     } // namespace
 
     WorkflowCommandViewModel::WorkflowCommandViewModel(
-        std::shared_ptr<application::SsaWorkflowService> workflows, QObject* parent)
-        : QObject(parent), runner_(std::move(workflows), this), samRefreshTimer_(this) {
+        std::shared_ptr<application::SsaWorkflowService> workflows, QObject* parent,
+        std::shared_ptr<const ports::ITextFileWriter> textWriter)
+        : QObject(parent), runner_(std::move(workflows), this), samRefreshTimer_(this),
+          textWriter_(std::move(textWriter)) {
         connect(&runner_, &WorkflowCommandRunner::stateChanged, this,
                 &WorkflowCommandViewModel::handleRunnerStateChanged);
         connect(&runner_, &WorkflowCommandRunner::finished, this,
@@ -327,9 +330,19 @@ namespace ssa::presentation {
             emit reportSaved(false);
             return;
         }
+        if (!textWriter_) {
+            qWarning() << "Workflow report save failed: no text file writer";
+            emit reportSaved(false);
+            return;
+        }
         runInBackground(
             *this, "Workflow report save failed:",
-            [path = file.toLocalFile(), text] { return writeTextFileAtomically(path, text); },
+            [writer = textWriter_, path = qt::toFileSystemPath(file.toLocalFile()),
+             utf8 = text.toUtf8()] {
+                return writer->writeText(
+                    path,
+                    std::string_view{utf8.constData(), static_cast<std::size_t>(utf8.size())});
+            },
             false, [this](const bool succeeded) { emit reportSaved(succeeded); });
     }
 

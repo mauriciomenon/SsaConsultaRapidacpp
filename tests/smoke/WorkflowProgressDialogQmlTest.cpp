@@ -1,5 +1,6 @@
 // QtTest smoke tests of the workflow progress dialog QML: progress, cancel, placement, report.
 #include "application/SsaWorkflowService.h"
+#include "infra/export/AtomicTextFileWriter.h"
 #include "ports/IWorkflowPorts.h"
 #include "presentation/WorkflowCommandViewModel.h"
 
@@ -750,7 +751,10 @@ ApplicationWindow {
             auto importPort = std::make_shared<ScriptedImportWorkflowPort>();
             importPort->failWithoutSummary = true;
             auto service = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
-            ssa::presentation::WorkflowCommandViewModel workflow(service);
+            // Review 2026-12-13: the report is written by the infra writer the app passes in.
+            ssa::presentation::WorkflowCommandViewModel workflow(
+                service, nullptr,
+                std::make_shared<const ssa::infra::exporting::AtomicTextFileWriter>());
             DialogHarness harness(&workflow);
             QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
             workflow.importExternalFiles(
