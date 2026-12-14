@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.111 - 2026-12-14 (tag `v0.9.111`; notas em `docs/release-notes-v0.9.111.md`)
+
 ### Corrigido
 
 - Linux e macOS: na analise personalizada a linha das semanas ISO fica numa linha so, e o topo da
