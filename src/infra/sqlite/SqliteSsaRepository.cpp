@@ -259,6 +259,15 @@ namespace ssa::infra::sqlite {
         }
     }
 
+    query::SqlQueryBuilder
+    SqliteSsaRepository::requestBuilder(sqlite3* db, const bool generalSearch,
+                                        const std::stop_token& stopToken) const {
+        return query::SqlQueryBuilder{queryBuilder_.rawTableName(),
+                                      generalSearch && searchIndex_.attachIfCurrent(db, stopToken),
+                                      openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context"
+                                                                            : ""};
+    }
+
     domain::SsaPageResult SqliteSsaRepository::page(const domain::SsaPageRequest& request,
                                                     std::stop_token stopToken) const {
         const bool usesDerivedCount =
@@ -269,10 +278,7 @@ namespace ssa::infra::sqlite {
         SqliteProgressHandler progress(sqlite.handle(), stopToken,
                                        synchronization_.progressEntered.get());
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const query::SqlQueryBuilder builder{
-            queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
-            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
+        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
         const auto queries = builder.build(request, usesDerivedCount);
 
         domain::SsaPageResult result;
@@ -293,10 +299,7 @@ namespace ssa::infra::sqlite {
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const query::SqlQueryBuilder builder{
-            queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
-            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
+        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
         const auto result = executeCount(sqlite.handle(), builder.buildCount(request), stopToken,
                                          busy.cancellationObserved());
         transaction.commit();
@@ -326,10 +329,7 @@ namespace ssa::infra::sqlite {
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const query::SqlQueryBuilder builder{
-            queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
-            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
+        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
         const auto query = builder.buildDistinctValues(request);
         SqliteStatement statement(sqlite.handle(), query.sql, busy.cancellationObserved());
         bindAll(statement, query.bindings);
@@ -388,10 +388,7 @@ namespace ssa::infra::sqlite {
         SqliteProgressHandler progress(sqlite.handle(), stopToken,
                                        synchronization_.progressEntered.get());
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const query::SqlQueryBuilder builder{
-            queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
-            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
+        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
         // P114: one query for every page size. consumeRows already hands rows over one at a
         // time, so LIMIT/OFFSET chunks bounded nothing: each chunk re-ran the filter and the
         // sort, skipped a growing prefix, and could repeat or drop rows tied in the sort.
@@ -415,10 +412,7 @@ namespace ssa::infra::sqlite {
         SqliteBusyHandler busy(sqlite.handle(), stopToken);
         SqliteProgressHandler progress(sqlite.handle(), stopToken);
         SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const query::SqlQueryBuilder builder{
-            queryBuilder_.rawTableName(),
-            hasGeneralSearch(request) && searchIndex_.attachIfCurrent(sqlite.handle(), stopToken),
-            openMode_ == SqliteOpenMode::ReadOnly ? "ssa_relation_context" : ""};
+        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
         const auto query = builder.buildExecutadasReport(request, byDivision);
         SqliteStatement statement(sqlite.handle(), query.sql, busy.cancellationObserved());
         bindAll(statement, query.bindings);

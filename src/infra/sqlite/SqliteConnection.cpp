@@ -444,6 +444,14 @@ namespace ssa::infra::sqlite {
         return (error.nativeCode() & 0xFF) == SQLITE_BUSY;
     }
 
+    bool tableExists(sqlite3* db, const std::string& name,
+                     const std::atomic_bool* busyCancellationObserved) {
+        SqliteStatement statement(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+                                  busyCancellationObserved);
+        statement.bindTextOneBased(1, name);
+        return statement.step();
+    }
+
     void executeSqlScript(sqlite3* db, const std::string& script,
                           const std::atomic_bool* busyCancellationObserved,
                           const std::string_view operation, const char* userMessage) {

@@ -6,6 +6,7 @@
 #include "domain/SsaTypes.h"
 #include "domain/WhitespaceTrim.h"
 #include "infra/import/DerivadasSourceReader.h"
+#include "infra/import/ImportPathValidation.h"
 #include "infra/import/SourceFileCapture.h"
 #include "infra/import/SsaSpreadsheetMapper.h"
 #include "infra/import/XlsxPackage.h"
@@ -61,7 +62,6 @@ namespace ssa::infra::importing {
             std::size_t summaryIndex = 0;
         };
 
-        constexpr std::size_t kMaxWorkflowDiagnosticBytes = 4'096;
         constexpr std::size_t kMaxImportFilesPerBatch = 64;
         constexpr std::size_t kFileComparisonBlockBytes = std::size_t{64} * 1024;
 
@@ -335,15 +335,46 @@ namespace ssa::infra::importing {
             }
         }
 
-        void appendWorkflowDiagnostic(std::string& destination, const std::string_view detail) {
-            if (detail.empty() || destination.size() >= kMaxWorkflowDiagnosticBytes) {
-                return;
+        // The moves a consolidation finished, except removed duplicates of an archived file,
+        // which were never journaled.
+        std::vector<ImportConsolidationMove>
+        completedConsolidationMoves(const ImportConsolidationPlan& plan,
+                                    const ImportConsolidationResult& consolidation) {
+            std::vector<ImportConsolidationMove> completedMoves;
+            for (std::size_t entryIndex = 0; entryIndex < plan.entries.size(); ++entryIndex) {
+                if (entryIndex >= consolidation.entries.size()) {
+                    break;
+                }
+                const auto& planEntry = plan.entries[entryIndex];
+                const auto& resultEntry = consolidation.entries[entryIndex];
+                for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
+                    if (moveIndex >= resultEntry.moves.size() ||
+                        !resultEntry.moves[moveIndex].completed ||
+                        !planEntry.moves[moveIndex].archivedIdentity.empty()) {
+                        continue;
+                    }
+                    completedMoves.push_back(planEntry.moves[moveIndex]);
+                }
             }
-            if (!destination.empty()) {
-                destination += "; ";
+            return completedMoves;
+        }
+
+        // Records the finished moves in the journal. Returns how many failed: all of them when
+        // the journal cannot be written, with the reason appended to diagnostic.
+        std::size_t completeJournal(const sqlite::SqliteSsaImportWriter& writer,
+                                    const std::vector<ImportConsolidationMove>& completedMoves,
+                                    const std::chrono::milliseconds sqliteBusyWait,
+                                    std::string& diagnostic) {
+            try {
+                writer.completeConsolidation(completedMoves, sqliteBusyWait);
+            } catch (const ports::OperationError& error) {
+                appendDiagnostic(diagnostic, error.diagnostic());
+                return completedMoves.size();
+            } catch (const std::exception& error) {
+                appendDiagnostic(diagnostic, error.what());
+                return completedMoves.size();
             }
-            destination.append(detail.substr(
-                0, (std::min)(detail.size(), kMaxWorkflowDiagnosticBytes - destination.size())));
+            return 0;
         }
 
         // resumePendingConsolidation reports a canceled or partial resume as Succeeded with a
@@ -929,11 +960,8 @@ namespace ssa::infra::importing {
                 const sqlite::SqliteConnection sqlite(databasePath);
                 sqlite::SqliteBusyHandler busy(sqlite.handle(), stopToken,
                                                std::chrono::milliseconds{0});
-                sqlite::SqliteStatement table(
-                    sqlite.handle(),
-                    "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name='ssa_table'",
-                    busy.cancellationObserved());
-                if (!table.step() || table.columnInt64(0) == 0) {
+                if (!sqlite::tableExists(sqlite.handle(), "ssa_table",
+                                         busy.cancellationObserved())) {
                     return 0;
                 }
                 sqlite::SqliteStatement count(sqlite.handle(), "SELECT COUNT(*) FROM ssa_table",
@@ -1037,7 +1065,7 @@ namespace ssa::infra::importing {
                     const auto detail =
                         "file=" + file.originalFilename + " " + file.deferredDiagnostic;
                     qWarning().noquote() << QString::fromStdString(detail);
-                    appendWorkflowDiagnostic(diagnostic, detail);
+                    appendDiagnostic(diagnostic, detail);
                 }
             }
             markUncommitted(summary, ports::ImportFileStatus::Rejected, true);
@@ -1107,21 +1135,13 @@ namespace ssa::infra::importing {
                 completedMoves.push_back(planEntry.moves[moveIndex]);
             }
         }
-        try {
-            writer_.completeConsolidation(completedMoves, sqliteBusyWait);
-        } catch (const ports::OperationError& error) {
-            journalFailures = completedMoves.size();
-            appendWorkflowDiagnostic(diagnostic, error.diagnostic());
-        } catch (const std::exception& error) {
-            journalFailures = completedMoves.size();
-            appendWorkflowDiagnostic(diagnostic, error.what());
-        }
+        journalFailures = completeJournal(writer_, completedMoves, sqliteBusyWait, diagnostic);
         const auto completed =
             journalFailures == 0 ? completedMoves.size() - discarded : std::size_t{0};
         const auto failed = consolidation.failed - (journalFailures == 0 ? discarded : 0);
         if (journalFailures == 0 && discarded > 0) {
-            appendWorkflowDiagnostic(diagnostic, "consolidation journal rows discarded=" +
-                                                     std::to_string(discarded));
+            appendDiagnostic(diagnostic,
+                             "consolidation journal rows discarded=" + std::to_string(discarded));
         }
         const auto left = pending.size() - completed - (journalFailures == 0 ? discarded : 0);
         if (consolidation.canceled) {
@@ -1250,9 +1270,8 @@ namespace ssa::infra::importing {
                 mergeImportSummary(totalSummary, *batchResult.importSummary);
             }
             if (!batchResult.diagnostic.empty()) {
-                appendWorkflowDiagnostic(diagnostic,
-                                         "batch=" + std::to_string(completedBatchCount) + " " +
-                                             batchResult.diagnostic);
+                appendDiagnostic(diagnostic, "batch=" + std::to_string(completedBatchCount) + " " +
+                                                 batchResult.diagnostic);
             }
             warning = warning || batchResult.warning;
             informationalWarningsOnly =
@@ -1354,7 +1373,7 @@ namespace ssa::infra::importing {
                 if (!cleanupDiagnostic.empty()) {
                     resumed->status = ports::WorkflowStatus::Failed;
                     resumed->message = "import_xlsx_to_sqlite staging_cleanup_failed";
-                    appendWorkflowDiagnostic(resumed->diagnostic, cleanupDiagnostic);
+                    appendDiagnostic(resumed->diagnostic, cleanupDiagnostic);
                 }
                 if (!resumed->importSummary) {
                     auto summary = makeImportSummary(staging);
@@ -1374,7 +1393,7 @@ namespace ssa::infra::importing {
             if (!cleanupDiagnostic.empty()) {
                 resumed->status = ports::WorkflowStatus::Failed;
                 resumed->message = "import_xlsx_to_sqlite staging_cleanup_failed";
-                appendWorkflowDiagnostic(resumed->diagnostic, cleanupDiagnostic);
+                appendDiagnostic(resumed->diagnostic, cleanupDiagnostic);
                 return std::move(*resumed);
             }
             removeStagedSummaryIndices(staging, selectedPendingSummaryIndices);
@@ -1609,7 +1628,7 @@ namespace ssa::infra::importing {
             if (!result.importSummary) {
                 result.warning = true;
                 result.informationalWarningOnly = false;
-                appendWorkflowDiagnostic(result.diagnostic, "rescan summary unavailable");
+                appendDiagnostic(result.diagnostic, "rescan summary unavailable");
                 return result;
             }
             std::vector<ImportManifestEntry> manifest;
@@ -1681,10 +1700,8 @@ namespace ssa::infra::importing {
                            ports::WorkflowProgressLevel::Information, progress.totalFiles, 95,
                            "Consolidando arquivos processados");
             const auto consolidation = consolidator_.consolidate(consolidationPlan, stopToken);
-            appendWorkflowDiagnostic(result.diagnostic, consolidation.error);
+            appendDiagnostic(result.diagnostic, consolidation.error);
             result.warning = result.warning || consolidation.canceled || consolidation.failed > 0;
-            std::vector<ImportConsolidationMove> completedMoves;
-            std::size_t journalFailures = 0;
             std::size_t completedFiles = 0;
             for (std::size_t index = 0; index < consolidationPlan.entries.size(); ++index) {
                 if (index >= consolidation.entries.size() ||
@@ -1704,32 +1721,10 @@ namespace ssa::infra::importing {
                 result.importSummary->files.size() > completedFiles
                     ? result.importSummary->files.size() - completedFiles
                     : 0;
-            for (std::size_t entryIndex = 0; entryIndex < consolidationPlan.entries.size();
-                 ++entryIndex) {
-                if (entryIndex >= consolidation.entries.size()) {
-                    break;
-                }
-                const auto& planEntry = consolidationPlan.entries[entryIndex];
-                const auto& resultEntry = consolidation.entries[entryIndex];
-                for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
-                    // A removed duplicate of an archived file was never journaled.
-                    if (moveIndex >= resultEntry.moves.size() ||
-                        !resultEntry.moves[moveIndex].completed ||
-                        !planEntry.moves[moveIndex].archivedIdentity.empty()) {
-                        continue;
-                    }
-                    completedMoves.push_back(planEntry.moves[moveIndex]);
-                }
-            }
-            try {
-                writer_.completeConsolidation(completedMoves, request.execution.sqliteBusyWait);
-            } catch (const ports::OperationError& error) {
-                journalFailures = completedMoves.size();
-                appendWorkflowDiagnostic(result.diagnostic, error.diagnostic());
-            } catch (const std::exception& error) {
-                journalFailures = completedMoves.size();
-                appendWorkflowDiagnostic(result.diagnostic, error.what());
-            }
+            const auto completedMoves =
+                completedConsolidationMoves(consolidationPlan, consolidation);
+            const auto journalFailures = completeJournal(
+                writer_, completedMoves, request.execution.sqliteBusyWait, result.diagnostic);
             if (consolidation.canceled || consolidation.failed > 0 || journalFailures > 0) {
                 result.status = ports::WorkflowStatus::Succeeded;
                 result.warning = true;
@@ -1958,7 +1953,7 @@ namespace ssa::infra::importing {
             }
             // The aggregate report is bounded; retain the complete per-file evidence in logs.
             qWarning().noquote() << QString::fromStdString(diagnosticLine);
-            appendWorkflowDiagnostic(perFileDiagnostic, diagnosticLine);
+            appendDiagnostic(perFileDiagnostic, diagnosticLine);
             unconsolidatedStaging.files.push_back(stagedFile);
         };
         for (std::size_t fileIndex = 0; fileIndex < files.files.size(); ++fileIndex) {
@@ -2086,7 +2081,7 @@ namespace ssa::infra::importing {
                     const auto line = "file=" + file.originalFilename +
                                       " ignored=damaged_workbook detail=" + exc.what();
                     qWarning().noquote() << QString::fromStdString(line);
-                    appendWorkflowDiagnostic(perFileDiagnostic, line);
+                    appendDiagnostic(perFileDiagnostic, line);
                     continue;
                 }
                 if (!atomicBatch) {
@@ -2305,10 +2300,10 @@ namespace ssa::infra::importing {
                         *writeSession, failed(operation, files, totalSummary, 1, error.what())));
                 }
                 auto diagnostic = files.diagnostic;
-                appendWorkflowDiagnostic(diagnostic, perFileDiagnostic);
+                appendDiagnostic(diagnostic, perFileDiagnostic);
                 // Rolled back: no file of this batch is consolidated, so none of its staged
                 // copies may stay (a no-valid-rows one is not in unconsolidatedStaging).
-                appendWorkflowDiagnostic(diagnostic, stager_.discardOwnedArtifacts(files));
+                appendDiagnostic(diagnostic, stager_.discardOwnedArtifacts(files));
                 importSummary.preserved = importSummary.files.size();
                 importSummary.accepted = 0;
                 return withSummary({importSummary.failed > 0 ? ports::WorkflowStatus::Failed
@@ -2488,7 +2483,7 @@ namespace ssa::infra::importing {
                     --importSummary.accepted;
                     ++importSummary.failed;
                     importFailed = true;
-                    appendWorkflowDiagnostic(perFileDiagnostic, error);
+                    appendDiagnostic(perFileDiagnostic, error);
                 }
             }
         }
@@ -2503,13 +2498,12 @@ namespace ssa::infra::importing {
         }
 
         auto diagnostic = files.diagnostic;
-        appendWorkflowDiagnostic(diagnostic, perFileDiagnostic);
-        appendWorkflowDiagnostic(diagnostic, derivadas.diagnostic);
+        appendDiagnostic(diagnostic, perFileDiagnostic);
+        appendDiagnostic(diagnostic, derivadas.diagnostic);
         // Rejected and ignored workbooks are never consolidated, so their staged copies would
         // otherwise stay behind in the corpus after a partially applied batch.
         if (!unconsolidatedStaging.files.empty()) {
-            appendWorkflowDiagnostic(diagnostic,
-                                     stager_.discardOwnedArtifacts(unconsolidatedStaging));
+            appendDiagnostic(diagnostic, stager_.discardOwnedArtifacts(unconsolidatedStaging));
         }
         const bool partialBatch = importSummary.rejected > 0;
         if (!consolidateSources_) {
@@ -2535,35 +2529,10 @@ namespace ssa::infra::importing {
                            progress->rescan ? 95 : -1, "Consolidando arquivos processados");
         }
         const auto consolidation = consolidator_.consolidate(consolidationPlan, stopToken);
-        appendWorkflowDiagnostic(diagnostic, consolidation.error);
-        std::vector<ImportConsolidationMove> completedMoves;
-        std::size_t journalFailures = 0;
-        for (std::size_t entryIndex = 0; entryIndex < consolidationPlan.entries.size();
-             ++entryIndex) {
-            if (entryIndex >= consolidation.entries.size()) {
-                break;
-            }
-            const auto& planEntry = consolidationPlan.entries[entryIndex];
-            const auto& resultEntry = consolidation.entries[entryIndex];
-            for (std::size_t moveIndex = 0; moveIndex < planEntry.moves.size(); ++moveIndex) {
-                // A removed duplicate of an archived file was never journaled.
-                if (moveIndex >= resultEntry.moves.size() ||
-                    !resultEntry.moves[moveIndex].completed ||
-                    !planEntry.moves[moveIndex].archivedIdentity.empty()) {
-                    continue;
-                }
-                completedMoves.push_back(planEntry.moves[moveIndex]);
-            }
-        }
-        try {
-            writer_.completeConsolidation(completedMoves, execution.sqliteBusyWait);
-        } catch (const ports::OperationError& error) {
-            journalFailures = completedMoves.size();
-            appendWorkflowDiagnostic(diagnostic, error.diagnostic());
-        } catch (const std::exception& error) {
-            journalFailures = completedMoves.size();
-            appendWorkflowDiagnostic(diagnostic, error.what());
-        }
+        appendDiagnostic(diagnostic, consolidation.error);
+        const auto completedMoves = completedConsolidationMoves(consolidationPlan, consolidation);
+        const auto journalFailures =
+            completeJournal(writer_, completedMoves, execution.sqliteBusyWait, diagnostic);
         failedFiles += consolidation.failed + journalFailures;
         const auto consolidationState = consolidation.failed > 0 || journalFailures > 0
                                             ? std::string_view{"consolidation_failed"}

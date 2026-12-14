@@ -16,13 +16,6 @@ namespace ssa::infra::sqlite {
 
         namespace derivation = domain::derivation;
 
-        bool tableExists(sqlite3* db, const std::string& name) {
-            SqliteStatement statement(
-                db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?");
-            statement.bindTextOneBased(1, name);
-            return statement.step();
-        }
-
         std::optional<std::string> nullableText(const SqliteStatement& statement,
                                                 const int column) {
             if (sqlite3_column_type(statement.handle(), column) == SQLITE_NULL) {

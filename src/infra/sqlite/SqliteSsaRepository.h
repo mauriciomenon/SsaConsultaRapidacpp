@@ -81,6 +81,10 @@ namespace ssa::infra::sqlite {
         enum class DerivedCountSummaryFailure { None, LockHeld, LockError, Readonly };
 
         [[nodiscard]] bool ensureDerivedCountSummary(std::stop_token stopToken) const;
+        // The query builder of one request; the search index is attached only for a general
+        // search.
+        [[nodiscard]] query::SqlQueryBuilder requestBuilder(sqlite3* db, bool generalSearch,
+                                                            const std::stop_token& stopToken) const;
 
         [[nodiscard]] static std::size_t executeCount(sqlite3* db, const query::SqlQuery& query,
                                                       const std::stop_token& stopToken,

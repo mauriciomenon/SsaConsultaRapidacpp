@@ -11,22 +11,17 @@
 
 namespace ssa::infra::importing {
 
-    namespace {
-
+    void appendDiagnostic(std::string& destination, const std::string_view diagnostic) {
         constexpr std::size_t kMaxDiagnosticBytes = 4'096;
-
-        void appendDiagnostic(std::string& destination, const std::string_view diagnostic) {
-            if (diagnostic.empty() || destination.size() >= kMaxDiagnosticBytes) {
-                return;
-            }
-            if (!destination.empty()) {
-                destination += "; ";
-            }
-            destination.append(diagnostic.substr(
-                0, (std::min)(diagnostic.size(), kMaxDiagnosticBytes - destination.size())));
+        if (diagnostic.empty() || destination.size() >= kMaxDiagnosticBytes) {
+            return;
         }
-
-    } // namespace
+        if (!destination.empty()) {
+            destination += "; ";
+        }
+        destination.append(diagnostic.substr(
+            0, (std::min)(diagnostic.size(), kMaxDiagnosticBytes - destination.size())));
+    }
 
     std::string lowercaseExtension(const std::filesystem::path& path) {
         auto extension = qt::toUtf8(path.extension());

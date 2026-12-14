@@ -86,6 +86,23 @@ namespace ssa::infra::sqlite {
             return text.str();
         }
 
+        // FNV-1a; a length goes in as 8 bytes, most significant first. Fingerprints are stored,
+        // so the bytes fed here must never change.
+        struct Fnv1a final {
+            std::uint64_t hash{14695981039346656037ULL};
+
+            void byte(const unsigned char value) noexcept {
+                hash ^= value;
+                hash *= 1099511628211ULL;
+            }
+
+            void length(const std::uint64_t size) noexcept {
+                for (int shift = 56; shift >= 0; shift -= 8) {
+                    byte(static_cast<unsigned char>(size >> shift));
+                }
+            }
+        };
+
         constexpr std::string_view kMetricSetSql =
             "('partial_attention', 'spg', 'apg', 'apl', 'pending', 'pending_deadline')";
 
@@ -561,24 +578,15 @@ namespace ssa::infra::sqlite {
     std::string
     SqliteActivityAnalyticsProjection::sourceFingerprint(std::vector<std::string> verifiedSources) {
         std::ranges::sort(verifiedSources);
-        std::uint64_t hash = 14695981039346656037ULL;
-        const auto appendByte = [&hash](const unsigned char byte) {
-            hash ^= byte;
-            hash *= 1099511628211ULL;
-        };
-        const auto appendLength = [&appendByte](const std::uint64_t size) {
-            for (int shift = 56; shift >= 0; shift -= 8) {
-                appendByte(static_cast<unsigned char>(size >> shift));
-            }
-        };
-        appendLength(verifiedSources.size());
+        Fnv1a fnv;
+        fnv.length(verifiedSources.size());
         for (const auto& source : verifiedSources) {
-            appendLength(source.size());
+            fnv.length(source.size());
             for (const unsigned char byte : source) {
-                appendByte(byte);
+                fnv.byte(byte);
             }
         }
-        return formatFingerprint(hash);
+        return formatFingerprint(fnv.hash);
     }
 
     std::string SqliteActivityAnalyticsProjection::canonicalSourceFingerprint(
@@ -608,23 +616,13 @@ namespace ssa::infra::sqlite {
             queryText << "TYPEOF(" << column << ") COLLATE BINARY, " << column << " COLLATE BINARY";
         }
 
-        std::uint64_t hash = 14695981039346656037ULL;
-        const auto appendByte = [&hash](const unsigned char byte) {
-            hash ^= byte;
-            hash *= 1099511628211ULL;
-        };
-        const auto appendLength = [&appendByte](const std::uint64_t size) {
-            for (int shift = 56; shift >= 0; shift -= 8) {
-                appendByte(static_cast<unsigned char>(size >> shift));
-            }
-        };
-        const auto appendValue = [&appendByte, &appendLength](const int type,
-                                                              const unsigned char* value,
-                                                              const std::size_t size) {
-            appendByte(static_cast<unsigned char>(type));
-            appendLength(size);
+        Fnv1a fnv;
+        const auto appendValue = [&fnv](const int type, const unsigned char* value,
+                                        const std::size_t size) {
+            fnv.byte(static_cast<unsigned char>(type));
+            fnv.length(size);
             for (std::size_t index = 0; index < size; ++index) {
-                appendByte(value[index]);
+                fnv.byte(value[index]);
             }
         };
         constexpr std::string_view kFingerprintVersion = "ssa-analytics-canonical-v3";
@@ -662,10 +660,10 @@ namespace ssa::infra::sqlite {
                                               sqlite3_column_blob(statement.handle(), column));
                 appendValue(type, value, static_cast<std::size_t>(byteCount));
             }
-            appendByte(0xffU);
+            fnv.byte(0xffU);
         }
         throwIfCanceled(stopToken);
-        return formatFingerprint(hash);
+        return formatFingerprint(fnv.hash);
     }
 
 } // namespace ssa::infra::sqlite

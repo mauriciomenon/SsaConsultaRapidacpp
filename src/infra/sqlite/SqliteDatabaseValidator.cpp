@@ -25,13 +25,8 @@ namespace ssa::infra::sqlite {
             Other,
         };
 
-        std::string uppercase(std::string value) {
-            std::ranges::transform(value, value.begin(), domain::ascii::toUpper);
-            return value;
-        }
-
         SqliteAffinity affinity(const std::string& declaredType) {
-            const auto type = uppercase(declaredType);
+            const auto type = domain::ascii::uppercase(declaredType);
             if (type.find("INT") != std::string::npos) {
                 return SqliteAffinity::Integer;
             }
@@ -56,10 +51,7 @@ namespace ssa::infra::sqlite {
             "O banco esta danificado (a verificacao de integridade falhou)";
 
         bool hasSsaTable(sqlite3* database) {
-            SqliteStatement table(database,
-                                  "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?");
-            table.bindTextOneBased(1, std::string{domain::ColumnCatalog::schemaTableName()});
-            return table.step();
+            return tableExists(database, std::string{domain::ColumnCatalog::schemaTableName()});
         }
 
         std::map<std::string, SqliteAffinity> schema(sqlite3* database) {

@@ -18,13 +18,6 @@ namespace ssa::infra::sqlite {
 
     namespace {
 
-        bool hasTable(sqlite3* db, const char* name, const std::atomic_bool* busy) {
-            SqliteStatement table(db, "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
-                                  busy);
-            table.bindTextOneBased(1, name);
-            return table.step();
-        }
-
         // Payload values as the report showed them; null cells are absent, as in the sheet.
         std::map<std::string, std::string> flattenedPayload(const std::string& json,
                                                             const std::string& numeroSsa) {
@@ -66,7 +59,7 @@ namespace ssa::infra::sqlite {
 
         ports::SsaTimelineData data;
         // Both tables are created by the import; a database never imported here has neither.
-        if (hasTable(connection.handle(), "ssa_situacao_observations", cancel)) {
+        if (tableExists(connection.handle(), "ssa_situacao_observations", cancel)) {
             // P1: entered_at exists once an import of this version wrote the database.
             bool hasEntry = false;
             {
@@ -89,7 +82,7 @@ namespace ssa::infra::sqlite {
                     {rows.columnText(0), rows.columnText(1), rows.columnText(2)});
             }
         }
-        if (hasTable(connection.handle(), "ssa_event_records", cancel)) {
+        if (tableExists(connection.handle(), "ssa_event_records", cancel)) {
             SqliteStatement rows(connection.handle(),
                                  "SELECT record_type, record_order, record_label, payload_json, "
                                  "COALESCE(data_planilha, data_arquivo_origem, '') "

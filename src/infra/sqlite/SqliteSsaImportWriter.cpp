@@ -66,15 +66,6 @@ namespace ssa::infra::sqlite {
             return actualVersion == legacyVersion;
         }
 
-        bool hasTable(sqlite3* db, const std::string& name,
-                      const std::atomic_bool* busyCancellationObserved) {
-            SqliteStatement statement(db,
-                                      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
-                                      busyCancellationObserved);
-            statement.bindTextOneBased(1, name);
-            return statement.step();
-        }
-
         // The Python app's config/schema.sql, run verbatim: sqlite_master keeps each
         // statement's text, so both apps create the same schema.
         void createCanonicalSchema(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
@@ -152,7 +143,8 @@ namespace ssa::infra::sqlite {
         // same tables as one written by the Python app.
         void dropEmptyConsolidationJournal(sqlite3* db,
                                            const std::atomic_bool* busyCancellationObserved) {
-            if (!hasTable(db, std::string{kConsolidationJournalTable}, busyCancellationObserved)) {
+            if (!tableExists(db, std::string{kConsolidationJournalTable},
+                             busyCancellationObserved)) {
                 return;
             }
             {
@@ -575,7 +567,7 @@ namespace ssa::infra::sqlite {
             dropEmptyConsolidationJournal(db, busyCancellationObserved);
             SqliteActivityAnalyticsProjection::moveTablesOutOfMain(db, busyCancellationObserved);
             if (tableName == domain::ColumnCatalog::schemaTableName() &&
-                !hasTable(db, tableName, busyCancellationObserved)) {
+                !tableExists(db, tableName, busyCancellationObserved)) {
                 createCanonicalSchema(db, busyCancellationObserved);
             }
             executeSqlScript(db, createTableSql(tableName, columns), busyCancellationObserved);
@@ -1439,11 +1431,8 @@ namespace ssa::infra::sqlite {
                                           busy.cancellationObserved());
         static_cast<void>(
             usesLegacySchemaVersion(connection.handle(), busy.cancellationObserved()));
-        SqliteStatement tableExists(
-            connection.handle(), "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name=?",
-            busy.cancellationObserved());
-        tableExists.bindTextOneBased(1, std::string{kConsolidationJournalTable});
-        if (!tableExists.step() || tableExists.columnInt64(0) == 0) {
+        if (!tableExists(connection.handle(), std::string{kConsolidationJournalTable},
+                         busy.cancellationObserved())) {
             return {};
         }
         const auto identityExpression =
