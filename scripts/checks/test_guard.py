@@ -15,21 +15,33 @@ Test names: C/C++ (Catch2/doctest TEST_CASE and SCENARIO, GoogleTest TEST/TEST_F
 (function test_), Python (def test_), Go (func TestX/BenchmarkX/FuzzX), Rust (fn after #[test]), Zig (test "name"),
 JS/TS (it/test with a string). Asserts per test file: REQUIRE/CHECK/EXPECT_/ASSERT_/QCOMPARE/QVERIFY, compare/verify,
 assert/self.assert*/pytest.raises, t.Error/t.Fatal/require./assert., assert!/assert_eq!, testing.expect, expect(.
+A Rust source outside the test folders counts only its #[cfg(test)] and #[test] items; Zig counts std.testing under any
+name the file gives it. A test name gone from one file counts as moved only when the same change adds it to another
+test file of the same language. Only the approval lines the change itself adds count.
 
 Usage:
   test_guard.py --base <rev> [--head <rev>]   compare two commits (CI)
   test_guard.py --staged [--base HEAD]        compare the staged files with HEAD (pre-commit)
+  test_guard.py --hook                        agent PreToolUse hook (owner 2026-12-14): reads the hook JSON on stdin,
+                                              works out the test file as the Edit/Write/MultiEdit would leave it,
+                                              compares it and the other changed files on disk with HEAD, and blocks
+                                              the edit (exit 2, reason on stderr) when it drops a test or an assert
   test_guard.py --self-test
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 DEFAULT_APPROVALS = "docs/development/approved-test-removals.md"
+HOOK_TOOLS = ("Edit", "Write", "MultiEdit")
+HOOK_BLOCK_EXIT = 2  # Claude Code and Codex: exit 2 blocks the tool call and hands stderr to the agent
 
 CPP_SUFFIXES = (".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh")
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
@@ -45,7 +57,9 @@ PY_TEST = re.compile(r"^\s*(?:async\s+)?def\s+(test_\w+)\s*\(", re.MULTILINE)
 GO_TEST = re.compile(r"^func\s+((?:Test|Benchmark|Fuzz)\w*)\s*\(", re.MULTILINE)
 RUST_TEST_ATTR = re.compile(r"^\s*#\[(?:[\w:]+::)?test\b")
 RUST_FN = re.compile(r"^\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)")
+RUST_TEST_ITEM = re.compile(r"#\[(?:cfg\((?:all\()?\s*test\b[^\]]*\)|(?:[\w:]+::)?test)\]")
 ZIG_TEST = re.compile(r'^\s*test\s+"((?:[^"\\]|\\.)*)"', re.MULTILINE)
+ZIG_TESTING_ALIAS = re.compile(r"\bconst\s+(\w+)\s*=\s*std\.testing\s*;")
 JS_TEST = re.compile(r"""\b(?:it|test)(?:\.(?:only|skip|concurrent|each\([^)]*\)))?\s*\(\s*(['"`])((?:(?!\1).)*)\1""")
 
 ASSERTS = {
@@ -105,9 +119,33 @@ def is_test_file(path: str) -> bool:
     return in_test_dir(path)
 
 
-def counts_asserts(path: str) -> bool:
-    # Rust and Zig sources hold production asserts too: count them only in test folders.
-    return language(path) not in ("rust", "zig") or in_test_dir(path)
+def rust_test_items(text: str) -> str:
+    """The test items of a Rust source (#[cfg(test)] and #[test], as in a tests.rs that mod.rs pulls in with
+    #[cfg(test)] mod tests;), each cut where its braces close (an item ended by ";" has none)."""
+    # shortcut: a lone "{" or "}" in a string, or a ";" in a comment between the attribute and its item, moves the
+    # cut; a lexer if that ever happens
+    parts = []
+    found = RUST_TEST_ITEM.search(text)
+    while found:
+        start = found.start()
+        brace, semi = text.find("{", start), text.find(";", start)
+        end = found.end()  # an item ended by ";" (use, const, mod x;) holds no assert
+        if brace >= 0 and not 0 <= semi < brace:
+            depth, end = 0, len(text)
+            for i in range(brace, len(text)):
+                depth += {"{": 1, "}": -1}.get(text[i], 0)
+                if depth == 0:
+                    end = i + 1
+                    break
+            parts.append(text[start:end])
+        found = RUST_TEST_ITEM.search(text, end)
+    return "\n".join(parts)
+
+
+def assert_text(path: str, text: str) -> str:
+    """The part of a test file whose asserts count. Rust sources hold production asserts too: outside the test folders
+    only the #[cfg(test)] items count (Zig counts std.testing.expect, which only tests call)."""
+    return rust_test_items(text) if language(path) == "rust" and not in_test_dir(path) else text
 
 
 def test_names(path: str, text: str) -> set[str]:
@@ -147,9 +185,20 @@ def test_names(path: str, text: str) -> set[str]:
 
 def assert_count(path: str, text: str) -> int:
     lang = language(path)
-    if lang is None or not counts_asserts(path):
+    if lang is None:
         return 0
-    return len(ASSERTS[lang].findall(text))
+    text = assert_text(path, text)
+    count = len(ASSERTS[lang].findall(text))
+    if lang == "zig":  # std.testing under another name too (const t = std.testing;)
+        for alias in set(ZIG_TESTING_ALIAS.findall(text)) - {"testing"}:
+            count += len(re.findall(rf"(?<![\w.]){re.escape(alias)}\.expect\w*\s*\(", text))
+    return count
+
+
+def added_lines(before: str, after: str) -> str:
+    """The approvals this change writes: an approval names one removal, it does not waive a test or a file for good."""
+    old = set(before.splitlines())
+    return "\n".join(line for line in after.splitlines() if line not in old)
 
 
 def git(*args: str) -> str:
@@ -167,41 +216,125 @@ def file_at(rev: str | None, path: str) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
-def changed_test_files(base: str, head: str | None) -> list[tuple[str, str]]:
-    """(old path, new path) of the test files modified, renamed or deleted between base and head."""
-    target = ["--cached", base] if head is None else [base, head]
+def file_on_disk(path: str) -> str:
+    # The working tree copy (hook mode, run from the repository root); a missing file reads as empty.
+    file = Path(path)
+    return file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
+
+
+def diff_pair(line: str) -> tuple[str, str]:
+    """(old, new) of one `git diff --name-status -M` line; a side that is no test file is "" (a test file renamed to a
+    non-test name counts as deleted, and the reverse as added)."""
+    fields = line.split("\t")
+    status, first = fields[0], fields[1]
+    later = fields[2] if status.startswith("R") else ("" if status == "D" else first)
+    return (first if status != "A" and is_test_file(first) else "", later if is_test_file(later) else "")
+
+
+def changed_test_files(base: str, head: str | None, worktree: bool = False) -> list[tuple[str, str]]:
+    """(old path, new path) of the test files added, modified, renamed or deleted between base and head ("" = none).
+    head None = the staged files; worktree = the files on disk, untracked test files included."""
+    target = [base] if worktree else ["--cached", base] if head is None else [base, head]
     pairs = []
-    for line in git("diff", "--name-status", "-M", "--diff-filter=DMR", *target).splitlines():
-        fields = line.split("\t")
-        status, old = fields[0], fields[1]
-        new = fields[2] if status.startswith("R") else ("" if status == "D" else old)
-        if is_test_file(old):
+    for line in git("diff", "--name-status", "-M", "--diff-filter=ADMR", *target).splitlines():
+        old, new = diff_pair(line)
+        if old or new:
             pairs.append((old, new))
+    if worktree:
+        pairs += [
+            ("", path) for path in git("ls-files", "--others", "--exclude-standard").splitlines() if is_test_file(path)
+        ]
     return pairs
 
 
-def head_test_files(head: str | None) -> list[str]:
-    listing = git("ls-files") if head is None else git("ls-tree", "-r", "--name-only", head)
-    return [path for path in listing.splitlines() if is_test_file(path)]
-
-
 def find_removals(
-    base_files: dict[str, str], head_files: dict[str, str], pairs: list[tuple[str, str]], approvals: str
+    base_files: dict[str, str],
+    head_files: dict[str, str],
+    pairs: list[tuple[str, str]],
+    approvals: str,
+    only: str | None = None,
 ) -> list[str]:
-    head_names: set[str] = set()
-    for path, text in head_files.items():
-        head_names |= test_names(path, text)
+    # only: report just the pair that holds this path (hook mode); the other pairs still count as move targets
+    # a name gone from one file is moved only if this change adds it to another test file: the same name already in
+    # an unchanged file does not hide the removal
+    names = {
+        (old, new): (
+            test_names(old, base_files.get(old, "")) if old else set(),
+            test_names(new, head_files.get(new, "")) if new else set(),
+        )
+        for old, new in pairs
+    }
+    # a move stays in one language: a twin test of another stack with the same name is no move
+    moved_in = {(language(new), name) for (_old, new), (before, after) in names.items() for name in after - before}
     problems = []
     for old, new in pairs:
-        before = base_files.get(old, "")
-        after = head_files.get(new, "") if new else ""
-        for name in sorted(test_names(old, before) - head_names):
-            if name not in approvals:
+        if only is not None and only not in (old, new):
+            continue
+        before, after = names[(old, new)]
+        for name in sorted(before - after):
+            if (language(old), name) not in moved_in and name not in approvals:
                 problems.append(f"teste removido ou renomeado: {name} ({old})")
-        lost = assert_count(old, before) - (assert_count(new, after) if new else 0)
+        if not old:
+            continue
+        lost = assert_count(old, base_files.get(old, "")) - (assert_count(new, head_files.get(new, "")) if new else 0)
         if lost > 0 and old not in approvals and (new or old) not in approvals:
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
+
+
+def proposed_text(tool: str, tool_input: dict, current: str) -> str | None:
+    """The file text after the edit the agent asks for; None when the edit cannot apply (the tool itself fails)."""
+    if tool == "Write":
+        return tool_input.get("content", "")
+    text = current
+    for edit in tool_input.get("edits", []) if tool == "MultiEdit" else [tool_input]:
+        # the file is read with universal newlines, so a CRLF in the edit must match its LF
+        old = edit.get("old_string", "").replace("\r\n", "\n")
+        new = edit.get("new_string", "").replace("\r\n", "\n")
+        if not old or old not in text:
+            return None
+        text = text.replace(old, new) if edit.get("replace_all") else text.replace(old, new, 1)
+    return text
+
+
+def hook() -> int:
+    payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    tool, tool_input = payload.get("tool_name", ""), payload.get("tool_input") or {}
+    if tool not in HOOK_TOOLS or not tool_input.get("file_path"):
+        return 0
+    file = Path(tool_input["file_path"])
+    top = subprocess.run(
+        ["git", "-C", str(file.parent), "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True
+    )
+    if top.returncode != 0:
+        return 0  # outside a git repository there is no HEAD to compare with
+    root = Path(top.stdout.strip()).resolve()
+    try:
+        rel = file.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return 0
+    if not is_test_file(rel):
+        return 0
+    after = proposed_text(tool, tool_input, file_on_disk(str(file)))
+    if after is None:
+        return 0
+    os.chdir(root)
+    pairs = changed_test_files("HEAD", None, worktree=True)
+    if not any(rel in pair for pair in pairs):
+        pairs.append((rel if file_at("HEAD", rel) else "", rel))
+    base_files = {old: file_at("HEAD", old) for old, _ in pairs if old}
+    head_files = {new: file_on_disk(new) for _, new in pairs if new} | {rel: after}
+    approvals = added_lines(file_at("HEAD", DEFAULT_APPROVALS), file_on_disk(DEFAULT_APPROVALS))
+    problems = find_removals(base_files, head_files, pairs, approvals, only=rel)
+    if not problems:
+        return 0
+    lines = [f"test_guard: esta edicao de {rel} tira teste ou assert sem ordem do dono em {DEFAULT_APPROVALS}:"]
+    lines += ["  - " + problem for problem in problems]
+    lines.append(
+        "Se o dono mandou tirar, registre antes a ordem dele (data e frase) nesse arquivo; senao, mantenha o teste."
+    )
+    sys.stderr.buffer.write(("\n".join(lines) + "\n").encode("utf-8"))
+    return HOOK_BLOCK_EXIT
 
 
 def self_test() -> None:
@@ -226,9 +359,27 @@ def self_test() -> None:
             {"TestOne"},
             2,
         ),
-        "src/lib.rs": ("#[test]\nfn adds() {\n    assert_eq!(1, 1);\n}\n", {"adds"}, 0),
+        "src/lib.rs": (
+            (
+                "fn f(x: bool) {\n    assert!(x);\n}\n#[cfg(test)]\nuse std::fmt;\n#[cfg(test)]\nmod tests {\n"
+                '    #[test]\n    fn adds() {\n        assert_eq!(format!("{}", 1), "1");\n    }\n}\n'
+                "fn g(y: bool) {\n    assert!(y);\n}\n"
+            ),
+            {"adds"},
+            1,
+        ),
         "tests/it.rs": ("#[tokio::test]\nasync fn runs() {\n    assert!(true);\n}\n", {"runs"}, 1),
-        "src/m.zig": ('test "adds" {\n    try std.testing.expect(true);\n}\n', {"adds"}, 0),
+        "src/backend/tests.rs": (
+            "#[test]\nfn a() {\n    assert!(true);\n}\nfn helper() {\n    assert!(false);\n}\n",
+            {"a"},
+            1,
+        ),
+        "src/m.zig": ('test "adds" {\n    try std.testing.expect(true);\n}\n', {"adds"}, 1),
+        "src/n.zig": (
+            'const t = std.testing;\ntest "b" {\n    try t.expectEqual(1, 1);\n    try std.testing.expect(true);\n}\n',
+            {"b"},
+            2,
+        ),
         "web/a.test.ts": (
             "it('renders', () => { expect(x).toBe(1) })\ntest(\"loads\", () => {})\n",
             {"renders", "loads"},
@@ -250,14 +401,51 @@ def self_test() -> None:
     moved = find_removals(
         {"tests/a.cpp": before},
         {"tests/a.cpp": after, "tests/b.cpp": before},
-        [("tests/a.cpp", "tests/a.cpp")],
+        [("tests/a.cpp", "tests/a.cpp"), ("", "tests/b.cpp")],
         "tests/a.cpp",
     )
     assert moved == [], moved
+    # the same name in a file this change does not touch is not a move
+    same_name = find_removals(
+        {"tests/a.cpp": before}, {"tests/a.cpp": after, "tests/c.cpp": before}, [("tests/a.cpp", "tests/a.cpp")], ""
+    )
+    assert any("Suite.Case" in p for p in same_name), same_name
+    # a twin test of another language with the same name is no move
+    py_before, js_twin = "def test_x():\n    assert 1\n", "it('test_x', () => { expect(1) })\n"
+    twin = find_removals(
+        {"tests/test_a.py": py_before},
+        {"tests/test_a.py": "", "web/b.test.ts": js_twin},
+        [("tests/test_a.py", "tests/test_a.py"), ("", "web/b.test.ts")],
+        "",
+    )
+    assert any("test_x" in p for p in twin), twin
+    # a test file renamed to a non-test name is deleted; the reverse is added
+    assert diff_pair("R087\tweb/a.test.tsx\tweb/a.tsx") == ("web/a.test.tsx", "")
+    assert diff_pair("R100\tweb/a.tsx\tweb/a.test.tsx") == ("", "web/a.test.tsx")
+    assert diff_pair("M\tsrc/main.cpp") == ("", "")
+    # only the approval lines this change adds count
+    assert added_lines("- old `x`\n", "- old `x`\n- new `y`\n") == "- new `y`"
+    assert RUST_TEST_ITEM.fullmatch("#[cfg(all(test, unix))]") and not RUST_TEST_ITEM.fullmatch("#[cfg(not(test))]")
     approved = find_removals(
         {"tests/a.cpp": before}, {"tests/a.cpp": after}, [("tests/a.cpp", "tests/a.cpp")], "Suite.Case tests/a.cpp"
     )
     assert approved == [], approved
+    # hook mode: the text after the edit, and only the edited file reported
+    edit = {"file_path": "tests/a.cpp", "old_string": "TEST(Suite, Case) { EXPECT_EQ(1, 1); }\n", "new_string": ""}
+    assert proposed_text("Edit", edit, before) == after
+    assert proposed_text("MultiEdit", {"edits": [edit]}, before) == after
+    assert proposed_text("Edit", {**edit, "old_string": "missing"}, before) is None
+    assert proposed_text("Write", {"content": "x"}, before) == "x"
+    crlf_edit = {**edit, "old_string": edit["old_string"].replace("\n", "\r\n")}
+    assert proposed_text("Edit", crlf_edit, before) == after
+    other_file = find_removals(
+        {"tests/a.cpp": before, "tests/d.cpp": before},
+        {"tests/a.cpp": before, "tests/d.cpp": after},
+        [("tests/a.cpp", "tests/a.cpp"), ("tests/d.cpp", "tests/d.cpp")],
+        "",
+        only="tests/a.cpp",
+    )
+    assert other_file == [], other_file
     print("test_guard self-test: ok")
 
 
@@ -268,18 +456,22 @@ def main() -> int:
     parser.add_argument("--staged", action="store_true")
     parser.add_argument("--approvals", default=DEFAULT_APPROVALS)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--hook", action="store_true")
     options = parser.parse_args()
     if options.self_test:
         self_test()
         return 0
+    if options.hook:
+        return hook()
     head = None if options.staged else (options.head or "HEAD")
     pairs = changed_test_files(options.base, head)
     if not pairs:
         print("test_guard: nenhum arquivo de teste alterado, renomeado ou apagado")
         return 0
-    base_files = {old: file_at(options.base, old) for old, _ in pairs}
-    head_files = {path: file_at(head, path) for path in head_test_files(head)}
-    problems = find_removals(base_files, head_files, pairs, file_at(head, options.approvals))
+    base_files = {old: file_at(options.base, old) for old, _ in pairs if old}
+    head_files = {new: file_at(head, new) for _, new in pairs if new}
+    approvals = added_lines(file_at(options.base, options.approvals), file_at(head, options.approvals))
+    problems = find_removals(base_files, head_files, pairs, approvals)
     if problems:
         print("test_guard: teste ou assert sumiu sem ordem do dono registrada em " + options.approvals)
         for problem in problems:
