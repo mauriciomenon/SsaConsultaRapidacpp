@@ -184,7 +184,9 @@ Item {
     readonly property int periodShortcutsBoxWidth: periodShortcutWidth + Theme.cardGap * 2
     readonly property int periodFirstLabelWidth: Math.ceil(Math.max(firstYearLabel.implicitWidth, firstMonthLabel.implicitWidth, firstWeekLabel.implicitWidth, firstDateLabel.implicitWidth))
     readonly property int periodLastLabelWidth: Math.ceil(Math.max(lastYearLabel.implicitWidth, lastMonthLabel.implicitWidth, lastWeekLabel.implicitWidth, lastDateLabel.implicitWidth))
-    readonly property int periodFieldsWidth: periodFirstLabelWidth + Theme.gap + periodColumnWidth + Theme.spacingLg + periodLastLabelWidth + Theme.gap + periodLastColumnWidth
+    // CI 2026-12-11: never narrower than the ISO summary under the fields at its widest (DejaVu on
+    // Linux wrapped it into two lines), so it is one line on every system.
+    readonly property int periodFieldsWidth: Math.max(periodFirstLabelWidth + Theme.gap + periodColumnWidth + Theme.spacingLg + periodLastLabelWidth + Theme.gap + periodLastColumnWidth, Math.ceil(isoRangeSummaryMetrics.advanceWidth) + 2)
     readonly property bool periodShortcutsBeside: root.formInnerWidth >= periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutsBoxWidth + Theme.cardGap * 2
     readonly property int periodAreaWidth: (periodShortcutsBeside ? periodFieldsWidth + Theme.spacingLg * 2 + periodShortcutsBoxWidth : Math.max(periodFieldsWidth, periodShortcutsBoxWidth)) + Theme.cardGap * 2
     // What each shortcut selects (ActivityAnalyticsViewModel: yearToDateSelection,
@@ -235,6 +237,14 @@ Item {
         id: formTextMetrics
 
         font: metricCombo.font
+    }
+
+    // The ISO summary with every digit a 0 (digits share one width): its widest form.
+    TextMetrics {
+        id: isoRangeSummaryMetrics
+
+        font: isoRangeSummary.font
+        text: qsTr("Semanas ISO de %1 a %2, quintas-feiras de %3 a %4.").arg("000000").arg("000000").arg("00/00/0000").arg("00/00/0000")
     }
 
     // Spec D 10a: a year or a week stepped by the arrows or the wheel asks for the lists once,
@@ -620,14 +630,40 @@ Item {
         readonly property var calendarLocale: Qt.locale("pt_PT")
         signal picked(date chosen)
 
+        // The field the calendar opens under.
+        property Item anchorField: null
+
+        // Resolve X, Y and clamped height together so the calendar stays inside the window.
+        function resolvePopupGeometry(field) {
+            const origin = field.mapToItem(picker.parent, 0, 0);
+            const h = Theme.clampedPopupHeight(picker.parent.height, picker.implicitHeight, 0);
+            return ({
+                    x: Theme.clampedPopupX(picker.parent.width, origin.x + picker.implicitWidth, picker.implicitWidth),
+                    y: Theme.clampedPopupY(picker.parent.height, origin.y, field.height, h),
+                    h: h
+                });
+        }
+
+        function applyGeometry() {
+            if (picker.anchorField === null)
+                return;
+            const g = picker.resolvePopupGeometry(picker.anchorField);
+            picker.x = g.x;
+            picker.y = g.y;
+            picker.height = g.h;
+        }
+
         function openBelow(field) {
             picker.shownYear = picker.selected.getFullYear();
             picker.shownMonth = picker.selected.getMonth();
-            const origin = field.mapToItem(picker.parent, 0, 0);
-            picker.x = Theme.clampedPopupX(picker.parent.width, origin.x + picker.implicitWidth, picker.implicitWidth);
-            picker.y = Theme.clampedPopupY(picker.parent.height, origin.y, field.height, picker.implicitHeight);
+            picker.anchorField = field;
             picker.open();
         }
+
+        // Before the show and again once open: the calendar measures itself only on its first
+        // show (as the state chooser below says), as AppComboBox does.
+        onAboutToShow: picker.applyGeometry()
+        onOpened: picker.applyGeometry()
 
         function stepMonth(step) {
             const first = new Date(picker.shownYear, picker.shownMonth + step, 1);
@@ -1629,6 +1665,8 @@ Item {
                                 // "?" of "Periodo". The words are a Claude choice: the Thursday of
                                 // the first week and of the last, by date.
                                 FormLabel {
+                                    id: isoRangeSummary
+
                                     objectName: "analyticsCustomIsoRangeSummary"
                                     Layout.preferredWidth: root.periodFieldsWidth
                                     text: qsTr("Semanas ISO de %1 a %2, quintas-feiras de %3 a %4.").arg(root.isoWeekLabel(root.firstYear, root.firstWeek)).arg(root.isoWeekLabel(root.lastYear, root.lastWeek)).arg(Qt.formatDate(root.firstThursday, "dd/MM/yyyy")).arg(Qt.formatDate(root.lastThursday, "dd/MM/yyyy"))
