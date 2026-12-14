@@ -18,26 +18,6 @@ ComboBox {
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSizeBody
 
-    function clampedPopupX(popupWidth) {
-        const overlayRoot = Overlay.overlay;
-        if (overlayRoot === null)
-            return 0;
-        const origin = root.mapToItem(overlayRoot, 0, 0);
-        const win = Window.window;
-        const boundsWidth = win !== null ? win.width : overlayRoot.width;
-        return Theme.clampedPopupX(boundsWidth, origin.x + root.width, popupWidth);
-    }
-
-    function clampedPopupY(popupHeight) {
-        const overlayRoot = Overlay.overlay;
-        if (overlayRoot === null)
-            return root.height + Theme.shortcutGap;
-        const origin = root.mapToItem(overlayRoot, 0, 0);
-        const win = Window.window;
-        const boundsHeight = win !== null ? win.height : overlayRoot.height;
-        return Theme.clampedPopupY(boundsHeight, origin.y, root.height, popupHeight);
-    }
-
     delegate: ItemDelegate {
         id: delegateRoot
         objectName: "appComboBoxDelegate"
@@ -162,8 +142,8 @@ ComboBox {
         id: comboPopup
         objectName: "appComboBoxPopup"
         parent: Overlay.overlay
-        x: root.clampedPopupX(width)
-        y: root.clampedPopupY(height)
+        // X, Y and height come only from updatePopupPosition below (review 2026-12-13: the x/y
+        // bindings here were overwritten before every show).
         width: root.width
         implicitHeight: contentListView.implicitHeight
         padding: 1
