@@ -34,6 +34,9 @@ RowLayout {
         text: root.row.label
         color: Theme.text
         font.pixelSize: Theme.fontSizeBody
+        // Owner 2026-12-14: right-align the label inside the shared width so short names sit next
+        // to their box (Claude choice, not asked to the owner).
+        horizontalAlignment: Text.AlignRight
         elide: Text.ElideRight
     }
 

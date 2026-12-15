@@ -545,5 +545,12 @@ Item {
                 tryVerify(() => edgeBox.displayText === name && !edgeBox.contentItem.truncated, 5000, name + ": expected whole unelided, got " + edgeBox.displayText + ", cut " + edgeBox.contentItem.truncated);
             }
         }
+
+        // Owner 2026-12-14: the advanced filter cards have no inner padding so their row and card
+        // spacing match the per-column filters tab.
+        function test_the_cards_have_no_inner_padding() {
+            for (const card of [textCard, reprogrammingCard, derivationCard, emissionCard, executionCard])
+                compare(card.padding, 0, card.key);
+        }
     }
 }

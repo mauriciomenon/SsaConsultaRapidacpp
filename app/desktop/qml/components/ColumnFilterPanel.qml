@@ -39,7 +39,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 10
+        // Owner 2026-12-14: shared inner margin token with the advanced filters tab.
+        anchors.margins: Theme.filterPanelMargin
         spacing: 6
 
         Flickable {
@@ -83,22 +84,29 @@ Rectangle {
                 objectName: "columnFilterGrid"
                 // Measured on the lines: the widest name, which every line takes, and the width
                 // one line asks for; two side by side need twice that and the space between them.
+                // Owner 2026-12-14: count only visible lines so a column hidden in "Campos" does
+                // not widen the names.
                 readonly property real labelWidth: {
                     let widest = 0;
-                    for (const item of filterGrid.children)
-                        widest = Math.max(widest, (item as ColumnFilterRow)?.labelImplicitWidth ?? 0);
+                    for (const item of filterGrid.children) {
+                        if (item.visible)
+                            widest = Math.max(widest, (item as ColumnFilterRow)?.labelImplicitWidth ?? 0);
+                    }
                     return widest;
                 }
                 readonly property real lineWidth: {
                     let widest = 0;
-                    for (const item of filterGrid.children)
-                        widest = Math.max(widest, item.implicitWidth);
+                    for (const item of filterGrid.children) {
+                        if (item.visible)
+                            widest = Math.max(widest, item.implicitWidth);
+                    }
                     return widest;
                 }
 
                 width: columnFilterList.width
                 columns: width >= 2 * lineWidth + columnSpacing ? 2 : 1
-                columnSpacing: Theme.cardPadding
+                // Owner 2026-12-14: keep the two columns apart with the shared list column gap.
+                columnSpacing: Theme.listColumnGap
                 rowSpacing: Theme.gap
 
                 Repeater {

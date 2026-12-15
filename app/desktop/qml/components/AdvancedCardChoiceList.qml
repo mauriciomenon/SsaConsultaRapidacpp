@@ -67,7 +67,8 @@ ColumnLayout {
                 columns: root.columnCount
                 flow: Grid.TopToBottom
                 // Owner 2026-12-09: keep the two columns far apart (at least Theme.spacingLg * 3).
-                columnSpacing: Theme.spacingLg * 4
+                // Owner 2026-12-14: shared list column gap token with ColumnFilterPanel.
+                columnSpacing: Theme.listColumnGap
                 rowSpacing: Theme.spacingSm
 
                 Repeater {

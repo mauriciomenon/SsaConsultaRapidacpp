@@ -87,13 +87,7 @@ namespace ssa::presentation {
             return QStringLiteral("Fonte");
         }
         // The details have room for the full name; the short one is for table headers.
-        const auto column = SsaColumnDisplayCatalog{}.resolve(std::string{key});
-        auto label =
-            QString::fromStdString(column.labelFull.empty() ? column.label : column.labelFull);
-        if (label.endsWith(u':')) {
-            label.chop(1); // "Derivada da SSA:"; the views add the colon
-        }
-        return label;
+        return QString::fromStdString(SsaColumnDisplayCatalog{}.wholeLabel(std::string{key}));
     }
 
     QStringList DetailsFieldsModel::labels() const {
@@ -153,8 +147,8 @@ namespace ssa::presentation {
         return toStringList(hiddenFields_);
     }
 
-    void DetailsFieldsModel::setHiddenFields(const QStringList& keys) {
-        auto next = toKeys(keys);
+    void DetailsFieldsModel::setHiddenFields(const QStringList& hiddenKeys) {
+        auto next = toKeys(hiddenKeys);
         if (next == hiddenFields_) {
             return;
         }

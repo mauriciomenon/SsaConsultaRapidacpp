@@ -28,7 +28,8 @@ Rectangle {
 
     ScrollView {
         anchors.fill: parent
-        anchors.margins: 6
+        // Owner 2026-12-14: match the inner margin of the per-column filters tab.
+        anchors.margins: Theme.filterPanelMargin
         clip: true
         contentWidth: availableWidth
 

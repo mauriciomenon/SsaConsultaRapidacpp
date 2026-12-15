@@ -177,8 +177,8 @@ namespace ssa::ports {
     // is not kept; the two periods at opening are set in Preferencias only.
     struct AnalyticsOption {
         std::string_view key;
-        int max;
-        int defaultValue;
+        int max{};
+        int defaultValue{};
     };
     inline constexpr std::array<AnalyticsOption, 18> kAnalyticsOptions{{
         // 0 Painel do relatorio, 1 Analise customizada.

@@ -1061,6 +1061,8 @@ QtObject {
     readonly property int spacingSm: 4
     readonly property int spacingMd: gap // 8 - alias of the canonical gap
     readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar
+    readonly property int filterPanelMargin: 10 // inner margin shared by Avancados and Por coluna, owner 2026-12-14
+    readonly property int listColumnGap: spacingLg * 4 // 64 - gap between side-by-side list columns, owner 2026-12-09 and 2026-12-14
 
     // ---------------------------------------------------------------------------
     // ControlHeights - unified row/control heights. Ends the 26 vs 28 vs 24

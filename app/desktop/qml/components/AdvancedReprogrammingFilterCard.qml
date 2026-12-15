@@ -22,7 +22,6 @@ FilterCard {
     // (binding loop lesson, see RECOVERY_BACKLOG [QML-LAYOUT-LOOP]).
     width: cardWidth
     height: cardHeight
-    padding: 3
     color: "transparent"
     border.color: "transparent"
 

@@ -22,7 +22,6 @@ FilterCard {
 
     width: cardWidth
     height: cardHeight
-    padding: 3
     color: "transparent"
     border.color: "transparent"
 

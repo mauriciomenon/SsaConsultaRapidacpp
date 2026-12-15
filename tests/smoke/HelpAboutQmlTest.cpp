@@ -47,6 +47,7 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -1648,6 +1649,119 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(situacaoLine->isVisible(), 1000);
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
+        }
+
+        // Owner 2026-12-14 (P169, "voltaram os textos curtos ... Sit. Loc. Emis.", "mega distancia
+        // entre o texto identificador do campo e o campo"): on the real window the per-column
+        // lines show the whole names, each name ends a theme gap before its box, and the two
+        // columns of lines stand apart; the tabs of the panel keep the tab height (the "aba
+        // gigante" of P169 was measured at that height). Both tabs are saved in p169/ for the eye.
+        void filter_tabs_show_whole_names_next_to_their_boxes() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1366, 768});
+            QVERIFY(window != nullptr);
+            const auto* theme =
+                harness.engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme != nullptr);
+            const auto nameToBoxGap = theme->property("gap").toReal();
+            const auto lineColumnGap = theme->property("listColumnGap").toReal();
+            QVERIFY(nameToBoxGap > 0 && lineColumnGap > nameToBoxGap);
+            auto* panel = window->findChild<QQuickItem*>(QStringLiteral("mainFilterPanel"));
+            auto* lines = window->findChild<QObject*>(QStringLiteral("columnFilterLines"));
+            auto* grid = window->findChild<QQuickItem*>(QStringLiteral("columnFilterGrid"));
+            auto* cardButton =
+                window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
+            QVERIFY(panel != nullptr && lines != nullptr && grid != nullptr &&
+                    cardButton != nullptr);
+            for (const auto* control : cardButton->parentItem()->childItems()) {
+                if (control->inherits("QQuickTabBar")) {
+                    QCOMPARE(control->height(), theme->property("tabHeight").toReal());
+                }
+            }
+            const QDir folder(QCoreApplication::applicationDirPath());
+            QVERIFY(folder.mkpath(QStringLiteral("p169")));
+            const auto save = [window, &folder](const QString& name) {
+                return QQuickTest::qWaitForPolish(window) &&
+                       window->grabWindow().save(folder.filePath(QStringLiteral("p169/") + name));
+            };
+            const auto lineAt = [lines](const int index) {
+                QQuickItem* line = nullptr;
+                QMetaObject::invokeMethod(lines, "itemAt", Q_RETURN_ARG(QQuickItem*, line),
+                                          Q_ARG(int, index));
+                return line;
+            };
+            QVERIFY(save(QStringLiteral("avancados-1366x768.png")));
+            QVERIFY(QMetaObject::invokeMethod(panel, "showColumnFilters"));
+            for (const QSize size : {QSize{1366, 768}, QSize{1920, 1080}}) {
+                window->resize(size);
+                QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF{size}, 1000);
+                QTRY_VERIFY_WITH_TIMEOUT(lineAt(1) != nullptr && lineAt(1)->isVisible() &&
+                                             (lineAt(1)->x() > 0 || lineAt(1)->y() > 0),
+                                         2000);
+                const auto* label =
+                    findVisualChild(*lineAt(0), QStringLiteral("columnFilterLineLabel"));
+                const auto* box =
+                    findVisualChild(*lineAt(0), QStringLiteral("columnFilterLineBox"));
+                QVERIFY(label != nullptr && box != nullptr);
+                QCOMPARE(label->property("text").toString(), QStringLiteral("Situacao"));
+                qInfo() << "first name width" << label->width() << "text width"
+                        << label->property("contentWidth") << "names"
+                        << grid->property("labelWidth");
+                // The tab was hidden: the names take the widest visible one once it shows.
+                QTRY_VERIFY_WITH_TIMEOUT(label->property("contentWidth").toReal() < label->width(),
+                                         2000);
+                QCOMPARE(label->property("horizontalAlignment").toInt(), int{Qt::AlignRight});
+                const auto nameEnd = label->mapToScene(QPointF{label->width(), 0}).x();
+                QVERIFY(qAbs(box->mapToScene(QPointF{}).x() - nameEnd - nameToBoxGap) <= 1);
+                if (grid->property("columns").toInt() == 2) {
+                    QVERIFY(qAbs(lineAt(1)->x() - (lineAt(0)->x() + lineAt(0)->width()) -
+                                 lineColumnGap) <= 1);
+                }
+                qInfo() << "per-column lines" << size << "columns" << grid->property("columns")
+                        << "name width" << label->width() << "first text"
+                        << label->property("text");
+                QVERIFY(save(
+                    QStringLiteral("por-coluna-%1x%2.png").arg(size.width()).arg(size.height())));
+            }
+            QCOMPARE(grid->property("columns").toInt(), 2);
+
+            // Owner 2026-12-14 (answer "A": the giant one was the list of "Campos", one column up
+            // to the top of the window; questionnaire answers "3 colunas, metade da janela" and
+            // "2 colunas"): three columns for the per-column lines, two for the advanced cards,
+            // never taller than half the window.
+            auto* popup = window->findChild<QObject*>(QStringLiteral("advancedCardSelectorPopup"));
+            QVERIFY(popup != nullptr);
+            window->resize(1366, 768);
+            QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF(1366, 768), 1000);
+            for (const auto& [tab, gridName, columns] :
+                 {std::tuple{"showColumnFilters", "columnFilterChoiceGrid", 3},
+                  std::tuple{"showAdvancedFilters", "advancedCardChoiceGrid", 2}}) {
+                QVERIFY(QMetaObject::invokeMethod(panel, tab));
+                QTRY_VERIFY_WITH_TIMEOUT(cardButton->isVisible() && cardButton->width() > 0, 1000);
+                QTest::mouseClick(
+                    window, Qt::LeftButton, Qt::NoModifier,
+                    cardButton->mapToScene(cardButton->boundingRect().center()).toPoint());
+                QTRY_VERIFY_WITH_TIMEOUT(popup->property("opened").toBool(), 1000);
+                auto* content = popup->property("contentItem").value<QQuickItem*>();
+                QVERIFY(content != nullptr);
+                const auto* choiceGrid = findVisualChild(*content, QString::fromLatin1(gridName));
+                QVERIFY2(choiceGrid != nullptr, gridName);
+                QCOMPARE(choiceGrid->property("columns").toInt(), columns);
+                // Owner answer 2026-12-14 22h: "3 colunas, metade da janela".
+                QVERIFY(popup->property("height").toReal() <= window->height() / 2.0);
+                qInfo() << "Campos" << gridName << "popup" << popup->property("width")
+                        << popup->property("height") << "content height"
+                        << popup->property("implicitHeight");
+                QVERIFY(save(QStringLiteral("campos-%1-1366x768.png").arg(columns)));
+                QTest::keyClick(window, Qt::Key_Escape);
+                QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
+            }
         }
 
         void preferences_tabs_include_the_advanced_filter_cards() {

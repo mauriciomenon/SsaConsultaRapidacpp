@@ -52,7 +52,7 @@ namespace ssa::presentation {
         [[nodiscard]] QStringList fieldOrder() const;
         void setFieldOrder(const QStringList& order);
         [[nodiscard]] QStringList hiddenFields() const;
-        void setHiddenFields(const QStringList& keys);
+        void setHiddenFields(const QStringList& hiddenKeys);
         void setRecord(const domain::SsaRecord& record);
         void clear();
 

@@ -175,6 +175,15 @@ namespace ssa::presentation {
         return columns;
     }
 
+    std::string SsaColumnDisplayCatalog::wholeLabel(const std::string& key) const {
+        const auto column = resolve(key);
+        auto label = column.labelFull.empty() ? column.label : column.labelFull;
+        if (label.ends_with(':')) {
+            label.pop_back(); // "Derivada da SSA:"; the views add the colon
+        }
+        return label;
+    }
+
     std::string SsaColumnDisplayCatalog::advancedFilterLabel(const std::string_view key) const {
         if (const auto* display = advancedDisplay(key); display != nullptr) {
             return std::string{display->label};
