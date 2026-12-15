@@ -431,20 +431,33 @@ namespace ssa::domain {
             }
             return memo->timestamp;
         }
+        // The text snprintf wrote must fill the buffer exactly: a field out of its width (a year
+        // past 9999) would change or cut the key, so it is an error, not a silent cut (PR #19
+        // review, DeepSource CXX-W2022: the snprintf result was not used).
+        std::string exactTimestampText(const int written, const char* text,
+                                       const std::size_t length) {
+            if (written < 0 || static_cast<std::size_t>(written) != length) {
+                throw std::invalid_argument("snapshot timestamp out of range");
+            }
+            return {text, length};
+        }
+
         std::string timestampKey(const SnapshotTimestamp& timestamp) {
             std::array<char, 15> buffer{};
-            std::snprintf(buffer.data(), buffer.size(), "%04d%02d%02d%02d%02d%02d", timestamp.year,
-                          timestamp.month, timestamp.day, timestamp.hour, timestamp.minute,
-                          timestamp.second);
-            return buffer.data();
+            return exactTimestampText(std::snprintf(buffer.data(), buffer.size(),
+                                                    "%04d%02d%02d%02d%02d%02d", timestamp.year,
+                                                    timestamp.month, timestamp.day, timestamp.hour,
+                                                    timestamp.minute, timestamp.second),
+                                      buffer.data(), buffer.size() - 1);
         }
 
         std::string timestampText(const SnapshotTimestamp& timestamp) {
             std::array<char, 20> buffer{};
-            std::snprintf(buffer.data(), buffer.size(), "%04d-%02d-%02d %02d:%02d:%02d",
-                          timestamp.year, timestamp.month, timestamp.day, timestamp.hour,
-                          timestamp.minute, timestamp.second);
-            return buffer.data();
+            return exactTimestampText(std::snprintf(buffer.data(), buffer.size(),
+                                                    "%04d-%02d-%02d %02d:%02d:%02d", timestamp.year,
+                                                    timestamp.month, timestamp.day, timestamp.hour,
+                                                    timestamp.minute, timestamp.second),
+                                      buffer.data(), buffer.size() - 1);
         }
 
         std::optional<std::string> snapshotKeyForField(const std::string& value) {
