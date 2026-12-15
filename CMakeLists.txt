@@ -1391,8 +1391,8 @@ if(SSA_BUILD_TESTS)
             SSA_EXPECTED_QT_KIT="${SSA_QT_KIT_LABEL}"
             SSA_EXPECTED_BUILD_TYPE="$<CONFIG>")
   target_link_libraries(
-    ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query ssa_infra Qt6::Qml
-                                     Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
+    ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query ssa_infra ssa_build_info
+                                     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
                                      Qt6::Test)
   add_dependencies(ssa_qml_help_about_tests ssa_consulta_rapida ssa_consulta_rapida_cli)
   add_test(NAME ssa_qml_help_about_tests COMMAND ssa_qml_help_about_tests)

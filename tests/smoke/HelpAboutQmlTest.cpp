@@ -1,4 +1,6 @@
 // QtTest smoke tests of the main window QML: help, theme, details pane and window, menus, settings.
+#include "BuildInfo.h"
+#include "HelpText.h"
 #include "PresentationSmokeFakes.h"
 
 #include "DesktopSmokeObjectNames.h"
@@ -30,6 +32,7 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 // 2026-12-03 (owner A21): the column selector window stays in the work area of the screen.
 #include <QScopeGuard>
 #include <QScreen>
@@ -151,6 +154,37 @@ namespace {
         }
         if (!image.save(outputPath)) {
             return QStringLiteral("failed to save screenshot: outputPath='%1'").arg(outputPath);
+        }
+        return {};
+    }
+
+    // Saves a picture of a shown window in menus/ next to the test, for the owner's eye (P168 5).
+    bool saveMenuPicture(QQuickWindow& window, const QString& name) {
+        QDir folder(QCoreApplication::applicationDirPath());
+        const auto image = window.grabWindow();
+        return folder.mkpath(QStringLiteral("menus")) && !image.isNull() &&
+               image.save(folder.filePath(QStringLiteral("menus/") + name));
+    }
+
+    // Opens a window of the menus through the main window, saves its picture and closes it;
+    // empty when all went well, else what failed.
+    QString openSaveAndClose(QObject& mainWindow, const char* openMethod, const QString& title,
+                             const QString& file) {
+        if (!QMetaObject::invokeMethod(&mainWindow, openMethod)) {
+            return QStringLiteral("cannot call %1").arg(QLatin1StringView{openMethod});
+        }
+        auto* dialog = qobject_cast<QQuickWindow*>(waitForVisibleWindow(title));
+        if (dialog == nullptr || !QTest::qWaitFor([dialog] { return dialog->isExposed(); }, 1000) ||
+            !QQuickTest::qWaitForPolish(dialog)) {
+            return QStringLiteral("window %1 did not show").arg(title);
+        }
+        if (!saveMenuPicture(*dialog, file)) {
+            return QStringLiteral("picture of %1 not saved").arg(title);
+        }
+        const QPointer<QWindow> guard(dialog);
+        dialog->close();
+        if (!QTest::qWaitFor([&guard] { return guard.isNull() || !guard->isVisible(); }, 1000)) {
+            return QStringLiteral("window %1 did not close").arg(title);
         }
         return {};
     }
@@ -296,6 +330,102 @@ namespace {
             QPointer<QWindow> guard(dialog);
             dialog->close();
             QVERIFY(waitForDestruction(guard));
+        }
+
+        // Owner 2026-12-14 15h13 ("prints em testes de QML") and P168 (5): the windows the menus
+        // open, every Preferences tab and every menu of the bar open and are saved in menus/ next
+        // to this test, for the owner's eye (fake data; Analises and the progress dialog have
+        // their own pictures in other tests; the SAM page needs Qt WebEngine).
+        void menu_windows_tabs_and_menus_open_and_are_saved() {
+            // The letter main() sets, as in theme_window_opens_with_every_color_whole, so the
+            // pictures look like the program; restored for the next tests.
+            const auto restoreFont =
+                qScopeGuard([font = QGuiApplication::font()] { QGuiApplication::setFont(font); });
+            QFont applicationFont;
+            applicationFont.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("DejaVu Sans"),
+                                         QStringLiteral("Arial")});
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            // The texts the program gives Ajuda and Sobre
+            // (DesktopApplicationRuntime::loadMainWindow).
+            const MainWindowHarness harness(
+                viewModel, {{QStringLiteral("helpText"), ssa::app::helpText()},
+                            {QStringLiteral("buildCompiler"), ssa::app::buildCompilerDescription()},
+                            {QStringLiteral("buildInformation"), ssa::app::buildInformation()}});
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1580, 940});
+            QVERIFY(window != nullptr);
+
+            QCOMPARE(openSaveAndClose(*mainWindow, "openHelpDialog", QStringLiteral("Ajuda"),
+                                      QStringLiteral("ajuda.png")),
+                     QString{});
+            QCOMPARE(openSaveAndClose(*mainWindow, "openAboutDialog", QStringLiteral("Sobre"),
+                                      QStringLiteral("sobre.png")),
+                     QString{});
+            QCOMPARE(openSaveAndClose(
+                         *mainWindow, "openSamRefreshDialog",
+                         QStringLiteral("Atualiza%1%2o SAM").arg(QChar{0xE7}).arg(QChar{0xE3}),
+                         QStringLiteral("atualizacao-sam.png")),
+                     QString{});
+
+            auto* preferencesDialog =
+                mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(preferencesDialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(), 1000);
+            auto* tabs = findVisualChild(*preferencesDialog->contentItem(),
+                                         QStringLiteral("preferencesTabs"));
+            QVERIFY(tabs != nullptr);
+            const int tabCount = tabs->property("count").toInt();
+            QVERIFY(tabCount > 1);
+            for (int index = 0; index < tabCount; ++index) {
+                QVERIFY(tabs->setProperty("currentIndex", index));
+                QTRY_COMPARE_WITH_TIMEOUT(tabs->property("currentIndex").toInt(), index, 1000);
+                QVERIFY(QQuickTest::qWaitForPolish(preferencesDialog));
+                QVERIFY(saveMenuPicture(*preferencesDialog,
+                                        QStringLiteral("preferencias-%1.png").arg(index + 1)));
+            }
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!preferencesDialog->isVisible(), 1000);
+
+            // Every item of the menu bar that holds a menu, left to right (Arquivo ... Ajuda;
+            // "Preferencias" opens the window above and holds no menu).
+            std::vector<QQuickItem*> barItems;
+            for (auto* item : window->findChildren<QQuickItem*>()) {
+                if (item->isVisible() && item->inherits("QQuickMenuBarItem") &&
+                    item->property("menu").value<QObject*>() != nullptr) {
+                    barItems.push_back(item);
+                }
+            }
+            std::ranges::sort(barItems, {}, [window](const QQuickItem* item) {
+                return item->mapToItem(window->contentItem(), QPointF{}).x();
+            });
+            QVERIFY2(barItems.size() >= 8, qPrintable(QString::number(barItems.size())));
+            for (auto* barItem : barItems) {
+                const auto title = barItem->property("text").toString();
+                auto* menu = barItem->property("menu").value<QObject*>();
+                const auto center =
+                    barItem->mapToItem(window->contentItem(),
+                                       QPointF{barItem->width() / 2.0, barItem->height() / 2.0});
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+                QTRY_VERIFY2_WITH_TIMEOUT(menu->property("opened").toBool(), qPrintable(title),
+                                          1000);
+                QVERIFY(QQuickTest::qWaitForPolish(window));
+                // ASCII file names: "Importacao", not the screen title with its accents.
+                const auto fileName = title.normalized(QString::NormalizationForm_D)
+                                          .toLower()
+                                          .remove(QRegularExpression(QStringLiteral("[^a-z]")));
+                QVERIFY2(saveMenuPicture(*window, QStringLiteral("menu-%1.png").arg(fileName)),
+                         qPrintable(title));
+                QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+                QTRY_VERIFY_WITH_TIMEOUT(!menu->property("visible").toBool(), 1000);
+            }
         }
 
         void closing_column_editors_without_applying_discards_the_draft() {
