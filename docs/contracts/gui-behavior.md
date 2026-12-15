@@ -38,7 +38,7 @@
 
 [correcao 2026-12-09: o pedido de gestos da tabela e do dono (2026-12-02); quais cliques fazem o que
 (duplo clique so na celula do numero, clique em "derivada de" na aba do programa, menu SAM) foi
-escolha do agente (Claude), nao do dono, tomada sem perguntar (ROUND_STATUS.md:1048-1053, was :1033-1038); fonte:
+escolha do agente (Claude), nao do dono, tomada sem perguntar (ROUND_STATUS.md:1059-1064, was :1048-1053, :1033-1038); fonte:
 .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:665 (D45)]
 
 Added on 2026-12-03; the lines above stay as they were written.

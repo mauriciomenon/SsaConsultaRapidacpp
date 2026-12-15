@@ -1,5 +1,16 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-15 11h20 (sessao compactada a pedido do dono; vale esta secao)
+
+- Publicado (GitLab = GitHub, `git ls-remote` as 11h15): `18f8e92f`. PR #19 aberta (`v0.9.112-dev` -> `master`); o CI
+  do `18f8e92f` estava rodando; DeepSource C++ falha so no painel (triagem no P175).
+- Feito depois da secao de 2026-12-14 16h05: P169 (aba gigante), P170 (hooks com o bash do WSL), P171 (dados pessoais
+  e gitleaks no CI), P172 (trava), revisao da PR #19 (40 comentarios respondidos; `2d5f4b2c`, `3ce0a593`, `c0ca2be4`),
+  fotos das telas de menu (`e9720b23`), DeepSource (`9b29b306`, `81b5c725`, `18f8e92f`).
+- Aberto: P173 (itens 2, 4 e 5 do questionario de telas, em QML), P174 (acentos nos textos de tela, rotulo
+  "Reprovacoes"), P175 (relatorio do DeepSource; ramos de complexidade), P176 (decisao do dono: reescrever o historico),
+  P177 (achados das fotos de menu). Detalhes em `RECOVERY_BACKLOG.md`.
+
 ## Branch `v0.9.112-dev` - 2026-12-14 16h05 (fim de sessao; vale esta secao)
 
 - Versao 0.9.112. Publicado (GitLab = GitHub) ate `03cb72fe` as 15h08; as 16h1x sobem `ca0d4b1d`, `b9a91331`,

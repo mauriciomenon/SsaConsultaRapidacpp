@@ -1,5 +1,9 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-15 11h20 (acrescentado; vale esta secao)
+- Ramo `v0.9.112-dev` (0.9.112), PR #19 aberta para o `master`; publicado ate `18f8e92f` (GitLab = GitHub).
+- Estado e proximas acoes: `ROUND_STATUS.md`, secao de 2026-12-15 11h20; fila aberta: `RECOVERY_BACKLOG.md` P173 a P177.
+
 ## ESTADO 2026-12-14 16h05 (acrescentado; vale esta secao)
 - Ramo `v0.9.112-dev` (0.9.112), aberto do `master` depois do merge da PR #18 (`201136a9`). Release 0.9.111 publicada
   (tag `v0.9.111` em `492fad11`).
