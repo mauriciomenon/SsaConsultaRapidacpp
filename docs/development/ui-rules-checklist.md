@@ -463,6 +463,16 @@ Where rules 1 to 15 were recorded:
     wide screen too, not only on the 800 px offscreen test screen ("de acordo mas certificar que
     existem limites, e eles sao razoaveis", owner 2026-12-10).
 
+97. Filter panel (owner 2026-12-14): the per-column lines show whole names, never the short table
+    headers ("voltaram os textos curtos ... Sit. Loc. Emis."); a name sits next to its box ("mega
+    distancia entre o texto identificador do campo e o campo"); two columns of lines never touch
+    ("ainda ficam grudados na caixa de texto alheia"); the "Avancados" tab keeps the spacing of
+    "Por coluna" ("diminuir o padding do conteudo dos filtros abaixo na tela de avancados").
+    Right-aligned names: Claude choice, not asked to the owner (docs/contracts/gui-behavior.md,
+    column filters, note of 2026-12-14). The list of "Campos": 3 columns on "Por coluna", 2 on
+    "Avancados", never taller than half the window ("3 colunas, metade da janela"; "2 colunas",
+    owner questionnaire 2026-12-14 22h).
+
 ## 3. The check before delivering a screen change
 
 1. List the rules of section 2 that the change touches.

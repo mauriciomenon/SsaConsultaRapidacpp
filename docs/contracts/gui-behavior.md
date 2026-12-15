@@ -428,6 +428,18 @@ differ this list says what changed.
   and the "Limpar" and "Aplicar" icons; two columns of lines when two fit; the box border takes
   the accent color while it has a value; the field keeps the focus after apply or clear. Enter
   still applies.
+  [2026-12-14, owner ("voltaram os textos curtos ... Sit. Loc. Emis.", "mega distancia entre o
+  texto identificador do campo e o campo", "no ssa e emis ainda ficam grudados na caixa de texto
+  alheia", "diminuir o padding do conteudo dos filtros abaixo na tela de avancados"): each line
+  shows the whole name of the details panel (`SsaColumnDisplayCatalog::wholeLabel`), right-aligned
+  in the name column so it sits `Theme.gap` from its box (right alignment: Claude choice, not asked
+  to the owner); only the visible lines set the width of the names; the two columns of lines stand
+  `Theme.listColumnGap` apart, the gap of the two columns of the "Campos" lists. The advanced cards
+  have no inner padding, and both tabs keep `Theme.filterPanelMargin` inside.]
+  [2026-12-14 22h, owner questionnaire on the "Campos" list (his answer "A": the "aba gigante" was
+  that list, one column up to the top of the window): "3 colunas, metade da janela" on "Por
+  coluna" and "2 colunas" on "Avancados"; the list is never taller than half the window and
+  scrolls. Its entries are the row names, so the "Por coluna" list shows the whole names too.]
 - Owner 2026-12-06, column filters (added; the line above stays as written): "Campos..." also
   shows on the "Por coluna" tab, at the same place, and opens the same list as on "Avancados"
   (`AdvancedCardSelectorPopup` with `columnFilters`): one entry per filter column, in

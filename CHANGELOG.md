@@ -4,6 +4,18 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Painel de filtros, aba "Por coluna": cada linha mostra o nome completo da coluna, o mesmo do
+  painel de detalhes ("Situacao", "Localizacao", "Emissao" em vez de "Sit.", "Loc.", "Emis."). O
+  nome fica encostado na sua caixa, e as duas colunas de linhas ficam mais afastadas. Uma coluna
+  escondida em "Campos" nao alarga mais a coluna dos nomes.
+- Painel de filtros, aba "Avancados": menos espaco entre as caixas dos filtros, o mesmo da aba
+  "Por coluna".
+- Lista do botao "Campos" do painel de filtros: 3 colunas na aba "Por coluna" e 2 na "Avancados",
+  com no maximo metade da altura da janela (rola quando nao cabe); antes era uma coluna so que subia
+  ate o topo da janela. Os nomes da lista "Por coluna" tambem passam a ser os completos.
+
 ## 0.9.111 - 2026-12-14 (tag `v0.9.111`; notas em `docs/release-notes-v0.9.111.md`)
 
 ### Corrigido
