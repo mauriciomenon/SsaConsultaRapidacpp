@@ -113,7 +113,6 @@ backlog-check do pre-commit e job de mesmo nome no CI); depois de mudar a tabela
 | P175 | PARCIAL | qualidade | DeepSource C++ na PR #19 ("38 resolvidas, 63 introduzidas", dono ... |
 | P176 | PARCIAL | git | Nome de usuario do Windows do dono em ~76 linhas adicionadas por 24 ... |
 | P177 | PARCIAL | tela | Achados nas fotos das telas de menu (slot ... |
-| P178 | PARCIAL | cli | O CLI escreve texto UTF-8 em std::cout/std::cerr (dados do banco com ... |
 <!-- indice:fim -->
 
 ## Plano ativo (fonte unica de status) - atualizado 2026-11-07 (reverificacao das listas antigas), versao 0.9.98
@@ -252,4 +251,3 @@ sai para `docs/backlog/concluidos.md`. Os paragrafos acima ficam como registro.
 | P175 | curto | DeepSource C++ na PR #19 ("38 resolvidas, 63 introduzidas", dono 2026-12-15: "isso e muito serio"; 27 dos 31 arquivos citados nao mudaram na PR). ... | qualidade | PARCIAL: relatorio ao dono pendente; ramos de complexidade esperam aprovacao | texto inteiro: `docs/backlog/historico/linhas-completas-2026-12-15.md`, secao P175 |
 | P176 | curto | Nome de usuario do Windows do dono em ~76 linhas adicionadas por 24 commits antigos publicados no GitHub (71 linhas, 21 commits no GitLab), docs de ... | git | PARCIAL: reescrita FEITA; "Clones do WSL e do Mac precisam de fetch e realinhamento" | texto inteiro: `docs/backlog/historico/linhas-completas-2026-12-15.md`, secao P176 |
 | P177 | curto | Achados nas fotos das telas de menu (slot `menu_windows_tabs_and_menus_open_and_are_saved`, `e9720b23`; fotos em ... | tela | PARCIAL: (1) e (2) FEITOS, (6) vistas; "(3), (4), (5) e (7) seguem abertos" | texto inteiro: `docs/backlog/historico/linhas-completas-2026-12-15.md`, secao P177 |
-| P178 | curto | O CLI escreve texto UTF-8 em `std::cout`/`std::cerr` (dados do banco com acento, e desde `3b51a3a6` tambem `--version` com "Versao"/"Padrao" ... | cli | PARCIAL: FEITO no main do CLI; "PARCIAL, nao FEITO: ... sem conferir o retorno de SetConsoleOutputCP e sem teste do CLI" | texto inteiro: `docs/backlog/historico/linhas-completas-2026-12-15.md`, secao P178 |

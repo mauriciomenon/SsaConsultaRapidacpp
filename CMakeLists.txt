@@ -347,7 +347,8 @@ add_library(
   src/platform/SamSite.cpp
   src/platform/SamUrlBuilder.cpp
   src/platform/SupervisedProcessRunner.cpp
-  src/platform/StartupOptions.cpp)
+  src/platform/StartupOptions.cpp
+  src/platform/Utf8ConsoleOutput.cpp)
 target_include_directories(ssa_platform PUBLIC src)
 target_link_libraries(
   ssa_platform PUBLIC ssa_domain ssa_ports ssa_platform_process Qt6::Core

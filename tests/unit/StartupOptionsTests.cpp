@@ -8,6 +8,7 @@
 #include "platform/SamSite.h"
 #include "platform/SamUrlBuilder.h"
 #include "platform/StartupOptions.h"
+#include "platform/Utf8ConsoleOutput.h"
 #include "ports/IExternalCommandPort.h"
 #include "qt/FilesystemPath.h"
 
@@ -519,4 +520,21 @@ TEST_CASE("open path policy opens only the listed document types") {
         INFO(name);
         CHECK(policy.validate(path).status == ExternalCommandStatus::Rejected);
     }
+}
+
+// P178: with a console the code page is UTF-8 while the object lives and the old one comes back
+// after; with no console (a test runner without one) nothing changes and nothing is refused.
+TEST_CASE("P178 UTF-8 console output gives the console its code page back") {
+#ifdef _WIN32
+    const UINT before = GetConsoleOutputCP();
+    {
+        const ssa::platform::Utf8ConsoleOutput utf8Console;
+        CHECK_FALSE(utf8Console.refused());
+        CHECK(GetConsoleOutputCP() == (before == 0 ? 0U : static_cast<UINT>(CP_UTF8)));
+    }
+    CHECK(GetConsoleOutputCP() == before);
+#else
+    const ssa::platform::Utf8ConsoleOutput utf8Console;
+    CHECK_FALSE(utf8Console.refused());
+#endif
 }
