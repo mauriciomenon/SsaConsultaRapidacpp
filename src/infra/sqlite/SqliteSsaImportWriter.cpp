@@ -598,8 +598,11 @@ namespace ssa::infra::sqlite {
             }
         }
 
+        // An imported integer must parse. A stored one carried over is never revalidated (P116:
+        // the Python app wrote "2.5" or "-" before da8d1ea5): kept as it is and reported.
         void bindValue(SqliteStatement& statement, const int index, const domain::ColumnDef& column,
-                       const std::string* value) {
+                       const std::string* value, const std::string* stored,
+                       const std::string& number) {
             if (value == nullptr) {
                 statement.bindNullOneBased(index);
                 return;
@@ -614,8 +617,13 @@ namespace ssa::infra::sqlite {
                     statement.bindInt64OneBased(index, parsed);
                     return;
                 }
-                throw ports::OperationError("Falha ao validar valor numerico importado",
-                                            "invalid integer value for column " + column.key);
+                if (stored == nullptr || *stored != *value) {
+                    throw ports::OperationError("Falha ao validar valor numerico importado",
+                                                "invalid integer value for column " + column.key);
+                }
+                qWarning().noquote() << QString::fromStdString(
+                    "Import kept a stored value that is not an integer: ssa=" + number +
+                    " field=" + column.key + " stored=\"" + *value + "\"");
             }
             statement.bindTextOneBased(index, *value);
         }
@@ -1153,7 +1161,13 @@ namespace ssa::infra::sqlite {
                 auto& statement = existing.empty() ? *insert : *update;
                 int bindIndex = 1;
                 for (const auto& column : columns) {
-                    bindValue(statement, bindIndex, column, rowValuePtr(merged.values, column.key));
+                    // Only a value the new sheet does not bring is carried over from the stored
+                    // row; one the sheet brings is checked even when it equals the stored text.
+                    const auto* carried = rowValuePtr(normalizedRow, column.key) == nullptr
+                                              ? rowValuePtr(existing, column.key)
+                                              : nullptr;
+                    bindValue(statement, bindIndex, column, rowValuePtr(merged.values, column.key),
+                              carried, number);
                     ++bindIndex;
                 }
                 if (!existing.empty()) {

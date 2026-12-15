@@ -4,6 +4,7 @@
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 
 #include "domain/ActivityAnalyticsTypes.h"
+#include "domain/AsciiText.h"
 #include "domain/Fnv1a.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
@@ -513,7 +514,26 @@ namespace ssa::infra::sqlite {
 
     std::filesystem::path
     SqliteActivityAnalyticsProjection::sidecarPath(const std::filesystem::path& dbPath) {
-        return std::filesystem::path{dbPath}.replace_extension(".analytics.db");
+        constexpr auto kDatabaseExtension = ".db";
+        constexpr auto kDatabaseSidecarExtension = ".analytics.db";
+        constexpr auto kOtherSidecarSuffix = "-analytics.db";
+        // P71 R15: a .db file (any letter case, as Windows names are) keeps <stem>.analytics.db,
+        // the name its history already has; any other file keeps its whole name, so ssas.db,
+        // ssas.sqlite and ssas get one each. A file that is not .db and already has the old
+        // <stem>.analytics.db, with no <stem>.db beside it, keeps it: its weekly history is not
+        // left behind.
+        auto previous = std::filesystem::path{dbPath}.replace_extension(kDatabaseSidecarExtension);
+        if (domain::ascii::uppercase(dbPath.extension().string()) ==
+            domain::ascii::uppercase(kDatabaseExtension)) {
+            return previous;
+        }
+        std::error_code missing;
+        if (std::filesystem::exists(previous, missing) &&
+            !std::filesystem::exists(
+                std::filesystem::path{dbPath}.replace_extension(kDatabaseExtension), missing)) {
+            return previous;
+        }
+        return std::filesystem::path{dbPath} += kOtherSidecarSuffix;
     }
 
     void SqliteActivityAnalyticsProjection::attachSidecar(

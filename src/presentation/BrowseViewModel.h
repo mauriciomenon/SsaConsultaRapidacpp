@@ -82,8 +82,8 @@ namespace ssa::presentation {
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void setFilterPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
-        void applyColumnSettings(std::vector<std::string> visibleColumns,
-                                 std::map<std::string, int> columnWidths);
+        void applyColumnSettings(std::vector<std::string> shownColumns,
+                                 std::map<std::string, int> widths);
         // Drops the cached pages, grand total and filter options read from the database.
         void invalidateDataSource();
         [[nodiscard]] bool backgroundWorkRunning() const;
@@ -117,7 +117,6 @@ namespace ssa::presentation {
         void selectPreviousRow();
         void sortByColumn(int column);
         void resetSort();
-        void cancelCurrentRequest();
 
       private:
         void trackDetachedDetails(DetailsViewModel* model);

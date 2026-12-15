@@ -1,6 +1,8 @@
 // Implementation of FilterPanelColumnValueOptions: option cache, loading and error bookkeeping.
 #include "presentation/FilterPanelColumnValueOptions.h"
 
+#include "qt/StringList.h"
+
 #include <map>
 #include <string>
 #include <utility>
@@ -11,15 +13,6 @@ namespace ssa::presentation {
     namespace {
 
         constexpr std::size_t kMaxColumnValueOptionCacheEntries = 24;
-
-        QStringList toColumnValueDisplayList(const std::vector<std::string>& orderedValues) {
-            QStringList displayValues;
-            displayValues.reserve(static_cast<int>(orderedValues.size()));
-            for (const auto& value : orderedValues) {
-                displayValues.append(QString::fromStdString(value));
-            }
-            return displayValues;
-        }
 
     } // namespace
 
@@ -75,7 +68,7 @@ namespace ssa::presentation {
         const auto normalizedKey = key.trimmed();
         loadingKeys_.remove(normalizedKey);
         errors_.erase(normalizedKey);
-        auto displayList = toColumnValueDisplayList(options);
+        auto displayList = qt::toQStringList(options);
         cache_[normalizedKey] = {std::move(displayList), stateVersion, maxValueLength};
         trim(normalizedKey);
     }

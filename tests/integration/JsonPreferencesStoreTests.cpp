@@ -487,8 +487,8 @@ TEST_CASE("json preferences save reports a lock file held by another window") {
         store.save(snapshot);
         FAIL("a held lock file must fail the save");
     } catch (const std::runtime_error& error) {
-        REQUIRE(std::string{error.what()}.find("cannot lock preferences file") !=
-                std::string::npos);
+        REQUIRE(std::string{error.what()}.find(
+                    "Arquivo de prefer\xC3\xAAncias em uso por outra janela") != std::string::npos);
     }
     REQUIRE(readBytes(path) == saved);
     otherWindow.unlock();

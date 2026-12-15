@@ -216,7 +216,9 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.controlHeight
                         visible: root.timelineViewModel !== null
-                        titles: ["Detalhes", "Linha do tempo", "Transições"]
+                        // Owner rule 19 (one feature, one form): the same field list is "Campos"
+                        // here as in the details panel (questionnaire 2026-12-15, item 1).
+                        titles: ["Campos", "Linha do tempo", "Transições"]
                         tabObjectNames: ["", "detailsWindowTimelineTab", "detailsWindowTransitionsTab"]
                     }
 

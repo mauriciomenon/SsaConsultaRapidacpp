@@ -41,7 +41,8 @@ namespace ssa::infra::sqlite {
         // the executing one).
         static constexpr int kSchemaVersion = 2;
 
-        // <dir>/<stem>.analytics.db for <dir>/<stem>.db.
+        // <dir>/<stem>.analytics.db for <dir>/<stem>.db; <dir>/<name>-analytics.db for any other
+        // <dir>/<name>, so two databases that differ only by extension never share one.
         [[nodiscard]] static std::filesystem::path sidecarPath(const std::filesystem::path& dbPath);
 
         // Attaches the sidecar of the main database file as "analytics", creating an empty one

@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include <cstddef>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,7 +21,6 @@ namespace ssa::infra::importing {
         [[nodiscard]] static std::string sourceColumnKey(const std::string& header,
                                                          const std::string& context,
                                                          const std::string& appKey);
-        [[nodiscard]] static std::size_t sourceLabelCount();
     };
 
 } // namespace ssa::infra::importing

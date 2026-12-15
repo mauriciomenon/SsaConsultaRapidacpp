@@ -1,4 +1,5 @@
-// Catch2 tests of the SQLite database validator: invalid, future, damaged, locked databases.
+// Catch2 tests of the SQLite database validator: invalid, future, damaged, locked and unreadable
+// databases.
 #include "domain/ColumnCatalog.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "qt/FilesystemPath.h"
@@ -76,6 +77,59 @@ namespace {
         sql << ')';
         return sql.str();
     }
+
+    // While it lives it is the default VFS, and the main database file it opens fails every read
+    // longer than the 100-byte file header with readError. sqlite3_open_v2 reads only that
+    // header, so the failure reaches the validator in its first query, as a failing disk would.
+    // The file keeps the object of the base VFS; only its method table is a changed copy.
+    class FailingPageReadVfs final {
+      public:
+        explicit FailingPageReadVfs(const int readError) {
+            base_ = sqlite3_vfs_find(nullptr);
+            REQUIRE(base_ != nullptr);
+            readError_ = readError;
+            vfs_ = *base_;
+            vfs_.zName = "ssa_failing_page_read";
+            vfs_.xOpen = &FailingPageReadVfs::openFile;
+            REQUIRE(sqlite3_vfs_register(&vfs_, 1) == SQLITE_OK);
+        }
+
+        ~FailingPageReadVfs() {
+            sqlite3_vfs_unregister(&vfs_);
+        }
+
+        FailingPageReadVfs(const FailingPageReadVfs&) = delete;
+        FailingPageReadVfs& operator=(const FailingPageReadVfs&) = delete;
+
+      private:
+        static constexpr int kFileHeaderBytes = 100;
+
+        static int openFile(sqlite3_vfs*, const char* name, sqlite3_file* file, const int flags,
+                            int* outFlags) {
+            const int result = base_->xOpen(base_, name, file, flags, outFlags);
+            if (result == SQLITE_OK && (flags & SQLITE_OPEN_MAIN_DB) != 0) {
+                baseMethods_ = file->pMethods;
+                failingMethods_ = *baseMethods_;
+                // Version 1 has no xFetch: page reads go through xRead, never a memory map.
+                failingMethods_.iVersion = 1;
+                failingMethods_.xRead = &FailingPageReadVfs::readPage;
+                file->pMethods = &failingMethods_;
+            }
+            return result;
+        }
+
+        static int readPage(sqlite3_file* file, void* buffer, const int amount,
+                            const sqlite3_int64 offset) {
+            return amount > kFileHeaderBytes ? readError_
+                                             : baseMethods_->xRead(file, buffer, amount, offset);
+        }
+
+        inline static sqlite3_vfs* base_ = nullptr;
+        inline static const sqlite3_io_methods* baseMethods_ = nullptr;
+        inline static sqlite3_io_methods failingMethods_{};
+        inline static int readError_ = SQLITE_OK;
+        sqlite3_vfs vfs_{};
+    };
 
 } // namespace
 
@@ -216,4 +270,27 @@ TEST_CASE("database validator reports a database locked by another program as in
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Failed);
     REQUIRE(result.message == "O banco est\xC3\xA1 em uso por outro programa");
     REQUIRE_FALSE(result.diagnostic.empty());
+}
+
+TEST_CASE("P96 database validator reports a disk or permission failure while reading") {
+    const TemporaryDirectory temporary;
+    const auto databasePath = temporary.path() / "unreadable.db";
+    executeSql(databasePath, compatibleSchema());
+    executeSql(databasePath, "INSERT INTO ssa_table (id, numero_ssa) VALUES (1, 'SSA-1')");
+
+    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
+    for (const int readError : {SQLITE_IOERR_READ, SQLITE_CANTOPEN, SQLITE_PERM}) {
+        const auto result = [&] {
+            const FailingPageReadVfs failingDisk(readError);
+            return validator.validate(databasePath);
+        }();
+
+        INFO(readError);
+        INFO(result.diagnostic);
+        // A good file on a failing disk is not "not a SQLite database": the user checks the disk.
+        REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Failed);
+        REQUIRE(result.message ==
+                "Falha de leitura do arquivo do banco (disco ou permiss\xC3\xA3o)");
+        REQUIRE_FALSE(result.diagnostic.empty());
+    }
 }

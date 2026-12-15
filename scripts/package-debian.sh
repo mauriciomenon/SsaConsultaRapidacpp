@@ -273,6 +273,13 @@ LD_LIBRARY_PATH="${install_prefix}/lib/ssa_consulta_rapida/lib${LD_LIBRARY_PATH:
   "${cmake_install_root}/bin/ssa_consulta_rapida_cli" --check-fts5
 # Deploy de plugins Qt + imports QML para o bundle ser autocontido.
 package_copy_qt_resources "${build_binary}" "${install_prefix}/lib/ssa_consulta_rapida"
+# P146 (d), as P136 in package-macos.sh: with the SAM tabs the bundle must carry the Qt WebEngine
+# process, or the tabs never open; the deploy above copies it only when the binary links WebEngine.
+webengine_process="${install_prefix}/lib/ssa_consulta_rapida/libexec/QtWebEngineProcess"
+if package_build_has_sam_tabs "${build_dir}" && [[ ! -x "${webengine_process}" ]]; then
+  echo "The build has the SAM tabs, but the package has no Qt WebEngine process: ${webengine_process}" >&2
+  exit 1
+fi
 cp "${repo_root}/resources/app_icon.png" \
    "${install_prefix}/share/icons/hicolor/512x512/apps/ssa-consulta-rapida.png"
 cp "${repo_root}/resources/app_icon.svg" \
@@ -369,8 +376,7 @@ EOF_SHLIB_CONTROL
 mapfile -d '' elf_files < <(
   find "${install_prefix}/lib/ssa_consulta_rapida" -type f -print0 |
     while IFS= read -r -d '' candidate; do
-      if file -Lb "${candidate}" |
-        grep -Eq '^ELF .* (executable|shared object),'; then
+      if grep -Eq '^ELF .* (executable|shared object),' <<<"$(file -Lb "${candidate}")"; then
         printf '%s\0' "${candidate}"
       fi
     done

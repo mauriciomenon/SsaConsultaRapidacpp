@@ -252,6 +252,12 @@ Item {
         columnFilterShownKeys: ["numero_ssa"]
     }
 
+    Component {
+        id: samRefreshDialogComponent
+
+        Components.SamRefreshDialog {}
+    }
+
     TestCase {
         name: "PreferencesLook"
         when: windowShown
@@ -1063,6 +1069,59 @@ Item {
                 compare(box.mapToItem(null, 0, 0).x, page.mapToItem(null, 0, 0).x, name);
             }
             showTab(0);
+        }
+
+        // P157 (12): every selection box of the Aparencia tab shares Theme.controlHeight across
+        // all font sizes instead of varying with displayed text or vertical padding.
+        function test_appearance_selection_boxes_share_theme_control_height() {
+            showTab(0);
+            const names = ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize"];
+            const combos = names.map(name => named(name));
+            const savedFontSize = Theme.fontSize;
+            try {
+                for (const size of ["small", "normal", "large", "larger"]) {
+                    Theme.fontSize = size;
+                    tryVerify(() => combos.every(combo => combo.visible && combo.height > 0) && !isPolishScheduled(combos[0].parent), 5000, size);
+                    for (const combo of combos) {
+                        compare(combo.height, Theme.controlHeight, size + " " + combo.objectName);
+                        compare(combo.height, combos[0].height, size + " " + combo.objectName);
+                    }
+                }
+            } finally {
+                Theme.fontSize = savedFontSize;
+            }
+        }
+
+        // P145 (5): below 400 px high, SamRefreshDialog scrolls its settings inside a clipped
+        // Flickable so "Atualizar agora" and "Fechar" stay below it without overlapping.
+        function test_sam_refresh_dialog_scrolls_without_overlapping_footer_below_400px() {
+            const samDialog = createTemporaryObject(samRefreshDialogComponent, scene, {
+                "workflowViewModel": workflowsStub,
+                "minimumHeight": 320,
+                "height": 320
+            });
+            verify(samDialog !== null);
+            samDialog.show();
+            try {
+                tryVerify(() => samDialog.visible, 5000);
+                const scroll = findChild(samDialog, "samRefreshDialogScroll");
+                const nowButton = findChild(samDialog, "samRefreshDialogNowButton");
+                const closeButton = findChild(samDialog, "samRefreshDialogCloseButton");
+                verify(scroll !== null && nowButton !== null && closeButton !== null);
+                tryVerify(() => scroll.height > 0 && nowButton.height > 0 && !isPolishScheduled(scroll.parent), 5000);
+                compare(samDialog.height, 320);
+                verify(scroll.clip);
+                verify(scroll.contentHeight > scroll.height, "expected scroll below 400 px: content " + scroll.contentHeight + ", viewport " + scroll.height);
+                const scrollBottom = scroll.mapToItem(samDialog.contentItem, 0, scroll.height).y;
+                const nowTop = nowButton.mapToItem(samDialog.contentItem, 0, 0).y;
+                const nowBottom = nowButton.mapToItem(samDialog.contentItem, 0, nowButton.height).y;
+                verify(scrollBottom + Theme.gap <= nowTop, "scroll ends at " + scrollBottom + ", button starts at " + nowTop);
+                verify(nowBottom <= samDialog.height - Theme.cardGap, "button ends at " + nowBottom + ", dialog " + samDialog.height);
+                compare(nowButton.width, closeButton.width);
+                compare(nowButton.height, closeButton.height);
+            } finally {
+                samDialog.close();
+            }
         }
     }
 }

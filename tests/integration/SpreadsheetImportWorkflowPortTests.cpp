@@ -38,6 +38,7 @@
 #include <QFileInfo>
 #include <QLockFile>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTimeZone>
 
@@ -405,6 +406,31 @@ TEST_CASE("external import rejects a symlink source before copying") {
     REQUIRE(workflow.importSummary->ignored == 0);
     REQUIRE(workflow.importSummary->failed == 0);
     REQUIRE(workflow.importSummary->files.front().status == ssa::ports::ImportFileStatus::Rejected);
+}
+
+TEST_CASE("external import reports a source that is gone as an operational failure") {
+    TempDir tempDir;
+
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto missing = root / "removed.xlsx";
+
+    const ssa::infra::importing::ImportFileStager stager(root / "docs_entrada");
+    const auto result = stager.stageExternalFiles({missing});
+
+    // The picked file was deleted before the import: the source failed, not the workbook.
+    REQUIRE(result.rejectionReason == "file_size_unavailable");
+    REQUIRE(result.operationalFailure);
+    REQUIRE(result.files.empty());
+
+    Port port(root / "docs_entrada", root / "data" / "ssas.db", importColumns());
+    const auto workflow = port.importExternalFiles({.files = {missing}});
+
+    REQUIRE(workflow.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(workflow.message.find("file_size_unavailable") != std::string::npos);
+    REQUIRE(workflow.importSummary.has_value());
+    REQUIRE(workflow.importSummary->failed == 1);
+    REQUIRE(workflow.importSummary->rejected == 0);
+    REQUIRE(workflow.importSummary->files.front().status == ssa::ports::ImportFileStatus::Failed);
 }
 
 #ifndef _WIN32
@@ -2014,6 +2040,64 @@ TEST_CASE("ssa import update drops originals of columns outside the catalog and 
     REQUIRE(repeated.rowsUnchanged == 1);
     REQUIRE(storedRow(dbPath) == before);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+TEST_CASE("P116 an update keeps a non-integer value stored by the Python app and reports it") {
+    const auto stored = GENERATE(as<std::string>{}, "2.5", "-");
+    TempDir tempDir;
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
+    REQUIRE(
+        writer.write(fileRows(ssaRow("ADM", "2026-05-01"), "a.xlsx"), 1, 0, false).rowsWritten ==
+        1);
+    // The Python app before da8d1ea5 stored the cell text of an integer column as it came.
+    sqlite3* db = openDatabase(dbPath);
+    REQUIRE(sqlite3_exec(db, ("UPDATE ssa_table SET num_reprobaciones = '" + stored + "'").c_str(),
+                         nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    static QStringList reported;
+    reported.clear();
+    const auto previous =
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+            if (text.startsWith("Import kept a stored value")) {
+                reported << text;
+            }
+        });
+    const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+
+    // A newer file changes the SSA without the column: the stored value is carried over as it is.
+    const auto incoming =
+        fileRows(ssaRow("ADM", "2026-05-02", {{"prazo_limite", "2026-06-01"}}), "b.xlsx");
+    const auto updated = writer.write(incoming, 1, 0, false);
+    REQUIRE(updated.rowsUpdated == 1);
+    REQUIRE(storedRow(dbPath).starts_with("ADM|Description|2026-06-01|"));
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarText(db, "SELECT num_reprobaciones FROM ssa_table") == stored);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(reported == QStringList{QString::fromStdString(
+                            "Import kept a stored value that is not an integer: ssa=202600131 "
+                            "field=num_reprobaciones stored=\"" +
+                            stored + "\"")});
+}
+
+// P116, audit of 2026-12-15: only a value the new sheet does not bring is carried over. A sheet
+// that brings the same invalid text as the stored one is still refused.
+TEST_CASE("P116 a sheet that brings an invalid integer is refused even when it equals the stored "
+          "text") {
+    TempDir tempDir;
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
+    REQUIRE(
+        writer.write(fileRows(ssaRow("ADM", "2026-05-01"), "a.xlsx"), 1, 0, false).rowsWritten ==
+        1);
+    sqlite3* db = openDatabase(dbPath);
+    REQUIRE(sqlite3_exec(db, "UPDATE ssa_table SET num_reprobaciones = '2.5'", nullptr, nullptr,
+                         nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    const auto incoming =
+        fileRows(ssaRow("ADM", "2026-05-02", {{"num_reprobaciones", "2.5"}}), "b.xlsx");
+    REQUIRE_THROWS_AS(writer.write(incoming, 1, 0, false), ssa::ports::OperationError);
 }
 
 TEST_CASE("sqlite import rejects semantic SSA collisions before mutation") {

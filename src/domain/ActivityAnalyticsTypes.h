@@ -232,7 +232,6 @@ namespace ssa::domain {
     [[nodiscard]] std::optional<IsoReferenceMonth> isoReferenceMonthParts(IsoWeek value) noexcept;
     [[nodiscard]] std::string analyticsBucketKey(IsoWeek value, TimeGrain grain);
     [[nodiscard]] std::string formatIsoYearWeekDisplay(int yearValue, int weekValue);
-    [[nodiscard]] std::string formatAnalyticsBucketLabel(std::string_view bucketKey);
     [[nodiscard]] bool isValidPeriod(const AnalyticsPeriod& period) noexcept;
     struct YearToDateCalendarSelection final {
         int year{0};

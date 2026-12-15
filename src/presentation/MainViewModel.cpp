@@ -56,7 +56,7 @@ namespace ssa::presentation {
                   preferencesFlow->saveAppliedColumnPreferences(std::move(visibleColumns),
                                                                 std::move(columnWidths));
               }),
-          selectionFlow_(*actions_.commands()), requestFlow_(browse_),
+          selectionFlow_(*actions_.commands()),
           tabs_(browse_, columns_, columnsFlow_, std::move(frozenSearchPort), this),
           stageIndicators_(
               std::move(stageIndicatorPort), [this] { return browse_.displayedRequest(); }, this),
@@ -116,6 +116,17 @@ namespace ssa::presentation {
         });
         connect(actions_.workflows(), &WorkflowCommandViewModel::logEntryRequested, &logs_,
                 &RecentLogModel::append);
+        // P147 (e): an export of a search tab reports on the status of that tab, which the log
+        // above does not watch; its failure enters the log as one of the live search does.
+        connect(actions_.exports(), &ExportViewModel::lastResultChanged, this, [this] {
+            const auto* exports = actions_.exports();
+            const auto* runStatus = exports->runStatus();
+            if (runStatus == nullptr || runStatus == browse_.status() || exports->lastSucceeded() ||
+                exports->lastStatus() == QStringLiteral("canceled")) {
+                return;
+            }
+            logs_.append(QStringLiteral("Error"), QStringLiteral("Status"), exports->lastMessage());
+        });
         connect(actions_.workflows(), &WorkflowCommandViewModel::stateChanged, this,
                 &MainViewModel::handleActivityStateChanged);
         connect(actions_.exports(), &ExportViewModel::stateChanged, this,
@@ -177,12 +188,12 @@ namespace ssa::presentation {
         // Owner 2026-12-03: the tab in front is exported. A search tab writes its own snapshot,
         // never the live database (a tab without an export port fails as not implemented), and
         // reports on its own status.
-        auto* browse = tabs_.activeBrowse();
+        auto* active = tabs_.activeBrowse();
         auto snapshotExport = tabs_.frozenActive()
                                   ? std::make_shared<application::SsaWorkflowService>(
                                         nullptr, tabs_.activeExportPort())
                                   : nullptr;
-        return {browse->displayedRequest(), std::move(snapshotExport), browse->status()};
+        return {active->displayedRequest(), std::move(snapshotExport), active->status()};
     }
 
     void MainViewModel::connectWorkflowRefresh() {
@@ -299,10 +310,6 @@ namespace ssa::presentation {
 
     QObject* MainViewModel::selectionFlow() {
         return &selectionFlow_;
-    }
-
-    QObject* MainViewModel::requestFlow() {
-        return &requestFlow_;
     }
 
     QObject* MainViewModel::preferenceFlow() {

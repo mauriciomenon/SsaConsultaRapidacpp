@@ -12,6 +12,8 @@
 #include "presentation/AdvancedTextFilterViewModel.h"
 #include "presentation/AdvancedWeekFilterViewModel.h"
 #include "presentation/BackgroundTask.h"
+#include "presentation/BrowseQueryState.h"
+#include "presentation/BrowseRequestCoordinator.h"
 #include "presentation/DerivadasGraphModel.h"
 #include "presentation/DetailsViewModel.h"
 #include "presentation/ExportViewModel.h"
@@ -20,8 +22,10 @@
 #include "presentation/MainPreferenceFlowCoordinator.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/PageQueryCoordinator.h"
+#include "presentation/SearchViewModel.h"
 #include "presentation/SsaColumnDisplayCatalog.h"
 #include "presentation/SsaRecordValueFormatter.h"
+#include "presentation/SsaTableModel.h"
 #include "presentation/SsaTimelineViewModel.h"
 #include "presentation/StatusViewModel.h"
 #include "query/SsaQueryService.h"
@@ -1143,6 +1147,120 @@ namespace {
             coordinator.run(request);
             QTRY_COMPARE_WITH_TIMEOUT(succeeded.count(), 1, 1000);
             coordinator.cancel();
+        }
+
+        // P81: clicks on one header go ascending, descending, then no sort, each back to page 1;
+        // the pager never leaves the pages of the result and the page size stays in its range.
+        void browse_query_state_cycles_the_sort_and_keeps_the_page_in_range() {
+            ssa::presentation::BrowseQueryState state;
+            QCOMPARE(state.pageNumber(), 0);
+            state.setPageSize(1);
+            QCOMPARE(state.pageSize(), ssa::domain::kMinPageSize);
+            state.setPageSize(ssa::domain::kMaxPageSize + 1);
+            QCOMPARE(state.pageSize(), ssa::domain::kMaxPageSize);
+            state.setPageSize(10);
+            state.applyPageResult({{}, 25, 0, 10}, 40);
+            QCOMPARE(state.pageCount(), 3);
+            QCOMPARE(state.totalRowsAll(), qlonglong{40});
+
+            QVERIFY(state.nextPage());
+            QVERIFY(state.nextPage());
+            QVERIFY(!state.nextPage());
+            QCOMPARE(state.pageNumber(), 3);
+            QVERIFY(state.previousPage());
+            QVERIFY(state.previousPage());
+            QVERIFY(!state.previousPage());
+            QCOMPARE(state.pageNumber(), 1);
+
+            QVERIFY(state.nextPage());
+            state.sortByColumnKey("situacao");
+            QCOMPARE(state.sortColumnKey(), QString("situacao"));
+            QVERIFY(state.sortAscending());
+            QCOMPARE(state.pageNumber(), 1);
+            QVERIFY(!state.buildRequest({}, {}, {}, false, {}).sort.statusLast);
+            state.sortByColumnKey("situacao");
+            QVERIFY(!state.sortAscending());
+            state.sortByColumnKey("situacao");
+            QVERIFY(state.sortColumnKey().isEmpty());
+            // Only the SSA number sort carries the status-last tie breaker.
+            state.sortByColumnKey("numero_ssa");
+            QVERIFY(state.buildRequest({}, {}, {}, false, {}).sort.statusLast);
+        }
+
+        // P81: a canceled or failed query puts page, page size and sort back to the request on
+        // screen; the SSA number column always comes first.
+        void browse_query_state_restores_the_shown_position_and_keeps_the_ssa_number_column() {
+            ssa::presentation::BrowseQueryState state;
+            state.setPageSize(10);
+            state.applyPageResult({{}, 30, 0, 10}, 30);
+            QVERIFY(state.nextPage());
+            state.applyColumnSettings({"situacao"}, {{"situacao", 90}});
+            QCOMPARE(state.visibleColumns(), (std::vector<std::string>{"numero_ssa", "situacao"}));
+            QCOMPARE(state.pageNumber(), 1);
+
+            QVERIFY(state.nextPage());
+            const auto shown = state.buildRequest("A", {}, {}, false, {});
+            state.setPageSize(20);
+            state.sortByColumnKey("situacao");
+            state.restorePosition(shown);
+            QCOMPARE(state.pageNumber(), 2);
+            QCOMPARE(state.buildRequest("A", {}, {}, false, {}), shown);
+
+            // A saved sort on a column this version does not know leaves the current sort.
+            state.sortByColumnKey("situacao");
+            ssa::ports::UserPreferencesSnapshot saved;
+            saved.sortColumnKey = "unknown_legacy";
+            state.applyPreferences(saved);
+            QCOMPARE(state.sortColumnKey(), QString("situacao"));
+            QVERIFY(state.sortAscending());
+        }
+
+        // P81: the request on screen is the one the last page answered, never a query that failed
+        // after it; the failed query puts the sort back and says so with sortChanged.
+        void browse_request_coordinator_keeps_the_shown_request_when_a_query_fails() {
+            const auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::BrowseQueryState queryState;
+            ssa::presentation::SearchViewModel search;
+            ssa::presentation::FilterPanelViewModel filters(nullptr);
+            ssa::presentation::StatusViewModel status;
+            ssa::presentation::SsaTableModel table("numero_ssa");
+            ssa::presentation::BrowseRequestCoordinator coordinator(service, queryState, search,
+                                                                    filters, status, table);
+            QSignalSpy pageChanged(&coordinator,
+                                   &ssa::presentation::BrowseRequestCoordinator::pageChanged);
+            QSignalSpy sortChanged(&coordinator,
+                                   &ssa::presentation::BrowseRequestCoordinator::sortChanged);
+            queryState.applyColumnSettings({"situacao"}, {});
+            search.setText("A");
+
+            // Before the first page, the current inputs.
+            QCOMPARE(coordinator.displayedRequest().searchText, std::string{"A"});
+            QVERIFY(!coordinator.publishedState().has_value());
+
+            coordinator.loadCurrentRequest();
+            QTRY_COMPARE_WITH_TIMEOUT(pageChanged.size(), 1, 1000);
+            const auto shown = coordinator.displayedRequest();
+            QCOMPARE(shown.searchText, std::string{"A"});
+            QVERIFY(coordinator.publishedState().has_value());
+            QCOMPARE(coordinator.publishedState()->filters.searchText, std::string{"A"});
+            // Text typed after the page is not part of the request on screen.
+            search.setText("B");
+            QCOMPARE(coordinator.displayedRequest(), shown);
+
+            queryState.sortByColumnKey("situacao");
+            queryState.applyColumnSettings({"unknown_legacy"}, {});
+            QTest::ignoreMessage(QtWarningMsg,
+                                 "Page query failed: unknown display column: unknown_legacy");
+            coordinator.loadCurrentRequest();
+
+            QTRY_COMPARE_WITH_TIMEOUT(pageChanged.size(), 2, 1000);
+            QVERIFY(!status.error().isEmpty());
+            QCOMPARE(sortChanged.size(), 1);
+            QCOMPARE(queryState.sortColumnKey().toStdString(), shown.sort.columnKey);
+            QCOMPARE(queryState.sortAscending(), shown.sort.ascending);
+            QCOMPARE(coordinator.displayedRequest(), shown);
+            QCOMPARE(coordinator.publishedState()->filters.searchText, std::string{"A"});
         }
 
         void apply_column_settings_persists_applied_snapshot_not_later_staging() {

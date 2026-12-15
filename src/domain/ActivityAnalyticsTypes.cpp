@@ -228,10 +228,6 @@ namespace ssa::domain {
         return std::to_string(yearValue * 100 + weekValue);
     }
 
-    std::string formatAnalyticsBucketLabel(const std::string_view bucketKey) {
-        return std::string{bucketKey};
-    }
-
     bool isValidPeriod(const AnalyticsPeriod& period) noexcept {
         if (!isValidIsoWeek(period.first) || !isValidIsoWeek(period.last)) {
             return false;

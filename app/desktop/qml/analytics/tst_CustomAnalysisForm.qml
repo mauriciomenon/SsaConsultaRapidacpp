@@ -1110,5 +1110,27 @@ Item {
             verify(box(t.form, "analyticsIsoMonthCalendar").y >= box(t.form, "analyticsCustomPeriodArea").y + box(t.form, "analyticsCustomPeriodArea").height);
             verify(box(t.form, "analyticsPeopleBox").y >= box(t.form, "analyticsSectorBox").y + box(t.form, "analyticsSectorBox").height);
         }
+
+        // P156 (2): with the three wrappers without callers removed, the controls still update
+        // grain, person role and first week of the form.
+        function test_controls_update_grain_role_and_first_week() {
+            const t = makeForm();
+            const grain = findChild(t.form, "analyticsGrain");
+            const role = findChild(t.form, "analyticsPersonRole");
+            const firstWeek = findChild(t.form, "analyticsCustomFirstWeek");
+            verify(grain !== null && role !== null && firstWeek !== null);
+
+            grain.currentIndex = 2;
+            grain.activated(2);
+            compare(t.form.grainIndex, 2);
+
+            role.currentIndex = 0;
+            role.activated(0);
+            compare(t.form.personRoleIndex, 0);
+
+            firstWeek.value = 12;
+            firstWeek.valueModified();
+            compare(t.form.firstWeek, 12);
+        }
     }
 }

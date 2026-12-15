@@ -10,6 +10,7 @@
 #include "domain/SamOrganizationalUnits.h"
 #include "presentation/BackgroundTask.h"
 #include "qt/FilesystemPath.h"
+#include "qt/StringList.h"
 
 #include <QDate>
 #include <QDebug>
@@ -108,24 +109,6 @@ namespace ssa::presentation {
                  QString::fromStdString(series.unavailableReason)}};
         }
 
-        QStringList stringList(const std::vector<std::string>& values) {
-            QStringList result;
-            result.reserve(static_cast<qsizetype>(values.size()));
-            std::ranges::transform(values, std::back_inserter(result),
-                                   [](const auto& value) { return QString::fromStdString(value); });
-            return result;
-        }
-
-        QStringList displayCategories(const std::vector<std::string>& categories) {
-            QStringList result;
-            result.reserve(static_cast<qsizetype>(categories.size()));
-            std::ranges::transform(
-                categories, std::back_inserter(result), [](const std::string& category) {
-                    return QString::fromStdString(domain::formatAnalyticsBucketLabel(category));
-                });
-            return result;
-        }
-
         QVariantList optionalValues(const std::vector<std::optional<double>>& values) {
             QVariantList result;
             result.reserve(static_cast<qsizetype>(values.size()));
@@ -137,7 +120,7 @@ namespace ssa::presentation {
                                         const domain::AnalyticsMetric metric,
                                         const application::AnalyticsChartModel& chart) {
             auto model = seriesMetadataMap(result, metric);
-            model.insert(QStringLiteral("categories"), displayCategories(chart.categories));
+            model.insert(QStringLiteral("categories"), qt::toQStringList(chart.categories));
             QVariantList series;
             series.reserve(static_cast<qsizetype>(chart.series.size()));
             QVariantList allTrends;
@@ -165,9 +148,9 @@ namespace ssa::presentation {
         }
 
         QVariantMap dimensionMap(const domain::AnalyticsDimensionValues& values) {
-            return {{QStringLiteral("divisions"), stringList(values.divisions)},
-                    {QStringLiteral("sectors"), stringList(values.sectors)},
-                    {QStringLiteral("people"), stringList(values.people)}};
+            return {{QStringLiteral("divisions"), qt::toQStringList(values.divisions)},
+                    {QStringLiteral("sectors"), qt::toQStringList(values.sectors)},
+                    {QStringLiteral("people"), qt::toQStringList(values.people)}};
         }
 
         QString stringViewText(const std::string_view value) {
@@ -272,8 +255,8 @@ namespace ssa::presentation {
             return value;
         }
 
-        domain::AnalyticsPeriod selectionPeriod(const QVariantMap& selection,
-                                                const QString& prefix = {}) {
+        // The four fields of a period as the form holds them, valid or not.
+        domain::AnalyticsPeriod typedPeriod(const QVariantMap& selection, const QString& prefix) {
             const auto firstYearKey = prefix.isEmpty() ? QStringLiteral("firstYear")
                                                        : prefix + QStringLiteral("FirstYear");
             const auto firstWeekKey = prefix.isEmpty() ? QStringLiteral("firstWeek")
@@ -282,10 +265,15 @@ namespace ssa::presentation {
                 prefix.isEmpty() ? QStringLiteral("lastYear") : prefix + QStringLiteral("LastYear");
             const auto lastWeekKey =
                 prefix.isEmpty() ? QStringLiteral("lastWeek") : prefix + QStringLiteral("LastWeek");
-            domain::AnalyticsPeriod period{.first = {selectionInt(selection, firstYearKey),
-                                                     selectionInt(selection, firstWeekKey)},
-                                           .last = {selectionInt(selection, lastYearKey),
-                                                    selectionInt(selection, lastWeekKey)}};
+            return {.first = {selectionInt(selection, firstYearKey),
+                              selectionInt(selection, firstWeekKey)},
+                    .last = {selectionInt(selection, lastYearKey),
+                             selectionInt(selection, lastWeekKey)}};
+        }
+
+        domain::AnalyticsPeriod selectionPeriod(const QVariantMap& selection,
+                                                const QString& prefix = {}) {
+            const auto period = typedPeriod(selection, prefix);
             if (!domain::isValidPeriod(period)) {
                 throw std::invalid_argument("analytics period is invalid");
             }
@@ -438,22 +426,31 @@ namespace ssa::presentation {
         }
 
         // Owner 2026-12-01: "SSAs executadas de 202645 a 202648"; the breakdown and the person
-        // role stay in the options next to the chart.
-        QString customChartTitleFromSelection(const QVariantMap& selection) {
-            const auto request = analyticsRequest(selection);
-            const auto firstWeek =
-                formatIsoWeekLabel(request.period.first.year, request.period.first.week);
-            const auto lastWeek =
-                formatIsoWeekLabel(request.period.last.year, request.period.last.week);
+        // role stay in the options next to the chart, so only the metric, the period and the
+        // states are read. The form asks for the title on every change: while it is built (the
+        // metric combo has no index yet) and while a period is typed or a shortcut sets it field
+        // by field (the first week passes the last). Such a selection is not whole and has no
+        // title yet; it is no failure (owner log of 2026-12-03, five warnings on each opening).
+        std::optional<QString> customChartTitleFromSelection(const QVariantMap& selection) {
+            constexpr int kComboWithoutIndex = -1;
+            const int metricIndex = selectionInt(selection, QStringLiteral("metric"));
+            const auto period = typedPeriod(selection, {});
+            if (metricIndex == kComboWithoutIndex || !domain::isValidPeriod(period)) {
+                return std::nullopt;
+            }
+            const auto firstWeek = formatIsoWeekLabel(period.first.year, period.first.week);
+            const auto lastWeek = formatIsoWeekLabel(period.last.year, period.last.week);
             const auto periodText = firstWeek == lastWeek
                                         ? QStringLiteral("em %1").arg(firstWeek)
                                         : QStringLiteral("de %1 a %2").arg(firstWeek, lastWeek);
-            const auto title =
-                QStringLiteral("%1 %2").arg(metricTitleLabel(request.metric), periodText);
-            return request.states.empty()
-                       ? title
-                       : title + QStringLiteral(" - situa\u00E7\u00E3o atual: ") +
-                             stringList(request.states).join(QStringLiteral(", "));
+            const QString title = QStringLiteral("%1 %2").arg(
+                metricTitleLabel(selectionMetric(metricIndex)), periodText);
+            const auto states = selectionStrings(selection, QStringLiteral("states"));
+            if (states.empty()) {
+                return title;
+            }
+            return title + QStringLiteral(" - situa\u00E7\u00E3o atual: ") +
+                   qt::toQStringList(states).join(QStringLiteral(", "));
         }
 
         // A category is the parts of the checked boxes, division, sector and person, joined by
@@ -991,16 +988,17 @@ namespace ssa::presentation {
         emit customSeriesChanged();
     }
 
-    // The form asks for the title on every change: while it is built (a combo has no index yet),
-    // while a period is typed and while a shortcut sets it field by field. A selection that is
-    // not whole is no failure here and gets the general title; the request reports what is wrong
-    // on screen when the user asks for the chart (owner log of 2026-12-03, five warnings on each
-    // opening of the window).
+    // A selection that is not whole gets the general title without a warning; the request
+    // reports what is wrong on screen when the user asks for the chart. Any other failure is
+    // logged (P148 o9: the catch swallowed it).
     QString ActivityAnalyticsViewModel::customChartTitle(const QVariantMap& selection) const {
+        const auto general = QStringLiteral("Resultado da an\u00E1lise customizada");
         try {
-            return customChartTitleFromSelection(selection);
-        } catch (const std::exception&) {
-            return QStringLiteral("Resultado da an\u00E1lise customizada");
+            return customChartTitleFromSelection(selection).value_or(general);
+        } catch (const std::exception& error) {
+            qWarning() << "ActivityAnalyticsViewModel::customChartTitle" << selection
+                       << error.what();
+            return general;
         }
     }
 

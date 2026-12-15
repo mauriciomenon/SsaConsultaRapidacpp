@@ -12,6 +12,7 @@
 #include <sqlite3.h>
 
 #include <filesystem>
+#include <fstream>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -328,4 +329,38 @@ TEST_CASE("sqlite import fingerprints canonical rows without consolidation moves
     CHECK(scalarText(db, "SELECT source_fingerprint FROM activity_analytics_snapshot LIMIT 1")
               .size() == 16);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// P71 R15 and P114: ssas.db and ssas.sqlite in one folder shared ssas.analytics.db. The sidecar of
+// a .db file keeps its name (the history of the real database is still found); every other
+// database file in the folder gets one of its own.
+TEST_CASE("P71 each database file in a folder gets its own analytics sidecar") {
+    using Projection = ssa::infra::sqlite::SqliteActivityAnalyticsProjection;
+    const std::filesystem::path folder{"data"};
+    const auto dbSidecar = Projection::sidecarPath(folder / "ssas.db");
+    const auto sqliteSidecar = Projection::sidecarPath(folder / "ssas.sqlite");
+    const auto bareSidecar = Projection::sidecarPath(folder / "ssas");
+
+    CHECK(dbSidecar == folder / "ssas.analytics.db");
+    CHECK(sqliteSidecar.parent_path() == folder);
+    CHECK(sqliteSidecar != dbSidecar);
+    CHECK(bareSidecar != dbSidecar);
+    CHECK(bareSidecar != sqliteSidecar);
+}
+
+// P71 R15: the new names never leave an existing weekly history behind: an upper-case .DB keeps
+// <stem>.analytics.db, and so does a .sqlite whose old sidecar exists with no .db beside it.
+TEST_CASE("P71 a database keeps the analytics sidecar it already has") {
+    using Projection = ssa::infra::sqlite::SqliteActivityAnalyticsProjection;
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const std::filesystem::path folder{directory.path().toStdString()};
+    CHECK(Projection::sidecarPath(folder / "SSAS.DB") == folder / "SSAS.analytics.db");
+
+    const auto oldSidecar = folder / "base.analytics.db";
+    std::ofstream{oldSidecar} << "history";
+    CHECK(Projection::sidecarPath(folder / "base.sqlite") == oldSidecar);
+
+    std::ofstream{folder / "base.db"} << "another database";
+    CHECK(Projection::sidecarPath(folder / "base.sqlite") != oldSidecar);
 }

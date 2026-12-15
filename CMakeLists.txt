@@ -416,7 +416,6 @@ add_library(
   src/presentation/SamReportsViewModel.cpp
   src/presentation/MainColumnFlowCoordinator.cpp
   src/presentation/MainPreferenceFlowCoordinator.cpp
-  src/presentation/MainRequestFlowCoordinator.cpp
   src/presentation/MainSelectionFlowCoordinator.cpp
   src/presentation/ActionStatusCoordinator.cpp
   src/presentation/ExportViewModel.cpp

@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <array>
+#include <cstddef>
 #include <stdexcept>
 #include <string_view>
 #include <unordered_map>
@@ -22,7 +23,6 @@ namespace ssa::infra::importing {
             std::string_view canonical;
         };
 
-        constexpr std::size_t kSourceAliasCount = 184;
         constexpr std::array<HeaderAlias, 168> kNormalizedAliases{
             HeaderAlias{"no ssa", "numero_ssa"},
             HeaderAlias{"no ssa*", "numero_ssa"},
@@ -287,10 +287,6 @@ namespace ssa::infra::importing {
             return appKey;
         }
         return *time + (normalized == "desde" ? "_desde" : "_ate");
-    }
-
-    std::size_t SsaSpreadsheetHeaderCatalog::sourceLabelCount() {
-        return kSourceAliasCount;
     }
 
 } // namespace ssa::infra::importing

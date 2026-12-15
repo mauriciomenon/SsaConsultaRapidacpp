@@ -4,6 +4,7 @@
 #include "domain/ColumnCatalog.h"
 #include "domain/TextFilterToken.h"
 #include "presentation/FilterPanelCanonicalizer.h"
+#include "qt/StringList.h"
 
 #include <QSet>
 
@@ -12,15 +13,6 @@
 namespace ssa::presentation {
 
     namespace {
-
-        QStringList toStringList(const std::vector<std::string>& values) {
-            QStringList list;
-            list.reserve(static_cast<int>(values.size()));
-            for (const auto& value : values) {
-                list.append(QString::fromStdString(value));
-            }
-            return list;
-        }
 
         QString executorColumnKey() {
             const auto key = domain::ColumnCatalog::executorColumnKey();
@@ -90,11 +82,11 @@ namespace ssa::presentation {
         emit changed();
     }
 
-    QStringList FilterPanelSectorViewModel::options() const {
+    const QStringList& FilterPanelSectorViewModel::options() const {
         return options_;
     }
 
-    QStringList FilterPanelSectorViewModel::selectorValues() const {
+    const QStringList& FilterPanelSectorViewModel::selectorValues() const {
         return selectorValues_;
     }
 
@@ -102,7 +94,7 @@ namespace ssa::presentation {
         return selectorIndex_;
     }
 
-    QString FilterPanelSectorViewModel::optionsError() const {
+    const QString& FilterPanelSectorViewModel::optionsError() const {
         return optionsError_;
     }
 
@@ -115,7 +107,7 @@ namespace ssa::presentation {
             return;
         }
         optionSource_ = values;
-        options_ = toStringList(values);
+        options_ = qt::toQStringList(values);
         rebuildSelectorValues();
     }
 

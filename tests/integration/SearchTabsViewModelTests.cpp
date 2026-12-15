@@ -838,6 +838,37 @@ class SearchTabsViewModelTests final : public QObject {
         QVERIFY(!liveMessages.contains(QStringLiteral("Exportando dados...")));
         QVERIFY(!liveMessages.contains(QStringLiteral("Exporta\u00E7\u00E3o conclu\u00EDda")));
     }
+
+    // P147 (e): a failed export of a search tab enters the log history, as one of the live
+    // search does.
+    void tab_export_failure_enters_the_log_history() {
+        // No export port in the snapshot: the export of the tab fails as not implemented.
+        auto snapshots = std::make_shared<CapturingSnapshot>();
+        ssa::presentation::MainViewModel model(
+            std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+            std::make_shared<FakeCommands>(), nullptr, nullptr,
+            std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, std::make_shared<CapturingExportPort>()),
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, snapshots);
+        model.browse()->load();
+        QTRY_VERIFY(model.tabs()->canFreeze());
+        model.tabs()->freeze();
+        QTRY_VERIFY(model.tabs()->frozenActive());
+        auto* frozen = model.tabs()->activeBrowse();
+        QTRY_VERIFY(frozen->publishedState().has_value());
+        QTRY_VERIFY(!frozen->backgroundWorkRunning());
+        auto* logs = model.logs();
+        const int before = logs->rowCount();
+
+        auto* exports = model.actions()->exports();
+        exports->exportFilteredList(QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-tab.csv")));
+        QTRY_VERIFY(!exports->running());
+        QVERIFY(!exports->lastSucceeded());
+        QCOMPARE(frozen->status()->error(), exports->lastMessage());
+        QCOMPARE(logs->rowCount(), before + 1);
+        QVERIFY2(logs->entryText(0).contains(exports->lastMessage()),
+                 qPrintable(logs->entryText(0)));
+    }
 };
 
 QTEST_GUILESS_MAIN(SearchTabsViewModelTests)

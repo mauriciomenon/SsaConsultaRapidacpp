@@ -943,7 +943,7 @@ namespace {
             QCOMPARE(tabs->property("count").toInt(), 3);
             // Owner 2026-12-03 (AreasLab section 6): browser-style tabs, as the search tabs.
             QCOMPARE(tabs->property("titles").value<QJSValue>().toVariant().toStringList(),
-                     QStringList({QStringLiteral("Detalhes"), QStringLiteral("Linha do tempo"),
+                     QStringList({QStringLiteral("Campos"), QStringLiteral("Linha do tempo"),
                                   QStringLiteral("Transi\u00E7\u00F5es")}));
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTimelineTab")) != nullptr);
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTransitionsTab")) !=

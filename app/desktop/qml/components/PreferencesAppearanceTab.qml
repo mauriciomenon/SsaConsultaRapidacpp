@@ -38,6 +38,15 @@ Rectangle {
     border.color: Theme.border
     radius: Theme.radius
 
+    // P157 (12): every selection box in Aparencia shares Theme.controlHeight.
+    component AppearanceComboBox: AppComboBox {
+        Layout.preferredHeight: Theme.controlHeight
+        Layout.minimumHeight: Theme.controlHeight
+        Layout.maximumHeight: Theme.controlHeight
+        topPadding: 0
+        bottomPadding: 0
+    }
+
     FontMetrics {
         id: choiceMetrics
         font: themeCombo.font
@@ -58,7 +67,7 @@ Rectangle {
             SettingsLabel {
                 text: "Tema"
             }
-            AppComboBox {
+            AppearanceComboBox {
                 id: themeCombo
                 objectName: "preferencesThemeCombo"
                 Layout.preferredWidth: root.lookComboWidth
@@ -74,7 +83,7 @@ Rectangle {
                 Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
                 text: "Divisão da tela"
             }
-            AppComboBox {
+            AppearanceComboBox {
                 id: mainLayoutCombo
                 objectName: "preferencesMainLayout"
                 readonly property var layoutOptions: ["today", "a", "b", "b2"]
@@ -93,7 +102,7 @@ Rectangle {
             SettingsLabel {
                 text: "Densidade"
             }
-            AppComboBox {
+            AppearanceComboBox {
                 id: densityCombo
                 objectName: "preferencesDensityCombo"
                 readonly property var densityOptions: ["compact", "normal", "comfortable"]
@@ -113,7 +122,7 @@ Rectangle {
                 Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
                 text: "Filtros"
             }
-            AppComboBox {
+            AppearanceComboBox {
                 id: filtersCombo
                 objectName: "preferencesFiltersVisible"
                 readonly property var filterLabels: ["Exibir", "Ocultar"]
@@ -130,7 +139,7 @@ Rectangle {
             SettingsLabel {
                 text: "Tamanho da fonte"
             }
-            AppComboBox {
+            AppearanceComboBox {
                 id: fontSizeCombo
                 objectName: "preferencesFontSize"
                 readonly property var fontSizeOptions: ["small", "normal", "large", "larger"]

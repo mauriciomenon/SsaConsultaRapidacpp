@@ -16,7 +16,6 @@
 #include "presentation/DesktopActionsViewModel.h"
 #include "presentation/MainColumnFlowCoordinator.h"
 #include "presentation/MainPreferenceFlowCoordinator.h"
-#include "presentation/MainRequestFlowCoordinator.h"
 #include "presentation/MainSelectionFlowCoordinator.h"
 #include "presentation/RecentLogModel.h"
 #include "presentation/SearchTabsViewModel.h"
@@ -51,7 +50,6 @@ namespace ssa::presentation {
         Q_PROPERTY(StageIndicatorsViewModel* stageIndicators READ stageIndicators CONSTANT)
         Q_PROPERTY(QObject* columnFlow READ columnFlow CONSTANT)
         Q_PROPERTY(QObject* selectionFlow READ selectionFlow CONSTANT)
-        Q_PROPERTY(QObject* requestFlow READ requestFlow CONSTANT)
         Q_PROPERTY(QObject* preferenceFlow READ preferenceFlow CONSTANT)
         Q_PROPERTY(bool shutdownInProgress READ shutdownInProgress NOTIFY shutdownStateChanged)
         Q_PROPERTY(bool shutdownReady READ shutdownReady NOTIFY shutdownStateChanged)
@@ -97,7 +95,6 @@ namespace ssa::presentation {
         [[nodiscard]] StageIndicatorsViewModel* stageIndicators();
         [[nodiscard]] QObject* columnFlow();
         [[nodiscard]] QObject* selectionFlow();
-        [[nodiscard]] QObject* requestFlow();
         [[nodiscard]] QObject* preferenceFlow();
         Q_INVOKABLE bool copyTextToClipboard(const QString& text);
         [[nodiscard]] bool shutdownInProgress() const;
@@ -135,7 +132,6 @@ namespace ssa::presentation {
         MainPreferenceFlowCoordinator preferencesFlow_;
         MainColumnFlowCoordinator columnsFlow_;
         MainSelectionFlowCoordinator selectionFlow_;
-        MainRequestFlowCoordinator requestFlow_;
         SearchTabsViewModel tabs_;
         // The live search only: a search tab holds a snapshot that the live database does not.
         StageIndicatorsViewModel stageIndicators_;

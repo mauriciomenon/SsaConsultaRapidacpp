@@ -30,12 +30,6 @@ namespace ssa::domain {
             return found == values.end() ? std::string{} : trimWhitespace(found->second);
         }
 
-        bool isTerminalStatusValue(const std::string& status) {
-            const auto normalized = ascii::uppercase(trimWhitespace(status));
-            return normalized == "STE" || normalized.starts_with("STE ") || normalized == "SCA" ||
-                   normalized.starts_with("SCA ");
-        }
-
         bool isMetadataField(const std::string_view key) {
             return key == "arquivo_origem" || key == "data_planilha" ||
                    key == "data_criacao_arquivo" || key == "data_arquivo_origem";
@@ -1077,7 +1071,9 @@ namespace ssa::domain {
     }
 
     bool SsaImportPolicy::isTerminalStatus(const std::string& status) {
-        return isTerminalStatusValue(status);
+        const auto normalized = ascii::uppercase(trimWhitespace(status));
+        return normalized == "STE" || normalized.starts_with("STE ") || normalized == "SCA" ||
+               normalized.starts_with("SCA ");
     }
 
     std::string SsaImportPolicy::precedenceKey(const Values& row) {

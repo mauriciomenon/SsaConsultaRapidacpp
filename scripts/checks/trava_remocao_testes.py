@@ -216,7 +216,10 @@ BACKTICK_SPAN = re.compile(r"`([^`\n]+)`")
 def is_approved(item: str, approvals: str) -> bool:
     """An approval names the test or the file whole: approving TestCase_data does not approve TestCase, nor does
     tests/a.cpp.bak approve tests/a.cpp (2026-12-15, SSA PR #19 review: the check was a substring). A name between
-    backticks must match whole: `loads data` does not approve the test "loads" (2026-12-15, mdb2sql review)."""
+    backticks must match whole: `loads data` does not approve the test "loads" (2026-12-15, mdb2sql review). An empty
+    name (TEST_CASE("")) is never approved: the pattern would match without reading any text (2026-12-15, cubic)."""
+    if not item:
+        return False
     if item in BACKTICK_SPAN.findall(approvals):
         return True
     # shortcut: outside backticks a name ends at a space, so plain "loads data" still approves "loads"; the approvals
@@ -536,6 +539,7 @@ def self_test() -> None:
     assert is_approved("tests/a.cpp", "arquivo tests/a.cpp.")
     assert not is_approved("tests/a.cpp", "tests/a.cpp.bak")
     assert not is_approved("loads", "- `loads data`") and is_approved("loads data", "- `loads data`")
+    assert not is_approved("", "- `loads data`")
     assert CPP_CASE.findall('TEST_CASE( "x" )') == ["x"] and CPP_CASE.findall("TEST_CASE" + " " * 20000) == []
     print("trava_remocao_testes self-test: ok")
 

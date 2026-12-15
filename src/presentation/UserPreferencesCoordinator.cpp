@@ -3,6 +3,7 @@
 
 #include "presentation/AsyncOperationErrorLog.h"
 #include "qt/FilesystemPath.h"
+#include "qt/StringList.h"
 
 #include <QDebug>
 #include <QThread>
@@ -86,10 +87,7 @@ namespace ssa::presentation {
             auto snapshot = preferencesStore_->load();
             // P114 (owner 2026-11-25): a value of the wrong type became the default; say which.
             if (!snapshot.ignoredKeys.empty()) {
-                QStringList keys;
-                for (const auto& key : snapshot.ignoredKeys) {
-                    keys << QString::fromStdString(key);
-                }
+                const auto keys = qt::toQStringList(snapshot.ignoredKeys);
                 loadNotice_ =
                     QStringLiteral(
                         "Prefer\u00EAncias com valor inv\u00E1lido, usado o padr\u00E3o: %1")
@@ -119,7 +117,7 @@ namespace ssa::presentation {
         }
     }
 
-    QString UserPreferencesCoordinator::loadNotice() const {
+    const QString& UserPreferencesCoordinator::loadNotice() const {
         return loadNotice_;
     }
 
@@ -230,8 +228,7 @@ namespace ssa::presentation {
         if (backupRequested_) {
             backupRequested_ = false;
         } else {
-            task->readPath = std::move(readRequest_);
-            readRequest_.reset();
+            task->readPath = std::exchange(readRequest_, std::nullopt);
         }
         fileTask_ = task;
         fileWatcher_.setFuture(QtConcurrent::run([store = preferencesStore_, task] {
