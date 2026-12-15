@@ -396,6 +396,9 @@ namespace ssa::presentation {
 
         QString exceptionMessage(const std::exception_ptr& error) {
             try {
+                // std::rethrow_exception never returns, so every path returns in a catch;
+                // cppcheck does not know it and reports a missing return.
+                // cppcheck-suppress missingReturn
                 std::rethrow_exception(error);
             } catch (const std::exception& exception) {
                 const auto message = QString::fromUtf8(exception.what()).trimmed();
@@ -616,7 +619,7 @@ namespace ssa::presentation {
         return loading_ && !canceling_ && hasActiveOperations();
     }
 
-    QString ActivityAnalyticsViewModel::errorMessage() const {
+    const QString& ActivityAnalyticsViewModel::errorMessage() const {
         return errorMessage_;
     }
 
@@ -1463,12 +1466,12 @@ namespace ssa::presentation {
         emit requestStatusChanged();
     }
 
-    void ActivityAnalyticsViewModel::setState(const bool loading, const bool canceling) {
-        if (loading_ == loading && canceling_ == canceling) {
+    void ActivityAnalyticsViewModel::setState(const bool nowLoading, const bool nowCanceling) {
+        if (loading_ == nowLoading && canceling_ == nowCanceling) {
             return;
         }
-        loading_ = loading;
-        canceling_ = canceling;
+        loading_ = nowLoading;
+        canceling_ = nowCanceling;
         emit stateChanged();
     }
 

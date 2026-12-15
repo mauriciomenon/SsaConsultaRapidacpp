@@ -43,7 +43,9 @@ MINGW* | MSYS* | CYGWIN*) platform=(-D_WIN32) ;;
 esac
 
 # --library=qt: without it every Q_OBJECT class is a false "not initialized" / "no constructor" finding.
-cppcheck --project="${builddir}/compile_commands.json" "${filters[@]}" "${platform[@]}" -Demit= --library=qt \
+# --inline-suppr (2026-12-15): a "// cppcheck-suppress <id>" line, always under a comment that says why the finding is
+# false, is honored; without it the hook blocked on cppcheck misreads (std::rethrow_exception seen as returning).
+cppcheck --project="${builddir}/compile_commands.json" "${filters[@]}" "${platform[@]}" -Demit= --library=qt --inline-suppr \
   --enable=warning,style --inconclusive --error-exitcode=1 \
   --suppress=missingIncludeSystem --suppress=useStlAlgorithm --suppress=functionStatic \
   --suppress=constParameterReference --suppress=constVariableReference --suppress=unknownMacro

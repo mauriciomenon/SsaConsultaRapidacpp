@@ -350,7 +350,7 @@ namespace ssa::domain {
         // separator, a sign, an hour over 23, a minute or second over 59, a day the month does
         // not have).
         std::optional<long long> keySeconds(const std::string& key) {
-            int values[6]{};
+            std::array<int, 6> values{};
             const std::array<std::pair<std::size_t, std::size_t>, 6> parts{
                 {{0, 4}, {5, 2}, {8, 2}, {11, 2}, {14, 2}, {17, 2}}};
             // The separators too: "2026-01-01 12X34Y56" is not a time (review 2026-11-30).

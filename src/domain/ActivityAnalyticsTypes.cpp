@@ -6,6 +6,7 @@
 #include "domain/SsaTypes.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <initializer_list>
@@ -113,7 +114,9 @@ namespace ssa::domain {
         }
 
         bool isKnownChartIdentity(std::string_view name) noexcept {
-            static constexpr std::string_view known[] = {
+            // std::to_array counts the names: a name taken out never leaves an empty one that
+            // would match "" (DeepSource CXX-W2066 asked for std::array).
+            static constexpr auto known = std::to_array<std::string_view>({
                 "total",
                 "registered_in_period",
                 "registered_before_period",
@@ -122,7 +125,7 @@ namespace ssa::domain {
                 "on_time_status",
                 "warning",
                 "overdue",
-            };
+            });
             return std::ranges::any_of(known, [&](const std::string_view candidate) {
                 return candidate == name || equalsIgnoreAsciiCase(candidate, name);
             });

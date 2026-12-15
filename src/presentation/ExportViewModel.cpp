@@ -62,7 +62,7 @@ namespace ssa::presentation {
         resultState_.reset();
     }
 
-    QString ExportViewModel::lastMessage() const {
+    const QString& ExportViewModel::lastMessage() const {
         return lastMessage_;
     }
 
@@ -70,7 +70,7 @@ namespace ssa::presentation {
         return lastSucceeded_;
     }
 
-    QString ExportViewModel::lastStatus() const {
+    const QString& ExportViewModel::lastStatus() const {
         return lastStatus_;
     }
 

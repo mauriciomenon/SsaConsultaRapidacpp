@@ -26,6 +26,9 @@ namespace ssa::presentation {
             return fallback;
         }
         try {
+            // std::rethrow_exception never returns, so every path returns in a catch; cppcheck
+            // does not know it and reports a missing return.
+            // cppcheck-suppress missingReturn
             std::rethrow_exception(error);
         } catch (const ports::OperationError& exception) {
             return QString::fromUtf8(exception.what());

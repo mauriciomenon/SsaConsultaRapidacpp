@@ -146,6 +146,9 @@ namespace ssa::infra::importing {
                std::filesystem::file_size(path, error) == 0 && !error;
     }
 
+    // cppcheck (inconclusive) compares the names of the parameters of the function type
+    // ExclusiveFilePublisher with this one-parameter constructor; the names match in ports.
+    // cppcheck-suppress funcArgNamesDifferentUnnamed
     DataSetupPort::DataSetupPort(ports::ExclusiveFilePublisher& filePublisher)
         : filePublisher_(filePublisher) {}
 
@@ -461,14 +464,16 @@ namespace ssa::infra::importing {
                 // it would be applied to the file published under its name, so it stops the setup.
                 const auto destinationSidecar =
                     sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath);
-                const struct {
+                struct Leftover {
                     std::filesystem::path path;
-                    const char* what;
-                    const char* keeps;
-                } leftovers[]{
-                    {destinationSidecar, "O arquivo de analytics", "historico semanal preservado"},
-                    {sqlite::SqliteImportRegistry::sidecarPath(databasePath),
-                     "O banco de importacao", "valores de origem das planilhas preservados"}};
+                    const char* what{};
+                    const char* keeps{};
+                };
+                // std::array replaces the C-style array (DeepSource CXX-W2066).
+                const std::array<Leftover, 2> leftovers{
+                    {{destinationSidecar, "O arquivo de analytics", "historico semanal preservado"},
+                     {sqlite::SqliteImportRegistry::sidecarPath(databasePath),
+                      "O banco de importacao", "valores de origem das planilhas preservados"}}};
                 for (const auto& leftover : leftovers) {
                     for (const auto* suffix : {"-journal", "-wal"}) {
                         auto journal = leftover.path;
