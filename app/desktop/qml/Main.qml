@@ -1018,20 +1018,32 @@ ApplicationWindow {
             wrapMode: Text.WordWrap
         }
 
-        footer: RowLayout {
-            spacing: Theme.spacingSm
-            layoutDirection: Qt.RightToLeft
+        footer: Item {
+            objectName: "forceShutdownFooter"
+            implicitWidth: forceShutdownFooterRow.implicitWidth + Theme.spacingLg * 2
+            implicitHeight: forceShutdownFooterRow.implicitHeight + Theme.spacingLg
 
-            ActionButton {
-                text: "Encerrar"
-                danger: true
-                onClicked: root.vm.requestForcedShutdown()
-            }
+            RowLayout {
+                id: forceShutdownFooterRow
+                objectName: "forceShutdownFooterRow"
+                anchors.fill: parent
+                anchors.leftMargin: Theme.spacingLg
+                anchors.rightMargin: Theme.spacingLg
+                anchors.bottomMargin: Theme.spacingLg
+                spacing: Theme.spacingSm
+                layoutDirection: Qt.RightToLeft
 
-            ActionButton {
-                text: "Continuar aguardando"
-                implicitWidth: 180
-                onClicked: forceShutdownDialog.close()
+                ActionButton {
+                    text: "Encerrar"
+                    danger: true
+                    onClicked: root.vm.requestForcedShutdown()
+                }
+
+                ActionButton {
+                    text: "Continuar aguardando"
+                    implicitWidth: 180
+                    onClicked: forceShutdownDialog.close()
+                }
             }
         }
     }

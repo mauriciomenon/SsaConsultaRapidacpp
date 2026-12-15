@@ -585,9 +585,10 @@ namespace {
                 const auto map = row.toMap();
                 labels.insert(map.value("key").toString(), map.value("label").toString());
             }
-            QCOMPARE(labels.value("situacao"), QStringLiteral("Situacao"));
-            QCOMPARE(labels.value("localizacao_codigo"), QStringLiteral("Localizacao"));
-            QCOMPARE(labels.value("setor_emissor"), QStringLiteral("Emissao"));
+            QCOMPARE(labels.value("situacao"), QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o"));
+            QCOMPARE(labels.value("localizacao_codigo"),
+                     QString::fromUtf8("Localiza\xC3\xA7\xC3\xA3o"));
+            QCOMPARE(labels.value("setor_emissor"), QString::fromUtf8("Emiss\xC3\xA3o"));
             QCOMPARE(labels.value("derivada_de"), QStringLiteral("Derivada da SSA"));
             QCOMPARE(labels.value("numero_ssa"), QStringLiteral("No SSA"));
         }

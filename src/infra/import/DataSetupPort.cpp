@@ -155,7 +155,7 @@ namespace ssa::infra::importing {
     ports::DataSetupResult DataSetupPort::execute(const ports::DataSetupRequest& request,
                                                   const std::stop_token stopToken) {
         if (request.projectRoot.empty()) {
-            return {false, "A pasta raiz do projeto nao foi informada", {}, {}};
+            return {false, "A pasta raiz do projeto n\xC3\xA3o foi informada", {}, {}};
         }
         bool importsDatabase = false;
         bool importsXlsx = false;
@@ -173,7 +173,11 @@ namespace ssa::infra::importing {
             importsXlsx = true;
             break;
         default:
-            return {false, "A acao de configuracao de dados nao e valida", {}, {}};
+            return {false,
+                    "A a\xC3\xA7\xC3\xA3o de configura\xC3\xA7\xC3\xA3o de dados n\xC3\xA3o "
+                    "\xC3\xA9 v\xC3\xA1lida",
+                    {},
+                    {}};
         }
         if (importsDatabase && request.sourceDatabase.empty()) {
             return {false, "Selecione um banco de dados de origem", {}, {}};
@@ -182,18 +186,18 @@ namespace ssa::infra::importing {
             return {false, "Selecione ao menos uma planilha XLSX", {}, {}};
         }
         if (stopToken.stop_requested()) {
-            return {false, "Configuracao de dados cancelada", {}, {}};
+            return {false, "Configura\xC3\xA7\xC3\xA3o de dados cancelada", {}, {}};
         }
         // A file that cannot be read is an access problem, not a file of the wrong kind.
         if (importsDatabase && !std::ifstream(request.sourceDatabase, std::ios::binary)) {
             return {false,
-                    "Sem permissao para ler o banco selecionado",
+                    "Sem permiss\xC3\xA3o para ler o banco selecionado",
                     qt::toUtf8(request.sourceDatabase) + ": cannot open for reading",
                     {}};
         }
         if (importsDatabase && !hasSqliteHeader(request.sourceDatabase)) {
             return {false,
-                    "O arquivo selecionado nao e um banco SQLite valido",
+                    "O arquivo selecionado n\xC3\xA3o \xC3\xA9 um banco SQLite v\xC3\xA1lido",
                     qt::toUtf8(request.sourceDatabase) + ": no SQLite header",
                     {}};
         }
@@ -208,7 +212,7 @@ namespace ssa::infra::importing {
             // Every later rescan refuses a symlinked processadas, so the setup does too.
             const auto noSurvivorDirectory = inputDirectory / "processadas" / "nosurvivor";
             if (const auto link = symlinkedFolderBelow(inputDirectory, noSurvivorDirectory)) {
-                return {false, "A pasta docs_entrada contem um atalho (symlink)",
+                return {false, "A pasta docs_entrada cont\xC3\xA9m um atalho (symlink)",
                         qt::toUtf8(*link) + ": the folder is a symlink", databasePath};
             }
             std::filesystem::create_directories(noSurvivorDirectory);
@@ -227,7 +231,7 @@ namespace ssa::infra::importing {
                     // write lock (P108), so the file is left alone.
                     const sqlite::SqliteDatabaseWriteLock writeLock(databasePath);
                     if (!writeLock.acquired()) {
-                        return {false, "O banco esta em uso por outro programa",
+                        return {false, "O banco est\xC3\xA1 em uso por outro programa",
                                 std::string{writeLock.diagnostic()}, databasePath};
                     }
                     std::filesystem::remove(databasePath);
@@ -237,7 +241,7 @@ namespace ssa::infra::importing {
                     // published, so a failed setup leaves it where it was.
                     keepsNonSqliteFile = true;
                 } else {
-                    return {false, "O banco de destino ja existe", {}, databasePath};
+                    return {false, "O banco de destino j\xC3\xA1 existe", {}, databasePath};
                 }
             }
             // An interrupted setup leaves its private areas behind, and with no database the
@@ -255,8 +259,10 @@ namespace ssa::infra::importing {
             const auto temporaryTemplate = databasePath.parent_path() / ".ssa-data-setup-XXXXXX";
             QTemporaryDir temporaryDirectory(qt::toQString(temporaryTemplate));
             if (!temporaryDirectory.isValid()) {
-                return {false, "Falha ao criar a area temporaria de configuracao",
-                        temporaryDirectory.errorString().toStdString(), databasePath};
+                return {
+                    false,
+                    "Falha ao criar a \xC3\xA1rea tempor\xC3\xA1ria de configura\xC3\xA7\xC3\xA3o",
+                    temporaryDirectory.errorString().toStdString(), databasePath};
             }
             const auto temporaryPath = qt::toFileSystemPath(temporaryDirectory.path());
             temporaryDirectory.setAutoRemove(false);
@@ -284,7 +290,9 @@ namespace ssa::infra::importing {
             if (importsXlsx) {
                 QTemporaryDir inputArea(qt::toQString(inputDirectory / ".ssa-data-setup-XXXXXX"));
                 if (!inputArea.isValid()) {
-                    return complete({false, "Falha ao criar a area temporaria de configuracao",
+                    return complete({false,
+                                     "Falha ao criar a \xC3\xA1rea tempor\xC3\xA1ria de "
+                                     "configura\xC3\xA7\xC3\xA3o",
                                      inputArea.errorString().toStdString(), databasePath});
                 }
                 inputArea.setAutoRemove(false);
@@ -325,7 +333,7 @@ namespace ssa::infra::importing {
                 }
                 if (keptAsideStill) {
                     result.message += "\nUm arquivo anterior da pasta de dados ficou com outro "
-                                      "nome; o caminho esta no log.";
+                                      "nome; o caminho est\xC3\xA1 no log.";
                 }
                 return complete(std::move(result));
             };
@@ -378,7 +386,7 @@ namespace ssa::infra::importing {
                                 sourceRegistry,
                                 sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath),
                                 stopToken, std::chrono::milliseconds{3000},
-                                {"Falha ao copiar o banco de importacao",
+                                {"Falha ao copiar o banco de importa\xC3\xA7\xC3\xA3o",
                                  "sqlite backup data setup import registry",
                                  "sqlite backup data setup import registry init"});
                         }
@@ -386,7 +394,7 @@ namespace ssa::infra::importing {
                         const bool canceled =
                             error.code() == std::make_error_code(std::errc::operation_canceled);
                         return complete({false,
-                                         canceled ? "Configuracao de dados cancelada"
+                                         canceled ? "Configura\xC3\xA7\xC3\xA3o de dados cancelada"
                                                   : "Falha ao copiar o banco de dados",
                                          error.what(), databasePath});
                     } catch (const ports::OperationError& error) {
@@ -399,20 +407,23 @@ namespace ssa::infra::importing {
                         const auto canceled =
                             validation.status == ports::DatabaseValidationStatus::Canceled ||
                             stopToken.stop_requested();
-                        return complete({false,
-                                         canceled ? "Configuracao de dados cancelada"
-                                                  : "O banco de dados copiado nao e valido",
-                                         validation.message + (validation.diagnostic.empty()
-                                                                   ? std::string{}
-                                                                   : "; " + validation.diagnostic),
-                                         databasePath});
+                        return complete(
+                            {false,
+                             canceled
+                                 ? "Configura\xC3\xA7\xC3\xA3o de dados cancelada"
+                                 : "O banco de dados copiado n\xC3\xA3o \xC3\xA9 v\xC3\xA1lido",
+                             validation.message + (validation.diagnostic.empty()
+                                                       ? std::string{}
+                                                       : "; " + validation.diagnostic),
+                             databasePath});
                     }
                 } else {
                     sqlite::SqliteSsaImportWriter::createEmpty(stagedDatabasePath, columns);
                 }
 
                 if (stopToken.stop_requested()) {
-                    return complete({false, "Configuracao de dados cancelada", {}, databasePath});
+                    return complete(
+                        {false, "Configura\xC3\xA7\xC3\xA3o de dados cancelada", {}, databasePath});
                 }
                 // Initial setup is all-or-nothing: the import runs in the private area, so a
                 // rejected workbook fails the setup and leaves the project tree untouched.
@@ -447,14 +458,15 @@ namespace ssa::infra::importing {
                             diagnostic += imported.diagnostic;
                         }
                         return complete({false,
-                                         canceled ? "Configuracao de dados cancelada"
+                                         canceled ? "Configura\xC3\xA7\xC3\xA3o de dados cancelada"
                                                   : "Falha ao importar as planilhas selecionadas",
                                          std::move(diagnostic), databasePath});
                     }
                 }
 
                 if (stopToken.stop_requested()) {
-                    return complete({false, "Configuracao de dados cancelada", {}, databasePath});
+                    return complete(
+                        {false, "Configura\xC3\xA7\xC3\xA3o de dados cancelada", {}, databasePath});
                 }
 
                 // A sidecar left at the destination belongs to a removed database (the setup
@@ -471,9 +483,11 @@ namespace ssa::infra::importing {
                 };
                 // std::array replaces the C-style array (DeepSource CXX-W2066).
                 const std::array<Leftover, 2> leftovers{
-                    {{destinationSidecar, "O arquivo de analytics", "historico semanal preservado"},
+                    {{destinationSidecar, "O arquivo de analytics",
+                      "hist\xC3\xB3rico semanal preservado"},
                      {sqlite::SqliteImportRegistry::sidecarPath(databasePath),
-                      "O banco de importacao", "valores de origem das planilhas preservados"}}};
+                      "O banco de importa\xC3\xA7\xC3\xA3o",
+                      "valores de origem das planilhas preservados"}}};
                 for (const auto& leftover : leftovers) {
                     for (const auto* suffix : {"-journal", "-wal"}) {
                         auto journal = leftover.path;
@@ -518,7 +532,8 @@ namespace ssa::infra::importing {
                     }
                     keptLeftovers.push_back(
                         {leftover.path, kept,
-                         std::string{leftover.what} + " que ja estava na pasta foi guardado como " +
+                         std::string{leftover.what} +
+                             " que j\xC3\xA1 estava na pasta foi guardado como " +
                              qt::toUtf8(kept) + " (" + leftover.keeps +
                              "; apague-o ou restaure-o se for de outro banco)."});
                 }
@@ -546,7 +561,7 @@ namespace ssa::infra::importing {
                     sqlite::backupSqliteDatabase(
                         stagedRegistry, publishedSidecars.back(), stopToken,
                         std::chrono::milliseconds{3000},
-                        {"Falha ao publicar o banco de importacao",
+                        {"Falha ao publicar o banco de importa\xC3\xA7\xC3\xA3o",
                          "sqlite backup data setup import registry publication",
                          "sqlite backup data setup import registry publication init"});
                 }
@@ -560,9 +575,11 @@ namespace ssa::infra::importing {
                 if (keepsNonSqliteFile) {
                     const auto [moved, kept] = keepAside(databasePath, ".corrompido-" + timestamp);
                     if (moved.status != ports::ExclusiveFilePublishStatus::Succeeded) {
-                        return failAndRollBack(
-                            {false, "Falha ao guardar o arquivo anterior, que nao e banco SQLite",
-                             qt::toUtf8(kept) + ": " + moved.diagnostic, databasePath});
+                        return failAndRollBack({false,
+                                                "Falha ao guardar o arquivo anterior, que "
+                                                "n\xC3\xA3o \xC3\xA9 banco SQLite",
+                                                qt::toUtf8(kept) + ": " + moved.diagnostic,
+                                                databasePath});
                     }
                     // Review 2026-11-30: a failed publication below renames it back too.
                     keptLeftovers.push_back({databasePath, kept, {}});
@@ -573,15 +590,17 @@ namespace ssa::infra::importing {
                     return failAndRollBack(
                         {false,
                          published.status == ports::ExclusiveFilePublishStatus::DestinationExists
-                             ? "O banco de destino ja existe"
+                             ? "O banco de destino j\xC3\xA1 existe"
                              : "Falha ao publicar o banco de dados",
                          // The non-SQLite file is renamed back by the rollback, so it is not
                          // named as kept; a failed restore is in the diagnostic.
                          published.diagnostic, databasePath});
                 }
 
-                ports::DataSetupResult done{true, "Configuracao de dados concluida", keptDiagnostic,
-                                            databasePath};
+                ports::DataSetupResult done{true,
+                                            "Configura\xC3\xA7\xC3\xA3o de dados conclu\xC3\xAD"
+                                            "da",
+                                            keptDiagnostic, databasePath};
                 for (const auto& leftover : keptLeftovers) {
                     if (!leftover.notice.empty()) {
                         notices.push_back(leftover.notice);
@@ -594,13 +613,13 @@ namespace ssa::infra::importing {
             } catch (const std::exception& exception) {
                 return failAndRollBack({false,
                                         stopToken.stop_requested()
-                                            ? "Configuracao de dados cancelada"
+                                            ? "Configura\xC3\xA7\xC3\xA3o de dados cancelada"
                                             : "Falha ao configurar os dados",
                                         exception.what(), databasePath});
             }
         } catch (const std::exception& exception) {
             return {false,
-                    stopToken.stop_requested() ? "Configuracao de dados cancelada"
+                    stopToken.stop_requested() ? "Configura\xC3\xA7\xC3\xA3o de dados cancelada"
                                                : "Falha ao configurar os dados",
                     exception.what(), databasePath};
         }

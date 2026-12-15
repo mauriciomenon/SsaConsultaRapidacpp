@@ -548,6 +548,26 @@ class SearchTabsViewModelTests final : public QObject {
         QCOMPARE(QString::fromStdString(keys.at(1)), QStringLiteral("situacao"));
     }
 
+    // Owner 2026-12-15 (P174): the screen labels carry accents again; the column search finds
+    // a label typed without them and with them.
+    void column_search_ignores_accents() {
+        ssa::presentation::ColumnSettingsModel columns;
+        const auto labelsFound = [&columns](const QString& typed) {
+            columns.setFilterText(typed);
+            QStringList labels;
+            for (int row = 0; row < columns.rowCount(); ++row) {
+                labels << columns
+                              .data(columns.index(row),
+                                    ssa::presentation::ColumnSettingsModel::LabelRole)
+                              .toString();
+            }
+            return labels;
+        };
+        const auto plain = labelsFound(QStringLiteral("descricao ssa"));
+        QCOMPARE(plain.size(), 1);
+        QCOMPARE(labelsFound(QString::fromUtf8("DESCRI\xC3\x87\xC3\x83O SSA")), plain);
+    }
+
     // Owner 2026-12-04 (P148 o7): the snapshot file of a closed tab is dropped on a worker, and
     // releasing() holds the close drain until then.
     void closing_a_tab_drops_its_snapshot_file_on_a_worker() {

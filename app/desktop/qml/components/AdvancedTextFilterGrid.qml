@@ -32,9 +32,25 @@ Item {
     // box shows its field name inside it; the widest name in its short form, the room every box
     // keeps for it.
     readonly property real nameWidth: Math.ceil(root.cardItems.reduce((widest, card) => Math.max(widest, card.nameImplicitWidth), 0))
+    function columnsForWidth(availableWidth) {
+        return Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((availableWidth + Theme.cardPadding) / (root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall + Theme.cardPadding))));
+    }
+
+    function contentHeightForWidth(availableWidth) {
+        const count = root.shownKeys.length;
+        if (count === 0)
+            return 0;
+        const cols = root.columnsForWidth(availableWidth);
+        const rows = Math.ceil(count / cols);
+        let total = rows * Theme.filterRowHeight + (rows - 1) * Theme.gap;
+        if (root.macroReportShown && root.shownKeys.indexOf("macro") >= 0)
+            total += root.macroCellHeight - Theme.filterRowHeight;
+        return total;
+    }
+
     // A card holds the controls floor less the clear button, which shows only while the card has
     // a value, plus that name room; the cards fill the row with no trailing empty space.
-    readonly property int columns: Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((root.width + Theme.cardPadding) / (root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall + Theme.cardPadding))))
+    readonly property int columns: root.columnsForWidth(root.width)
     readonly property int cardWidth: Math.floor((root.width - (root.columns - 1) * Theme.cardPadding) / root.columns)
     // The macro row grows whenever its report section is shown: rows, or the loading and error
     // lines before any row. Every other row is one line high.

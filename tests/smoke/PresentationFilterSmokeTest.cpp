@@ -1273,8 +1273,11 @@ namespace {
             QSignalSpy cleared(&search, &ssa::presentation::SearchViewModel::textClearRequested);
             search.setText(QStringLiteral("TRAFO, ^IEE,  !SCA ,=APV, CAIXA\\, FILTRO, !, $3"));
             QCOMPARE(search.termLabels(),
-                     QStringList({"contem TRAFO", "comeca com IEE", "exclui SCA", "igual a APV",
-                                  "contem CAIXA, FILTRO", "termina com 3"}));
+                     QStringList({"cont\xC3\xA9m TRAFO",
+                                  "come\xC3\xA7"
+                                  "a com IEE",
+                                  "exclui SCA", "igual a APV", "cont\xC3\xA9m CAIXA, FILTRO",
+                                  "termina com 3"}));
 
             // Removing the third term keeps the others as typed (escape included) and applies.
             search.removeTerm(2);

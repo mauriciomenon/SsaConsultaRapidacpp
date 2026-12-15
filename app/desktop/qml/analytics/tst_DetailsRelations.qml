@@ -590,5 +590,13 @@ Item {
                 verify(!findChild(cell, "detailsFieldColumnLine").visible, cell.key);
             }
         }
+
+        // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): the SSA field names start
+        // Theme.gap from the list border; the details window half is in HelpAboutQmlTest.cpp.
+        function test_field_list_labels_keep_theme_gap_margin_in_panel() {
+            tryVerify(() => collect(listPanel, "detailsFieldLabel", []).length > 0 && !isPolishScheduled(listPanel));
+            for (const label of collect(listPanel, "detailsFieldLabel", []))
+                compare(label.mapToItem(listPanel, 0, 0).x, Theme.gap, "panel " + label.text);
+        }
     }
 }

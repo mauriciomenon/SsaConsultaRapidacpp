@@ -200,7 +200,7 @@ TEST_CASE("DataSetupPort rejects an existing destination without changing its by
         {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
 
     REQUIRE_FALSE(result.ok);
-    REQUIRE(result.message == "O banco de destino ja existe");
+    REQUIRE(result.message == "O banco de destino j\xC3\xA1 existe");
     REQUIRE(readBytes(databasePath) == original);
 }
 
@@ -303,7 +303,7 @@ TEST_CASE("P108 DataSetupPort leaves an empty database alone while an import hol
 
     INFO(result.diagnostic);
     REQUIRE_FALSE(result.ok);
-    REQUIRE(result.message == "O banco esta em uso por outro programa");
+    REQUIRE(result.message == "O banco est\xC3\xA1 em uso por outro programa");
     REQUIRE(std::filesystem::exists(databasePath));
     REQUIRE(std::filesystem::file_size(databasePath) == 0);
 }
@@ -367,8 +367,8 @@ TEST_CASE("P103 DataSetupPort keeps an import database already in the folder and
         }
     }
     REQUIRE(kept.size() == 1);
-    REQUIRE(result.notice.find("O banco de importacao que ja estava na pasta foi guardado como") !=
-            std::string::npos);
+    REQUIRE(result.notice.find("O banco de importa\xC3\xA7\xC3\xA3o que j\xC3\xA1 estava na pasta "
+                               "foi guardado como") != std::string::npos);
     REQUIRE(result.notice.find(kept.front().filename().string()) != std::string::npos);
     ssa::infra::sqlite::SqliteConnection values(kept.front(),
                                                 ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
@@ -417,7 +417,7 @@ TEST_CASE("DataSetupPort does not remove a destination folder named like the dat
         {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
 
     REQUIRE_FALSE(result.ok);
-    REQUIRE(result.message == "O banco de destino ja existe");
+    REQUIRE(result.message == "O banco de destino j\xC3\xA1 existe");
     REQUIRE(std::filesystem::is_directory(folder));
 }
 
@@ -437,7 +437,8 @@ TEST_CASE("DataSetupPort rejects a source that is not a SQLite file before copyi
 
     INFO(result.diagnostic);
     REQUIRE_FALSE(result.ok);
-    REQUIRE(result.message == "O arquivo selecionado nao e um banco SQLite valido");
+    REQUIRE(result.message ==
+            "O arquivo selecionado n\xC3\xA3o \xC3\xA9 um banco SQLite v\xC3\xA1lido");
     // Refused before the setup touched the disk: not even the project folder exists.
     REQUIRE_FALSE(std::filesystem::exists(projectRoot));
 }

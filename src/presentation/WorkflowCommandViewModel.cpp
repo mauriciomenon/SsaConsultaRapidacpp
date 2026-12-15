@@ -263,10 +263,10 @@ namespace ssa::presentation {
                  {"Falharam", summary.failed},
                  {"Pendentes", summary.pending},
                  {"SSAs verificadas", summary.verified},
-                 {"SSAs sem alteracao", summary.unchangedRows},
+                 {"SSAs sem altera\xC3\xA7\xC3\xA3o", summary.unchangedRows},
                  {"Linhas lidas", summary.validRows + summary.invalidRows + summary.skippedRows},
-                 {"Linhas descartadas sem numero valido", summary.invalidRows},
-                 {"SSAs sem descricao", summary.invalidDescriptionRows},
+                 {"Linhas descartadas sem n\xC3\xBAmero v\xC3\xA1lido", summary.invalidRows},
+                 {"SSAs sem descri\xC3\xA7\xC3\xA3o", summary.invalidDescriptionRows},
                  {"SSAs sem data de cadastro", summary.invalidDateRows},
                  {"Linhas puladas", summary.skippedRows},
                  {"Linhas duplicadas", summary.duplicateRows},
@@ -286,7 +286,7 @@ namespace ssa::presentation {
             for (std::size_t index = 0; index < std::size(counters); ++index) {
                 const auto& [label, value] = counters[index];
                 if (index < kAlwaysShown || value != 0) {
-                    add(QString::fromLatin1(label), localizedNumber(value), false);
+                    add(QString::fromUtf8(label), localizedNumber(value), false);
                 }
             }
             // Key facts close the summary, below a separator in the window.
@@ -833,8 +833,8 @@ namespace ssa::presentation {
             const auto& summary = *result.importSummary;
             importSummaryRows_ = summaryReportRows(summary, progressSessionTimer_.elapsed());
             QStringList exportLines{
-                QStringLiteral("Status\tArquivo\tNovas\tAtualizadas\tVerificadas\tSem "
-                               "alteracao\tTempo\tTamanho\tModificado\tDetalhes")};
+                QString::fromUtf8("Status\tArquivo\tNovas\tAtualizadas\tVerificadas\tSem "
+                                  "altera\xC3\xA7\xC3\xA3o\tTempo\tTamanho\tModificado\tDetalhes")};
             fileReportRows_.reserve(static_cast<qsizetype>(summary.files.size()));
             for (const auto& file : summary.files) {
                 auto row = fileReportRow(file);
@@ -963,13 +963,13 @@ namespace ssa::presentation {
 
     void
     WorkflowCommandViewModel::handleRunnerStateChanged(const WorkflowCommandRunner::State state) {
-        const bool running = state != WorkflowCommandRunner::State::Idle;
-        const bool canceling = state == WorkflowCommandRunner::State::Canceling;
-        if (running_ != running) {
-            running_ = running;
+        const bool nowRunning = state != WorkflowCommandRunner::State::Idle;
+        const bool nowCanceling = state == WorkflowCommandRunner::State::Canceling;
+        if (running_ != nowRunning) {
+            running_ = nowRunning;
             emit runningChanged();
         }
-        canceling_ = canceling;
+        canceling_ = nowCanceling;
         emit stateChanged();
     }
 

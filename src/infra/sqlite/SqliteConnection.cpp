@@ -360,12 +360,13 @@ namespace ssa::infra::sqlite {
         }
         if (rc != SQLITE_OK) {
             throw ports::OperationError(
-                "Falha ao iniciar a operacao no banco de dados",
+                "Falha ao iniciar a opera\xC3\xA7\xC3\xA3o no banco de dados",
                 sqliteErrorMessage(db_, "sqlite transaction begin", rc) + " detail=" + detail, rc);
         }
         if (sqlite3_get_autocommit(db_) != 0) {
-            throw ports::OperationError("Falha ao iniciar a operacao no banco de dados",
-                                        "sqlite transaction begin left autocommit enabled");
+            throw ports::OperationError(
+                "Falha ao iniciar a opera\xC3\xA7\xC3\xA3o no banco de dados",
+                "sqlite transaction begin left autocommit enabled");
         }
         active_ = true;
     }
@@ -403,12 +404,13 @@ namespace ssa::infra::sqlite {
         }
         if (rc != SQLITE_OK) {
             throw ports::OperationError(
-                "Falha ao confirmar a operacao no banco de dados",
+                "Falha ao confirmar a opera\xC3\xA7\xC3\xA3o no banco de dados",
                 sqliteErrorMessage(db_, "sqlite transaction commit", rc) + " detail=" + detail, rc);
         }
         if (sqlite3_get_autocommit(db_) == 0) {
-            throw ports::OperationError("Falha ao confirmar a operacao no banco de dados",
-                                        "sqlite transaction commit left transaction active");
+            throw ports::OperationError(
+                "Falha ao confirmar a opera\xC3\xA7\xC3\xA3o no banco de dados",
+                "sqlite transaction commit left transaction active");
         }
         active_ = false;
     }
@@ -425,13 +427,14 @@ namespace ssa::infra::sqlite {
             active_ = false;
         }
         if (rc != SQLITE_OK) {
-            throw ports::OperationError("Falha ao reverter a operacao no banco de dados",
-                                        sqliteErrorMessage(db_, "sqlite transaction rollback", rc) +
-                                            " detail=" + detail);
+            throw ports::OperationError(
+                "Falha ao reverter a opera\xC3\xA7\xC3\xA3o no banco de dados",
+                sqliteErrorMessage(db_, "sqlite transaction rollback", rc) + " detail=" + detail);
         }
         if (sqlite3_get_autocommit(db_) == 0) {
-            throw ports::OperationError("Falha ao reverter a operacao no banco de dados",
-                                        "sqlite transaction rollback left transaction active");
+            throw ports::OperationError(
+                "Falha ao reverter a opera\xC3\xA7\xC3\xA3o no banco de dados",
+                "sqlite transaction rollback left transaction active");
         }
         active_ = false;
     }

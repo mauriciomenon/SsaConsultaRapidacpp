@@ -27,15 +27,26 @@ Rectangle {
     }
 
     ScrollView {
+        id: filterScroll
+        objectName: "advancedFilterScroll"
+        // Measure at the full viewport width so reserving room for the vertical scroll bar never
+        // feeds back into the grid column count (no binding loop).
+        readonly property bool verticalOverflow: filterScroll.availableHeight > 0 && textFilterGrid.contentHeightForWidth(filterScroll.width) > filterScroll.availableHeight + 0.5
         anchors.fill: parent
         // Owner 2026-12-14: match the inner margin of the per-column filters tab.
         anchors.margins: Theme.filterPanelMargin
+        // Owner 2026-12-15 (questionnaire item 5): show the vertical scroll bar whenever rows
+        // extend past the bottom edge, and leave room so it never covers the rightmost cards.
+        rightPadding: filterScroll.verticalOverflow ? filterScroll.ScrollBar.vertical.implicitWidth + Theme.spacingSm : 0
         clip: true
         contentWidth: availableWidth
+        contentHeight: textFilterGrid.implicitHeight
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical.policy: filterScroll.verticalOverflow ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
 
         AdvancedTextFilterGrid {
             id: textFilterGrid
-            width: parent.width
+            width: filterScroll.availableWidth
             filterViewModel: root.filterViewModel
             textFilters: root.advanced.text
             advanced: root.advanced

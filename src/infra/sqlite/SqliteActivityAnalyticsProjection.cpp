@@ -97,7 +97,7 @@ namespace ssa::infra::sqlite {
         void executeSql(sqlite3* db, const std::string& sql,
                         const std::atomic_bool* busyCancellationObserved) {
             executeSqlScript(db, sql, busyCancellationObserved, "activity analytics SQL",
-                             "Falha ao atualizar analises");
+                             "Falha ao atualizar an\xC3\xA1lises");
         }
 
         void validateContext(const ActivityAnalyticsCaptureContext& context) {
@@ -408,7 +408,7 @@ namespace ssa::infra::sqlite {
         }
         // Audit 2026-12-10: with SQLite's result code, so another writer reads as "in use".
         executeSqlScript(db, std::string{kDropSidecarTablesSql}, busyCancellationObserved,
-                         "drop outdated analytics schema", "Falha ao inicializar analises");
+                         "drop outdated analytics schema", "Falha ao inicializar an\xC3\xA1lises");
         return outcome;
     }
 

@@ -29,10 +29,11 @@ namespace ssa::presentation {
 
         // In domain::SsaStage order. Captions of the approved drawing (owner 2026-12-03).
         constexpr std::array<StageTexts, 4> kStageTexts{{
-            {"Emissao", "pendentes de aprovacao", "pendente de aprovacao"},
+            {"Emiss\xC3\xA3o", "pendentes de aprova\xC3\xA7\xC3\xA3o",
+             "pendente de aprova\xC3\xA7\xC3\xA3o"},
             {"Planejamento", "pendentes", "pendente"},
-            {"Programacao", "pendentes", "pendente"},
-            {"Execucao", "pendentes", "pendente"},
+            {"Programa\xC3\xA7\xC3\xA3o", "pendentes", "pendente"},
+            {"Execu\xC3\xA7\xC3\xA3o", "pendentes", "pendente"},
         }};
 
         QString lateText(const domain::StageIndicator& indicator,
@@ -101,7 +102,7 @@ namespace ssa::presentation {
         return loading_;
     }
 
-    QString StageIndicatorsViewModel::error() const {
+    const QString& StageIndicatorsViewModel::error() const {
         return error_;
     }
 
@@ -109,11 +110,11 @@ namespace ssa::presentation {
         return shown_;
     }
 
-    void StageIndicatorsViewModel::setShown(const bool shown) {
-        if (shown_ == shown) {
+    void StageIndicatorsViewModel::setShown(const bool isShown) {
+        if (shown_ == isShown) {
             return;
         }
-        shown_ = shown;
+        shown_ = isShown;
         emit shownChanged();
         if (shown_) {
             refreshIfFiltersChanged();
@@ -220,8 +221,8 @@ namespace ssa::presentation {
                 trend.push_back(static_cast<qlonglong>(week));
             }
             const auto caption = !indicator.value        ? QString{}
-                                 : *indicator.value == 1 ? QString::fromLatin1(texts.captionOne)
-                                                         : QString::fromLatin1(texts.caption);
+                                 : *indicator.value == 1 ? QString::fromUtf8(texts.captionOne)
+                                                         : QString::fromUtf8(texts.caption);
             // The number of the late line, for the state color of the card (owner 2026-12-04);
             // none where that line has no number.
             const bool lateCounted =
@@ -235,7 +236,7 @@ namespace ssa::presentation {
                             : "none";
             rows.push_back(QVariantMap{
                 {QStringLiteral("state"), QString::fromLatin1(state)},
-                {QStringLiteral("family"), QString::fromLatin1(texts.family)},
+                {QStringLiteral("family"), QString::fromUtf8(texts.family)},
                 {QStringLiteral("value"),
                  indicator.value ? QString::number(*indicator.value) : QStringLiteral("sem dado")},
                 {QStringLiteral("caption"), caption},

@@ -105,18 +105,19 @@ namespace {
             const auto rows = StageIndicatorsViewModel::displayRows(fourStages());
 
             QCOMPARE(rows.size(), 4);
-            QCOMPARE(row(rows, 0).value("family").toString(), QString("Emissao"));
+            QCOMPARE(row(rows, 0).value("family").toString(), QString("Emiss\xC3\xA3o"));
             QCOMPARE(row(rows, 0).value("value").toString(), QString("12"));
-            QCOMPARE(row(rows, 0).value("caption").toString(), QString("pendentes de aprovacao"));
+            QCOMPARE(row(rows, 0).value("caption").toString(),
+                     QString("pendentes de aprova\xC3\xA7\xC3\xA3o"));
             QCOMPARE(row(rows, 0).value("late").toString(), QString());
             QCOMPARE(row(rows, 0).value("trend").toList(),
                      (QVariantList{3LL, 5LL, 4LL, 6LL, 5LL, 7LL}));
             QCOMPARE(row(rows, 1).value("family").toString(), QString("Planejamento"));
             QCOMPARE(row(rows, 1).value("caption").toString(), QString("pendentes"));
             QVERIFY(row(rows, 1).value("trend").toList().isEmpty());
-            QCOMPARE(row(rows, 2).value("family").toString(), QString("Programacao"));
+            QCOMPARE(row(rows, 2).value("family").toString(), QString("Programa\xC3\xA7\xC3\xA3o"));
             QCOMPARE(row(rows, 2).value("late").toString(), QString("7 em desvio"));
-            QCOMPARE(row(rows, 3).value("family").toString(), QString("Execucao"));
+            QCOMPARE(row(rows, 3).value("family").toString(), QString("Execu\xC3\xA7\xC3\xA3o"));
             QCOMPARE(row(rows, 3).value("late").toString(), QString("14 atrasadas"));
         }
 
@@ -126,7 +127,8 @@ namespace {
                  indicator(SsaStage::Execution, 1, 1), indicator(SsaStage::Execution, 3),
                  indicator(SsaStage::Execution, {}), indicator(SsaStage::Programming, 0, 0)});
 
-            QCOMPARE(row(rows, 0).value("caption").toString(), QString("pendente de aprovacao"));
+            QCOMPARE(row(rows, 0).value("caption").toString(),
+                     QString("pendente de aprova\xC3\xA7\xC3\xA3o"));
             QCOMPARE(row(rows, 1).value("caption").toString(), QString("pendente"));
             QCOMPARE(row(rows, 2).value("late").toString(), QString("1 atrasada"));
             // SSAs in the stage, none with a known deadline class.

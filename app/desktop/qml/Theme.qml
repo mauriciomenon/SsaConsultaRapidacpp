@@ -1196,6 +1196,16 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int shortcutSpacing: 3
     readonly property int shortcutGap: 2 // popup y offset below the strip
+    // Owner 2026-12-15 (questionnaire item 4): single-step scale for PagerQuickFilters when the
+    // whole row (page arrows, page-size spin box, all 26 status shortcuts at 38 px minimum and
+    // the sector filter) would clip. At Main.minimumWidth (1180 px), Main (16 px) and
+    // SearchAndPager (16 normal / 20 comfortable) margins leave 1148 px (1144 px comfortable).
+    // Unscaled minimum width: 2*26 + 58 + (26*38 + 25*3 + 8 = 1071) + 31..35 ("Setor:" at 12 px)
+    // + 104 + 5*8 (Theme.gap) = 1356..1360 px, plus the sector retry button (26 + 8 px) while the
+    // sector list fails to load = 1390..1394 px. 0.82 is the largest two-decimal factor that fits
+    // that worst case (1148 / 0.82 = 1400 px, 1144 / 0.82 = 1395.1 px; 0.83 gives 1383.1 px).
+    // 0.84 (first value) still cut "STE" with the retry button shown (popup-smoke-1180 capture).
+    readonly property real pagerRowCompactScale: 0.82
 
     readonly property var themeOptions: ["system", "ssa-dark", "classico", "mint-light", "paper", "solarized-light", "windows7", "catppuccin", "dark", "dracula", "grayscale", "gruvbox", "nord", "solarized-dark", "tokyo-night", "ayu-light", "ayu-mirage", "flexoki-dark", "flexoki-light", "kanagawa", "kanagawa-dragon", "rose-pine", "rose-pine-moon", "rose-pine-dawn", "primer-dark", "primer-light", "oxocarbon-light", "grayscalepy", "windows7py", "classicopy", "gruvboxpy", "darkpy", "draculapy", "solarized-darkpy", "solarized-lightpy", "mint-lightpy", "paperpy", "tokyo-nightpy", "catppuccinpy", "nordpy"]
 

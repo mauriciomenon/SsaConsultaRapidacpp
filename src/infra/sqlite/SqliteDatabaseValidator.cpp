@@ -48,7 +48,7 @@ namespace ssa::infra::sqlite {
         }
 
         constexpr const char* kDamagedDatabase =
-            "O banco esta danificado (a verificacao de integridade falhou)";
+            "O banco est\xC3\xA1 danificado (a verifica\xC3\xA7\xC3\xA3o de integridade falhou)";
 
         bool hasSsaTable(sqlite3* database) {
             return tableExists(database, std::string{domain::ColumnCatalog::schemaTableName()});
@@ -69,15 +69,16 @@ namespace ssa::infra::sqlite {
             SqliteStatement version(database, "PRAGMA user_version");
             if (!version.step()) {
                 return {ports::DatabaseValidationStatus::Invalid,
-                        "Schema incompativel: PRAGMA user_version indisponivel",
+                        "Schema incompat\xC3\xADvel: PRAGMA user_version indispon\xC3\xADvel",
                         {}};
             }
             const auto actualVersion = version.columnInt64(0);
             const auto legacyVersion = domain::ColumnCatalog::legacySchemaVersion();
             if (actualVersion != 0 && actualVersion != legacyVersion) {
                 return {ports::DatabaseValidationStatus::Invalid,
-                        "Schema incompativel: versao " + std::to_string(actualVersion) +
-                            " nao suportada (aceitas 0 e " + std::to_string(legacyVersion) + ")",
+                        "Schema incompat\xC3\xADvel: vers\xC3\xA3o " +
+                            std::to_string(actualVersion) + " n\xC3\xA3o suportada (aceitas 0 e " +
+                            std::to_string(legacyVersion) + ")",
                         {}};
             }
             const auto actual = schema(database);
@@ -89,7 +90,7 @@ namespace ssa::infra::sqlite {
                 }
                 if (found == actual.end()) {
                     return {ports::DatabaseValidationStatus::Invalid,
-                            "Schema incompativel: coluna ausente " + expected.key,
+                            "Schema incompat\xC3\xADvel: coluna ausente " + expected.key,
                             {}};
                 }
                 const auto expectedAffinity = expected.type == domain::ColumnType::Integer
@@ -99,7 +100,8 @@ namespace ssa::infra::sqlite {
                     const auto name =
                         expectedAffinity == SqliteAffinity::Integer ? "INTEGER" : "TEXT";
                     return {ports::DatabaseValidationStatus::Invalid,
-                            "Schema incompativel: " + expected.key + " deve usar afinidade " + name,
+                            "Schema incompat\xC3\xADvel: " + expected.key +
+                                " deve usar afinidade " + name,
                             {}};
                 }
             }
@@ -119,16 +121,20 @@ namespace ssa::infra::sqlite {
     SqliteDatabaseValidator::validate(const std::filesystem::path& path,
                                       const std::stop_token stopToken) const {
         if (stopToken.stop_requested()) {
-            return {ports::DatabaseValidationStatus::Canceled, "Validacao do banco cancelada", {}};
+            return {ports::DatabaseValidationStatus::Canceled,
+                    "Valida\xC3\xA7\xC3\xA3o do banco cancelada",
+                    {}};
         }
         std::error_code error;
         const bool exists = std::filesystem::exists(path, error);
         if (error || !exists) {
-            return {ports::DatabaseValidationStatus::Invalid, "O arquivo de banco nao existe", {}};
+            return {ports::DatabaseValidationStatus::Invalid,
+                    "O arquivo de banco n\xC3\xA3o existe",
+                    {}};
         }
         if (!std::filesystem::is_regular_file(path, error) || error) {
             return {ports::DatabaseValidationStatus::Invalid,
-                    "O caminho selecionado nao e um arquivo regular",
+                    "O caminho selecionado n\xC3\xA3o \xC3\xA9 um arquivo regular",
                     {}};
         }
 
@@ -144,7 +150,7 @@ namespace ssa::infra::sqlite {
             }
             if (!hasSsaTable(connection.handle())) {
                 return {ports::DatabaseValidationStatus::Invalid,
-                        "O banco nao contem a tabela ssa_table",
+                        "O banco n\xC3\xA3o cont\xC3\xA9m a tabela ssa_table",
                         {}};
             }
             if (auto result = validateSchema(connection.handle()); !result.valid()) {
@@ -152,25 +158,27 @@ namespace ssa::infra::sqlite {
             }
             if (!hasRecords(connection.handle())) {
                 return {ports::DatabaseValidationStatus::Invalid,
-                        "A tabela ssa_table nao contem registros",
+                        "A tabela ssa_table n\xC3\xA3o cont\xC3\xA9m registros",
                         {}};
             }
             transaction.commit();
             return {ports::DatabaseValidationStatus::Valid, {}, {}};
         } catch (const std::system_error& exception) {
             if (exception.code() == std::errc::operation_canceled) {
-                return {
-                    ports::DatabaseValidationStatus::Canceled, "Validacao do banco cancelada", {}};
+                return {ports::DatabaseValidationStatus::Canceled,
+                        "Valida\xC3\xA7\xC3\xA3o do banco cancelada",
+                        {}};
             }
             return {ports::DatabaseValidationStatus::Invalid,
-                    "O arquivo nao e um banco SQLite valido", exception.what()};
+                    "O arquivo n\xC3\xA3o \xC3\xA9 um banco SQLite v\xC3\xA1lido",
+                    exception.what()};
         } catch (const ports::OperationError& exception) {
             // A good file that another program holds is not an invalid one. Only SQLITE_BUSY, as
             // isDatabaseLocked: SQLITE_LOCKED comes from this connection (audit 2026-12-10).
             const auto primaryCode = exception.nativeCode() & 0xFF;
             if (primaryCode == SQLITE_BUSY) {
                 return {ports::DatabaseValidationStatus::Failed,
-                        "O banco esta em uso por outro programa", exception.diagnostic()};
+                        "O banco est\xC3\xA1 em uso por outro programa", exception.diagnostic()};
             }
             if (primaryCode == SQLITE_CORRUPT) {
                 return {ports::DatabaseValidationStatus::Invalid, kDamagedDatabase,
@@ -180,11 +188,12 @@ namespace ssa::infra::sqlite {
             if (primaryCode == SQLITE_IOERR || primaryCode == SQLITE_CANTOPEN ||
                 primaryCode == SQLITE_PERM) {
                 return {ports::DatabaseValidationStatus::Failed,
-                        "Falha de leitura do arquivo do banco (disco ou permissao)",
+                        "Falha de leitura do arquivo do banco (disco ou permiss\xC3\xA3o)",
                         exception.diagnostic()};
             }
             return {ports::DatabaseValidationStatus::Invalid,
-                    "O arquivo nao e um banco SQLite valido", exception.diagnostic()};
+                    "O arquivo n\xC3\xA3o \xC3\xA9 um banco SQLite v\xC3\xA1lido",
+                    exception.diagnostic()};
         } catch (const std::exception& exception) {
             return {ports::DatabaseValidationStatus::Failed, "Falha ao validar o banco selecionado",
                     exception.what()};

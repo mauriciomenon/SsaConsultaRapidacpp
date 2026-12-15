@@ -35,7 +35,8 @@ Window {
             spacing: Theme.gap
 
             Label {
-                text: "Últimos " + root.viewModel.logs.count + " eventos (limite: 30)"
+                objectName: "logHistoryCountLabel"
+                text: root.viewModel.logs.count === 1 ? "Último evento (limite: 30)" : "Últimos " + root.viewModel.logs.count + " eventos (limite: 30)"
                 color: Theme.text
                 font.bold: true
             }

@@ -32,7 +32,7 @@ namespace ssa::infra::sqlite {
         enum class BaselineState { Fresh, Ready, RepairCurrent };
 
         struct Baseline final {
-            BaselineState state;
+            BaselineState state{};
             // Set when the points were scanned in full and the history is Ready: stored, it lets
             // the next start skip that scan while the points stay the same.
             std::string checkedPoints;
@@ -51,7 +51,7 @@ namespace ssa::infra::sqlite {
                 "'activity_analytics_point', 'activity_analytics_check')",
                 busyCancellationObserved);
             if (!tables.step()) {
-                throw ports::OperationError("Falha ao inicializar analises",
+                throw ports::OperationError("Falha ao inicializar an\xC3\xA1lises",
                                             "analytics table inventory returned no row");
             }
             const bool hasMeta = tables.columnInt64(0) == 1;
@@ -65,7 +65,7 @@ namespace ssa::infra::sqlite {
             }
             if (!hasMeta || !hasSnapshot || (tableCount != 2 && tableCount != 3)) {
                 throw ports::OperationError(
-                    "Falha ao inicializar analises",
+                    "Falha ao inicializar an\xC3\xA1lises",
                     "activity analytics schema is partial and cannot be repaired safely");
             }
 
@@ -102,7 +102,7 @@ namespace ssa::infra::sqlite {
                 const int week = static_cast<int>(weeks.columnInt64(0));
                 if (sqlite3_column_type(weeks.handle(), 0) != SQLITE_INTEGER) {
                     throw ports::OperationError(
-                        "Falha ao inicializar analises",
+                        "Falha ao inicializar an\xC3\xA1lises",
                         "activity analytics snapshot ISO week is not stored as INTEGER");
                 }
                 if (weekCount == 0) {
@@ -127,14 +127,14 @@ namespace ssa::infra::sqlite {
                 }
                 if (week != observedIsoYearWeek) {
                     throw ports::OperationError(
-                        "Falha ao inicializar analises",
+                        "Falha ao inicializar an\xC3\xA1lises",
                         "activity analytics historical snapshot is invalid for ISO week " +
                             std::to_string(week));
                 }
                 currentInvalid = true;
             }
             if (weekCount == 0) {
-                throw ports::OperationError("Falha ao inicializar analises",
+                throw ports::OperationError("Falha ao inicializar an\xC3\xA1lises",
                                             "activity analytics snapshot history is empty");
             }
 
@@ -163,7 +163,7 @@ namespace ssa::infra::sqlite {
             if (!hasPoint) {
                 if (weekCount != 1 || firstWeek != observedIsoYearWeek) {
                     throw ports::OperationError(
-                        "Falha ao inicializar analises",
+                        "Falha ao inicializar an\xC3\xA1lises",
                         "activity analytics point table is missing for historical snapshots");
                 }
                 return {BaselineState::RepairCurrent, {}};
@@ -190,7 +190,7 @@ namespace ssa::infra::sqlite {
                 db, "SELECT COUNT(*), IFNULL(MAX(id), 0) FROM activity_analytics_point",
                 busyCancellationObserved);
             if (!points.step()) {
-                throw ports::OperationError("Falha ao inicializar analises",
+                throw ports::OperationError("Falha ao inicializar an\xC3\xA1lises",
                                             "analytics point count returned no row");
             }
             const std::string signature = latestSourceRevision + '|' +
@@ -238,7 +238,7 @@ namespace ssa::infra::sqlite {
             invalidPoint.bindInt64OneBased(3, observedIsoYearWeek);
             if (invalidPoint.step()) {
                 throw ports::OperationError(
-                    "Falha ao inicializar analises",
+                    "Falha ao inicializar an\xC3\xA1lises",
                     "activity analytics point content violates the projection contract");
             }
             SqliteStatement duplicatePoint(
@@ -253,13 +253,13 @@ namespace ssa::infra::sqlite {
             duplicatePoint.bindInt64OneBased(2, currentRepairable ? 1 : 0);
             duplicatePoint.bindInt64OneBased(3, observedIsoYearWeek);
             if (duplicatePoint.step()) {
-                throw ports::OperationError("Falha ao inicializar analises",
+                throw ports::OperationError("Falha ao inicializar an\xC3\xA1lises",
                                             "activity analytics point groups contain duplicates");
             }
             if (currentInvalid) {
                 if (!currentRepairable) {
                     throw ports::OperationError(
-                        "Falha ao inicializar analises",
+                        "Falha ao inicializar an\xC3\xA1lises",
                         "activity analytics repair target is not the latest snapshot");
                 }
                 return {BaselineState::RepairCurrent, {}};
@@ -267,7 +267,7 @@ namespace ssa::infra::sqlite {
             if (!validMeta) {
                 if (!metaRepairable) {
                     throw ports::OperationError(
-                        "Falha ao inicializar analises",
+                        "Falha ao inicializar an\xC3\xA1lises",
                         "activity analytics metadata is invalid for historical snapshots");
                 }
                 return {BaselineState::RepairCurrent, {}};
@@ -309,7 +309,7 @@ namespace ssa::infra::sqlite {
             if (writeLock->error() == QLockFile::LockFailedError) {
                 return inUse(writeLock->diagnostic());
             }
-            throw ports::OperationError("Falha ao inicializar analises",
+            throw ports::OperationError("Falha ao inicializar an\xC3\xA1lises",
                                         std::string{writeLock->diagnostic()});
         }
         try {
@@ -331,7 +331,7 @@ namespace ssa::infra::sqlite {
         const SqliteDatabaseWriteLock writeLock(dbPath);
         if (!writeLock.acquired()) {
             throwIfCanceled(stopToken);
-            throw ports::OperationError("Falha ao inicializar analises",
+            throw ports::OperationError("Falha ao inicializar an\xC3\xA1lises",
                                         std::string{writeLock.diagnostic()});
         }
         return initializeLocked(dbPath, observedIsoYearWeek, std::move(observedDate), stopToken);

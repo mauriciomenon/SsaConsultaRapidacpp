@@ -899,15 +899,15 @@ namespace {
             QCOMPARE(
                 fields->data(fields->index(1, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Situacao"));
+                QString("Situa\xC3\xA7\xC3\xA3o"));
             QCOMPARE(
                 fields->data(fields->index(2, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Localizacao"));
+                QString("Localiza\xC3\xA7\xC3\xA3o"));
             QCOMPARE(
                 fields->data(fields->index(3, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Emissao"));
+                QString("Emiss\xC3\xA3o"));
             QCOMPARE(
                 fields->data(fields->index(4, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
@@ -923,11 +923,11 @@ namespace {
             QCOMPARE(
                 fields->data(fields->index(8, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Resp. Programacao"));
+                QString("Resp. Programa\xC3\xA7\xC3\xA3o"));
             QCOMPARE(
                 fields->data(fields->index(9, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Resp. Execucao"));
+                QString("Resp. Execu\xC3\xA7\xC3\xA3o"));
             for (int row = 0; row < fields->rowCount(); ++row) {
                 QVERIFY(fields
                             ->data(fields->index(row, 0),
@@ -958,8 +958,9 @@ namespace {
                                         "descricao_execucao", "anomalia", "data_planilha",
                                         "arquivo_origem"}));
             QCOMPARE(fields->labels(),
-                     QStringList({"No SSA", "Derivada da SSA", "Resp. Execucao",
-                                  "Descricao Execucao", "Anomalia", "Data Planilha", "Arquivo"}));
+                     QStringList({"No SSA", "Derivada da SSA", "Resp. Execu\xC3\xA7\xC3\xA3o",
+                                  "Descri\xC3\xA7\xC3\xA3o Execu\xC3\xA7\xC3\xA3o", "Anomalia",
+                                  "Data Planilha", "Arquivo"}));
             QSignalSpy labelsSpy(fields, &ssa::presentation::DetailsFieldsModel::labelsChanged);
             details.setRecord(ssa::domain::SsaRecord{{{"numero_ssa", "202500004"}}});
             QCOMPARE(labelsSpy.count(), 1);
@@ -2729,7 +2730,7 @@ namespace {
             const QStringList shownLabels{"No SSA", "Solicitante"};
             QCOMPARE(fields->keys(), shownRows);
             QCOMPARE(fields->labels(), shownLabels);
-            QVERIFY(!fields->allText().contains(QStringLiteral("Situacao")));
+            QVERIFY(!fields->allText().contains(QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o")));
             QCOMPARE(fields->fieldOrder(), order);
             QCOMPARE(hiddenChanged.count(), 1);
             QCOMPARE(labelsChanged.count(), 1);
@@ -2750,7 +2751,7 @@ namespace {
             const auto every = DetailsFieldsModel::allLabels();
             QCOMPARE(every.size(),
                      static_cast<qsizetype>(ssa::domain::ColumnCatalog::all().size()) - 1);
-            QVERIFY(every.contains(QStringLiteral("Resp. Programacao")));
+            QVERIFY(every.contains(QString::fromUtf8("Resp. Programa\xC3\xA7\xC3\xA3o")));
             QVERIFY(every.contains(QStringLiteral("Derivada da SSA")));
             QVERIFY(!every.contains(QStringLiteral("ID")));
         }

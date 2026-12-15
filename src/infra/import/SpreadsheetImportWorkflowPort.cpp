@@ -1322,7 +1322,7 @@ namespace ssa::infra::importing {
         if (progress.batchIndex == 1) {
             reportProgress(progress, ports::WorkflowProgressStage::Preparing,
                            ports::WorkflowProgressLevel::Information, progress.fileOffset, 0,
-                           "Preparando importacao");
+                           "Preparando importa\xC3\xA7\xC3\xA3o");
         }
         if (const auto validation = request.execution.validationError(); !validation.empty()) {
             return withSummary(
@@ -1360,7 +1360,7 @@ namespace ssa::infra::importing {
         if (progress.batchIndex == 1) {
             reportProgress(progress, ports::WorkflowProgressStage::Consolidating,
                            ports::WorkflowProgressLevel::Information, progress.fileOffset, 5,
-                           "Verificando consolidacao pendente");
+                           "Verificando consolida\xC3\xA7\xC3\xA3o pendente");
         }
         if (auto resumed = resumePendingConsolidation(stopToken, request.execution.sqliteBusyWait,
                                                       &staging, &selectedPendingSummaryIndices)) {
@@ -1523,7 +1523,7 @@ namespace ssa::infra::importing {
         }
         reportProgress(progress, ports::WorkflowProgressStage::Preparing,
                        ports::WorkflowProgressLevel::Information, 0, 3,
-                       "Verificando consolidacao pendente");
+                       "Verificando consolida\xC3\xA7\xC3\xA3o pendente");
         auto resumed = resumePendingConsolidation(stopToken, request.execution.sqliteBusyWait);
         if (resumed && (resumed->status == ports::WorkflowStatus::Canceled || !resumed->ok() ||
                         resumed->warning)) {
@@ -1602,7 +1602,7 @@ namespace ssa::infra::importing {
         try {
             reportProgress(progress, ports::WorkflowProgressStage::CopyingDatabase,
                            ports::WorkflowProgressLevel::Information, 0, 8,
-                           "Copiando banco para validacao");
+                           "Copiando banco para valida\xC3\xA7\xC3\xA3o");
             backupDatabaseSnapshot(
                 databasePath_, workingDatabase, stopToken, request.execution.sqliteBusyWait,
                 DatabaseSnapshotPhase::InitialCopy, synchronization_.snapshotLocked.get());
@@ -2147,11 +2147,11 @@ namespace ssa::infra::importing {
             }
             logWarnings(invalidFields, "campo(s) invalido(s)", invalidFields.size());
             // P88 B: shown on screen too, since the count is lost from the visible columns.
-            if (const auto warning =
-                    logWarnings(batch.invalidCountWarnings,
-                                "contagem(ns) invalida(s) gravada(s) vazia(s) (texto original "
-                                "em valores_originais)",
-                                batch.invalidCountWarnings.size());
+            if (const auto warning = logWarnings(
+                    batch.invalidCountWarnings,
+                    "contagem(ns) inv\xC3\xA1lida(s) gravada(s) vazia(s) (texto original "
+                    "em valores_originais)",
+                    batch.invalidCountWarnings.size());
                 !warning.empty() && progress != nullptr) {
                 reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
                                ports::WorkflowProgressLevel::Warning,
@@ -2425,8 +2425,9 @@ namespace ssa::infra::importing {
                 reportProgress(*progress, ports::WorkflowProgressStage::Committing,
                                ports::WorkflowProgressLevel::Information, currentFile,
                                progress->rescan ? 85 : -1,
-                               progress->rescan ? "Copia de validacao atualizada"
-                                                : "Transacao confirmada");
+                               progress->rescan
+                                   ? "C\xC3\xB3pia de valida\xC3\xA7\xC3\xA3o atualizada"
+                                   : "Transa\xC3\xA7\xC3\xA3o confirmada");
             }
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {

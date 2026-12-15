@@ -949,6 +949,32 @@ namespace {
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTransitionsTab")) !=
                     nullptr);
             QCOMPARE(tabs->property("currentIndex").toInt(), 0);
+            // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): the field names start
+            // Theme.gap from the border of the information pane, as in the details panel.
+            auto* infoPane =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("detailsWindowInfoPane"));
+            QVERIFY(infoPane != nullptr);
+            const int gap = qmlEngine(infoPane)
+                                ->singletonInstance<QObject*>("SsaConsultaRapida", "Theme")
+                                ->property("gap")
+                                .toInt();
+            const auto fieldLabels = [infoPane] {
+                QList<QQuickItem*> found;
+                QList<QQuickItem*> pending{infoPane};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == QStringLiteral("detailsWindowFieldLabel") &&
+                        item->isVisible()) {
+                        found.append(item);
+                    }
+                    pending.append(item->childItems());
+                }
+                return found;
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(fieldLabels().size(), 2, 1000);
+            for (const auto* label : fieldLabels()) {
+                QCOMPARE(label->mapToItem(infoPane, QPointF{0, 0}).x(), qreal(gap));
+            }
             // Second review: the tabs belong to the SSA information, under the derivadas
             // diagram (its pane is at least 210 px tall), not above it.
             QVERIFY(tabs->mapToScene(QPointF{0, 0}).y() >= 210);
@@ -1276,7 +1302,7 @@ namespace {
             viewModel.browse()->details()->setRecord(record);
             QTRY_COMPARE_WITH_TIMEOUT(panelFields->rowCount(), 5, 1000);
             QVERIFY(!panelFields->keys().contains(QStringLiteral("situacao")));
-            QVERIFY(!panelFields->allText().contains(QStringLiteral("Situacao")));
+            QVERIFY(!panelFields->allText().contains(QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o")));
 
             // The five labels on screen ("Derivada da SSA" and "Resp. Programacao" wrapped at this
             // width under the 40% cap): the faulty ones, or how many were seen when not five.
@@ -1839,7 +1865,8 @@ namespace {
                 const auto* box =
                     findVisualChild(*lineAt(0), QStringLiteral("columnFilterLineBox"));
                 QVERIFY(label != nullptr && box != nullptr);
-                QCOMPARE(label->property("text").toString(), QStringLiteral("Situacao"));
+                QCOMPARE(label->property("text").toString(),
+                         QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o"));
                 qInfo() << "first name width" << label->width() << "text width"
                         << label->property("contentWidth") << "names"
                         << grid->property("labelWidth");
@@ -3177,6 +3204,31 @@ namespace {
                 captureDialogScreenshot(*mainWindow, QStringLiteral("force-shutdown.png"));
             QVERIFY2(forceShutdownScreenshotError.isEmpty(),
                      qPrintable(forceShutdownScreenshotError));
+            // Owner rule 3 (2026-12-01): the footer buttons keep Theme.spacingLg from the right
+            // and bottom edges of the dialog; before 2026-12-15 they touched them.
+            const auto* footerRow = forceShutdownDialog->findChild<QQuickItem*>(
+                QStringLiteral("forceShutdownFooterRow"));
+            const auto* dialogFrame =
+                forceShutdownDialog->property("background").value<QQuickItem*>();
+            QVERIFY(footerRow != nullptr && dialogFrame != nullptr);
+            const qreal room = qmlEngine(footerRow)
+                                   ->singletonInstance<QObject*>("SsaConsultaRapida", "Theme")
+                                   ->property("spacingLg")
+                                   .toReal();
+            QCOMPARE(footerRow->childItems().size(), 2);
+            for (const auto* button : footerRow->childItems()) {
+                const auto box = button->mapRectToItem(
+                    dialogFrame, QRectF{0, 0, button->width(), button->height()});
+                QVERIFY2(box.right() <= dialogFrame->width() - room + 0.5 &&
+                             box.bottom() <= dialogFrame->height() - room + 0.5,
+                         qPrintable(QStringLiteral("button %1,%2 %3x%4 in %5x%6")
+                                        .arg(box.x())
+                                        .arg(box.y())
+                                        .arg(box.width())
+                                        .arg(box.height())
+                                        .arg(dialogFrame->width())
+                                        .arg(dialogFrame->height())));
+            }
             QVERIFY(QMetaObject::invokeMethod(forceShutdownDialog, "close"));
             importPort->holdRescans(false);
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.actions()->workflows()->running(), 2000);

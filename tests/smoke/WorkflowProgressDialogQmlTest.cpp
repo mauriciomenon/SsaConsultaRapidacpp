@@ -539,7 +539,7 @@ ApplicationWindow {
             const QStringList columnNames{
                 QStringLiteral("Status"),      QStringLiteral("Arquivo"),
                 QStringLiteral("Novas"),       QStringLiteral("Atualizadas"),
-                QStringLiteral("Verificadas"), QStringLiteral("Sem alteracao")};
+                QStringLiteral("Verificadas"), QString::fromUtf8("Sem altera\xC3\xA7\xC3\xA3o")};
             const auto texts = visibleTexts(harness.window);
             for (const auto& name : columnNames) {
                 QVERIFY2(texts.contains(name), qPrintable(texts.join(QLatin1Char('\n'))));

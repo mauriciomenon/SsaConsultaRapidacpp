@@ -15,6 +15,25 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Lista do botao "Campos" do painel de filtros: 3 colunas na aba "Por coluna" e 2 na "Avancados",
   com no maximo metade da altura da janela (rola quando nao cabe); antes era uma coluna so que subia
   ate o topo da janela. Os nomes da lista "Por coluna" tambem passam a ser os completos.
+- Os nomes das colunas ganham acento e cedilha na tela (tabela, detalhes, filtros e listas de
+  campos), por exemplo Situacao, Descricao SSA, Tempo Disponivel e Ate. A coluna
+  `num_reprobaciones` passa a se chamar Reprovacoes, com acento, em vez de "Reprobaciones"; o banco
+  e a planilha do SAM nao mudam. O cabecalho do CSV exportado leva os mesmos nomes. A janela
+  "Sobre" mostra Versao, Padrao C++ e nao com acento.
+- Lista de colunas: a busca acha o nome digitado com ou sem acento ("descricao ssa" acha a coluna).
+- Mensagens de tela com acento: configuracao de dados, validacao e troca de banco, progresso da
+  importacao, derivadas, analises, cartoes de etapa (Emissao, Programacao, Execucao), termos da busca
+  (contem, comeca com, nao padrao) e a janela de progresso da importacao. As descricoes das
+  situacoes (AAD a STE) e as familias dos relatorios do SAM continuam sem acento: sao comparadas com
+  o texto do SAM.
+- Lista de campos dos detalhes: 8 px entre a borda e os nomes, no painel e na janela de detalhes
+  (antes 5 e 10 px).
+- Linha do paginador e dos atalhos de situacao: no tamanho minimo da janela (1180 px) a linha
+  inteira fica um passo menor e mostra todos os atalhos; nas larguras maiores nada muda.
+- Filtros avancados: barra de rolagem vertical visivel quando ha linhas abaixo da borda.
+- Historico de log: "Ultimo evento" quando ha um so evento, em vez de "Ultimos 1 eventos".
+- Dialogo "Encerramento forcado" e assistente de configuracao de dados: os botoes do rodape nao
+  encostam mais na borda.
 
 ## 0.9.111 - 2026-12-14 (tag `v0.9.111`; notas em `docs/release-notes-v0.9.111.md`)
 

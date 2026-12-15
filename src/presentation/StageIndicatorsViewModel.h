@@ -43,9 +43,9 @@ namespace ssa::presentation {
 
         [[nodiscard]] QVariantList indicators() const;
         [[nodiscard]] bool loading() const;
-        [[nodiscard]] QString error() const;
+        [[nodiscard]] const QString& error() const;
         [[nodiscard]] bool shown() const;
-        void setShown(bool shown);
+        void setShown(bool isShown);
 
         // Counts the search in front again (after an import the same filters count other rows).
         Q_INVOKABLE void refresh();

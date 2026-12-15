@@ -85,11 +85,11 @@ TEST_CASE("database validator rejects missing and non-regular paths") {
 
     const auto missing = validator.validate(temporary.path() / "missing.db");
     REQUIRE(missing.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(missing.message == "O arquivo de banco nao existe");
+    REQUIRE(missing.message == "O arquivo de banco n\xC3\xA3o existe");
 
     const auto directory = validator.validate(temporary.path());
     REQUIRE(directory.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(directory.message == "O caminho selecionado nao e um arquivo regular");
+    REQUIRE(directory.message == "O caminho selecionado n\xC3\xA3o \xC3\xA9 um arquivo regular");
 }
 
 TEST_CASE("database validator rejects invalid SQLite and missing table") {
@@ -103,13 +103,13 @@ TEST_CASE("database validator rejects invalid SQLite and missing table") {
 
     const auto invalid = validator.validate(invalidPath);
     REQUIRE(invalid.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(invalid.message == "O arquivo nao e um banco SQLite valido");
+    REQUIRE(invalid.message == "O arquivo n\xC3\xA3o \xC3\xA9 um banco SQLite v\xC3\xA1lido");
 
     const auto missingTablePath = temporary.path() / "missing_table.db";
     executeSql(missingTablePath, "CREATE TABLE another_table (id INTEGER)");
     const auto missingTable = validator.validate(missingTablePath);
     REQUIRE(missingTable.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(missingTable.message == "O banco nao contem a tabela ssa_table");
+    REQUIRE(missingTable.message == "O banco n\xC3\xA3o cont\xC3\xA9m a tabela ssa_table");
 }
 
 TEST_CASE("database validator rejects incompatible and empty ssa_table") {
@@ -120,13 +120,13 @@ TEST_CASE("database validator rejects incompatible and empty ssa_table") {
     executeSql(incompatiblePath, "CREATE TABLE ssa_table (id INTEGER PRIMARY KEY)");
     const auto incompatible = validator.validate(incompatiblePath);
     REQUIRE(incompatible.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(incompatible.message == "Schema incompativel: coluna ausente numero_ssa");
+    REQUIRE(incompatible.message == "Schema incompat\xC3\xADvel: coluna ausente numero_ssa");
 
     const auto emptyPath = temporary.path() / "empty.db";
     executeSql(emptyPath, compatibleSchema());
     const auto empty = validator.validate(emptyPath);
     REQUIRE(empty.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(empty.message == "A tabela ssa_table nao contem registros");
+    REQUIRE(empty.message == "A tabela ssa_table n\xC3\xA3o cont\xC3\xA9m registros");
 }
 
 TEST_CASE("database validator accepts legacy and current populated databases read-only") {
@@ -163,7 +163,8 @@ TEST_CASE("database validator rejects a populated future schema") {
     const auto result = validator.validate(databasePath);
 
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(result.message == "Schema incompativel: versao 2 nao suportada (aceitas 0 e 1)");
+    REQUIRE(result.message ==
+            "Schema incompat\xC3\xADvel: vers\xC3\xA3o 2 n\xC3\xA3o suportada (aceitas 0 e 1)");
 }
 
 TEST_CASE("P96 database validator reports a database damaged inside a valid header") {
@@ -187,7 +188,8 @@ TEST_CASE("P96 database validator reports a database damaged inside a valid head
 
     INFO(result.diagnostic);
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(result.message == "O banco esta danificado (a verificacao de integridade falhou)");
+    REQUIRE(result.message ==
+            "O banco est\xC3\xA1 danificado (a verifica\xC3\xA7\xC3\xA3o de integridade falhou)");
     REQUIRE_FALSE(result.diagnostic.empty());
 }
 
@@ -212,6 +214,6 @@ TEST_CASE("database validator reports a database locked by another program as in
     INFO(result.diagnostic);
     // The file is a good database; saying it is not SQLite would send the user to the wrong fix.
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Failed);
-    REQUIRE(result.message == "O banco esta em uso por outro programa");
+    REQUIRE(result.message == "O banco est\xC3\xA1 em uso por outro programa");
     REQUIRE_FALSE(result.diagnostic.empty());
 }

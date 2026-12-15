@@ -14,22 +14,25 @@ namespace ssa::presentation {
             const char* label = "";
             switch (term.mode) {
             case domain::MatchMode::Contains:
-                label = term.negated ? "exclui" : "contem";
+                label = term.negated ? "exclui" : "cont\xC3\xA9m";
                 break;
             case domain::MatchMode::StartsWith:
-                label = term.negated ? "nao comeca com" : "comeca com";
+                label = term.negated ? "n\xC3\xA3o come\xC3\xA7"
+                                       "a com"
+                                     : "come\xC3\xA7"
+                                       "a com";
                 break;
             case domain::MatchMode::EndsWith:
-                label = term.negated ? "nao termina com" : "termina com";
+                label = term.negated ? "n\xC3\xA3o termina com" : "termina com";
                 break;
             case domain::MatchMode::Equals:
                 label = term.negated ? "diferente de" : "igual a";
                 break;
             case domain::MatchMode::SafePattern:
-                label = term.negated ? "nao padrao" : "padrao";
+                label = term.negated ? "n\xC3\xA3o padr\xC3\xA3o" : "padr\xC3\xA3o";
                 break;
             }
-            return QString::fromLatin1(label) + u' ' + QString::fromStdString(term.text);
+            return QString::fromUtf8(label) + u' ' + QString::fromStdString(term.text);
         }
 
     } // namespace
@@ -40,7 +43,7 @@ namespace ssa::presentation {
         connect(&typingApply_, &QTimer::timeout, this, &SearchViewModel::apply);
     }
 
-    QString SearchViewModel::text() const {
+    const QString& SearchViewModel::text() const {
         return text_;
     }
 

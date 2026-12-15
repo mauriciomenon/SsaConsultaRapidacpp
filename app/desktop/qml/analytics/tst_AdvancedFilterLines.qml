@@ -89,9 +89,16 @@ Item {
 
     QtObject {
         id: advancedModel
+        property var text: []
         property var macro: macroModel
         property var derivation: derivationModel
         property var week: weekModel
+    }
+
+    Component {
+        id: panelComponent
+
+        Components.AdvancedFilterPanel {}
     }
 
     Components.AdvancedTextFilterCard {
@@ -551,6 +558,47 @@ Item {
         function test_the_cards_have_no_inner_padding() {
             for (const card of [textCard, reprogrammingCard, derivationCard, emissionCard, executionCard])
                 compare(card.padding, 0, card.key);
+        }
+
+        // Owner 2026-12-15 (questionnaire item 5): in Avancados the vertical scroll bar is visible
+        // when rows extend past the bottom edge and hidden when all rows fit.
+        function test_advanced_filter_panel_shows_scroll_bar_only_when_rows_overflow() {
+            const rows = [["setor_emissor", "Setor emissor", "Setor Emis."], ["setor_executor", "Setor executor", "Setor Exec."], ["situacao", "Situacao", "Situacao"], ["solicitante", "Solicitante", "Solicitante"], ["responsavel_programacao", "Responsavel programacao", "Resp. Plan."], ["responsavel_execucao", "Responsavel execucao", "Resp. Exec."]].map(([key, label, labelShort]) => ({
+                        "key": key,
+                        "label": label,
+                        "labelShort": labelShort,
+                        "textFilter": "",
+                        "includeValues": [],
+                        "excludeValues": [],
+                        "operatorIndex": 0,
+                        "operatorLabel": "="
+                    }));
+            rows.operatorModes = textCard.operatorModes;
+            advancedModel.text = rows;
+            const panel = createTemporaryObject(panelComponent, scene, {
+                "width": 520,
+                "height": 120,
+                "filterViewModel": filterModel,
+                "advanced": advancedModel,
+                "hiddenCards": []
+            });
+            verify(panel !== null);
+            const scroll = findChild(panel, "advancedFilterScroll");
+            verify(scroll !== null);
+            const bar = scroll.ScrollBar.vertical;
+            verify(bar !== null);
+
+            tryVerify(() => scroll.contentHeight > scroll.availableHeight, 5000, "rows overflow the viewport");
+            tryCompare(bar, "policy", ScrollBar.AlwaysOn);
+            tryVerify(() => bar.visible, 5000, "vertical scroll bar visible on overflow");
+            verify(scroll.rightPadding >= bar.implicitWidth);
+
+            panel.height = Math.ceil(scroll.contentHeight) + 2 * Theme.filterPanelMargin + 40;
+            tryVerify(() => scroll.contentHeight <= scroll.availableHeight, 5000, "rows fit the viewport");
+            tryCompare(bar, "policy", ScrollBar.AlwaysOff);
+            tryVerify(() => !bar.visible, 5000, "vertical scroll bar hidden when rows fit");
+            compare(scroll.rightPadding, 0);
+            advancedModel.text = [];
         }
     }
 }

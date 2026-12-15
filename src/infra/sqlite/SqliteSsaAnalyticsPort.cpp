@@ -68,12 +68,13 @@ namespace ssa::infra::sqlite {
         };
 
         [[noreturn]] void throwInvalidAnalyticsData(std::string diagnostic) {
-            throw ports::OperationError("Falha ao ler analises", std::move(diagnostic));
+            throw ports::OperationError("Falha ao ler an\xC3\xA1lises", std::move(diagnostic));
         }
 
         [[noreturn]] void throwAnalyticsSettingsWriteError(std::string diagnostic) {
-            throw ports::OperationError("Falha ao salvar configuracao de analises",
-                                        std::move(diagnostic));
+            throw ports::OperationError(
+                "Falha ao salvar configura\xC3\xA7\xC3\xA3o de an\xC3\xA1lises",
+                std::move(diagnostic));
         }
 
         bool isEventMetric(const domain::AnalyticsMetric metric) {

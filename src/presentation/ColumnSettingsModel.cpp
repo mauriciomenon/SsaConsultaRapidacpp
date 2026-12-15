@@ -17,18 +17,24 @@ namespace ssa::presentation {
         using ports::kMaxColumnWidth;
         using ports::kMinColumnWidth;
 
-        [[nodiscard]] std::string toLower(const std::string_view text) {
-            return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()))
-                .toLower()
-                .toStdString();
+        // Lower case without accents: the labels carry them on screen (owner 2026-12-15, P174)
+        // and the column search finds a label typed with or without them.
+        [[nodiscard]] std::string searchText(const QString& text) {
+            auto folded = text.toLower().normalized(QString::NormalizationForm_D);
+            folded.removeIf([](const QChar c) { return c.category() == QChar::Mark_NonSpacing; });
+            return folded.toStdString();
+        }
+
+        [[nodiscard]] std::string searchText(const std::string_view text) {
+            return searchText(QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())));
         }
 
     } // namespace
 
     ColumnSettingsModel::ColumnSettingsModel(QObject* parent) : QAbstractListModel(parent) {
         for (const auto& column : SsaColumnDisplayCatalog{}.all()) {
-            columns_.push_back(ColumnItem{column.key, column.label, toLower(column.key),
-                                          toLower(column.label), column.defaultVisible,
+            columns_.push_back(ColumnItem{column.key, column.label, searchText(column.key),
+                                          searchText(column.label), column.defaultVisible,
                                           column.defaultVisible, column.defaultWidth,
                                           column.defaultWidth});
             if (column.defaultVisible) {
@@ -197,7 +203,7 @@ namespace ssa::presentation {
     }
 
     void ColumnSettingsModel::setFilterText(const QString& filterText) {
-        const auto normalized = filterText.toLower().toStdString();
+        const auto normalized = searchText(filterText);
         if (normalized == filterTextLower_) {
             return;
         }
