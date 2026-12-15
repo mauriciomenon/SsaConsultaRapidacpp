@@ -310,20 +310,24 @@ def find_removals(
     # a move stays in one language: a twin test of another stack with the same name is no move
     moved_in = {(language(new), name) for (_old, new), (before, after) in names.items() for name in after - before}
     # Asserts that leave with a moved test are paid by what the files receiving moved tests gained (2026-12-15, SSA
-    # PR #19 review: moving a test to another file counted as a loss in the file it left). Per language. Only a file
-    # that received a name another file lost pays: a brand-new test elsewhere does not (2026-12-15, mdb2sql review).
+    # PR #19 review: moving a test to another file counted as a loss in the file it left). Only the files that received
+    # the names THIS file lost pay: a brand-new test elsewhere does not (2026-12-15, mdb2sql review), nor what another
+    # move into another file gained (2026-12-15, agy/codex audit: one bucket per language mixed two moves).
     # shortcut: the count is per file, so a new test added to the same receiving file still pays; per-test asserts
     # if that ever hides a removal
     moved_out = {
         (language(old), name) for (old, _new), (before, after) in names.items() if old for name in before - after
     }
-    gained: dict[str | None, int] = {}
-    for (old, new), (before, after) in names.items():
-        if new and {(language(new), name) for name in after - before} & moved_out:
+    received = {
+        new: {(language(new), name) for name in after - before} for (_old, new), (before, after) in names.items() if new
+    }
+    gained: dict[str, int] = {}
+    for (old, new), _names in names.items():
+        if new and received[new] & moved_out:
             delta = assert_count(new, head_files.get(new, "")) - (
                 assert_count(old, base_files.get(old, "")) if old else 0
             )
-            gained[language(new)] = gained.get(language(new), 0) + max(0, delta)
+            gained[new] = max(0, delta)
     problems = []
     for old, new in pairs:
         if only is not None and only not in (old, new):
@@ -337,9 +341,11 @@ def find_removals(
             continue
         lost = assert_count(old, base_files.get(old, "")) - (assert_count(new, head_files.get(new, "")) if new else 0)
         if lost > 0 and removed and all((language(old), name) in moved_in for name in removed):
-            paid = min(lost, gained.get(language(old), 0))
-            gained[language(old)] = gained.get(language(old), 0) - paid
-            lost -= paid
+            gone = {(language(old), name) for name in removed}
+            for receiver in (path for path, got in received.items() if got & gone):
+                paid = min(lost, gained.get(receiver, 0))
+                gained[receiver] = gained.get(receiver, 0) - paid
+                lost -= paid
         if lost > 0 and not is_approved(old, approvals) and not is_approved(new or old, approvals):
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
@@ -360,8 +366,17 @@ def proposed_text(tool: str, tool_input: dict, current: str) -> str | None:
     return text
 
 
-def hook() -> int:
-    payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+def hook_edits_test_file(raw: bytes) -> bool:
+    """Whether a hook payload asks to edit a test file; False when the payload cannot be read."""
+    try:
+        tool_input = json.loads(raw.decode("utf-8")).get("tool_input") or {}
+        return is_test_file(Path(tool_input.get("file_path") or "").as_posix())
+    except (ValueError, AttributeError):
+        return False
+
+
+def hook(raw: bytes) -> int:
+    payload = json.loads(raw.decode("utf-8"))
     tool, tool_input = payload.get("tool_name", ""), payload.get("tool_input") or {}
     if tool not in HOOK_TOOLS or not tool_input.get("file_path"):
         return 0
@@ -500,6 +515,10 @@ def self_test() -> None:
     assert proposed_text("MultiEdit", {"edits": [edit]}, before) == after
     assert proposed_text("Edit", {**edit, "old_string": "missing"}, before) is None
     assert proposed_text("Write", {"content": "x"}, before) == "x"
+    # 2026-12-15: a broken guard blocks only the edit of a test file (absolute Windows paths too)
+    assert hook_edits_test_file(json.dumps({"tool_input": {"file_path": "C:\\r\\tests\\a.cpp"}}).encode())
+    assert not hook_edits_test_file(json.dumps({"tool_input": {"file_path": "C:\\r\\src\\a.cpp"}}).encode())
+    assert not hook_edits_test_file(b"not json") and not hook_edits_test_file(b"[]")
     crlf_edit = {**edit, "old_string": edit["old_string"].replace("\n", "\r\n")}
     assert proposed_text("Edit", crlf_edit, before) == after
     other_file = find_removals(
@@ -527,6 +546,20 @@ def self_test() -> None:
         "",
     )
     assert any("1 assert(s) a menos em tests/a.cpp" in p for p in paid_by_new), paid_by_new
+    # two moves in one language: what one receiving file gained beyond its moved test does not pay the other move
+    case_v = 'TEST_CASE("v") {\n    REQUIRE(1);\n    REQUIRE(2);\n}\n'
+    two_moves = find_removals(
+        {"tests/a.cpp": case_t, "tests/e.cpp": case_v},
+        {
+            "tests/a.cpp": "",
+            "tests/b.cpp": 'TEST_CASE("t") {\n    REQUIRE(1);\n    REQUIRE(3);\n}\n',
+            "tests/e.cpp": "",
+            "tests/f.cpp": 'TEST_CASE("v") {\n    REQUIRE(1);\n}\n',
+        },
+        [("tests/a.cpp", "tests/a.cpp"), ("", "tests/b.cpp"), ("tests/e.cpp", "tests/e.cpp"), ("", "tests/f.cpp")],
+        "",
+    )
+    assert two_moves == ["1 assert(s) a menos em tests/e.cpp"], two_moves
     # a lambda "};" inside a slot body does not end the slots section
     lambda_slots = (
         "class T : public QObject {\n  private slots:\n    void a() {\n        auto f = [] {\n"
@@ -559,11 +592,16 @@ def main() -> int:
         self_test()
         return 0
     if options.hook:
+        raw = sys.stdin.buffer.read()
         try:
-            return hook()
-        except Exception as exc:  # noqa: BLE001 - a broken guard must fail open, not block or nag every edit
-            sys.stderr.write(f"trava_remocao_testes --hook did not run: {type(exc).__name__}: {exc}\n")
-            return 0
+            return hook(raw)
+        except Exception as exc:  # noqa: BLE001 - reported below; it blocks only the edit of a test file
+            # Owner 2026-12-15 ("de acordo"): a guard that breaks blocks the edit of a test file, since it cannot
+            # tell whether a test goes away; any other edit goes on (was: every edit went on).
+            blocked = hook_edits_test_file(raw)
+            note = " - edicao de arquivo de teste bloqueada" if blocked else ""
+            sys.stderr.write(f"trava_remocao_testes --hook did not run: {type(exc).__name__}: {exc}{note}\n")
+            return HOOK_BLOCK_EXIT if blocked else 0
     head = None if options.staged else (options.head or "HEAD")
     pairs = changed_test_files(options.base, head)
     if not pairs:
