@@ -1,4 +1,4 @@
-# Pendencias depois da 0.9.99 (2026-11-15)
+# Pendencias depois da 0.9.99 (2026-11-15) - HISTORICO (nota 2026-12-15: registro; a fila atual e `RECOVERY_BACKLOG.md`, os concluidos `docs/backlog/concluidos.md`)
 
 Lista unica do que ficou fora do release 0.9.99. Fontes: `RECOVERY_BACKLOG.md` (tabela "Plano
 ativo"), `docs/plans/2026-11-04-control-list.md` (secoes B e D) e o handoff. Nenhuma fonte foi

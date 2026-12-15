@@ -15,7 +15,7 @@ Nota 2026-12-14 14h (o texto acima fica como registro): a ferramenta agora se ch
 (`scripts/checks/trava_remocao_testes.py`, job `trava-remocao-testes`, hook `trava-remocao-testes` do pre-commit; ordem
 do dono). Desde a mesma data so conta a linha de aprovacao que a propria mudanca acrescenta aqui: uma linha antiga nao
 libera uma remocao nova, entao cada remocao tem a sua linha. Ela tambem roda como hook do Claude e bloqueia a edicao que
-tira teste ou assert antes de acontecer.
+tira teste ou assert antes de acontecer. Desde 2026-12-15 um erro interno dela no hook tambem bloqueia a edicao de arquivo de teste (dono: "de acordo"); outro arquivo segue liberado.
 
 ## Remocoes aprovadas
 

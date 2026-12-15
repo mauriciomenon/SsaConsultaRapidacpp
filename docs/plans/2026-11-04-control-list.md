@@ -1,4 +1,4 @@
-# Lista de controle - PR #10 / MR !1 e proximo branch (2026-11-04)
+# Lista de controle - PR #10 / MR !1 e proximo branch (2026-11-04) - HISTORICO (nota 2026-12-15: registro; a fila atual e `RECOVERY_BACKLOG.md`, os concluidos `docs/backlog/concluidos.md`)
 
 Fonte unica do que foi verificado, do que ficou de fora e do que o dono pediu. Status:
 FEITO (commit + evidencia) | PARCIAL | ABERTO | DONO (decisao) | PROXIMO-BRANCH.

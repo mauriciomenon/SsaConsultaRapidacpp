@@ -201,26 +201,21 @@ Aplicar a TODO popup/dropdown do projeto:
 - Testes devem validar contrato real, nao apenas "nao trava".
 - Incluir novos testes em casos de omissao.
 - (Dono 2026-12-14) Os 7 testes lentos de tela (`help_about`, `advanced_popup`, `activity_analytics`,
-  `analytics_charts`, `activity_analytics_window`, `workflow_progress_dialog`, `frozen_search`) nao tem `TIMEOUT`
-  fixo: rodar a suite com `scripts\lazy_scripts\test-windows.ps1`, que mede energia (bateria), CPU e memoria e passa
-  `ctest --timeout`; sem ele vale `SSA_SLOW_TEST_TIMEOUT` (400 s, `CMakeLists.txt`). Nunca subir timeout como
-  correcao. Build, pacote e testes avisam quando a maquina esta na bateria (`scripts/lib/host_load.ps1`). O runner
-  tambem mede a velocidade real rodando antes um teste curto de referencia (`workflow_progress_dialog`, 5 s) e
-  multiplica o padrao pela razao; o CI do Windows usa o mesmo runner (no CI o `help_about` variou 255, 324 e mais de
-  400 s entre rodadas, e o teste curto 5,1, 6,2 e 8,4 s).
-  Nota 2026-12-14 (tarde; o texto acima fica como registro): o `--timeout` unico e o `SSA_SLOW_TEST_TIMEOUT` sairam.
-  Cada um dos 7 tem uma base em segundos por sistema (`SSA_SLOW_TESTS` e `SSA_SLOW_TEST_BASE_SECONDS` em
+  `analytics_charts`, `activity_analytics_window`, `workflow_progress_dialog`, `frozen_search`) nao tem timeout fixo
+  e nunca ganham timeout maior como correcao: rodar a suite com `scripts\lazy_scripts\test-windows.ps1`, que mede
+  energia (bateria), CPU, memoria e a velocidade real; o CI do Windows usa o mesmo runner. Build, pacote e testes
+  avisam quando a maquina esta na bateria (`scripts/lib/host_load.ps1`). Texto anterior (`--timeout` unico,
+  `SSA_SLOW_TEST_TIMEOUT`): `docs/development/rules-history.md`. Cada um dos 7 tem uma base em segundos por sistema (`SSA_SLOW_TESTS` e `SSA_SLOW_TEST_BASE_SECONDS` em
   `CMakeLists.txt`, com a regra da conta no comentario), e o ctest multiplica a base pela velocidade que o runner mediu
   (`SSA_TEST_SPEED_PERCENT`, aplicada por `cmake/SsaSlowTestTimeouts.cmake.in`, incluido por
   `tests/slow_gui_timeouts/CMakeLists.txt`). O runner roda o teste curto 2 vezes e usa a menor: fator = tempo / 5 s,
   entre 1 e 3; na bateria, no minimo 2,5. Sem o runner (CI de Linux e macOS, ctest direto) vale a base. O teste
   `ssa_slow_gui_timeouts_applied` falha se algum dos 7 ficar sem `TIMEOUT` (nome trocado ou include fora de ordem).
   Conferir o limite aplicado: `ctest --test-dir <build> --show-only=json-v1`, campo `TIMEOUT`.
-- (Dono 2026-12-14) Teste ou assert removido falha no CI (job `test-guard`, `scripts/checks/test_guard.py`) e no hook
-  `test-guard` do pre-commit, a menos que a ordem do dono esteja em `docs/development/approved-test-removals.md`.
-  Nota 2026-12-14 14h (texto acima fica como registro): o dono renomeou a ferramenta para `trava_remocao_testes`
-  (arquivo `scripts/checks/trava_remocao_testes.py`, job `trava-remocao-testes`, hook `trava-remocao-testes` do
-  pre-commit). Desde 2026-12-14 o pre-commit esta instalado neste clone (`.git/hooks/pre-commit`, chamado pelo hook
+- (Dono 2026-12-14) Teste ou assert removido falha no CI (job `trava-remocao-testes`,
+  `scripts/checks/trava_remocao_testes.py`) e no hook `trava-remocao-testes` do pre-commit, a menos que a ordem do dono
+  esteja em `docs/development/approved-test-removals.md` (nome antigo `test_guard`: `docs/development/rules-history.md`).
+  Desde 2026-12-14 o pre-commit esta instalado neste clone (`.git/hooks/pre-commit`, chamado pelo hook
   global de `core.hooksPath`); antes nenhum hook do `.pre-commit-config.yaml` rodava sozinho aqui. Nota 15h15: o
   cppcheck roda em todo commit (era manual) e o hook `jscpd` barra copia nova de codigo contra o HEAD
   (`--changed`, baseline em `.git/jscpd-baseline.json`); o cmake-format continua manual.
@@ -235,12 +230,8 @@ Aplicar a TODO popup/dropdown do projeto:
 - `cmake --preset dev`
 - `cmake --build --preset dev`
 - `ctest --preset dev --output-on-failure`
-- Windows (2026-11-11): o preset `dev` aponta para `build/Windows/native/dev`, mas os scripts compilam em
-  `build\windows\<arch>\<toolchain>\<kit>\dev`. Validar com
-  `ctest --test-dir build\windows\amd64\msvc\msvc2022_64\dev --output-on-failure --no-tests=error`.
-  Os presets de teste falham quando nao acham testes (`noTestsAction: error`): antes passavam vazios.
-  (Superado em 2026-11-12 pela entrada seguinte, pasta `build\w\...`; o texto fica como registro.)
-- Windows (2026-11-12, dono): pasta de build encurtada para `build\w\<arch>\<toolchain>\<kit curto>\<preset
+- Windows (2026-11-12, dono; a entrada de 2026-11-11 esta em `docs/development/rules-history.md`; os presets de
+  teste falham quando nao acham testes, `noTestsAction: error`): pasta de build encurtada para `build\w\<arch>\<toolchain>\<kit curto>\<preset
   curto>` (`msvc2022_64`/`msvc2022_arm64` -> `msvc22`, `mingw_64` -> `mingw`, `release` -> `rel`), porque o
   objeto qmlcache mais longo passava de CMAKE_OBJECT_PATH_MAX (250). Validar com
   `ctest --test-dir build\w\amd64\msvc\msvc22\dev --output-on-failure --no-tests=error`. As pastas
