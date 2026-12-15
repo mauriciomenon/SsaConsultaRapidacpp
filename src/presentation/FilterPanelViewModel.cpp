@@ -59,6 +59,8 @@ namespace ssa::presentation {
             reportPort = std::dynamic_pointer_cast<ports::IExecutadasReportPort>(browsePort_);
         }
         loadFilterCatalog();
+        // Child of this, but deleted first in the destructor: it keeps references to state_ and
+        // weekColumnKeys_ (PR #19 review, DeepSeek on DeepSource CXX-W2010).
         advanced_ = new FilterPanelAdvancedViewModel(state_.advanced(), state_, weekColumnKeys_,
                                                      std::move(reportPort), this);
         syncAdvancedQuickSector();
@@ -86,6 +88,11 @@ namespace ssa::presentation {
         configureDistinctValueRefresh();
         refreshActiveFilters();
         refreshQuickSectorOptions();
+    }
+
+    FilterPanelViewModel::~FilterPanelViewModel() {
+        delete advanced_;
+        advanced_ = nullptr;
     }
 
     void FilterPanelViewModel::loadFilterCatalog() {
@@ -230,7 +237,7 @@ namespace ssa::presentation {
         emit changed();
     }
 
-    QStringList FilterPanelViewModel::weekColumnKeys() const {
+    const QStringList& FilterPanelViewModel::weekColumnKeys() const {
         return weekColumnKeys_;
     }
 
@@ -250,11 +257,11 @@ namespace ssa::presentation {
         return &sector_;
     }
 
-    QStringList FilterPanelViewModel::activeFilters() const {
+    const QStringList& FilterPanelViewModel::activeFilters() const {
         return activeFilters_;
     }
 
-    QString FilterPanelViewModel::activeFilterSummary() const {
+    const QString& FilterPanelViewModel::activeFilterSummary() const {
         return activeFilterSummary_;
     }
 
