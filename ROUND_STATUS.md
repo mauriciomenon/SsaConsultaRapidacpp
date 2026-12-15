@@ -1,5 +1,19 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-15 19h45 (vale esta secao)
+
+- Publicado: GitLab = GitHub = `376aec60`. Portatil de `d17921f7` em
+  `Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.112-d17921f7999e-windows-amd64-msvc.exe` (SHA-256
+  FF3F6644...); nao aberto na copia do banco (o dono estava com o app aberto). Testes do pacote 594/594, mas a rodada
+  cruzou um standby (17h43-19h26): a prova valida e a suite dev 594/594 das 16h4x.
+- Controles enxutos (proposta do agy 7.1/7.2 e regra global do dono de 2026-12-15): backlog 410 KB -> 46 KB, ROUND_STATUS
+  282 KB -> 4 KB, handoff-atual 60 KB -> 2 KB; historico palavra por palavra em `docs/backlog/historico/` e
+  `docs/handoff/historico/`; `scripts/checks/backlog_check.py` no pre-commit e no CI.
+- P178 na camada platform (`ec6bc36a`); job `lint` no CI (clang-format 22.1.3 e shellcheck, `376aec60`); trava com
+  self-test que passa no Linux (`d17921f7`); hook do cppcheck pula arquivo que este host nao compila.
+- Proximo: abrir o portatil na copia do banco quando o dono liberar; P167 (2) testes sempre pulados; os 6 clones antigos
+  do P166 que o jscpd acusa contra o master.
+
 ## Branch `v0.9.112-dev` - 2026-12-15 16h45 (sessao seguinte; vale esta secao)
 
 - Dono 16h0x: "ignore build debian, foco somente windows nessa versao". Nenhum build ou teste Debian nesta rodada.

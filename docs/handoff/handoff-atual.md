@@ -4,6 +4,10 @@ Nota 2026-12-15: o titulo acima e de 2026-12-03 e fica como registro; o ramo atu
 ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVERY_BACKLOG.md` e o detalhe da rodada em
 `ROUND_STATUS.md`.
 
+## ESTADO 2026-12-15 19h45 (acrescentado; vale esta secao)
+- Publicado `376aec60` (GitLab = GitHub); portatil de `d17921f7` em `Downloads\Temp\binarios_recentes`. Estado, provas e
+  proximos passos: `ROUND_STATUS.md`, secao de 2026-12-15 19h45; fila: indice do `RECOVERY_BACKLOG.md`.
+
 ## ESTADO 2026-12-15 16h45 (acrescentado; vale esta secao)
 - Foco so no Windows nesta versao (dono 16h0x: "ignore build debian").
 - Hooks dos lotes 1-3 resolvidos (shellcheck, cppcheck, jscpd), P132 (f) instavel corrigido (trava no Windows) e testes
