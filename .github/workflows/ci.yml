@@ -156,6 +156,31 @@ jobs:
           if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
           python3 scripts/checks/trava_remocao_testes.py --base "$base" --head HEAD
 
+  # P167 (4), owner 2026-12-14 ("devem rodar no pre-check e serem chamados de forma automatica") and the agy audit of
+  # 2026-12-15: clang-format ran only in the macos job, which is cancelled when no machine is free, and shellcheck only
+  # in the pre-commit hook. Both run here on every PR, on all files, with clang-format 22.1.3 as on the owner's machine.
+  # jscpd stays in the pre-commit hook: against master it reports 6 old clones whose fingerprints changed (P166).
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: C++ format
+        run: |
+          set -euo pipefail
+          pipx install clang-format==22.1.3
+          clang-format --version
+          git ls-files -z 'src/*.cpp' 'src/*.h' 'app/*.cpp' 'app/*.h' 'tests/*.cpp' 'tests/*.h' 'tools/*.cpp' \
+            'tools/*.h' | xargs -0 clang-format --dry-run --Werror
+      - name: Shell scripts
+        run: |
+          set -euo pipefail
+          command -v shellcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0 shellcheck --exclude=SC1091
+
   # Owner 2026-12-15 (reorganization of the controls): RECOVERY_BACKLOG.md keeps only open items, every status starts
   # with ABERTO, PARCIAL, BLOQUEADO or EM ANDAMENTO, no table row is broken and the index at the top lists every open
   # item. The pre-commit hook backlog-check runs the same script.

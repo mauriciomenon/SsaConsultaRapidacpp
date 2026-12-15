@@ -8,6 +8,14 @@ set -euo pipefail
 
 builddir="$(bash scripts/dev-build-dir.sh)" || exit 1
 
+# 2026-12-15: a file this host does not build (tools/ssa_import_memory_probe.cpp is built only off Windows) is not in
+# the compile database, and cppcheck stopped the commit with "could not find any files matching the filter". Such a
+# file is skipped with a note, like a header no .cpp includes. Separators may be / or \\ (Windows JSON).
+in_build() {
+  local pattern="${1//./\\.}"
+  grep -qE "${pattern//\//[\\\\/]+}\"" "${builddir}/compile_commands.json"
+}
+
 filters=()
 for file in "$@"; do
   case "${file}" in
@@ -27,7 +35,13 @@ for file in "$@"; do
       echo "cppcheck: no .cpp includes ${file}; it is not analyzed" >&2
     fi
     ;;
-  *) filters+=(--file-filter="${file}") ;;
+  *)
+    if in_build "${file}"; then
+      filters+=(--file-filter="${file}")
+    else
+      echo "cppcheck: ${file} is not built on this host; it is not analyzed" >&2
+    fi
+    ;;
   esac
 done
 ((${#filters[@]})) || exit 0

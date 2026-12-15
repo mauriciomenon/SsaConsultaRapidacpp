@@ -59,8 +59,7 @@ package_is_exact_release_tag() {
   git -C "${repo_root}" diff --quiet -- &&
     git -C "${repo_root}" diff --cached --quiet -- &&
     [[ -z "$(git -C "${repo_root}" ls-files --others --exclude-standard)" ]] &&
-    git -C "${repo_root}" tag --points-at HEAD --list "v${version}" |
-      grep -Fxq "v${version}"
+    grep -Fxq "v${version}" <<<"$(git -C "${repo_root}" tag --points-at HEAD --list "v${version}")"
 }
 
 # The configured build has the SAM tabs when CMake found Qt WebEngine (CMakeLists.txt, P126).
