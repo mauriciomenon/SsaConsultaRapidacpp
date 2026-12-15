@@ -156,6 +156,22 @@ jobs:
           if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
           python3 scripts/checks/trava_remocao_testes.py --base "$base" --head HEAD
 
+  # Owner 2026-12-15 (reorganization of the controls): RECOVERY_BACKLOG.md keeps only open items, every status starts
+  # with ABERTO, PARCIAL, BLOQUEADO or EM ANDAMENTO, no table row is broken and the index at the top lists every open
+  # item. The pre-commit hook backlog-check runs the same script.
+  backlog-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Backlog controls
+        run: |
+          set -euo pipefail
+          python3 scripts/checks/backlog_check.py --self-test
+          python3 scripts/checks/backlog_check.py
+
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

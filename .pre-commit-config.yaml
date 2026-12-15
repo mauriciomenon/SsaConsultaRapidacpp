@@ -23,6 +23,15 @@ repos:
         pass_filenames: false
         always_run: true
 
+      # Owner 2026-12-15 (reorganization of the controls): open items only in RECOVERY_BACKLOG.md, with an index made
+      # from its table; finished ones in docs/backlog/concluidos.md. The CI job backlog-check runs the same check.
+      - id: backlog-check
+        name: backlog-check (open items, index and whole table rows)
+        entry: uv run --script scripts/checks/backlog_check.py
+        language: system
+        files: ^(RECOVERY_BACKLOG\.md|docs/backlog/concluidos\.md|scripts/checks/backlog_check\.py)$
+        pass_filenames: false
+
       - id: clang-format
         name: clang-format (C++)
         description: Format C/C++ sources; formatting changes block the commit.
