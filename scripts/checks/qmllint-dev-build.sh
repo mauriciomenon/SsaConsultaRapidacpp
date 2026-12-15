@@ -5,7 +5,10 @@ set -euo pipefail
 
 case "$(uname -s)" in
 MINGW* | MSYS* | CYGWIN*)
-  pwsh -NoProfile -File scripts/lazy_scripts/build-windows.ps1 -Preset dev -Target all_qmllint
+  # PowerShell 7 when installed, else the Windows PowerShell 5.1 every Windows has (PR #19 review, cubic).
+  shell=powershell.exe
+  if command -v pwsh >/dev/null 2>&1; then shell=pwsh; fi
+  "${shell}" -NoProfile -File scripts/lazy_scripts/build-windows.ps1 -Preset dev -Target all_qmllint
   ;;
 *)
   builddir="$(bash scripts/dev-build-dir.sh)" || exit 1

@@ -7,8 +7,8 @@
 Files: a path with a user name (C:\\Users\\<name>, /home/<name>, /Users/<name>, /mnt/<drive>/Users/<name>), an e-mail
 that is not a GitHub noreply or example address, or a default Windows machine name (DESKTOP-/LAPTOP- and 7 characters).
 Placeholders such as <user>, $USER, %USERNAME% or a one-letter name never match, nor the user part of a URL
-(https://someone@host); a line that carries the text "personal-data: example" holds fictional data on purpose (a test
-input) and is skipped. Identities: author and committer e-mails must be GitHub
+(https://someone@host); a line of a test file (under tests/, or named tst_*) that carries the text
+"personal-data: example" holds fictional data on purpose (a test input) and is skipped. Identities: author and committer e-mails must be GitHub
 noreply addresses of a person (no [bot]); GitHub's own noreply@github.com is accepted as committer (merges made on the
 web). Findings print masked, so the log does not spread the data again.
 Limits: --identity reads git config and environment (git var), not "git commit --author"; CI checks the commits
@@ -75,7 +75,8 @@ USER_PATHS = (
     re.compile(r"(?<![\w.\-])/(?:home|Users)/" + USER_NAME),  # also file:///home/name
 )
 EMAIL = re.compile(r"\b([A-Za-z0-9._%+-]+)@([A-Za-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b")
-URL_USER_BEFORE = re.compile(r"://[^\s/@]*$")  # the user part of a URL (after "://", up to "@") is not an e-mail
+# The user part of a URL (after "://", up to "@") is not an e-mail; "?" and "#" end it, so a query keeps its e-mails.
+URL_USER_BEFORE = re.compile(r"://[^\s/@?#]*$")
 MACHINE = re.compile(r"\b(?:DESKTOP|LAPTOP)-(?!X{7}\b)[A-Z0-9]{7}\b")  # DESKTOP-XXXXXXX is a placeholder
 
 
@@ -83,18 +84,24 @@ def mask(text: str) -> str:
     return text[:1] + "***"
 
 
-def allowed_email(local: str, domain: str) -> bool:
+def allowed_email(local: str, domain: str, ssh_remote: bool) -> bool:
     address = f"{local}@{domain}".lower()
     return (
         address.endswith(NOREPLY_SUFFIX)
         or address == GITHUB_WEB_COMMITTER
-        or local == "git"  # ssh remotes: git@github.com:owner/repo.git
+        or (local == "git" and ssh_remote)  # git@github.com:owner/repo.git, not a git@ mailbox
         or bool(EXAMPLE_DOMAINS.search(domain))
     )
 
 
-def line_findings(line: str) -> list[str]:
-    if EXAMPLE_MARKER in line:
+def is_test_file(name: str) -> bool:
+    path = name.replace("\\", "/")
+    return path.startswith("tests/") or "/tests/" in path or Path(path).name.startswith("tst_")
+
+
+def line_findings(line: str, marker_allowed: bool = False) -> list[str]:
+    # The marker counts only in test files, so it cannot hide real data in code or docs (PR #19 review, cubic).
+    if marker_allowed and EXAMPLE_MARKER in line:
         return []
     found = []
     for pattern in USER_PATHS:
@@ -104,7 +111,8 @@ def line_findings(line: str) -> list[str]:
                 found.append(f"path with user name {mask(name)}")
     for match in EMAIL.finditer(line):
         url_user = URL_USER_BEFORE.search(line[: match.start()]) is not None
-        if not url_user and not allowed_email(match.group(1), match.group(2)):
+        ssh_remote = line[match.end() : match.end() + 1] == ":"
+        if not url_user and not allowed_email(match.group(1), match.group(2), ssh_remote):
             found.append(f"e-mail {mask(match.group(1))}@{match.group(2)}")
     found.extend(f"machine name {mask(match.group(0))}" for match in MACHINE.finditer(line))
     return found
@@ -123,8 +131,11 @@ def text_findings(name: str, data: bytes) -> list[str]:
     text = decoded_text(data)
     if text is None:
         return []
+    marker_allowed = is_test_file(name)
     return [
-        f"{name}:{number}: {item}" for number, line in enumerate(text.splitlines(), 1) for item in line_findings(line)
+        f"{name}:{number}: {item}"
+        for number, line in enumerate(text.splitlines(), 1)
+        for item in line_findings(line, marker_allowed)
     ]
 
 
@@ -193,7 +204,6 @@ def self_test() -> None:
         "https://host.com/" + users + "/frank",
         "$env:USERPROFILE\\x",
         "C:/" + users + "/x/Downloads",
-        windows + "  // " + EXAMPLE_MARKER,
         "C:\\" + users + "\\YourName",
         "/" + "home/node/app",
         "DESKTOP-" + "XXXXXXX",
@@ -219,6 +229,12 @@ def self_test() -> None:
     assert identity_problem("author", GITHUB_WEB_COMMITTER)
     assert identity_problem("committer", GITHUB_WEB_COMMITTER) is None
     assert identity_problem("committer", "x@" + "gmail.com")
+    marked = (windows + "  // " + EXAMPLE_MARKER).encode()
+    assert text_findings("tests/unit/a.cpp", marked) == []
+    assert text_findings("app/qml/tst_a.qml", marked) == []
+    assert text_findings("src/a.cpp", marked)  # the marker does not hide data outside test files
+    assert line_findings("mail " + "git@" + "corp.com.br today")  # a git@ mailbox, not an ssh remote
+    assert line_findings("https://" + "host.corp?mail=" + "jane" + "@" + "corp.com")  # e-mail in a query
     assert text_findings("b.bin", b"\0" + windows.encode()) == []
     assert text_findings("u16.ps1", windows.encode("utf-16")) == ["u16.ps1:1: path with user name a***"]
     print("personal_data self-test: ok")

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # pre-commit hook "cppcheck": analyzes the changed production C/C++ files (the arguments) through the
-# compile_commands.json of this host's dev build; a header is analyzed through its .cpp. Fails when the build is missing.
+# compile_commands.json of this host's dev build; a header is analyzed through its .cpp, or through the first .cpp that
+# includes it. Fails when the build is missing.
 # A script file, not "bash -c": on Windows a PATH that lists the WSL bash.exe before Git's bash dropped the arguments
 # and the exit code of the "bash -c" script, and the hook passed without checking anything (P170, 2026-12-14).
 set -euo pipefail
@@ -14,6 +15,16 @@ for file in "$@"; do
     source="${file%.*}.cpp"
     if [[ -f "${source}" ]]; then
       filters+=(--file-filter="${source}")
+      continue
+    fi
+    # A header with no .cpp of its own is analyzed through the first .cpp that includes it (PR #19 review,
+    # cubic: header-only changes passed unchecked).
+    name="$(basename "${file}")"
+    mapfile -t includers < <(grep -rlE --include='*.cpp' "#include [\"<]([^\"<>]*/)?${name//./\\.}[\">]" src app || true)
+    if ((${#includers[@]})); then
+      filters+=(--file-filter="${includers[0]}")
+    else
+      echo "cppcheck: no .cpp includes ${file}; it is not analyzed" >&2
     fi
     ;;
   *) filters+=(--file-filter="${file}") ;;

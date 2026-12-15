@@ -298,7 +298,8 @@ jobs:
           $config.Run.Path = @(
             'tests/scripts/WindowsBuildCache.Tests.ps1', 'tests/scripts/WindowsBuildLayout.Tests.ps1',
             'tests/scripts/QtDetection.Tests.ps1',
-            'tests/scripts/MakeClean.Tests.ps1', 'tests/scripts/PublishRelease.Tests.ps1')
+            'tests/scripts/MakeClean.Tests.ps1', 'tests/scripts/PublishRelease.Tests.ps1',
+            'tests/scripts/HostLoad.Tests.ps1')
           # NativeHostGuard.Tests.ps1 stays local: it pins the owner's clone path (%USERPROFILE%\gitlab).
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
@@ -387,7 +388,9 @@ jobs:
             $exe = Join-Path $buildDir "$name.exe"
             if (-not (Test-Path -LiteralPath $exe)) { "{0}: no executable of that name (Catch2 case), see the ctest log" -f $name; continue }
             $log = Join-Path $buildDir "$name.diagnose.txt"
-            # Bounded above the largest ctest TIMEOUT (180 s): a hang must still leave time to print the partial log.
+            # 200 s per rerun. Written when the largest ctest TIMEOUT was 180 s; since 2026-12-14 the slow GUI tests have
+            # longer limits (base x measured speed, CMakeLists.txt), and a rerun of one of them is killed at 200 s and
+            # prints its partial log, which is what this step is for (PR #19 review, cubic).
             $process = Start-Process -FilePath $exe -ArgumentList @("-o", "$log,txt") -NoNewWindow -PassThru
             $null = $process.Handle
             if ($process.WaitForExit(200000)) {

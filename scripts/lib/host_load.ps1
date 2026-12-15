@@ -4,12 +4,21 @@
 # Dot-sourced by build-windows.ps1, package-windows.ps1 and lazy_scripts\test-windows.ps1.
 
 function Get-HostLoad {
-    # root/WMI BatteryStatus reports PowerOnline per battery; a desktop has none and is always on AC.
-    $battery = Get-CimInstance -Namespace root/WMI -ClassName BatteryStatus -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    $charge = Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
-    $cpu = (Get-CimInstance -ClassName Win32_Processor | Measure-Object -Property LoadPercentage -Average).Average
-    $os = Get-CimInstance -ClassName Win32_OperatingSystem
+    try {
+        # root/WMI BatteryStatus reports PowerOnline per battery; a desktop has none and is always on AC.
+        $battery = Get-CimInstance -Namespace root/WMI -ClassName BatteryStatus -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+        $charge = Get-CimInstance -ClassName Win32_Battery -ErrorAction SilentlyContinue | Select-Object -First 1
+        $cpu = (Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop |
+            Measure-Object -Property LoadPercentage -Average).Average
+        $os = Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop
+    }
+    catch {
+        # The state is only reported, so a host without CIM still builds and tests, with the reason on screen
+        # (PR #19 review, cubic: an unavailable WMI aborted the build before compiling).
+        Write-Warning "Estado da maquina indisponivel (CIM): $($_.Exception.Message)"
+        return [pscustomobject]@{ OnBattery = $false; ChargePercent = $null; CpuLoadPercent = $null; FreeMemoryPercent = $null }
+    }
     [pscustomobject]@{
         OnBattery         = $null -ne $battery -and -not $battery.PowerOnline
         ChargePercent     = if ($null -ne $charge) { [int]$charge.EstimatedChargeRemaining } else { $null }
@@ -45,9 +54,16 @@ function Get-ConfiguredTestCount {
     if (-not (Test-Path -LiteralPath (Join-Path $BuildDir 'DartConfiguration.tcl'))) {
         return 0
     }
-    $total = & ctest --test-dir $BuildDir -N 2>&1 | Select-String -Pattern 'Total Tests:\s*(\d+)' | Select-Object -First 1
-    if ($total) { return [int]$total.Matches[0].Groups[1].Value }
-    return 0
+    # A failed listing is an error, not "no tests": it ran the suite as test-free and passed (PR #19 review, cubic).
+    $listing = & ctest --test-dir $BuildDir -N 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        throw "ctest -N failed for $BuildDir (exit $LASTEXITCODE)."
+    }
+    $total = $listing | Select-String -Pattern 'Total Tests:\s*(\d+)' | Select-Object -First 1
+    if (-not $total) {
+        throw "ctest -N printed no 'Total Tests:' line for $BuildDir."
+    }
+    return [int]$total.Matches[0].Groups[1].Value
 }
 
 # Speed of this machine right now, measured, not guessed, as a percent for SSA_TEST_SPEED_PERCENT (100 = factor 1):
@@ -66,7 +82,7 @@ function Measure-HostSpeedPercent {
     $referenceSeconds = 5.0
     $probeRuns = 2
     $batteryFloor = 2.5
-    $ceiling = 3.0
+    $ceiling = 3.0 # cmake/SsaSlowTestTimeouts.cmake.in rejects a percent above 300: change both together
     $percentScale = 100
     # The probe itself runs at the ceiling, so a slow machine is measured instead of killed by its own base limit.
     $env:SSA_TEST_SPEED_PERCENT = "$([int]($ceiling * $percentScale))"
@@ -85,10 +101,25 @@ function Measure-HostSpeedPercent {
     finally {
         Remove-Item Env:SSA_TEST_SPEED_PERCENT
     }
-    $factor = [Math]::Max(1.0, $best / $referenceSeconds)
-    if ($Load.OnBattery) { $factor = [Math]::Max($factor, $batteryFloor) }
-    $factor = [Math]::Min($factor, $ceiling)
+    $percent = ConvertTo-HostSpeedPercent -BestSeconds $best -ReferenceSeconds $referenceSeconds `
+        -OnBattery ([bool]$Load.OnBattery) -BatteryFloor $batteryFloor -Ceiling $ceiling
     Write-Host ("Velocidade medida: {0} levou {1:N1} s no melhor de {2} (referencia {3:N1} s), fator {4:N2}" -f `
-        $referenceTest, $best, $probeRuns, $referenceSeconds, $factor)
-    return [int][Math]::Ceiling($factor * $percentScale)
+        $referenceTest, $best, $probeRuns, $referenceSeconds, ($percent / $percentScale))
+    return $percent
+}
+
+# The arithmetic of Measure-HostSpeedPercent, apart so tests/scripts/HostLoad.Tests.ps1 checks it (PR #19 review,
+# cubic): factor = best / reference, at least 1, at least the floor on battery, at most the ceiling; percent rounded up.
+function ConvertTo-HostSpeedPercent {
+    param(
+        [Parameter(Mandatory)] [double]$BestSeconds,
+        [Parameter(Mandatory)] [double]$ReferenceSeconds,
+        [Parameter(Mandatory)] [bool]$OnBattery,
+        [Parameter(Mandatory)] [double]$BatteryFloor,
+        [Parameter(Mandatory)] [double]$Ceiling
+    )
+    $factor = [Math]::Max(1.0, $BestSeconds / $ReferenceSeconds)
+    if ($OnBattery) { $factor = [Math]::Max($factor, $BatteryFloor) }
+    $factor = [Math]::Min($factor, $Ceiling)
+    return [int][Math]::Ceiling($factor * 100)
 }

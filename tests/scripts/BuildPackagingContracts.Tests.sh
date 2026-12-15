@@ -297,4 +297,19 @@ if [[ "${release_output}" == *"--release needs"* ]]; then
   exit 1
 fi
 
+# scripts/dev-build-dir.sh (used by the cppcheck and qmllint hooks): a repository with no build/ folder fails with
+# its message (P170: under pipefail it exited 1 with no message; PR #19 review asked for this test). The refusal of
+# a Windows clone seen from WSL needs a /mnt path and is checked by hand (P170 proofs).
+bare_repo="${test_root}/bare_repo"
+mkdir -p "${bare_repo}/scripts"
+cp "${repo_root}/scripts/dev-build-dir.sh" "${bare_repo}/scripts/"
+if build_dir_output="$(env -u WSL_DISTRO_NAME bash "${bare_repo}/scripts/dev-build-dir.sh" 2>&1)"; then
+  echo "dev-build-dir.sh found a build in a repository without build/: ${build_dir_output}" >&2
+  exit 1
+fi
+if [[ "${build_dir_output}" != *"no configured dev build for"* ]]; then
+  echo "dev-build-dir.sh failed without its message: ${build_dir_output}" >&2
+  exit 1
+fi
+
 echo "Build and packaging contract tests passed."

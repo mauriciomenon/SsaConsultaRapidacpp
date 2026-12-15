@@ -33,7 +33,7 @@ repos:
 
       - id: cmake-format
         name: cmake-format
-        description: Format CMake files; formatting changes block the commit.
+        description: Manual only (stages manual); formats CMake files in place when run.
         entry: cmake-format -i
         language: system
         files: (CMakeLists\.txt|.*\.cmake)$
@@ -77,8 +77,10 @@ repos:
         name: jscpd (no new copied code, 70 tokens)
         # 2026-12-14 22h: --fail-on-new-clones 0 (was --exit-code 1, which failed on any clone of a changed file,
         # also the old ones of HEAD); checked: an old clone passes, a new copy fails with "[NEW]".
+        # 2026-12-15 (PR #19 review, cubic): the whole app folder, so C++ under app/desktop and app/cli is checked too
+        # (was src app/desktop/qml); measured: 488 files, 2 s, no clone on the changed files.
         entry: jscpd --changed --baseline .git/jscpd-baseline.json --min-tokens 70 --fail-on-new-clones 0 --reporters console
-          --formats-exts javascript:qml src app/desktop/qml
+          --formats-exts javascript:qml src app
         language: system
         files: \.(cpp|h|hpp|cc|qml|js)$
         exclude: ^build/

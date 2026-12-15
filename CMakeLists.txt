@@ -790,7 +790,10 @@ if(SSA_BUILD_TESTS)
   # normalized up to 261 s). The 2 covers the speed change inside one run
   # (reference 6.7 s at the start and 12.45 s at the end of a local run). Linux
   # and macOS CI run them without the runner: about 3 times the measured
-  # (help_about 42 s and 29 s). Same order as SSA_SLOW_TESTS.
+  # (help_about 42 s and 29 s). Same order as SSA_SLOW_TESTS. Measured on the CI of
+  # PR #19 (2026-12-15, commit 4be6715e), in this order: Linux 30, 8, 5, 15, 5,
+  # 0.2 and 1 s; macOS 30, 8, 6, 21, 17, 0.6 and 3.5 s; every base is at least
+  # 2.8 times its run (macOS analytics_charts: 60 s for 20.8 s).
   set(SSA_SLOW_TESTS
       ssa_qml_help_about_tests
       ssa_qml_frozen_search_tests

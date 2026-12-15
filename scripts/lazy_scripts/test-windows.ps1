@@ -19,7 +19,7 @@ param(
 # Runs the tests of an existing build. Owner 2026-12-14: the seven slow GUI tests have no fixed TIMEOUT. When the
 # selection holds one of them, this script measures the speed of the machine (a short reference test run twice, a
 # floor on battery) and passes it to ctest in
-# SSA_TEST_SPEED_PERCENT; ctest multiplies each slow test base (CMakeLists.txt, SSA_SLOW_TEST_BASES) by it, through
+# SSA_TEST_SPEED_PERCENT; ctest multiplies each slow test base (CMakeLists.txt, SSA_SLOW_TEST_BASE_SECONDS) by it, through
 # cmake/SsaSlowTestTimeouts.cmake.in. Without this script the factor is 1 and the bases apply.
 
 $ErrorActionPreference = "Stop"
