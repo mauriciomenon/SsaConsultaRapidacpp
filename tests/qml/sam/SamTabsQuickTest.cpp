@@ -7,10 +7,13 @@
 #include "presentation/SamPageViewModel.h"
 #include "presentation/UiSettingsViewModel.h"
 
+#include <QByteArray>
+#include <QByteArrayView>
 #include <QDebug>
 #include <QDir>
 #include <QFile>
 #include <QHostAddress>
+#include <QList>
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QTcpServer>
@@ -24,32 +27,61 @@
 
 namespace {
 
+    // The local server of the tests. P132 (c): its password address answers HTTP 401 (Basic), so
+    // a test sees what a SAM password request does in a tab. P140 (c): any other address answers
+    // a page titled with the method and body of the request, so a test sees whether a form's
+    // POST data reached the new tab.
+    constexpr QByteArrayView kPasswordPath{"/protected"};
+    constexpr QByteArrayView kPasswordHead{
+        "HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Basic realm=\"SAM test\"\r\n"};
+    constexpr QByteArrayView kPageHead{"HTTP/1.1 200 OK\r\n"};
+    constexpr QByteArrayView kHeadersEnd{"\r\n\r\n"};
+    constexpr QByteArrayView kContentLength{"content-length:"};
+
+    // Answers once the whole request is in: the headers and a POST body may come in more than
+    // one packet, so the request stays in the socket until then.
+    void answer(QTcpSocket* socket) {
+        const QByteArray request = socket->peek(socket->bytesAvailable());
+        const qsizetype headersEnd = request.indexOf(kHeadersEnd);
+        if (headersEnd < 0) {
+            return;
+        }
+        qlonglong bodyLength = 0;
+        for (const QByteArray& line : request.first(headersEnd).split('\n')) {
+            const QByteArray lowered = line.toLower();
+            if (lowered.startsWith(kContentLength)) {
+                bodyLength = lowered.sliced(kContentLength.size()).trimmed().toLongLong();
+            }
+        }
+        const QByteArray body = request.sliced(headersEnd + kHeadersEnd.size());
+        if (body.size() < bodyLength) {
+            return;
+        }
+        socket->readAll();
+        const QList<QByteArray> requestLine = request.first(request.indexOf("\r\n")).split(' ');
+        const bool passwordPage = requestLine.value(1) == kPasswordPath;
+        const QByteArray title =
+            passwordPage ? QByteArray("Senha pedida") : requestLine.value(0) + ' ' + body;
+        const QByteArray page = "<html><head><title>" + title + "</title></head></html>";
+        socket->write(QByteArray(passwordPage ? kPasswordHead : kPageHead) +
+                      "Content-Type: text/html\r\nContent-Length: " +
+                      QByteArray::number(page.size()) + "\r\nConnection: close\r\n\r\n" + page);
+        socket->disconnectFromHost();
+    }
+
     class Setup final : public QObject {
         Q_OBJECT
 
       public slots:
-        // P132 (c): a local server that answers every request with HTTP 401 (Basic), so a test
-        // sees what a SAM password request does in a tab.
         void applicationAvailable() {
-            if (!authServer_.listen(QHostAddress::LocalHost)) {
-                qWarning() << "SAM tabs test: no local server for the password test";
+            if (!server_.listen(QHostAddress::LocalHost)) {
+                qWarning() << "SAM tabs test: no local server for the password and POST tests";
                 return;
             }
-            connect(&authServer_, &QTcpServer::newConnection, this, [this] {
-                QTcpSocket* socket = authServer_.nextPendingConnection();
+            connect(&server_, &QTcpServer::newConnection, this, [this] {
+                QTcpSocket* socket = server_.nextPendingConnection();
                 connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
-                // shortcut: answers on the first packet; a local GET fits in one.
-                connect(socket, &QTcpSocket::readyRead, socket, [socket] {
-                    socket->readAll();
-                    const QByteArray body =
-                        "<html><head><title>Senha pedida</title></head><body>401</body></html>";
-                    socket->write("HTTP/1.1 401 Unauthorized\r\n"
-                                  "WWW-Authenticate: Basic realm=\"SAM test\"\r\n"
-                                  "Content-Type: text/html\r\nContent-Length: " +
-                                  QByteArray::number(body.size()) +
-                                  "\r\nConnection: close\r\n\r\n" + body);
-                    socket->disconnectFromHost();
-                });
+                connect(socket, &QTcpSocket::readyRead, socket, [socket] { answer(socket); });
             });
         }
 
@@ -57,11 +89,14 @@ namespace {
             engine->rootContext()->setContextProperty(QStringLiteral("realSamPage"), &realSamPage_);
             engine->rootContext()->setContextProperty(QStringLiteral("realUiSettings"),
                                                       &realUiSettings_);
+            // Both addresses are empty when the server did not start; their tests check that.
+            const QString origin = QStringLiteral("http://127.0.0.1:%1").arg(server_.serverPort());
             engine->rootContext()->setContextProperty(
                 QStringLiteral("authPageUrl"),
-                authServer_.isListening()
-                    ? QStringLiteral("http://127.0.0.1:%1/protected").arg(authServer_.serverPort())
-                    : QString{});
+                server_.isListening() ? origin + QString::fromLatin1(kPasswordPath) : QString{});
+            engine->rootContext()->setContextProperty(
+                QStringLiteral("postPageUrl"),
+                server_.isListening() ? origin + QStringLiteral("/posted") : QString{});
             const QDir components{QStringLiteral(SSA_QML_COMPONENTS_DIR)};
             const QUrl theme =
                 QUrl::fromLocalFile(QDir{QStringLiteral(SSA_QML_DIR)}.filePath("Theme.qml"));
@@ -89,7 +124,7 @@ namespace {
         }
 
       private:
-        QTcpServer authServer_;
+        QTcpServer server_;
         ssa::presentation::SamPageViewModel realSamPage_{
             std::make_shared<const ssa::platform::SamSite>(
                 QUrl{QStringLiteral("https://sam.example/SAM_SMA/")}),

@@ -3,8 +3,10 @@
 // browser, "Consulta" shows the search, a saved page reaches the saved files list and the
 // downloads list, the zoom keys and the failure notices; owner 2026-12-07 (P153): the dark pages
 // follow the theme and one switch, and a globe opens a new tab; owner 2026-12-08 (items 17 and 19):
-// the switch and the zoom are the saved options of Preferencias. Each test runs alone too: init() opens
-// the home tab when none is open, and the runner removes the saved pages at the end.
+// the switch and the zoom are the saved options of Preferencias. P140 (c): a form posted into a new
+// window keeps its POST data, the page's own window.print saves a PDF, and a second window with the
+// SAM profile in use says so. Each test runs alone too: init() opens the home tab when none is open,
+// and the runner removes the saved pages at the end.
 import QtCore
 import QtQuick
 import QtTest
@@ -28,8 +30,9 @@ Item {
         function isSamPage(url) {
             // outside.html loads like any page, but stands for a page off the SAM site.
             const text = String(url);
-            // P132 (c): the runner's local 401 server stands for a SAM page that asks a password.
-            return text === "about:blank" || (text.startsWith("file:") && !text.endsWith("outside.html")) || (authPageUrl.length > 0 && text.startsWith(authPageUrl));
+            // P132 (c): the runner's local 401 server stands for a SAM page that asks a password;
+            // P140 (c): its POST page stands for a SAM page a form posts to.
+            return text === "about:blank" || (text.startsWith("file:") && !text.endsWith("outside.html")) || (authPageUrl.length > 0 && text.startsWith(authPageUrl)) || (postPageUrl.length > 0 && text.startsWith(postPageUrl));
         }
         function ssaUrl(number) {
             return "";
@@ -134,6 +137,18 @@ Item {
         // The real UiSettingsViewModel, from the runner: the saved page mode and zoom.
         ui: realUiSettings
         profileName: "sam_quick_test"
+    }
+
+    // P140 (c): a second window of this program, on the SAM profile the area above holds.
+    Component {
+        id: secondWindowArea
+
+        SamArea {
+            viewModel: samViewModel
+            commands: samCommands
+            ui: realUiSettings
+            profileName: area.profileName
+        }
     }
 
     TestCase {
@@ -561,6 +576,63 @@ Item {
             loadedPage(1, "Inicio teste");
             tryVerify(() => globe.mapToItem(bar, 0, 0).x >= lastTabEnd("samTabButton_1"), 20000, "globe after tab 1");
             tryCompare(bar, "currentIndex", 2, 20000);
+        }
+
+        // P140 (c), P132 (i): a form that posts into a new window opens a new SAM tab that keeps
+        // its POST data (the tab takes the request); a new load of the address would be a GET.
+        // The name must not end in "_data": Qt Quick Test takes such a function as a data table
+        // and never runs it.
+        function test_9l_a_form_posted_to_a_new_window_opens_a_tab_that_keeps_the_posted_fields() {
+            verify(postPageUrl.length > 0, "the runner has no local server for the POST test");
+            // The form sits on the runner's own page: a file: page may not reach the network
+            // (Qt WebEngine's localContentCanAccessRemoteUrls is off; measured: ERR_NETWORK_ACCESS_DENIED).
+            loadedPage(0, "Inicio teste").load(postPageUrl);
+            const home = loadedPage(0, "GET");
+            home.view.runJavaScript("(function () { const form = document.createElement('form'); form.method = 'post'; form.target = '_blank'; form.action = '" + postPageUrl + "'; const field = document.createElement('input'); field.type = 'hidden'; field.name = 'ssa'; field.value = '202600001'; form.appendChild(field); document.body.appendChild(form); form.submit(); })()");
+            tryCompare(area, "count", 2, 20000);
+            // The runner's page is titled with the method and body it got.
+            const posted = loadedPage(1, "POST ssa=202600001");
+            verify(String(posted.view.url).startsWith(postPageUrl), String(posted.view.url));
+            verify(!posted.failed, posted.statusText);
+        }
+
+        // P132 (i) (j): the page's own window.print() saves the PDF, lists it and ends its count of
+        // writes. A print button of the page calls it, and so does a Ctrl+P the page binds: the
+        // program binds no Ctrl+P, and Qt WebEngine asks to print only on window.print() (its PDF
+        // viewer, the other source, is off in the SAM tabs).
+        function test_9m_window_print_of_the_page_saves_a_pdf_and_lists_it() {
+            const home = loadedPage(0, "Inicio teste");
+            home.view.runJavaScript("window.print()");
+            tryVerify(() => home.pageNotice.startsWith("PDF salvo em "), 20000, "notice: " + home.pageNotice + " / " + home.errorText);
+            verify(!home.printing, "PDF still being written");
+            compare(samViewModel.startedTransfers, 1);
+            compare(samViewModel.activeTransfers, 0);
+            compare(area.downloads.length, 1);
+            const entry = area.downloads[0];
+            compare(entry.stateText, "PDF salvo");
+            verify(entry.path.endsWith("sam_quick_test.pdf"), entry.path);
+            compare(home.pageNotice, "PDF salvo em " + entry.path);
+            tryVerify(() => samViewModel.saved.indexOf("pdf " + entry.path) >= 0, 20000, String(samViewModel.saved));
+        }
+
+        // P140 (c), P132 (i): a second window of this program cannot use the SAM profile the first
+        // one holds: its tab loads no page and says so in the bar, also after a new tab tried the
+        // profile again, and the first window keeps its profile and page.
+        function test_9n_a_second_window_with_the_profile_in_use_says_so_in_its_tab() {
+            const home = loadedPage(0, "Inicio teste");
+            const second = createTemporaryObject(secondWindowArea, host);
+            verify(second !== null, "second SAM area");
+            compare(second.profile, null);
+            second.openTab(samViewModel.homeUrl, null);
+            compare(second.count, 1);
+            compare(second.profile, null);
+            const page = second.pageAt(0);
+            verify(page !== null, "tab of the second area");
+            compare(page.view, null);
+            verify(page.failed, page.statusText);
+            compare(page.statusText, "O SAM já está aberto em outra janela deste programa: feche-a e abra a aba de novo");
+            verify(area.profile !== null, "the first area keeps its profile");
+            verify(!home.failed, home.statusText);
         }
     }
 }
