@@ -71,7 +71,7 @@ repos:
           *) echo "cppcheck platform is unsupported for $(uname -s)" >&2; exit 1;;
           esac;
           cppcheck --project="$builddir/compile_commands.json"
-          "${filters[@]}" "${platform[@]}" -Demit= --enable=warning,style --inconclusive
+          "${filters[@]}" "${platform[@]}" -Demit= --library=qt --enable=warning,style --inconclusive
           --error-exitcode=1
           --suppress=missingIncludeSystem --suppress=useStlAlgorithm
           --suppress=functionStatic --suppress=constParameterReference
@@ -81,12 +81,16 @@ repos:
         exclude: ^build/|^build-dev/|^_deps/|^tests/
         pass_filenames: true
         # Owner 2026-12-14: runs on every commit (was manual), not from an agent's memory; about 3 s per file.
+        # 2026-12-14 22h: --library=qt, so Q_OBJECT classes parse (without it ColumnFilterViewModel.h:54 and
+        # AdvancedTextFilterViewModel.h:18 were false "not initialized" / "no constructor" findings).
 
       # Owner 2026-12-14: copied code is found by a tool on every commit. Reports only clones that are new against
       # HEAD and touch a changed file (the old copies are the first task of 0.9.113); the baseline lives in .git.
       - id: jscpd
         name: jscpd (no new copied code, 70 tokens)
-        entry: jscpd --changed --baseline .git/jscpd-baseline.json --min-tokens 70 --exit-code 1 --reporters console
+        # 2026-12-14 22h: --fail-on-new-clones 0 (was --exit-code 1, which failed on any clone of a changed file,
+        # also the old ones of HEAD); checked: an old clone passes, a new copy fails with "[NEW]".
+        entry: jscpd --changed --baseline .git/jscpd-baseline.json --min-tokens 70 --fail-on-new-clones 0 --reporters console
           --formats-exts javascript:qml src app/desktop/qml
         language: system
         files: \.(cpp|h|hpp|cc|qml|js)$
