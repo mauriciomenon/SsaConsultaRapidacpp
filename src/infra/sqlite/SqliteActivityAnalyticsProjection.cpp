@@ -4,6 +4,7 @@
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 
 #include "domain/ActivityAnalyticsTypes.h"
+#include "domain/Fnv1a.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
@@ -86,22 +87,9 @@ namespace ssa::infra::sqlite {
             return text.str();
         }
 
-        // FNV-1a; a length goes in as 8 bytes, most significant first. Fingerprints are stored,
-        // so the bytes fed here must never change.
-        struct Fnv1a final {
-            std::uint64_t hash{14695981039346656037ULL};
-
-            void byte(const unsigned char value) noexcept {
-                hash ^= value;
-                hash *= 1099511628211ULL;
-            }
-
-            void length(const std::uint64_t size) noexcept {
-                for (int shift = 56; shift >= 0; shift -= 8) {
-                    byte(static_cast<unsigned char>(size >> shift));
-                }
-            }
-        };
+        // FNV-1a (domain/Fnv1a.h). Fingerprints are stored, so the bytes fed here must never
+        // change.
+        using domain::Fnv1a;
 
         constexpr std::string_view kMetricSetSql =
             "('partial_attention', 'spg', 'apg', 'apl', 'pending', 'pending_deadline')";

@@ -4,9 +4,7 @@
 #include "domain/WhitespaceTrim.h"
 
 #include <algorithm>
-#include <array>
 #include <set>
-#include <string_view>
 
 namespace ssa::domain {
 

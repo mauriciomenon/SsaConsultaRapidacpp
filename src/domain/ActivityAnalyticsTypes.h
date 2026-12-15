@@ -213,6 +213,8 @@ namespace ssa::domain {
 
     [[nodiscard]] bool isValidIsoWeek(IsoWeek value) noexcept;
     // The week after value; past the last week of the year it is week 1 of the next year.
+    // value must be valid (isValidIsoWeek): every caller validates its start week first, and an
+    // invalid one gives an unrelated week ({2021, 0} gives {2021, 1}; PR #19 review, cubic).
     [[nodiscard]] IsoWeek nextIsoWeek(IsoWeek value);
     [[nodiscard]] std::optional<IsoWeek> isoWeekForDate(std::string_view isoDate) noexcept;
     [[nodiscard]] int toIsoYearWeek(IsoWeek value);

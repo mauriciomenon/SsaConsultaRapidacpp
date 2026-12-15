@@ -1,6 +1,7 @@
 // Implementation of SsaFieldRanks: rank text encoding, decoding with the stale check and row hash.
 #include "domain/SsaFieldRanks.h"
 
+#include "domain/Fnv1a.h"
 #include "domain/WhitespaceTrim.h"
 
 #include <algorithm>
@@ -144,11 +145,11 @@ namespace ssa::domain {
             }
         }
         const auto content = SsaImportPolicy::contentKey(business);
-        std::uint64_t hash = 14695981039346656037ULL;
+        Fnv1a fnv;
         for (const char character : content.json + '\n' + originals) {
-            hash ^= static_cast<unsigned char>(character);
-            hash *= 1099511628211ULL;
+            fnv.byte(static_cast<unsigned char>(character));
         }
+        std::uint64_t hash = fnv.hash;
         constexpr std::string_view kHex = "0123456789abcdef";
         std::string text(16, '0');
         for (int digit = 15; digit >= 0; --digit) {

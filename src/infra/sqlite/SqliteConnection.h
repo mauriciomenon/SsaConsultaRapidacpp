@@ -137,7 +137,9 @@ namespace ssa::infra::sqlite {
     // connection, a statement still open, and is a bug to report, not a database in use.
     [[nodiscard]] bool isDatabaseLocked(const ports::OperationError& error) noexcept;
 
-    // True when the database has a table with this name.
+    // True when the main database has a table with this name: it reads sqlite_master, so attached
+    // schemas are not searched and views do not match. Errors are those of SqliteStatement
+    // (prepare and step) with busyCancellationObserved (PR #19 review, cubic).
     [[nodiscard]] bool tableExists(sqlite3* db, const std::string& name,
                                    const std::atomic_bool* busyCancellationObserved = nullptr);
 

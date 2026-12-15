@@ -19,8 +19,13 @@ namespace ssa::infra::importing {
         if (!destination.empty()) {
             destination += "; ";
         }
-        destination.append(diagnostic.substr(
-            0, (std::min)(diagnostic.size(), kMaxDiagnosticBytes - destination.size())));
+        // The separator can reach the limit (4095 + 2 bytes): cut there instead of letting the
+        // subtraction below wrap and append the whole diagnostic (PR #19 review, cubic).
+        if (destination.size() >= kMaxDiagnosticBytes) {
+            destination.resize(kMaxDiagnosticBytes);
+            return;
+        }
+        destination.append(diagnostic.substr(0, kMaxDiagnosticBytes - destination.size()));
     }
 
     std::string lowercaseExtension(const std::filesystem::path& path) {

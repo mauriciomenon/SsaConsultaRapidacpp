@@ -3437,3 +3437,18 @@ TEST_CASE("a repeated Desde and Ate take their source key from the time header b
 
 // Characterizes slice 1 (it passes before slice 2A): both timestamps are kept; only the winner of
 // columnMapFromHeader carries the app key. Separate columns are not defined by any document.
+
+// PR #19 review (cubic): at 4095 bytes the "; " separator passed the limit and the size
+// subtraction wrapped, so the whole next diagnostic was appended.
+TEST_CASE("joined import diagnostics stop at 4096 bytes when the separator reaches the limit") {
+    constexpr std::size_t limit = 4'096;
+    std::string joined(limit - 1, 'a');
+    ssa::infra::importing::appendDiagnostic(joined, "second diagnostic");
+    CHECK(joined.size() == limit);
+    ssa::infra::importing::appendDiagnostic(joined, "third diagnostic");
+    CHECK(joined.size() == limit);
+
+    std::string shortText = "first";
+    ssa::infra::importing::appendDiagnostic(shortText, "second");
+    CHECK(shortText == "first; second");
+}

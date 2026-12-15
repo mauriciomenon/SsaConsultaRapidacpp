@@ -30,11 +30,9 @@ namespace ssa::query {
         return "\"" + name + "\"";
     }
 
+    // One ASCII rule for the whole program (PR #19 review, cubic): domain::ascii::uppercase.
     std::string uppercaseCopy(const std::string_view value) {
-        std::string upper;
-        upper.resize(value.size());
-        std::ranges::transform(value, upper.begin(), domain::ascii::toUpper);
-        return upper;
+        return domain::ascii::uppercase(std::string{value});
     }
 
     std::string closedStatusSqlList() {
