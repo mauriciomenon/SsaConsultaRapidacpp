@@ -112,6 +112,16 @@ repos:
         exclude: ^build/
         stages: [manual]
 
+      # 2026-12-15 (owner order 2026-12-14, personal data blocks like secrets): no user-name path, e-mail or machine
+      # name in the staged files, and the next commit's author and committer are GitHub noreply addresses. CI runs
+      # the same script (.github/workflows/secrets.yml, job personal-data).
+      - id: personal-data
+        name: personal-data (no user path, e-mail or machine name; noreply identity)
+        entry: uv run --script scripts/checks/personal_data.py --identity
+        language: system
+        always_run: true
+        pass_filenames: true
+
       - id: gitleaks
         name: gitleaks (secrets)
         description: Staged secret scan; blocks commits on findings.

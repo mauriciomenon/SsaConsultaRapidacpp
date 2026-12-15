@@ -402,6 +402,11 @@ Default commit hooks follow these conditions:
   and requires Semgrep 1.169.0 or newer.
 - gitleaks, detect-secrets, and the changed-file TruffleHog hook block on secret
   findings. TruffleHog may call verifier APIs and treats scan errors as failures.
+- Note 2026-12-15 (P171): the `personal-data` hook (`scripts/checks/personal_data.py --identity`) blocks a staged
+  file with a path that names a user (`C:\Users\<name>`, `/home/<name>`, `/Users/<name>`), an e-mail that is not a
+  GitHub noreply or example address, or a default Windows machine name, and a commit whose author or committer is not
+  a GitHub noreply address. A line with fictional test data carries the text `personal-data: example`. CI runs the
+  same script and a full-history Gitleaks scan in `.github/workflows/secrets.yml`.
 
 Run each manual hook with its intended scope:
 

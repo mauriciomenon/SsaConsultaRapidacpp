@@ -319,8 +319,9 @@ TestCase {
     function test_export_path_decodes_dialog_urls() {
         const item = createChart(simpleBarComponent);
 
-        compare(item.localExportPath("file:///C:/Users/ana/Meus%20Graficos/ssa.png"), "C:/Users/ana/Meus Graficos/ssa.png");
-        compare(item.localExportPath("file:///home/ana/ssa%20chart.png"), "/home/ana/ssa chart.png");
+        // "ana" below is a fictional user (scripts/checks/personal_data.py skips each line marked personal-data: example)
+        compare(item.localExportPath("file:///C:/Users/ana/Meus%20Graficos/ssa.png"), "C:/Users/ana/Meus Graficos/ssa.png"); // personal-data: example
+        compare(item.localExportPath("file:///home/ana/ssa%20chart.png"), "/home/ana/ssa chart.png"); // personal-data: example
         compare(item.localExportPath(""), "");
         compare(item.localExportPath("https://example.invalid/report.csv"), "");
         compare(item.ensureExportExtension("C:/tmp/chart", "png"), "C:/tmp/chart.png");

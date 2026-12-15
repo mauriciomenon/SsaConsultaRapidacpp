@@ -258,6 +258,10 @@ Aplicar a TODO popup/dropdown do projeto:
 - `detect-secrets-hook --baseline .secrets.baseline <arquivos alterados>`
 - `trufflehog git file://. --results=verified,unknown --fail --fail-on-scan-errors --no-update`
 - `trufflehog filesystem <arquivo alterado> --results=verified,unknown --fail --fail-on-scan-errors --no-update`
+- Nota 2026-12-15 (P171, ordem do dono 2026-12-14): dados pessoais bloqueiam como segredo.
+  `uv run --script scripts/checks/personal_data.py --tree` (arvore), `--commits <base>..<head>` (autor e committer
+  noreply) e `--identity <arquivos>` (hook `personal-data` do pre-commit). No CI, `secrets.yml` roda os jobs
+  `personal-data` e `gitleaks` (historico completo). Dado ficticio de teste leva `personal-data: example` na linha.
 - Verificar casos de regressao, concorrencia, perda de desempenho e locks.
 
 ## Procedimento de build, limpeza e distribuicao (canonico)
