@@ -392,6 +392,12 @@ Default commit hooks follow these conditions:
 - qmllint runs only when QML is staged, blocks on findings, and requires an
   existing build tree of the host (`scripts/dev-build-dir.sh`; on Windows run the
   hook from Git Bash, which builds through `scripts/lazy_scripts/build-windows.ps1 -Target`). Previous text, kept: "requires an existing `build/dev/build.ninja` configuration."
+- Note 2026-12-14 (P170): in Windows PowerShell the first `bash` on `PATH` is the WSL `bash.exe`, which drops the
+  arguments and the exit code of a `bash -c` script, so the cppcheck, qmllint and TruffleHog hooks passed without
+  checking anything. The cppcheck and qmllint hooks now run script files (`scripts/checks/cppcheck-changed.sh`,
+  `scripts/checks/qmllint-dev-build.sh`), TruffleHog runs without bash, and `scripts/dev-build-dir.sh` fails with a
+  message when it sees the Windows clone from WSL or finds no dev build. Before `pre-commit run` in PowerShell, run
+  `$env:PATH = "C:\Program Files\Git\bin;$env:PATH"`; `git commit` already puts Git's bash first.
 - the local Semgrep QML policy runs only when QML is staged, blocks on findings,
   and requires Semgrep 1.169.0 or newer.
 - gitleaks, detect-secrets, and the changed-file TruffleHog hook block on secret

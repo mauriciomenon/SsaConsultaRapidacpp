@@ -248,6 +248,11 @@ Aplicar a TODO popup/dropdown do projeto:
 - `cmake --build --preset dev --target all_qmllint`
 - `bash -o pipefail -c 'qmlformat "$1" | diff -u "$1" -' -- <arquivo>` para validacao nao mutante
 - `pre-commit run cppcheck --hook-stage manual --files <arquivos de producao alterados>`
+- Nota 2026-12-14 (P170): no PowerShell do Windows o `bash` do PATH e o do WSL (`WindowsApps\bash.exe`), que perde
+  os argumentos e o codigo de saida de `bash -c`. Antes de `pre-commit run` ou de um comando `bash` desta lista,
+  rodar `$env:PATH = "C:\Program Files\Git\bin;$env:PATH"` na mesma sessao. Sem isso os hooks cppcheck e qmllint
+  falham com o aviso de `scripts/dev-build-dir.sh` (antes passavam sem checar nada); dentro do `git commit` o Git ja
+  poe o bash dele na frente.
 - `semgrep --config=p/c --config=p/security-audit`
 - `gitleaks dir . --redact --exit-code 1`
 - `detect-secrets-hook --baseline .secrets.baseline <arquivos alterados>`

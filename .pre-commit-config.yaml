@@ -1,6 +1,8 @@
 # Pre-commit hooks for SSA Consulta Rapida Cpp.
 # Install once: pre-commit install
 # Run manually: pre-commit run --all-files
+# Windows PowerShell (2026-12-14, P170): first $env:PATH = "C:\Program Files\Git\bin;$env:PATH", or the WSL bash.exe
+# runs the bash hooks; they then fail with a message (scripts/dev-build-dir.sh).
 #
 # POLICY: formatting, lint, and secret-scanning findings block a commit.
 #
@@ -58,24 +60,9 @@ repos:
       - id: cppcheck
         name: cppcheck
         description: Static analysis for changed production C/C++; findings block.
-        entry: bash -c 'builddir=$(bash scripts/dev-build-dir.sh) || exit 1;
-          filters=(); for file in "$@"; do case "$file" in
-          *.h|*.hpp) source="${file%.*}.cpp"; test ! -f "$source" ||
-          filters+=(--file-filter="$source");;
-          *) filters+=(--file-filter="$file");; esac; done;
-          ((${#filters[@]})) || exit 0;
-          case "$(uname -s)" in
-          Darwin) platform=(-D__APPLE__);;
-          Linux) platform=(-D__linux__);;
-          MINGW*|MSYS*|CYGWIN*) platform=(-D_WIN32);;
-          *) echo "cppcheck platform is unsupported for $(uname -s)" >&2; exit 1;;
-          esac;
-          cppcheck --project="$builddir/compile_commands.json"
-          "${filters[@]}" "${platform[@]}" -Demit= --library=qt --enable=warning,style --inconclusive
-          --error-exitcode=1
-          --suppress=missingIncludeSystem --suppress=useStlAlgorithm
-          --suppress=functionStatic --suppress=constParameterReference
-          --suppress=constVariableReference --suppress=unknownMacro' --
+        # 2026-12-14 23h (P170): the "bash -c" script moved to a file; on Windows the WSL bash.exe first on PATH
+        # dropped the arguments and the exit code of "bash -c", so a manual run passed without checking anything.
+        entry: bash scripts/checks/cppcheck-changed.sh
         language: system
         files: \.(cpp|h|hpp|cc)$
         exclude: ^build/|^build-dev/|^_deps/|^tests/
@@ -100,10 +87,8 @@ repos:
       - id: qmllint
         name: qmllint
         description: Type-aware QML lint; blocks commits on findings.
-        entry: bash -c 'case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
-          pwsh -NoProfile -File scripts/lazy_scripts/build-windows.ps1 -Preset dev -Target all_qmllint;;
-          *) builddir=$(bash scripts/dev-build-dir.sh) || exit 1;
-          cmake --build "$builddir" --target all_qmllint;; esac' --
+        # 2026-12-14 23h (P170): script file instead of "bash -c", same reason as cppcheck above.
+        entry: bash scripts/checks/qmllint-dev-build.sh
         language: system
         files: \.qml$
         exclude: ^build/
@@ -152,7 +137,9 @@ repos:
       - id: trufflehog
         name: trufflehog staged files
         description: Verified staged-file scan; may call verifier APIs and block the commit.
-        entry: bash -c 'for file in "$@"; do trufflehog filesystem "$file" --results=verified,unknown --fail --fail-on-scan-errors --no-update || exit; done' --
+        # 2026-12-14 23h (P170): trufflehog takes every file in one call; the "bash -c" loop lost its arguments under
+        # the WSL bash.exe (Windows PATH) and passed without scanning. A missing file still fails (scan error).
+        entry: trufflehog filesystem --results=verified,unknown --fail --fail-on-scan-errors --no-update
         language: system
         exclude: ^build/|^dist/|^\.semgrep/
         pass_filenames: true
