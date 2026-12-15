@@ -21,6 +21,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   e a planilha do SAM nao mudam. O cabecalho do CSV exportado leva os mesmos nomes. A janela
   "Sobre" mostra Versao, Padrao C++ e nao com acento.
 - Lista de colunas: a busca acha o nome digitado com ou sem acento ("descricao ssa" acha a coluna).
+- CLI no Windows: escreve em UTF-8 no console (acentos dos dados e das mensagens saem certos) e
+  devolve a pagina de codigo anterior do console ao terminar.
 - Mensagens de tela com acento: configuracao de dados, validacao e troca de banco, progresso da
   importacao, derivadas, analises, cartoes de etapa (Emissao, Programacao, Execucao), termos da busca
   (contem, comeca com, nao padrao) e a janela de progresso da importacao. As descricoes das

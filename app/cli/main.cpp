@@ -4,13 +4,31 @@
 #include "infra/sqlite/SqliteSearchIndex.h"
 
 #include <QCoreApplication>
+#include <QScopeGuard>
 #include <iostream>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
 
 #ifndef SSA_PROJECT_VERSION
 #define SSA_PROJECT_VERSION "0.0.0"
 #endif
 
 int main(int argc, char* argv[]) {
+#ifdef Q_OS_WIN
+    // P178: the CLI writes UTF-8 (accented data and messages); a console left on code page 850
+    // would garble it. The console gets its own code page back when the CLI ends.
+    const UINT previousCodePage = GetConsoleOutputCP();
+    if (previousCodePage != 0) {
+        SetConsoleOutputCP(CP_UTF8);
+    }
+    const auto restoreCodePage = qScopeGuard([previousCodePage] {
+        if (previousCodePage != 0) {
+            SetConsoleOutputCP(previousCodePage);
+        }
+    });
+#endif
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("ssa_consulta_rapida_cli");
     QCoreApplication::setApplicationVersion(SSA_PROJECT_VERSION);
