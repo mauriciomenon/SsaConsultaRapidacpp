@@ -4,19 +4,23 @@
 #pragma once
 
 #include <QByteArray>
+#include <QDeadlineTimer>
 #include <QFile>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QSaveFile>
 
 #include "qt/FilesystemPath.h"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <stdexcept>
 #include <stop_token>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 
 namespace ssa::infra::preferences::json_persistence {
 
@@ -24,6 +28,24 @@ namespace ssa::infra::preferences::json_persistence {
     inline constexpr qint64 kJsonIoBlockBytes = 64LL * 1024LL;
     // Wait for the <file>.lock another window (another process) holds while it writes.
     inline constexpr int kFileLockTimeoutMs = 3000;
+    // Pause before the next try of a lock file that reported PermissionError.
+    inline constexpr std::chrono::milliseconds kLockPermissionRetry{10};
+
+    // Takes the <file>.lock within kFileLockTimeoutMs. P132: on Windows QLockFile reports
+    // PermissionError, and gives up at once, while the lock file another writer just removed is
+    // still pending deletion (measured 2026-12-15: 3 of 25 runs of two writers under load). That
+    // lock is in use, so it is tried again up to the same deadline; a real permission error
+    // fails at the deadline.
+    [[nodiscard]] inline bool tryLockFile(QLockFile& lock) {
+        const QDeadlineTimer deadline{kFileLockTimeoutMs};
+        while (!lock.tryLock(static_cast<int>(deadline.remainingTime()))) {
+            if (lock.error() != QLockFile::PermissionError || deadline.hasExpired()) {
+                return false;
+            }
+            std::this_thread::sleep_for(kLockPermissionRetry);
+        }
+        return true;
+    }
 
     inline void throwIfCanceled(const std::stop_token& stopToken) {
         if (stopToken.stop_requested()) {

@@ -28,7 +28,7 @@ namespace ssa::infra::preferences {
         // P132 (f): two windows are two processes, and on Windows QFile seeks to the end when it
         // opens, so two appends at once wrote over each other (measured: ~85 of 600 lines lost).
         QLockFile fileLock(ssa::qt::toQString(file_) + QStringLiteral(".lock"));
-        if (!fileLock.tryLock(json_persistence::kFileLockTimeoutMs)) {
+        if (!json_persistence::tryLockFile(fileLock)) {
             throw std::runtime_error(
                 json_persistence::errorMessage("cannot lock", "SAM saved files list", file_));
         }

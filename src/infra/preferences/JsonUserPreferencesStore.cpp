@@ -109,7 +109,7 @@ namespace ssa::infra::preferences {
         // P146 (n): a lock another window holds and a lock file that cannot be created (no
         // permission, full disk) get their own message; both stop the read, merge or copy.
         void lockPreferencesFile(QLockFile& fileLock, const std::filesystem::path& path) {
-            if (fileLock.tryLock(json_persistence::kFileLockTimeoutMs)) {
+            if (json_persistence::tryLockFile(fileLock)) {
                 return;
             }
             if (fileLock.error() == QLockFile::LockFailedError) {
