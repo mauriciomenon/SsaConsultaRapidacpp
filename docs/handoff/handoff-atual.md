@@ -1,5 +1,17 @@
 # Handoff (atualizado 2026-12-03), branch `dev` (criada da master 54fd883 com autorizacao do dono)
 
+## ESTADO 2026-12-15 16h45 (acrescentado; vale esta secao)
+- Foco so no Windows nesta versao (dono 16h0x: "ignore build debian").
+- Hooks dos lotes 1-3 resolvidos (shellcheck, cppcheck, jscpd), P132 (f) instavel corrigido (trava no Windows) e testes
+  do SAM 42/42. Estado e motivos em `ROUND_STATUS.md`, secao de 2026-12-15 16h45, e no `RECOVERY_BACKLOG.md` (P71, P132,
+  P140, notas de 16h45). Proximo: commits, push, reorganizacao dos controles (decidida pelo dono).
+
+## ESTADO 2026-12-15 15h55 (acrescentado; vale esta secao)
+- Historico publicado reescrito (P176): GitLab = GitHub = `892e3ce2`; clones de outros hosts precisam de fetch e
+  realinhamento. 0.9.112 nao publicada; PR #19 aberta.
+- Lotes 1-3 da fila sem commit (hooks shellcheck, cppcheck e jscpd falharam); estado e ordem em `ROUND_STATUS.md`,
+  secao de 2026-12-15 15h55, e no `RECOVERY_BACKLOG.md` (notas de 2026-12-15).
+
 ## ESTADO 2026-12-15 11h20 (acrescentado; vale esta secao)
 - Ramo `v0.9.112-dev` (0.9.112), PR #19 aberta para o `master`; publicado ate `18f8e92f` (GitLab = GitHub).
 - Estado e proximas acoes: `ROUND_STATUS.md`, secao de 2026-12-15 11h20; fila aberta: `RECOVERY_BACKLOG.md` P173 a P177.

@@ -36,6 +36,20 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Historico de log: "Ultimo evento" quando ha um so evento, em vez de "Ultimos 1 eventos".
 - Dialogo "Encerramento forcado" e assistente de configuracao de dados: os botoes do rodape nao
   encostam mais na borda.
+- Janela de detalhes da SSA: a aba da lista de campos se chama "Campos", como no painel de
+  detalhes (antes "Detalhes").
+- Preferencias, aba Aparencia: as caixas de selecao tem a mesma altura em todos os tamanhos de
+  fonte.
+
+### Corrigido
+
+- Duas janelas do programa gravando ao mesmo tempo as preferencias ou a lista de arquivos salvos
+  do SAM: no Windows a gravacao falhava as vezes, na hora, com erro de trava ("Nao foi possivel
+  criar a trava"); agora espera a outra janela terminar.
+- Dois bancos na mesma pasta que diferem so na extensao (ssas.db e ssas.sqlite) nao dividem mais o
+  mesmo historico de analises; o historico que um banco .sqlite ja tinha continua com ele.
+- Janela "Atualizacao SAM" com menos de 400 px de altura: as opcoes rolam e os botoes "Atualizar
+  agora" e "Fechar" nao ficam mais por cima delas.
 
 ## 0.9.111 - 2026-12-14 (tag `v0.9.111`; notas em `docs/release-notes-v0.9.111.md`)
 

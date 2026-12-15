@@ -129,6 +129,8 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
   escolhido pelo usuario (relatorio, exportacao) e gravado pela porta `ports/ITextFileWriter.h`,
   implementada em `src/infra/export/AtomicTextFileWriter.h` e ligada na montagem
   (`app/desktop/DesktopMainViewModelFactory.cpp`); a presentation nao grava arquivo.
+- Nota 2026-12-15 (P156 (1)): `src/qt/StringList.h` (`ssa::qt::toQStringList`) e a conversao unica de
+  `std::vector<std::string>` para `QStringList`; as 7 copias da presentation (em 6 arquivos) passaram a usa-la.
 
 ## Proibido
 

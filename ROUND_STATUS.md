@@ -1,5 +1,27 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-15 16h45 (sessao seguinte; vale esta secao)
+
+- Dono 16h0x: "ignore build debian, foco somente windows nessa versao". Nenhum build ou teste Debian nesta rodada.
+- Hooks do commit dos lotes 1-3 resolvidos: shellcheck (SC2337 em `scripts/package-debian.sh:379`, grep -q num pipe com
+  pipefail; codigo antigo, arquivo tocado pelo P146 d), cppcheck (22 achados antigos dos arquivos tocados: nomes que
+  escondem funcoes, getters que copiam membro, parametro por valor, uso depois de move; corrigidos em
+  BrowseViewModel, MainViewModel, MainPreferenceFlowCoordinator, UiSettingsViewModel, UserPreferencesCoordinator e
+  FilterPanelSectorViewModel) e jscpd (o "[NEW]" era o clone antigo de `tst_PreferencesLook.qml:227` com
+  `tst_PreferencesWindow.qml:226`, que encolheu de 96 para 91 tokens com o Component novo; conferido rodando o jscpd nas
+  versoes do HEAD; baseline atualizada com `--update-baseline`, copia em `.clawness/work/`).
+- P132 (f) instavel: causa achada e corrigida (`QLockFile` no Windows, PermissionError com o `.lock` pendente de
+  exclusao); 0 falhas em 40 rodadas sob carga contra 6 em 57 antes. Testes do SAM (P140 c): 42/42, o `test_9l` nao
+  rodava (nome terminado em `_data`) e foi corrigido. P71 R15: regra mantida, motivo no backlog.
+
+## Branch `v0.9.112-dev` - 2026-12-15 15h55 (fim de sessao; vale esta secao)
+
+- Historico publicado reescrito por ordem do dono (P176): GitLab = GitHub = `892e3ce2`; WSL e Mac precisam realinhar.
+- Sem commit: lotes 1-3 da fila (P116, P147 e, P148 o9/i, P71 R15, P146 d/i/n, P145, P157 12, P163 2, P156, testes
+  P96/P151/P81, item 1 "Campos"). O commit parou nos hooks shellcheck, cppcheck e jscpd: corrigir e commitar primeiro.
+- Depois: reorganizacao dos controles (decidida pelo dono), trava falhar fechado (aprovada), lista dos blocos do
+  AGENTS.md ao dono antes de mover. Detalhe em `RECOVERY_BACKLOG.md` (notas de 2026-12-15).
+
 ## Branch `v0.9.112-dev` - 2026-12-15 11h20 (sessao compactada a pedido do dono; vale esta secao)
 
 - Publicado (GitLab = GitHub, `git ls-remote` as 11h15): `18f8e92f`. PR #19 aberta (`v0.9.112-dev` -> `master`); o CI

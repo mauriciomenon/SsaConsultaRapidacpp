@@ -82,9 +82,9 @@ Where rules 1 to 15 were recorded:
   questionnaire 2026-12-07 item 2, "icones svg com o nome do formato ... nao usaremos botoes"
   (RECOVERY_BACKLOG.md:173-174, was :139-140); agent notes.
 - 3: owner 2026-12-01 (agent notes; the owner's global instructions); "espacos do tema" (owner
-  2026-12-04, ROUND_STATUS.md:712, was :701, :686 and :510); "distancia identica dos dois lados de xx/xx SSAs e que nao
+  2026-12-04, ROUND_STATUS.md:720, was :712, :701, :686 and :510); "distancia identica dos dois lados de xx/xx SSAs e que nao
   ficasse colado" (owner message 2026-12-03).
-- 4: owner 2026-12-07, given as general rules (ROUND_STATUS.md:328-329, was :317-318, :302-303 and :126-127;
+- 4: owner 2026-12-07, given as general rules (ROUND_STATUS.md:336-337, was :328-329, :317-318, :302-303 and :126-127;
   docs/contracts/gui-behavior.md:313-315, was :294-296; agent notes). The same message asks that table pages
   keep one width while paging (still to study, RECOVERY_BACKLOG.md:384, was :346).
 - 5: AGENTS.md "Padrao de popup"; an earlier wording for the column selector in
@@ -134,10 +134,10 @@ Where rules 1 to 15 were recorded:
 19. One feature, one form: a control that exists in one place comes in the same form to the
     equivalent places, and a treatment given to one area is checked for the others. "por
     consistencia, com a mesma boa interface" (owner 2026-12-06; RECOVERY_BACKLOG.md:381, was :343); the same
-    question for the areas of MOCKUP 1 (owner 2026-12-03; ROUND_STATUS.md:930-931, was :919-920, :904-905 and :728-729).
+    question for the areas of MOCKUP 1 (owner 2026-12-03; ROUND_STATUS.md:938-939, was :930-931, :919-920, :904-905 and :728-729).
 20. The controls of one bar have one height and the icon buttons of a group one size; an editable
     field looks different from a field that only shows a value (owner 2026-12-04;
-    ROUND_STATUS.md:710-714, was :699-703, :684-688 and :508-512).
+    ROUND_STATUS.md:718-722, was :710-714, :699-703, :684-688 and :508-512).
 21. Icons stay legible: every icon button keeps one drawing size and a small button only has a
     smaller box. "o pequeno esta muito pequeno" (owner 2026-12-03, about the legibility of the
     small icon; .clawness/handoff.md:1340-1341). The sizes (drawing 16 px, boxes 26 and 20 px)
@@ -158,7 +158,7 @@ Where rules 1 to 15 were recorded:
     (owner answers 2026-12-03, point 5; docs/contracts/gui-behavior.md:220-221, was :206-207).
 26. The screen never freezes: no file, database or process work on the GUI thread, anywhere in the
     program. "na thread da tela pode congelar" (owner 2026-12-04, P148 o7; RECOVERY_BACKLOG.md:376, was :338;
-    ROUND_STATUS.md:581-582, was :570-571, :555-556 and :379-380; docs/architecture/program-structure.md:65-68).
+    ROUND_STATUS.md:589-590, was :581-582, :570-571, :555-556 and :379-380; docs/architecture/program-structure.md:65-68).
 27. The screen is the filter: nothing the user marked is dropped, cleared or shown empty without a
     notice, and a form never offers choices that contradict each other. "inconsistencia grafica de
     exibicao x dados filtrados" (owner questionnaire 2026-12-08 item 4); "sem escolhas
@@ -181,7 +181,7 @@ Where rules 1 to 15 were recorded:
 32. In an unexpected situation the program says what happened and asks; the user decides (owner
     2026-11-09, said of the data setup, P96; RECOVERY_BACKLOG.md:360, was :322).
 33. A report shown in a window is a real table, never text drawn with pipes (owner 2026-11-02, a
-    build refused for it; ROUND_STATUS.md:1783, was :1772, :1757 and :1581).
+    build refused for it; ROUND_STATUS.md:1791, was :1783, :1772, :1757 and :1581).
 34. A copy action shows a visible confirmation (owner request A4, 2026-11-20 to 23;
     .clawness/handoff.md:2781; the texts are Claude's).
 
@@ -201,13 +201,13 @@ Where rules 1 to 15 were recorded:
     RECOVERY_BACKLOG.md:376, was :338); "que texto enfadonho" (owner message 2026-12-03;
     docs/contracts/gui-behavior.md:60-65).
 38. Text is never cut and never overlaps: whole names (owner request A3 of 2026-11-20 to 23;
-    .clawness/handoff.md:2780; ROUND_STATUS.md:1481, was :1470, :1455 and :1279); a
+    .clawness/handoff.md:2780; ROUND_STATUS.md:1489, was :1481, :1470, :1455 and :1279); a
     list box shows its longest choice whole, "Dezembro" (owner questionnaire 2026-12-08 item 8); a
     menu entry does not carry a cell value that can be huge, "texto cortado em filtrar igual"
     (owner message 2026-12-03); "Camp..." was a regression (2026-12-07; RECOVERY_BACKLOG.md:385, was :347).
 39. A name that does not fit its box shows its short form, and the tooltip shows the whole name
     (and the applied value of a filter). "formas curtas e dica" (owner 2026-12-04;
-    ROUND_STATUS.md:715, was :704, :689 and :513; docs/contracts/gui-behavior.md:204-214, was :190-200).
+    ROUND_STATUS.md:723, was :715, :704, :689 and :513; docs/contracts/gui-behavior.md:204-214, was :190-200).
 40. Font size: one option moves the whole family of sizes together; the smallest size is 11 px; a
     font never shrinks without the owner asking. "sim b e lembre que sao familias de tanhos" and
     "a" for 11 px (owner answers 2026-12-03, points 9 and 11); "fontes pequenas demais", "diminuiu
@@ -216,7 +216,7 @@ Where rules 1 to 15 were recorded:
 41. Text is drawn the same way on Windows, Linux and macOS (the Qt default); a visual choice for one
     system is checked on Linux and macOS first and goes to the owner. "verifique como ficaria a
     situacao no linux e mac antes de tomar a decisao" (owner questionnaire 2026-12-07 item 1);
-    "reverter" (owner 2026-12-08; ROUND_STATUS.md:207-212, was :196-201, :181-186 and :5-10; docs/contracts/gui-behavior.md:321-328, was :302-309).
+    "reverter" (owner 2026-12-08; ROUND_STATUS.md:215-220, was :207-212, :196-201, :181-186 and :5-10; docs/contracts/gui-behavior.md:321-328, was :302-309).
 
 ### 2.3 Tabs (rule 1 above)
 
@@ -291,7 +291,7 @@ Where rules 1 to 15 were recorded:
 
 56. Applied filters: a tag is as wide as its text; a thin horizontal scroll bar shows only when the
     tags do not fit; their font keeps its size (owner message 2026-12-03; owner answers 2026-12-03,
-    point 8; owner 2026-12-04, ROUND_STATUS.md:712-713, was :701-702, :686-687 and :510-511).
+    point 8; owner 2026-12-04, ROUND_STATUS.md:720-721, was :712-713, :701-702, :686-687 and :510-511).
 57. The per-column filters have the same "Campos..." as the advanced filters (owner 2026-12-06;
     RECOVERY_BACKLOG.md:381, was :343; rule 19). A hidden line that comes back with an active filter, and
     where that choice is saved, are Claude choices, not asked to the owner
@@ -321,7 +321,7 @@ Where rules 1 to 15 were recorded:
 62. Charts: legible fonts, twice the height, export in a higher resolution, a plain title of metric
     and period ("SSAs executadas de 202645 a 202648") centered over the data area, and an optional
     legend apart in alphabetical order (owner 2026-12-01, P141 a; RECOVERY_BACKLOG.md:375, was :337;
-    .clawness/handoff.md:1753-1756; the centered title: owner 2026-12-04, o9, ROUND_STATUS.md:677, was :666, :651 and :475).
+    .clawness/handoff.md:1753-1756; the centered title: owner 2026-12-04, o9, ROUND_STATUS.md:685, was :677, :666, :651 and :475).
 63. Exported images in high resolution on a light or dark background; the transparent background was
     dropped by the owner (owner request A11, 2026-11-20 to 23; .clawness/handoff.md:2788).
 64. Export commands are SVG icons with the name of the format, never text buttons. "icones svg com o
@@ -350,10 +350,10 @@ Where rules 1 to 15 were recorded:
 
 70. A color tells the state of the data: green with nothing late, red with something late or in
     deviation, blue where there is no number; a trend is not a state, so trend bars are blue (owner
-    2026-12-04; ROUND_STATUS.md:715-716, was :704-705, :689-690 and :513-514; docs/contracts/gui-behavior.md:414-421, was :375-382). The yellow and
+    2026-12-04; ROUND_STATUS.md:723-724, was :715-716, :704-705, :689-690 and :513-514; docs/contracts/gui-behavior.md:414-421, was :375-382). The yellow and
     orange limits of 5% and 15% have no owner sentence on record and are not a rule here.
 71. Split handles are visible: a bar darker than the window with a lighter middle line, accent colors
-    while hovered or dragged (owner 2026-12-04; ROUND_STATUS.md:713, was :702, :687 and :511;
+    while hovered or dragged (owner 2026-12-04; ROUND_STATUS.md:721, was :713, :702, :687 and :511;
     docs/contracts/gui-behavior.md:196-199, was :182-185).
 72. Theme colors in Aparencia (owner order of 2026-12-09, still open): related color rows together, a
     box with the hex beside each color, the hex under the mouse, a right click copies it, a built-in
@@ -369,18 +369,18 @@ Where rules 1 to 15 were recorded:
 75. Before delivering a screen: compile, look at every screen and tab it reaches with captures,
     compare pixel by pixel with the renders of before, and check the quality of the drawing and of
     the fonts. "incluir a verificacao de qualidade grafica e de fontes" (owner 2026-12-03;
-    ROUND_STATUS.md:857-858, was :846-847, :831-832 and :655-656); "compile e verifique visualmente" (owner 2026-12-07;
-    ROUND_STATUS.md:377, was :366, :351 and :175); "TESTAR pix a pix isso dai, sem erros" (owner 2026-12-08;
+    ROUND_STATUS.md:865-866, was :857-858, :846-847, :831-832 and :655-656); "compile e verifique visualmente" (owner 2026-12-07;
+    ROUND_STATUS.md:385, was :377, :366, :351 and :175); "TESTAR pix a pix isso dai, sem erros" (owner 2026-12-08;
     `.clawness/work/review_2026-12-08/instrucoes_agy_lote3_v2_2026-12-08.md:18`); "achei insuficiente
     a verificacao grafica. amador." (owner 2026-12-08; contexto_fable_2026-12-08.md:72).
 76. External models review a screen change against regressions before it is delivered. "cuidado com
-    retrocessos chame modelos externos para revisar" (owner 2026-12-07; ROUND_STATUS.md:329-330, was :318-319, :303-304 and :127-128).
+    retrocessos chame modelos externos para revisar" (owner 2026-12-07; ROUND_STATUS.md:337-338, was :329-330, :318-319, :303-304 and :127-128).
 77. A change of the main screen layout: several options studied and drawn to scale, and the owner
     chooses; a mockup is approved before code. "estudar melhores divisoes da tela principal ...
-    oferecer algumas opcoes" (owner 2026-12-03; ROUND_STATUS.md:904-906, was :893-895, :878-880 and :702-704; agent notes).
+    oferecer algumas opcoes" (owner 2026-12-03; ROUND_STATUS.md:912-914, was :904-906, :893-895, :878-880 and :702-704; agent notes).
 78. Screen tests run offscreen, with no test window on the owner's screen while he works (owner
     2026-11-29; .clawness/handoff.md:2326-2327); with the owner at the machine, no test that starts a
-    console program (owner 2026-12-03; docs/handoff/handoff-atual.md:123-125, was :119-121, :95-97).
+    console program (owner 2026-12-03; docs/handoff/handoff-atual.md:129-131, was :123-125, :119-121, :95-97).
 79. Questionnaire answers: an observation the owner typed is his answer, even beside "(sem
     resposta)"; only an observation that defers ("check X before deciding") keeps the item open; the
     options stay within what he complained about; a point he decided is never asked again (owner
