@@ -20,6 +20,8 @@ tira teste ou assert antes de acontecer.
 ## Remocoes aprovadas
 
 (nenhuma desde 2026-12-14, quando a guarda entrou)
+Nota 2026-12-15 (revisao da PR #19): a frase acima era de antes da primeira remocao aprovada; a primeira e a de
+2026-12-14 15h, logo abaixo.
 
 - 2026-12-14 15h: `test_names` e os 40 asserts de `scripts/checks/test_guard.py`. Nao e teste apagado: e a propria
   trava renomeada para `scripts/checks/trava_remocao_testes.py`; o nome antigo comeca com "test_" e por isso contava

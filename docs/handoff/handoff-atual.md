@@ -6,7 +6,8 @@
 - Estado do git, o que falta e a ordem das proximas acoes: `ROUND_STATUS.md`, secao de 2026-12-14 16h05.
 - Ferramentas novas: `scripts/checks/trava_remocao_testes.py` (teste ou assert removido sem aprovacao falha; aprovacoes em
   `docs/development/approved-test-removals.md`); limite dos testes lentos em `tests/slow_gui_timeouts/` com o runner
-  `scripts/lazy_scripts/test-windows.ps1`; pre-commit instalado neste clone (cppcheck e jscpd em todo commit). Regras em
+  `scripts/lazy_scripts/test-windows.ps1`; pre-commit instalado neste clone (cppcheck e jscpd em todo commit; nota 2026-12-15: so nos commits que alteram
+  arquivos C/C++, QML ou JS, pelos filtros `files:` do `.pre-commit-config.yaml`). Regras em
   `AGENTS.md`, secao "Testes".
 
 ## ESTADO 2026-12-13 21h45 (acrescentado; este arquivo estava parado desde 2026-12-04 16h46)
