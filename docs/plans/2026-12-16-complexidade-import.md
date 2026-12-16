@@ -33,3 +33,7 @@ condicao de aviso repetida em 2518 e 2574 (uma variavel ou funcao), as guardas a
 `std::optional`), os status de mapeamento repetidos (2183-2228). Os passos de risco alto (corpo do laco, escrita
 2337-2444, struct com o estado da rodada) dividem os revisores: Codex, agy e DeepSeek propoem uma struct de estado da
 rodada; MiniMax e o subagente nao (tende a "God class", proibida no `AGENTS.md`). Esse ponto vai ao dono antes.
+
+Nota 2026-12-16 08h55, DECIDIDO pelo dono ("de acordo", resposta a recomendacao do Claude): no segundo ramo, sem a
+struct de estado da rodada; so os passos de baixo risco, e medir antes de decidir o resto. O ramo de `rescanInternal`
+ficou pronto em `v0.9.112-dev-rescan-internal` (nota do plano naquele ramo).
