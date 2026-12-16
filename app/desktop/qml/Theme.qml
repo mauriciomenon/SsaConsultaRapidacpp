@@ -1149,7 +1149,11 @@ QtObject {
     readonly property int valuePreferredWidth: 96 // value combo preferred floor
     readonly property real valuePreferredRatio: 0.32 // value combo share of cardWidth
     readonly property int applyButtonWidth: 88 // "Aplicar" button in popups
-    readonly property int weekFieldWidth: 72 // week/year field in week filter cards
+    readonly property int weekFieldWidth: 70 // narrowest week/year field in the week filter cards (was 72 and unused; the cards had 70 written in place)
+    // The narrowest controls of a week filter card after its label, all of fixed width: the two week
+    // fields, the reserved "..." column, the clear button (counted while hidden, so applying a range
+    // never reflows the grid) and the 4 gaps between those 5 controls (2026-12-16).
+    readonly property int weekCardControlsMinWidth: 2 * weekFieldWidth + 2 * iconBoxSmall + 4 * spacingSm
 
     // ---------------------------------------------------------------------------
     // ChipMetrics - summary tag sizing. A tag is as wide as its text and its remove mark, an

@@ -515,6 +515,7 @@ qt_add_qml_module(
   app/desktop/qml/components/AdvancedTextFilterGrid.qml
   app/desktop/qml/components/AdvancedWeekEmissionCard.qml
   app/desktop/qml/components/AdvancedWeekExecutionCard.qml
+  app/desktop/qml/components/AdvancedWeekRangeCard.qml
   app/desktop/qml/components/DetailsPanel.qml
   app/desktop/qml/components/DetailsFieldMenu.qml
   app/desktop/qml/components/ExportBackgroundMenu.qml

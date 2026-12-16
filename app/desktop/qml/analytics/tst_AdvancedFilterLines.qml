@@ -536,6 +536,46 @@ Item {
             tryCompare(grid, "columns", Theme.filterCardMaxColumns);
         }
 
+        // 2026-12-16 (CI run 49816220338): with the "..." column reserved, a week card with a range
+        // applied ran 1 to 13 px past its edge at the narrowest width of each column count (at 500 px
+        // under the runners' fonts). At that width every card holds its controls; init() applies
+        // both ranges, so both clear buttons show. The problem found is printed, not only "false".
+        function test_week_cards_with_a_range_fit_at_the_narrowest_width_of_each_column_count() {
+            // The text card that cardsWholeProblem reads, as the test above builds it.
+            const oneTextCard = ["responsavel_execucao"].map(key => ({
+                        "key": key,
+                        "label": "Responsavel execucao",
+                        "labelShort": "Resp. Exec.",
+                        "textFilter": "",
+                        "includeValues": [],
+                        "excludeValues": [],
+                        "operatorIndex": 0,
+                        "operatorLabel": "="
+                    }));
+            oneTextCard.operatorModes = textCard.operatorModes;
+            const grid = createTemporaryObject(gridComponent, scene, {
+                "width": 800,
+                "filterViewModel": filterModel,
+                "textFilters": oneTextCard,
+                "advanced": advancedModel,
+                "hiddenCards": []
+            });
+            verify(grid !== null);
+            tryVerify(() => grid.cardItems.length === 6 && grid.cardWidth > 0, 5000, "cards laid out");
+            verify(findChild(grid, "issueWeekClearButton").visible && findChild(grid, "executionWeekClearButton").visible);
+            for (let columns = 1; columns <= Theme.filterCardMaxColumns; ++columns) {
+                grid.width = columns * (grid.cardFloor + Theme.cardPadding) - Theme.cardPadding;
+                tryCompare(grid, "columns", columns);
+                tryVerify(() => grid.cardItems.every(card => Math.abs(card.width - grid.cardWidth) < 0.5), 5000, "cards resized");
+                let problem = cardsWholeProblem(grid);
+                for (let tries = 0; problem !== "" && tries < 40; ++tries) {
+                    wait(50);
+                    problem = cardsWholeProblem(grid);
+                }
+                compare(problem, "", columns + " columns at " + grid.width + " px");
+            }
+        }
+
         // P155 (2026-12-07): the whole name is shown only when it fits as drawn. TextMetrics can
         // measure a pixel or more short of the drawn Text, so a box sized at that measure showed
         // the whole name cut ("Exportar CSV" at 12 px Segoe UI: drawn 68 px, TextMetrics 67 px).

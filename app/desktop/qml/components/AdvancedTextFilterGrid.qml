@@ -32,8 +32,11 @@ Item {
     // box shows its field name inside it; the widest name in its short form, the room every box
     // keeps for it.
     readonly property real nameWidth: Math.ceil(root.cardItems.reduce((widest, card) => Math.max(widest, card.nameImplicitWidth), 0))
+    // The narrowest card: that name room plus the controls floor less the clear button, or more for
+    // a card whose controls cannot shrink that far and say so in minimumCardWidth (the week cards).
+    readonly property real cardFloor: Math.ceil(root.cardItems.reduce((widest, card) => Math.max(widest, card.minimumCardWidth ?? 0), root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall))
     function columnsForWidth(availableWidth) {
-        return Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((availableWidth + Theme.cardPadding) / (root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall + Theme.cardPadding))));
+        return Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((availableWidth + Theme.cardPadding) / (root.cardFloor + Theme.cardPadding))));
     }
 
     function contentHeightForWidth(availableWidth) {
@@ -48,8 +51,8 @@ Item {
         return total;
     }
 
-    // A card holds the controls floor less the clear button, which shows only while the card has
-    // a value, plus that name room; the cards fill the row with no trailing empty space.
+    // A card holds at least cardFloor (the clear button of a text card shows only while the card has
+    // a value and squeezes its value box); the cards fill the row with no trailing empty space.
     readonly property int columns: root.columnsForWidth(root.width)
     readonly property int cardWidth: Math.floor((root.width - (root.columns - 1) * Theme.cardPadding) / root.columns)
     // The macro row grows whenever its report section is shown: rows, or the loading and error
