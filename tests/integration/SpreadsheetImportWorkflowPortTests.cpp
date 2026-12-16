@@ -2382,6 +2382,52 @@ TEST_CASE("rescan keeps an open reader attached to the published database") {
     REQUIRE_FALSE(std::filesystem::exists(dbPath.string() + "-shm"));
 }
 
+// P175 (2026-12-16): the sweep of working copies a killed rescan left had no test before its
+// code moved out of rescanInternal. Only copies of this database go; another database's stays.
+TEST_CASE("a rescan removes the working copy a killed rescan of the same database left") {
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const auto databaseDirectory = dbPath.parent_path();
+    const auto ownPrefix = ".ssa-rescan-" + dbPath.filename().string() + "-";
+    const auto abandoned = databaseDirectory / (ownPrefix + "AbCdEf");
+    const auto otherDatabaseCopy = databaseDirectory / ".ssa-rescan-other.db-AbCdEf";
+    std::filesystem::create_directories(abandoned);
+    std::filesystem::create_directories(otherDatabaseCopy);
+    {
+        std::ofstream output(abandoned / dbPath.filename());
+        output << "left by a killed rescan";
+    }
+    // A plain file with the same prefix is no working copy (review of agy, 2026-12-16).
+    const auto plainFile = databaseDirectory / (ownPrefix + "plain.txt");
+    {
+        std::ofstream output(plainFile);
+        output << "not a rescan copy";
+    }
+    writeWorkbook(
+        inputDirectory / "after-a-killed-rescan.xlsx",
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+            row(2,
+                {inlineCell("A2", "202600127"), inlineCell("B2", "ASE"),
+                 inlineCell("C2", "Depois da copia abandonada"), inlineCell("D2", "2026-07-01")}));
+    Port port(inputDirectory, dbPath, importColumns());
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE_FALSE(std::filesystem::exists(abandoned));
+    REQUIRE(std::filesystem::is_directory(otherDatabaseCopy));
+    std::size_t ownCopiesLeft = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(databaseDirectory)) {
+        ownCopiesLeft +=
+            entry.is_directory() && entry.path().filename().string().starts_with(ownPrefix) ? 1 : 0;
+    }
+    REQUIRE(ownCopiesLeft == 0);
+    REQUIRE(std::filesystem::is_regular_file(plainFile));
+}
+
 #ifndef _WIN32
 #endif
 
@@ -2480,6 +2526,61 @@ TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
     REQUIRE(scalarInt(db, "SELECT id FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT seq FROM sqlite_sequence WHERE name='ssa_table'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// P175 (2026-12-16): the ssa_* counts of a full rescan in the message had no test before their
+// code moved out of rescanInternal. They match the summary and come before " ignored=".
+TEST_CASE("a full rescan reports the SSA changes in its message before the file classification") {
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    writeWorkbook(inputDirectory / "first.xlsx",
+                  header +
+                      row(2, {inlineCell("A2", "202600030"), inlineCell("B2", "ASE"),
+                              inlineCell("C2", "Ja no banco"), inlineCell("D2", "2026-07-01")}));
+    Port port(inputDirectory, dbPath, importColumns());
+    REQUIRE(port.rescan({ssa::ports::RescanMode::Full}).ok());
+    writeWorkbook(inputDirectory / "second.xlsx",
+                  header + row(2, {inlineCell("A2", "202600031"), inlineCell("B2", "ASE"),
+                                   inlineCell("C2", "Nova"), inlineCell("D2", "2026-07-02")}));
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Full});
+
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary);
+    const auto& summary = *result.importSummary;
+    REQUIRE(summary.inserts == 1);
+    const auto counts = " ssa_inserted=" + std::to_string(summary.inserts) +
+                        " ssa_updated=" + std::to_string(summary.updates) +
+                        " ssa_verified=" + std::to_string(summary.verified) +
+                        " ssa_unchanged=" + std::to_string(summary.unchangedRows);
+    const auto countsAt = result.message.find(counts);
+    REQUIRE(countsAt != std::string::npos);
+    const auto ignoredAt = result.message.rfind(" ignored=");
+    REQUIRE(ignoredAt != std::string::npos);
+    REQUIRE(countsAt < ignoredAt);
+    std::size_t newFileInserts = 0;
+    for (const auto& file : summary.files) {
+        newFileInserts += file.source.ends_with("second.xlsx") ? file.inserts : 0;
+    }
+    REQUIRE(newFileInserts == 1);
+    // Validation review (agy, DeepSeek): the rebuilt table writes every row as new, so only the
+    // exact values show that the classification replaced the totals, per file and in the message.
+    REQUIRE(summary.updates == 0);
+    REQUIRE(summary.verified == 0);
+    REQUIRE(summary.unchangedRows == 1);
+    REQUIRE(countsAt + counts.size() == ignoredAt);
+    REQUIRE(counts == " ssa_inserted=1 ssa_updated=0 ssa_verified=0 ssa_unchanged=1");
+    REQUIRE(summary.files.size() == 2);
+    for (const auto& file : summary.files) {
+        INFO(file.source);
+        const bool isNew = file.source.ends_with("second.xlsx");
+        REQUIRE(file.inserts == (isNew ? 1U : 0U));
+        REQUIRE(file.unchangedRows == (isNew ? 0U : 1U));
+    }
 }
 
 #ifndef _WIN32

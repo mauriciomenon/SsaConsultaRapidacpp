@@ -389,6 +389,132 @@ namespace ssa::infra::importing {
             return resumed;
         }
 
+        // Removes the rescan working copies (folders named workingPrefix + a random suffix) that
+        // a killed rescan left next to the database; the system temp folder kept them forever.
+        // A folder that cannot be removed, or a directory that cannot be read, is only logged.
+        void removeAbandonedRescanCopies(const std::filesystem::path& databaseDirectory,
+                                         const std::string& workingPrefix) {
+            std::error_code sweepError;
+            for (std::filesystem::directory_iterator entry(databaseDirectory, sweepError), end;
+                 !sweepError && entry != end; entry.increment(sweepError)) {
+                if (entry->is_directory() && !entry->is_symlink() &&
+                    qt::toUtf8(entry->path().filename()).starts_with(workingPrefix)) {
+                    std::error_code removeError;
+                    std::filesystem::remove_all(entry->path(), removeError);
+                    if (removeError) {
+                        qWarning().noquote() << "Cannot remove an abandoned rescan copy:"
+                                             << qt::toQString(entry->path())
+                                             << QString::fromStdString(removeError.message());
+                    }
+                }
+            }
+            if (sweepError) {
+                qWarning().noquote() << "Cannot scan for abandoned rescan copies:"
+                                     << QString::fromStdString(sweepError.message());
+            }
+        }
+
+        // The counts a full rescan reports, run and per file, from the classification of the
+        // rebuilt table against the database it replaces; result.importSummary is set.
+        void applyRescanChanges(const sqlite::RescanChangeCounts& changes,
+                                ports::WorkflowResult& result) {
+            auto& summary = *result.importSummary;
+            summary.inserts = changes.inserted;
+            summary.updates = changes.updated;
+            summary.verified = changes.verified;
+            summary.unchangedRows = changes.unchanged;
+            for (std::size_t index = 0; index < summary.files.size(); ++index) {
+                auto& file = summary.files[index];
+                const auto found = changes.bySource.find(index);
+                const auto counts =
+                    found == changes.bySource.end() ? SsaImportRowCounts{} : found->second;
+                file.inserts = counts.rowsInserted;
+                file.updates = counts.rowsUpdated;
+                file.verified = counts.rowsVerified;
+                file.unchangedRows = counts.rowsUnchanged;
+            }
+            // Before the file classification, which stays the message suffix.
+            const auto suffix = result.message.rfind(" ignored=");
+            result.message.insert(suffix == std::string::npos ? result.message.size() : suffix,
+                                  " ssa_inserted=" + std::to_string(changes.inserted) +
+                                      " ssa_updated=" + std::to_string(changes.updated) +
+                                      " ssa_verified=" + std::to_string(changes.verified) +
+                                      " ssa_unchanged=" + std::to_string(changes.unchanged));
+        }
+
+        // The workbooks a rescan consolidates, each with its manifest entry at the same index:
+        // derivadas sheets and rejected or ignored workbooks stay where they are.
+        struct RescanConsolidation {
+            std::vector<ImportManifestEntry> manifest;
+            std::vector<const StagedImportFile*> files;
+        };
+
+        RescanConsolidation rescanConsolidation(const ImportStagingResult& staging,
+                                                const ports::ImportSummary& summary) {
+            RescanConsolidation consolidation;
+            consolidation.manifest.reserve(staging.files.size());
+            consolidation.files.reserve(staging.files.size());
+            for (const auto& file : staging.files) {
+                const auto& fileResult = summary.files[file.summaryIndex];
+                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename) ||
+                    fileResult.status == ports::ImportFileStatus::Rejected ||
+                    fileResult.status == ports::ImportFileStatus::Ignored) {
+                    continue;
+                }
+                const bool hasValidRows = fileResult.status == ports::ImportFileStatus::Applied ||
+                                          fileResult.status == ports::ImportFileStatus::NoChanges;
+                consolidation.manifest.push_back({file.consolidationSources, hasValidRows,
+                                                  file.consolidationFilename,
+                                                  file.sourceSnapshots});
+                consolidation.files.push_back(&file);
+            }
+            return consolidation;
+        }
+
+        // Moves the workbooks of a published rescan, marks each one whose sources all moved,
+        // counts the others as preserved and closes their journal entries. A canceled or failed
+        // move, or a journal that cannot be written, keeps the rescan published with a warning.
+        void consolidateRescan(const ImportFileConsolidator& consolidator,
+                               const sqlite::SqliteSsaImportWriter& writer,
+                               const ImportConsolidationPlan& plan,
+                               const RescanConsolidation& consolidable,
+                               const std::stop_token& stopToken,
+                               const std::chrono::milliseconds sqliteBusyWait,
+                               ports::WorkflowResult& result) {
+            const auto consolidation = consolidator.consolidate(plan, stopToken);
+            appendDiagnostic(result.diagnostic, consolidation.error);
+            result.warning = result.warning || consolidation.canceled || consolidation.failed > 0;
+            auto& summary = *result.importSummary;
+            std::size_t completedFiles = 0;
+            for (std::size_t index = 0; index < plan.entries.size(); ++index) {
+                if (index >= consolidation.entries.size() ||
+                    consolidation.entries[index].failed > 0 ||
+                    consolidation.entries[index].completed !=
+                        consolidable.manifest[index].sources.size()) {
+                    continue;
+                }
+                const auto& entry = consolidable.manifest[index];
+                auto& fileResult = summary.files[consolidable.files[index]->summaryIndex];
+                fileResult.consolidated = true;
+                fileResult.noSurvivor = !entry.hasValidRows;
+                ++completedFiles;
+                summary.consolidated += entry.hasValidRows ? 1 : 0;
+                summary.noSurvivor += entry.hasValidRows ? 0 : 1;
+            }
+            summary.preserved =
+                summary.files.size() > completedFiles ? summary.files.size() - completedFiles : 0;
+            const auto completedMoves = completedConsolidationMoves(plan, consolidation);
+            const auto journalFailures =
+                completeJournal(writer, completedMoves, sqliteBusyWait, result.diagnostic);
+            if (consolidation.canceled || consolidation.failed > 0 || journalFailures > 0) {
+                result.status = ports::WorkflowStatus::Succeeded;
+                result.warning = true;
+                result.informationalWarningOnly = false;
+                result.message += consolidation.canceled ? " error=consolidation_canceled"
+                                                         : " error=consolidation_failed";
+            }
+        }
+
         void backupDatabaseSnapshot(const std::filesystem::path& source,
                                     const std::filesystem::path& destination,
                                     const std::stop_token& stopToken,
@@ -1568,28 +1694,10 @@ namespace ssa::infra::importing {
                                      ports::ImportFileStatus::Failed);
         }
         // The full working copy lives next to the database and is named after it, so one a
-        // killed rescan left (the system temp folder kept them forever) is found and removed by
-        // the next rescan of this database, which holds its write lock here.
+        // killed rescan left is found and removed by the next rescan of this database, which
+        // holds its write lock here.
         const auto workingPrefix = ".ssa-rescan-" + qt::toUtf8(databasePath_.filename()) + "-";
-        std::error_code sweepError;
-        for (std::filesystem::directory_iterator entry(databasePath_.parent_path(), sweepError),
-             end;
-             !sweepError && entry != end; entry.increment(sweepError)) {
-            if (entry->is_directory() && !entry->is_symlink() &&
-                qt::toUtf8(entry->path().filename()).starts_with(workingPrefix)) {
-                std::error_code removeError;
-                std::filesystem::remove_all(entry->path(), removeError);
-                if (removeError) {
-                    qWarning().noquote()
-                        << "Cannot remove an abandoned rescan copy:" << qt::toQString(entry->path())
-                        << QString::fromStdString(removeError.message());
-                }
-            }
-        }
-        if (sweepError) {
-            qWarning().noquote() << "Cannot scan for abandoned rescan copies:"
-                                 << QString::fromStdString(sweepError.message());
-        }
+        removeAbandonedRescanCopies(databaseDirectory, workingPrefix);
         QTemporaryDir workingDirectory(
             qt::toQString(databasePath_.parent_path() / (workingPrefix + "XXXXXX")));
         if (!workingDirectory.isValid()) {
@@ -1631,24 +1739,8 @@ namespace ssa::infra::importing {
                 appendDiagnostic(result.diagnostic, "rescan summary unavailable");
                 return result;
             }
-            std::vector<ImportManifestEntry> manifest;
-            manifest.reserve(staging.files.size());
-            std::vector<const StagedImportFile*> consolidableFiles;
-            consolidableFiles.reserve(staging.files.size());
-            for (const auto& file : staging.files) {
-                const auto& fileResult = result.importSummary->files[file.summaryIndex];
-                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename) ||
-                    fileResult.status == ports::ImportFileStatus::Rejected ||
-                    fileResult.status == ports::ImportFileStatus::Ignored) {
-                    continue;
-                }
-                const bool hasValidRows = fileResult.status == ports::ImportFileStatus::Applied ||
-                                          fileResult.status == ports::ImportFileStatus::NoChanges;
-                manifest.push_back({file.consolidationSources, hasValidRows,
-                                    file.consolidationFilename, file.sourceSnapshots});
-                consolidableFiles.push_back(&file);
-            }
-            const auto consolidationPlan = consolidator_.plan(manifest, stopToken);
+            const auto consolidable = rescanConsolidation(staging, *result.importSummary);
+            const auto consolidationPlan = consolidator_.plan(consolidable.manifest, stopToken);
             if (consolidationPlan.canceled || !consolidationPlan.error.empty()) {
                 const auto canceledPlan = consolidationPlan.canceled;
                 return uncommittedResult(
@@ -1665,29 +1757,7 @@ namespace ssa::infra::importing {
                 // Report what changed for the user, not that the rebuilt table was rewritten.
                 if (const auto changes = sqlite::classifyRescanChanges(
                         databasePath_, workingDatabase, "ssa_table", stopToken, winningSources)) {
-                    auto& summary = *result.importSummary;
-                    summary.inserts = changes->inserted;
-                    summary.updates = changes->updated;
-                    summary.verified = changes->verified;
-                    summary.unchangedRows = changes->unchanged;
-                    for (std::size_t index = 0; index < summary.files.size(); ++index) {
-                        auto& file = summary.files[index];
-                        const auto found = changes->bySource.find(index);
-                        const auto counts =
-                            found == changes->bySource.end() ? SsaImportRowCounts{} : found->second;
-                        file.inserts = counts.rowsInserted;
-                        file.updates = counts.rowsUpdated;
-                        file.verified = counts.rowsVerified;
-                        file.unchangedRows = counts.rowsUnchanged;
-                    }
-                    // Before the file classification, which stays the message suffix.
-                    const auto suffix = result.message.rfind(" ignored=");
-                    result.message.insert(
-                        suffix == std::string::npos ? result.message.size() : suffix,
-                        " ssa_inserted=" + std::to_string(changes->inserted) +
-                            " ssa_updated=" + std::to_string(changes->updated) +
-                            " ssa_verified=" + std::to_string(changes->verified) +
-                            " ssa_unchanged=" + std::to_string(changes->unchanged));
+                    applyRescanChanges(*changes, result);
                 }
             }
             reportProgress(progress, ports::WorkflowProgressStage::PublishingDatabase,
@@ -1699,40 +1769,8 @@ namespace ssa::infra::importing {
             reportProgress(progress, ports::WorkflowProgressStage::Consolidating,
                            ports::WorkflowProgressLevel::Information, progress.totalFiles, 95,
                            "Consolidando arquivos processados");
-            const auto consolidation = consolidator_.consolidate(consolidationPlan, stopToken);
-            appendDiagnostic(result.diagnostic, consolidation.error);
-            result.warning = result.warning || consolidation.canceled || consolidation.failed > 0;
-            std::size_t completedFiles = 0;
-            for (std::size_t index = 0; index < consolidationPlan.entries.size(); ++index) {
-                if (index >= consolidation.entries.size() ||
-                    consolidation.entries[index].failed > 0 ||
-                    consolidation.entries[index].completed != manifest[index].sources.size()) {
-                    continue;
-                }
-                auto& fileResult =
-                    result.importSummary->files[consolidableFiles[index]->summaryIndex];
-                fileResult.consolidated = true;
-                fileResult.noSurvivor = !manifest[index].hasValidRows;
-                ++completedFiles;
-                result.importSummary->consolidated += manifest[index].hasValidRows ? 1 : 0;
-                result.importSummary->noSurvivor += manifest[index].hasValidRows ? 0 : 1;
-            }
-            result.importSummary->preserved =
-                result.importSummary->files.size() > completedFiles
-                    ? result.importSummary->files.size() - completedFiles
-                    : 0;
-            const auto completedMoves =
-                completedConsolidationMoves(consolidationPlan, consolidation);
-            const auto journalFailures = completeJournal(
-                writer_, completedMoves, request.execution.sqliteBusyWait, result.diagnostic);
-            if (consolidation.canceled || consolidation.failed > 0 || journalFailures > 0) {
-                result.status = ports::WorkflowStatus::Succeeded;
-                result.warning = true;
-                result.informationalWarningOnly = false;
-                result.message += consolidation.canceled ? " error=consolidation_canceled"
-                                                         : " error=consolidation_failed";
-                return result;
-            }
+            consolidateRescan(consolidator_, writer_, consolidationPlan, consolidable, stopToken,
+                              request.execution.sqliteBusyWait, result);
             return result;
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {

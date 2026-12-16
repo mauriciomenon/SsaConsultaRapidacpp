@@ -26,6 +26,15 @@ funcao, pelo risco (regra global de 2026-12-14). Ramos no clone principal, sem w
 Fica como esta (3 ou mais revisores): as guardas 1497-1545 (o lock vive ate o fim da funcao), a lambda
 `uncommittedResult` (fixa o " committed=0") e os `catch` 1737-1752 (fronteira de erro). Estimativa: 62 para 40-46.
 
+Nota 2026-12-16 08h45, feito no ramo (`e4c62dd8` a `611b8823`, publicado): passos 0 a 3 e, no lugar do 4, a
+consolidacao inteira depois da publicacao (`consolidateRescan`: mover, marcar, `preserved`, journal, aviso; proposta
+de agy, DeepSeek e Codex). Desvio do plano, escolha do Claude: `consolidateRescan` e funcao do namespace anonimo que
+recebe `consolidator_` e `writer_` por referencia, como o `completeJournal` que ja existia, em vez de membro privado;
+assim o `.h` nao muda. Teste novo extra: as contagens `ssa_*` na mensagem do rescan completo (antes sem teste). Os 2
+testes novos falharam com o codigo sabotado. Medida (clang-tidy): `rescanInternal` 257 -> 169 linhas, 27 -> 19 desvios,
+cognitiva 67 -> 44. Validacao externa: Codex, agy e DeepSeek sem diferenca de comportamento; asserts fracos dos testes
+novos apontados por agy e DeepSeek, corrigidos (`611b8823`); MiniMax nao rodou (chave da OpenCode vencida).
+
 ## Ramo `v0.9.112-dev-import-discovered-files` (depois do primeiro)
 
 Passos de baixo risco com 3 ou mais revisores: avisos do arquivo no log (2101-2160, membro privado estatico), a
