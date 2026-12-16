@@ -21,16 +21,16 @@ Rectangle {
     // The stored columns of the compact fields (0: the panel width chooses) behind the last three
     // choices of "Campos", in the same order.
     readonly property var compactColumnOptions: [0, 2, 3]
-    // Owner 2026-12-16 (P179 (2)): all seven controls use Theme.settingsBoxWidth, so the two
-    // long left labels wrap cleanly to keep both columns inside the 800 px window on every OS.
-    readonly property int leftLabelMaxWidth: Math.round(136 * Math.max(1, Theme.fontScale))
-    readonly property int leftLabelMinWidth: Math.round(105 * Math.max(1, Theme.fontScale))
+    // Owner 2026-12-16 (P179 (2)): all seven controls use Theme.settingsBoxWidth. Owner
+    // 2026-12-16 15h4x chose short labels on one line (questionnaire option (b)); they wrap
+    // only when a wider font leaves no room.
     readonly property int rightLabelsWidth: Math.ceil(Math.max(widthModeLabel.implicitWidth, widthLabel.implicitWidth, widthShareLabel.implicitWidth))
     readonly property int rightUnitsWidth: Math.ceil(Math.max(widthUnitLabel.implicitWidth, widthShareUnitLabel.implicitWidth))
-    readonly property int leftLabelWidth: Math.min(root.leftLabelMaxWidth, Math.max(root.leftLabelMinWidth, Math.floor(optionsContent.width - 2 * Theme.settingsBoxWidth - root.rightLabelsWidth - root.rightUnitsWidth - 4 * Theme.gap) - 1))
+    readonly property int otherColumnsWidth: 2 * Theme.settingsBoxWidth + root.rightLabelsWidth + root.rightUnitsWidth + 4 * Theme.gap
+    readonly property int leftLabelRoom: Math.max(0, Math.floor(optionsContent.width - root.otherColumnsWidth))
     // Room between the left and right halves; shrinks only when a wider OS font needs it.
     readonly property int fullPartsGap: 2 * Theme.cardPadding - Theme.gap
-    readonly property int gridBaseWidth: Math.ceil(Math.max(showDetailsLabel.implicitWidth, fieldsLabel.implicitWidth, root.leftLabelWidth)) + 2 * Theme.settingsBoxWidth + root.rightLabelsWidth + root.rightUnitsWidth + 4 * Theme.gap
+    readonly property int gridBaseWidth: Math.ceil(Math.max(showDetailsLabel.implicitWidth, diagramOpenLabel.implicitWidth, diagramBelowLabel.implicitWidth, fieldsLabel.implicitWidth)) + root.otherColumnsWidth
     readonly property int partsGap: Math.max(0, Math.min(root.fullPartsGap, Math.floor(optionsContent.width - root.gridBaseWidth)))
 
     color: Theme.surface
@@ -96,10 +96,11 @@ Rectangle {
 
             // Owner 2026-12-01 (lot E): only the details panel of the main window.
             SettingsLabel {
-                Layout.preferredWidth: root.leftLabelWidth
-                Layout.maximumWidth: root.leftLabelWidth
+                id: diagramOpenLabel
+                Layout.preferredWidth: Math.min(Math.ceil(diagramOpenLabel.implicitWidth), root.leftLabelRoom)
+                Layout.maximumWidth: root.leftLabelRoom
                 wrapMode: Text.WordWrap
-                text: "Diagrama de relações aberto ao iniciar"
+                text: "Diagrama aberto ao iniciar"
             }
             AppComboBox {
                 objectName: "detailsRelationsShownCheck"
@@ -141,10 +142,11 @@ Rectangle {
             }
 
             SettingsLabel {
-                Layout.preferredWidth: root.leftLabelWidth
-                Layout.maximumWidth: root.leftLabelWidth
+                id: diagramBelowLabel
+                Layout.preferredWidth: Math.min(Math.ceil(diagramBelowLabel.implicitWidth), root.leftLabelRoom)
+                Layout.maximumWidth: root.leftLabelRoom
                 wrapMode: Text.WordWrap
-                text: "Diagrama de relações abaixo dos campos"
+                text: "Diagrama abaixo dos campos"
             }
             AppComboBox {
                 objectName: "detailsRelationsBelowCheck"

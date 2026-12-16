@@ -1032,7 +1032,7 @@ Item {
         // "de onde saiu esse negrito para Habilitar atualizacao SAM? Isso esta errado."
         function test_details_and_sam_choices_are_plain_names_and_boxes_of_one_width() {
             const yesNo = ["Não", "Sim"];
-            const parts = [[1, "detailsOptionsGrid", ["Mostrar detalhes", "Diagrama de relações aberto ao iniciar", "Diagrama de relações abaixo dos campos", "Campos", "Largura dos detalhes"]], [4, "preferencesSamRefreshSettings", ["Habilitar atualização SAM", "Executar automaticamente"]]];
+            const parts = [[1, "detailsOptionsGrid", ["Mostrar detalhes", "Diagrama aberto ao iniciar", "Diagrama abaixo dos campos", "Campos", "Largura dos detalhes"]], [4, "preferencesSamRefreshSettings", ["Habilitar atualização SAM", "Executar automaticamente"]]];
             for (const [page, partName, names] of parts) {
                 showTab(page);
                 const part = named(partName);

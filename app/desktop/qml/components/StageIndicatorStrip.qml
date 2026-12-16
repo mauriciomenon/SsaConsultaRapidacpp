@@ -239,7 +239,7 @@ GridLayout {
                         h: Theme.popupPreferredHeight
                     });
             }
-            const win = root.Window.window;
+            const win = anchor.Window.window;
             const boundsWidth = win !== null && win.width > 0 ? win.width : host.width;
             const boundsHeight = win !== null && win.height > 0 ? win.height : host.height;
             const origin = anchor.mapToItem(host, 0, 0);
