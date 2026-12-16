@@ -65,6 +65,30 @@ namespace ssa::infra::importing {
         constexpr std::size_t kMaxImportFilesPerBatch = 64;
         constexpr std::size_t kFileComparisonBlockBytes = std::size_t{64} * 1024;
 
+        // Percent of the progress bar at each step of an import or a rescan. The files of a run
+        // share kProgressFilesStart .. kProgressFilesStart + kProgressFilesSpan, one part per
+        // file; kProgressOfCurrentFile asks reportProgress for the part of the current file.
+        constexpr int kProgressOfCurrentFile = -1;
+        constexpr int kProgressNone = 0;
+        constexpr int kProgressCheckingConsolidation = 3;
+        constexpr int kProgressAfterDiscovery = 5;
+        constexpr int kProgressCopyingDatabase = 8;
+        constexpr int kProgressFilesStart = 10;
+        constexpr int kProgressFilesSpan = 70;
+        constexpr int kProgressRescanWritingConsolidated = 81;
+        constexpr int kProgressRescanUpdatingAnalytics = 82;
+        constexpr int kProgressRescanCommitting = 85;
+        constexpr int kProgressPublishingDatabase = 90;
+        constexpr int kProgressConsolidating = 95;
+        constexpr int kProgressCompleted = 100;
+
+        // The part of the bar the files of a run reached at currentFile of totalFiles (> 0).
+        [[nodiscard]] int filesProgressPercent(const std::size_t currentFile,
+                                               const std::size_t totalFiles) {
+            return kProgressFilesStart +
+                   static_cast<int>(kProgressFilesSpan * currentFile / totalFiles);
+        }
+
         enum class FileContentsComparison {
             Same,
             Different,
@@ -1364,7 +1388,8 @@ namespace ssa::infra::importing {
                                    ? ports::WorkflowProgressLevel::Warning
                                    : ports::WorkflowProgressLevel::Error;
             reportProgress(globalProgress, ports::WorkflowProgressStage::Completed, level,
-                           request.files.size(), 100, result.message, result.diagnostic);
+                           request.files.size(), kProgressCompleted, result.message,
+                           result.diagnostic);
             return std::move(result);
         };
         // An exception that ends a batch (a transaction the database aborted, as on a full
@@ -1501,8 +1526,8 @@ namespace ssa::infra::importing {
         const ProgressContext& progress) const {
         if (progress.batchIndex == 1) {
             reportProgress(progress, ports::WorkflowProgressStage::Preparing,
-                           ports::WorkflowProgressLevel::Information, progress.fileOffset, 0,
-                           "Preparando importa\xC3\xA7\xC3\xA3o");
+                           ports::WorkflowProgressLevel::Information, progress.fileOffset,
+                           kProgressNone, "Preparando importa\xC3\xA7\xC3\xA3o");
         }
         if (const auto validation = request.execution.validationError(); !validation.empty()) {
             return withSummary(
@@ -1533,13 +1558,14 @@ namespace ssa::infra::importing {
         auto staging = stager_.stageExternalFiles(request.files, stopToken);
         if (progress.batchIndex == 1) {
             reportProgress(progress, ports::WorkflowProgressStage::Discovering,
-                           ports::WorkflowProgressLevel::Information, progress.fileOffset, 5,
-                           "Arquivos preparados");
+                           ports::WorkflowProgressLevel::Information, progress.fileOffset,
+                           kProgressAfterDiscovery, "Arquivos preparados");
         }
         std::vector<std::size_t> selectedPendingSummaryIndices;
         if (progress.batchIndex == 1) {
             reportProgress(progress, ports::WorkflowProgressStage::Consolidating,
-                           ports::WorkflowProgressLevel::Information, progress.fileOffset, 5,
+                           ports::WorkflowProgressLevel::Information, progress.fileOffset,
+                           kProgressAfterDiscovery,
                            "Verificando consolida\xC3\xA7\xC3\xA3o pendente");
         }
         if (auto resumed = resumePendingConsolidation(stopToken, request.execution.sqliteBusyWait,
@@ -1666,7 +1692,7 @@ namespace ssa::infra::importing {
                                ? ports::WorkflowProgressLevel::Warning
                                : ports::WorkflowProgressLevel::Error;
         reportProgress(progress, ports::WorkflowProgressStage::Completed, level,
-                       progress.totalFiles, 100, result.message, result.diagnostic);
+                       progress.totalFiles, kProgressCompleted, result.message, result.diagnostic);
         return result;
     }
 
@@ -1675,7 +1701,7 @@ namespace ssa::infra::importing {
                                                   const std::stop_token& stopToken,
                                                   ProgressContext& progress) {
         reportProgress(progress, ports::WorkflowProgressStage::Preparing,
-                       ports::WorkflowProgressLevel::Information, 0, 0,
+                       ports::WorkflowProgressLevel::Information, 0, kProgressNone,
                        "Preparando reescaneamento");
         if (const auto validation = request.execution.validationError(); !validation.empty()) {
             return withSummary({ports::WorkflowStatus::Rejected,
@@ -1702,7 +1728,7 @@ namespace ssa::infra::importing {
             return importLockFailure(lockError, {}, lockDiagnostic, lockFailureOrigin);
         }
         reportProgress(progress, ports::WorkflowProgressStage::Preparing,
-                       ports::WorkflowProgressLevel::Information, 0, 3,
+                       ports::WorkflowProgressLevel::Information, 0, kProgressCheckingConsolidation,
                        "Verificando consolida\xC3\xA7\xC3\xA3o pendente");
         auto resumed = resumePendingConsolidation(stopToken, request.execution.sqliteBusyWait);
         if (resumed && (resumed->status == ports::WorkflowStatus::Canceled || !resumed->ok() ||
@@ -1712,7 +1738,7 @@ namespace ssa::infra::importing {
         auto staging = stager_.stageInputFiles(stopToken, replaceAll);
         progress.totalFiles = staging.files.size();
         reportProgress(progress, ports::WorkflowProgressStage::Discovering,
-                       ports::WorkflowProgressLevel::Information, 0, 5,
+                       ports::WorkflowProgressLevel::Information, 0, kProgressAfterDiscovery,
                        "Arquivos descobertos: " + std::to_string(progress.totalFiles));
         if (staging.operationalFailure || !staging.rejectionReason.empty()) {
             return importDiscoveredFiles(staging, replaceAll, stopToken, request.execution);
@@ -1753,7 +1779,7 @@ namespace ssa::infra::importing {
         const auto workingPrefix = ".ssa-rescan-" + qt::toUtf8(databasePath_.filename()) + "-";
         removeAbandonedRescanCopies(databaseDirectory, workingPrefix);
         QTemporaryDir workingDirectory(
-            qt::toQString(databasePath_.parent_path() / (workingPrefix + "XXXXXX")));
+            qt::toQString(databaseDirectory / (workingPrefix + "XXXXXX")));
         if (!workingDirectory.isValid()) {
             return uncommittedResult(
                 {ports::WorkflowStatus::Failed, "rescan working directory unavailable"},
@@ -1763,7 +1789,7 @@ namespace ssa::infra::importing {
             qt::toFileSystemPath(workingDirectory.path()) / databasePath_.filename();
         try {
             reportProgress(progress, ports::WorkflowProgressStage::CopyingDatabase,
-                           ports::WorkflowProgressLevel::Information, 0, 8,
+                           ports::WorkflowProgressLevel::Information, 0, kProgressCopyingDatabase,
                            "Copiando banco para valida\xC3\xA7\xC3\xA3o");
             backupDatabaseSnapshot(
                 databasePath_, workingDatabase, stopToken, request.execution.sqliteBusyWait,
@@ -1815,14 +1841,14 @@ namespace ssa::infra::importing {
                 }
             }
             reportProgress(progress, ports::WorkflowProgressStage::PublishingDatabase,
-                           ports::WorkflowProgressLevel::Information, progress.totalFiles, 90,
-                           "Publicando banco validado");
+                           ports::WorkflowProgressLevel::Information, progress.totalFiles,
+                           kProgressPublishingDatabase, "Publicando banco validado");
             backupDatabaseSnapshot(
                 workingDatabase, databasePath_, stopToken, request.execution.sqliteBusyWait,
                 DatabaseSnapshotPhase::Publication, synchronization_.snapshotLocked.get());
             reportProgress(progress, ports::WorkflowProgressStage::Consolidating,
-                           ports::WorkflowProgressLevel::Information, progress.totalFiles, 95,
-                           "Consolidando arquivos processados");
+                           ports::WorkflowProgressLevel::Information, progress.totalFiles,
+                           kProgressConsolidating, "Consolidando arquivos processados");
             consolidateRescan(consolidator_, writer_, consolidationPlan, consolidable, stopToken,
                               request.execution.sqliteBusyWait, result);
             return result;
@@ -2043,8 +2069,8 @@ namespace ssa::infra::importing {
                 const auto currentFile = progress->fileOffset + fileIndex + 1;
                 const auto percentage =
                     progress->totalFiles == 0
-                        ? 10
-                        : 10 + static_cast<int>(70 * currentFile / progress->totalFiles);
+                        ? kProgressFilesStart
+                        : filesProgressPercent(currentFile, progress->totalFiles);
                 reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
                                ports::WorkflowProgressLevel::Information, currentFile, percentage,
                                "Arquivo " + std::to_string(currentFile) + "/" +
@@ -2359,7 +2385,9 @@ namespace ssa::infra::importing {
                 reportProgress(*progress, ports::WorkflowProgressStage::Committing,
                                ports::WorkflowProgressLevel::Information,
                                progress->fileOffset + files.files.size(),
-                               progress->rescan ? 81 : -1, "Gravando SSAs consolidadas");
+                               progress->rescan ? kProgressRescanWritingConsolidated
+                                                : kProgressOfCurrentFile,
+                               "Gravando SSAs consolidadas");
             }
             SsaImportBatchWriteSummary runWrite;
             const auto resolveStarted = std::chrono::steady_clock::now();
@@ -2403,7 +2431,9 @@ namespace ssa::infra::importing {
                 const auto currentFile = progress->fileOffset + files.files.size();
                 reportProgress(*progress, ports::WorkflowProgressStage::UpdatingAnalytics,
                                ports::WorkflowProgressLevel::Information, currentFile,
-                               progress->rescan ? 82 : -1, "Atualizando indicadores");
+                               progress->rescan ? kProgressRescanUpdatingAnalytics
+                                                : kProgressOfCurrentFile,
+                               "Atualizando indicadores");
             }
             const auto analyticsStarted = std::chrono::steady_clock::now();
             const auto writeSummary = writeSession->finishWithAnalytics(
@@ -2442,12 +2472,12 @@ namespace ssa::infra::importing {
             importSummary.invalidDateRows = totalSummary.invalidDateRows;
             if (progress != nullptr) {
                 const auto currentFile = progress->fileOffset + files.files.size();
-                reportProgress(*progress, ports::WorkflowProgressStage::Committing,
-                               ports::WorkflowProgressLevel::Information, currentFile,
-                               progress->rescan ? 85 : -1,
-                               progress->rescan
-                                   ? "C\xC3\xB3pia de valida\xC3\xA7\xC3\xA3o atualizada"
-                                   : "Transa\xC3\xA7\xC3\xA3o confirmada");
+                reportProgress(
+                    *progress, ports::WorkflowProgressStage::Committing,
+                    ports::WorkflowProgressLevel::Information, currentFile,
+                    progress->rescan ? kProgressRescanCommitting : kProgressOfCurrentFile,
+                    progress->rescan ? "C\xC3\xB3pia de valida\xC3\xA7\xC3\xA3o atualizada"
+                                     : "Transa\xC3\xA7\xC3\xA3o confirmada");
             }
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
@@ -2550,7 +2580,8 @@ namespace ssa::infra::importing {
             const auto currentFile = progress->fileOffset + files.files.size();
             reportProgress(*progress, ports::WorkflowProgressStage::Consolidating,
                            ports::WorkflowProgressLevel::Information, currentFile,
-                           progress->rescan ? 95 : -1, "Consolidando arquivos processados");
+                           progress->rescan ? kProgressConsolidating : kProgressOfCurrentFile,
+                           "Consolidando arquivos processados");
         }
         const auto consolidation = consolidator_.consolidate(consolidationPlan, stopToken);
         appendDiagnostic(diagnostic, consolidation.error);
@@ -2601,8 +2632,9 @@ namespace ssa::infra::importing {
             if (shown != 0 && total > shown) {
                 message << "; e mais " << total - shown;
             }
-            qWarning().noquote() << QString::fromStdString(message.str());
-            return message.str();
+            auto text = message.str();
+            qWarning().noquote() << QString::fromStdString(text);
+            return text;
         };
         logWarnings(batch.skippedPayloadWarnings, "linha(s) descartada(s)",
                     batch.skippedPayloadWarnings.size());
@@ -2619,7 +2651,8 @@ namespace ssa::infra::importing {
             if (progress != nullptr) {
                 reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
                                ports::WorkflowProgressLevel::Warning,
-                               progress->fileOffset + fileIndex + 1, -1, warning, {}, fileName);
+                               progress->fileOffset + fileIndex + 1, kProgressOfCurrentFile,
+                               warning, {}, fileName);
             }
         }
         std::vector<std::string> invalidFields;
@@ -2636,7 +2669,8 @@ namespace ssa::infra::importing {
             !warning.empty() && progress != nullptr) {
             reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
                            ports::WorkflowProgressLevel::Warning,
-                           progress->fileOffset + fileIndex + 1, -1, warning, {}, fileName);
+                           progress->fileOffset + fileIndex + 1, kProgressOfCurrentFile, warning,
+                           {}, fileName);
         }
     }
 
@@ -2650,15 +2684,16 @@ namespace ssa::infra::importing {
         if (context.callback == nullptr || !*context.callback) {
             return;
         }
-        const auto resolvedPercentage =
-            percentage >= 0 ? percentage
-            : context.totalFiles == 0
-                ? 0
-                : 10 + static_cast<int>(70 * currentFile / context.totalFiles);
+        // A negative percentage (kProgressOfCurrentFile) asks for the part of the current file.
+        const auto resolvedPercentage = percentage >= kProgressNone ? percentage
+                                        : context.totalFiles == 0
+                                            ? kProgressNone
+                                            : filesProgressPercent(currentFile, context.totalFiles);
         try {
-            (*context.callback)({stage, level, currentFile, context.totalFiles,
-                                 (std::clamp)(resolvedPercentage, 0, 100), std::move(fileName),
-                                 std::move(status), std::move(detail)});
+            (*context.callback)(
+                {stage, level, currentFile, context.totalFiles,
+                 (std::clamp)(resolvedPercentage, kProgressNone, kProgressCompleted),
+                 std::move(fileName), std::move(status), std::move(detail)});
         } catch (const std::exception& error) {
             qWarning().noquote() << "Workflow progress callback failed:" << error.what();
         } catch (...) {
