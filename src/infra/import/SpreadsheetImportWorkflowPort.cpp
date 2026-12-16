@@ -471,6 +471,50 @@ namespace ssa::infra::importing {
             return consolidation;
         }
 
+        // Moves the workbooks of a published rescan, marks each one whose sources all moved,
+        // counts the others as preserved and closes their journal entries. A canceled or failed
+        // move, or a journal that cannot be written, keeps the rescan published with a warning.
+        void consolidateRescan(const ImportFileConsolidator& consolidator,
+                               const sqlite::SqliteSsaImportWriter& writer,
+                               const ImportConsolidationPlan& plan,
+                               const RescanConsolidation& consolidable,
+                               const std::stop_token& stopToken,
+                               const std::chrono::milliseconds sqliteBusyWait,
+                               ports::WorkflowResult& result) {
+            const auto consolidation = consolidator.consolidate(plan, stopToken);
+            appendDiagnostic(result.diagnostic, consolidation.error);
+            result.warning = result.warning || consolidation.canceled || consolidation.failed > 0;
+            auto& summary = *result.importSummary;
+            std::size_t completedFiles = 0;
+            for (std::size_t index = 0; index < plan.entries.size(); ++index) {
+                if (index >= consolidation.entries.size() ||
+                    consolidation.entries[index].failed > 0 ||
+                    consolidation.entries[index].completed !=
+                        consolidable.manifest[index].sources.size()) {
+                    continue;
+                }
+                const auto& entry = consolidable.manifest[index];
+                auto& fileResult = summary.files[consolidable.files[index]->summaryIndex];
+                fileResult.consolidated = true;
+                fileResult.noSurvivor = !entry.hasValidRows;
+                ++completedFiles;
+                summary.consolidated += entry.hasValidRows ? 1 : 0;
+                summary.noSurvivor += entry.hasValidRows ? 0 : 1;
+            }
+            summary.preserved =
+                summary.files.size() > completedFiles ? summary.files.size() - completedFiles : 0;
+            const auto completedMoves = completedConsolidationMoves(plan, consolidation);
+            const auto journalFailures =
+                completeJournal(writer, completedMoves, sqliteBusyWait, result.diagnostic);
+            if (consolidation.canceled || consolidation.failed > 0 || journalFailures > 0) {
+                result.status = ports::WorkflowStatus::Succeeded;
+                result.warning = true;
+                result.informationalWarningOnly = false;
+                result.message += consolidation.canceled ? " error=consolidation_canceled"
+                                                         : " error=consolidation_failed";
+            }
+        }
+
         void backupDatabaseSnapshot(const std::filesystem::path& source,
                                     const std::filesystem::path& destination,
                                     const std::stop_token& stopToken,
@@ -1695,9 +1739,8 @@ namespace ssa::infra::importing {
                 appendDiagnostic(result.diagnostic, "rescan summary unavailable");
                 return result;
             }
-            const auto [manifest, consolidableFiles] =
-                rescanConsolidation(staging, *result.importSummary);
-            const auto consolidationPlan = consolidator_.plan(manifest, stopToken);
+            const auto consolidable = rescanConsolidation(staging, *result.importSummary);
+            const auto consolidationPlan = consolidator_.plan(consolidable.manifest, stopToken);
             if (consolidationPlan.canceled || !consolidationPlan.error.empty()) {
                 const auto canceledPlan = consolidationPlan.canceled;
                 return uncommittedResult(
@@ -1726,40 +1769,8 @@ namespace ssa::infra::importing {
             reportProgress(progress, ports::WorkflowProgressStage::Consolidating,
                            ports::WorkflowProgressLevel::Information, progress.totalFiles, 95,
                            "Consolidando arquivos processados");
-            const auto consolidation = consolidator_.consolidate(consolidationPlan, stopToken);
-            appendDiagnostic(result.diagnostic, consolidation.error);
-            result.warning = result.warning || consolidation.canceled || consolidation.failed > 0;
-            std::size_t completedFiles = 0;
-            for (std::size_t index = 0; index < consolidationPlan.entries.size(); ++index) {
-                if (index >= consolidation.entries.size() ||
-                    consolidation.entries[index].failed > 0 ||
-                    consolidation.entries[index].completed != manifest[index].sources.size()) {
-                    continue;
-                }
-                auto& fileResult =
-                    result.importSummary->files[consolidableFiles[index]->summaryIndex];
-                fileResult.consolidated = true;
-                fileResult.noSurvivor = !manifest[index].hasValidRows;
-                ++completedFiles;
-                result.importSummary->consolidated += manifest[index].hasValidRows ? 1 : 0;
-                result.importSummary->noSurvivor += manifest[index].hasValidRows ? 0 : 1;
-            }
-            result.importSummary->preserved =
-                result.importSummary->files.size() > completedFiles
-                    ? result.importSummary->files.size() - completedFiles
-                    : 0;
-            const auto completedMoves =
-                completedConsolidationMoves(consolidationPlan, consolidation);
-            const auto journalFailures = completeJournal(
-                writer_, completedMoves, request.execution.sqliteBusyWait, result.diagnostic);
-            if (consolidation.canceled || consolidation.failed > 0 || journalFailures > 0) {
-                result.status = ports::WorkflowStatus::Succeeded;
-                result.warning = true;
-                result.informationalWarningOnly = false;
-                result.message += consolidation.canceled ? " error=consolidation_canceled"
-                                                         : " error=consolidation_failed";
-                return result;
-            }
+            consolidateRescan(consolidator_, writer_, consolidationPlan, consolidable, stopToken,
+                              request.execution.sqliteBusyWait, result);
             return result;
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
