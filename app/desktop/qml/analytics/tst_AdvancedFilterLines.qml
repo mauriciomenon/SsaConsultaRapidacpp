@@ -598,6 +598,12 @@ Item {
             weekModel.executionWeekEndFilter = "";
             tryCompare(grid, "cardFloor", textFloor);
             compare(grid.shownKeys.indexOf("week_emission"), -1);
+            // Codex review 2026-12-16: the name room of a hidden card does not count either. Here the
+            // derivation card, the widest name of this harness, goes hidden once its filter is off.
+            grid.hiddenCards = ["week_emission", "week_execution", "derivation"];
+            derivationModel.derivationMode = "all";
+            tryVerify(() => grid.shownKeys.indexOf("derivation") < 0, 5000, "derivation hidden");
+            compare(grid.nameWidth, Math.ceil(Math.max(...grid.cardItems.filter(card => card.shown).map(card => card.nameImplicitWidth))));
         }
 
         // P155 (2026-12-07): the whole name is shown only when it fits as drawn. TextMetrics can

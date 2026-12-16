@@ -1073,6 +1073,25 @@ Item {
             showTab(0);
         }
 
+        // Owner 2026-12-16 15h4x (questionnaire option (b), rule 99 of the UI checklist): the two
+        // diagram labels stay on one line whenever their one-line width fits the room the tab gives
+        // them; only a wider font may wrap them, and the options stay inside the tab (Codex review).
+        function test_details_diagram_labels_stay_on_one_line_when_they_fit() {
+            showTab(1);
+            const part = named("detailsOptionsGrid");
+            tryVerify(() => part.visible && part.width > 0 && !isPolishScheduled(part), 5000);
+            const tab = part.parent.parent;
+            verify(tab.leftLabelRoom > 0, "room " + tab.leftLabelRoom);
+            for (const name of ["Diagrama aberto ao iniciar", "Diagrama abaixo dos campos"]) {
+                const label = descendants(part).find(item => item.visible && item.text === name && item.lineCount !== undefined);
+                verify(label !== undefined, name);
+                if (Math.ceil(label.implicitWidth) <= tab.leftLabelRoom)
+                    compare(label.lineCount, 1, name + ": " + Math.ceil(label.implicitWidth) + " px fit the room of " + tab.leftLabelRoom + " px");
+            }
+            verify(part.implicitWidth <= part.parent.width + 0.5, "options " + part.implicitWidth + " px in " + part.parent.width + " px");
+            showTab(0);
+        }
+
         // P157 (12): every selection box of the Aparencia tab shares Theme.controlHeight across
         // all font sizes instead of varying with displayed text or vertical padding.
         function test_appearance_selection_boxes_share_theme_control_height() {
