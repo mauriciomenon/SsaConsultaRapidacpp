@@ -1,5 +1,38 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-16 13h35 (vale esta secao)
+
+- Commits locais sobre `73487e6a` (push nesta rodada): `ad4ae5aa` cartoes de semana (piso da grade, os dois cartoes
+  num arquivo so `AdvancedWeekRangeCard.qml`, teste novo visto falhando); `f4f02b59` constantes `kProgress*` da
+  importacao (revisao Sonnet das PRs #20/#21); `589518cd` papeis de nome inteiro (P179 (7), C++); `68730904` janela
+  de progresso sem dona (P180 (1)); `e3089e56` seta de importar para baixo (ordem do dono); `8d048fce` lista dos
+  cards de etapa, porta/SQLite/view model (P157 (2), subagente, compilado e testado pelo Claude); e o commit de docs.
+- Testes: build e qmllint ok; area (116 testes pelo runner, 13h1x) 115/116, a falha era real: a primeira versao da
+  juncao dos cartoes lia o filtro em cache na troca de aba (`week_cards_reload_drafts_when_the_tab_week_changes`),
+  corrigida, 33/33 sozinho; `ssa_qml_analytics_charts_tests` 331/331. As 3 falhas da suite das 12h18
+  (advanced_popup, activity_analytics, help_about) nao se repetiram fora da carga (vitest de outra sessao, 22% de
+  memoria livre). Suite completa: depois das telas do agy.
+- Codex (revisao dos cartoes): correto e completo; 2 copias apontadas, corrigidas no `ad4ae5aa`.
+- P180 aberto para o dono: leitura da janela principal bloqueada durante a gravacao da importacao (opcoes (a)-(d)).
+
+## Branch `v0.9.112-dev` - 2026-12-16 12h20
+
+- CI vermelho desde `7fb23f42` (runs 49800327818 e 49816220338; linux, macos e windows): o teste
+  `test_grid_columns_have_no_label_column_and_cards_never_overlap` (`tst_AdvancedFilterLines.qml`) falha a 500 px. Causa
+  medida: a coluna reservada do "..." deixou os cartoes de semana com intervalo aplicado 1 a 13 px mais largos que o piso
+  da grade (92 larguras de 240 a 1400 px com problema, local). Correcao no working tree (sem commit as 12h20): piso por
+  cartao (`minimumCardWidth`, `cardFloor`), `Theme.weekFieldWidth` (estava sem uso) no lugar do 70 solto, teste novo que
+  falha sem a correcao. 0 larguras com problema depois. Build, qmllint e suite rodando
+  (`Downloads\Temp\ssa_2026-12-16\build_e_suite_1.txt`).
+- O portatil do almoco (`73487e6a`) tem esse defeito: com filtro de semana aplicado, em algumas larguras o "x" do cartao
+  de semana passa da borda.
+- Dono 12h10: push de meia em meia hora; abrir e mesclar PR depois de revisao externa, comentarios aplicados e todos
+  respondidos; sempre registrar nos docs.
+- Plan gate do Clawness: o modo automatico recusou gravar o desligamento global; script para o dono em
+  `Downloads\Temp\clawness_guard_2026-12-16\desligar_plan_gate.ps1` (testado em copia, exit 0). Nota 12h31: o dono
+  rodou; `~/.claude/clawness/config.json` com `plan_gate.enabled: false`, `gate_enabled()` = False conferido; backups
+  `skills-backups\2026-12-16T12-30-49-0300-before/after-clawness-plan-gate-off`.
+
 ## Branch `v0.9.112-dev` - 2026-12-16 11h10 (vale esta secao)
 
 - Publicado: GitLab = GitHub = `e1d0871f`. CI do `e1d0871f` na fila as 11h05 (o do `69d6b2ed` foi substituido); PR #19:

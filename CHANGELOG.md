@@ -15,6 +15,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Painel de filtros, aba "Avancados": as caixas de Derivacao, Macro e das semanas (Emissao,
   Execucao) terminam na mesma linha das caixas que tem o botao "...", em vez de passar por baixo
   dele; o inicio de cada caixa nao muda.
+- Painel de filtros, aba "Avancados": com uma semana aplicada, o cartao de Emissao ou de Execucao
+  nao passa mais da borda nem encosta no cartao ao lado em janelas estreitas; a grade usa uma
+  coluna a menos quando os dois campos de semana nao cabem.
 - Lista do botao "Campos" do painel de filtros: 3 colunas na aba "Por coluna" e 2 na "Avancados",
   com no maximo metade da altura da janela (rola quando nao cabe); antes era uma coluna so que subia
   ate o topo da janela. Os nomes da lista "Por coluna" tambem passam a ser os completos.
@@ -43,8 +46,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   detalhes (antes "Detalhes").
 - Preferencias, aba Aparencia: as caixas de selecao tem a mesma altura em todos os tamanhos de
   fonte.
+- Botao "Importar XLSX": a seta volta a apontar para baixo.
 
 ### Corrigido
+
+- Durante uma importacao, a janela de progresso nao fica mais sempre por cima da janela principal:
+  um clique na principal traz ela para a frente, e a de progresso continua aberta atras dela.
 
 - Duas janelas do programa gravando ao mesmo tempo as preferencias ou a lista de arquivos salvos
   do SAM: no Windows a gravacao falhava as vezes, na hora, com erro de trava ("Nao foi possivel
