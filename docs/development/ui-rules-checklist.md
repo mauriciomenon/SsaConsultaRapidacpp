@@ -485,6 +485,14 @@ Where rules 1 to 15 were recorded:
     the two week cards (`7fb23f42`); the "x" of an active card stays in the last column, as in the text cards. Test:
     `app/desktop/qml/analytics/tst_AdvancedFilterLines.qml`, `test_cards_without_more_button_align_right_edge_with_text_card`.
 
+99. Labels and names stay on one line (owner 2026-12-16 15h5x, "a quebra de texto que sempre peco para corrigir e
+    sempre cito como uma pratica a ser evitada, a menos que inevitavel"). A line wrap is the last resort: first use
+    the room the texts give, shorter choice texts inside the boxes ("Fixa em px", "Proporcao da janela"; in "Campos":
+    "Padrao", "Compacto (auto)", and "colunas" as "cols" only if really needed), then shorter labels. Case that
+    broke it: `c1bd2795` made two labels of Preferencias > Detalhes wrap and removed the `fitPartsGap` that kept the
+    Linux fonts inside the window; the before/after captures showed the wrap and it was committed anyway. Check: in
+    the before/after captures of section 3 step 3, look for any text that went from one line to two.
+
 ## 3. The check before delivering a screen change
 
 1. List the rules of section 2 that the change touches.

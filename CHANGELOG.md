@@ -18,6 +18,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Painel de filtros, aba "Avancados": com uma semana aplicada, o cartao de Emissao ou de Execucao
   nao passa mais da borda nem encosta no cartao ao lado em janelas estreitas; a grade usa uma
   coluna a menos quando os dois campos de semana nao cabem.
+- Painel de filtros, aba "Avancados": cartoes de semana escondidos (sem semana aplicada) nao
+  diminuem mais o numero de colunas da grade.
+- Preferencias, aba Detalhes: "Diagrama de relacoes aberto ao iniciar" e "... abaixo dos campos"
+  viram "Diagrama aberto ao iniciar" e "Diagrama abaixo dos campos", numa linha so, com as caixas
+  da aba na mesma largura.
 - Lista do botao "Campos" do painel de filtros: 3 colunas na aba "Por coluna" e 2 na "Avancados",
   com no maximo metade da altura da janela (rola quando nao cabe); antes era uma coluna so que subia
   ate o topo da janela. Os nomes da lista "Por coluna" tambem passam a ser os completos.
