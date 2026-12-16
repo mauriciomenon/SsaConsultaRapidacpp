@@ -196,6 +196,10 @@ ApplicationWindow {
         return true;
     }
     function open() {
+        // Without a transient parent the window would open on the primary screen; it belongs on
+        // the screen of the window it centers on (reviews of pi and OpenCode, 2026-12-16).
+        if (root.centerWindow !== null && !root.geometryInitialized)
+            root.screen = root.centerWindow.screen;
         if (!resolveWindowGeometry())
             return;
         show();

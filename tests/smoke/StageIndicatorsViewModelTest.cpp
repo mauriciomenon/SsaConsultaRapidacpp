@@ -413,6 +413,32 @@ namespace {
             QVERIFY(!model.ssaListTruncated());
             QVERIFY(model.ssaListError().isEmpty());
         }
+
+        // Codex review 2026-12-16: a new count stops the list of the earlier search, and a list
+        // reads the search the cards counted, not a newer one they have not counted yet.
+        void a_new_count_stops_the_list_and_a_list_reads_the_counted_search() {
+            const auto port = std::make_shared<FakeStagePort>();
+            port->blockListOf = SsaStage::Emission;
+            SsaPageRequest request;
+            request.searchText = "velha";
+            StageIndicatorsViewModel model(port, [&request] { return request; });
+            model.refresh();
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            model.loadSsaList(0);
+            QTRY_COMPARE_WITH_TIMEOUT(port->listStages().size(), std::size_t{1}, 3000);
+
+            request.searchText = "nova";
+            model.refresh();
+
+            QTRY_COMPARE_WITH_TIMEOUT(port->stoppedLists(), 1, 3000);
+            QVERIFY(!model.ssaListLoading());
+            QVERIFY(model.ssaList().isEmpty());
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            request.searchText = "outra";
+            model.loadSsaList(1);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.ssaListLoading(), 3000);
+            QCOMPARE(QString::fromStdString(port->lastRequest().searchText), QString("nova"));
+        }
     };
 
 } // namespace

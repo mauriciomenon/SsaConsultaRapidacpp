@@ -172,6 +172,16 @@ namespace ssa::presentation {
     void StageIndicatorsViewModel::refresh() {
         stopSource_.request_stop();
         stopSource_ = {};
+        // A list of the earlier search never publishes next to the new count (Codex review
+        // 2026-12-16): stop it and drop what it showed.
+        listStopSource_.request_stop();
+        if (ssaListLoading_ || !ssaList_.isEmpty() || !ssaListError_.isEmpty()) {
+            ssaListLoading_ = false;
+            ssaList_.clear();
+            ssaListTotal_ = 0;
+            ssaListError_.clear();
+            emit ssaListChanged();
+        }
         countedDay_ = QDate::currentDate();
         if (!shown_) {
             // Counted when the cards are shown again.
@@ -228,7 +238,8 @@ namespace ssa::presentation {
         emit ssaListChanged();
         // setFuture detaches the previous list: only this one publishes (latest wins).
         listWatcher_.setFuture(QtConcurrent::run(
-            [port = port_, request = requestSource_(),
+            // The search the cards counted, so the list matches the number shown.
+            [port = port_, request = countedFilters_.value_or(requestSource_()),
              stage = domain::kStageDefinitions.at(static_cast<std::size_t>(card)).stage,
              token = listStopSource_.get_token()]() -> LoadedList {
                 return runOrFail(
