@@ -11,9 +11,19 @@ builddir="$(bash scripts/dev-build-dir.sh)" || exit 1
 # 2026-12-15: a file this host does not build (tools/ssa_import_memory_probe.cpp is built only off Windows) is not in
 # the compile database, and cppcheck stopped the commit with "could not find any files matching the filter". Such a
 # file is skipped with a note, like a header no .cpp includes. Separators may be / or \\ (Windows JSON).
+# 22h40 (review of agy, omp and pi): the path must start after a separator, and a header goes through a .cpp that is
+# built. Every src/ and app/ source is built on every host (only tools/ has host-only files, CMakeLists.txt), so one of
+# them missing means the build is older than CMakeLists.txt: the hook fails instead of passing unchecked.
 in_build() {
   local pattern="${1//./\\.}"
-  grep -qE "${pattern//\//[\\\\/]+}\"" "${builddir}/compile_commands.json"
+  if grep -qE "[\\\\/]${pattern//\//[\\\\/]+}\"" "${builddir}/compile_commands.json"; then
+    return 0
+  fi
+  if [[ "$1" == src/* || "$1" == app/* ]]; then
+    echo "cppcheck: $1 is not in ${builddir}/compile_commands.json; build again first" >&2
+    exit 1
+  fi
+  return 1
 }
 
 filters=()
@@ -21,18 +31,25 @@ for file in "$@"; do
   case "${file}" in
   *.h | *.hpp)
     source="${file%.*}.cpp"
-    if [[ -f "${source}" ]]; then
+    if [[ -f "${source}" ]] && in_build "${source}"; then
       filters+=(--file-filter="${source}")
       continue
     fi
-    # A header with no .cpp of its own is analyzed through the first .cpp that includes it (PR #19 review,
-    # cubic: header-only changes passed unchecked).
+    # A header with no built .cpp of its own is analyzed through the first built .cpp that includes it (PR #19
+    # review, cubic: header-only changes passed unchecked).
     name="$(basename "${file}")"
     mapfile -t includers < <(grep -rlE --include='*.cpp' "#include [\"<]([^\"<>]*/)?${name//./\\.}[\">]" src app || true)
-    if ((${#includers[@]})); then
-      filters+=(--file-filter="${includers[0]}")
+    includer=""
+    for candidate in "${includers[@]}"; do
+      if in_build "${candidate}"; then
+        includer="${candidate}"
+        break
+      fi
+    done
+    if [[ -n "${includer}" ]]; then
+      filters+=(--file-filter="${includer}")
     else
-      echo "cppcheck: no .cpp includes ${file}; it is not analyzed" >&2
+      echo "cppcheck: no .cpp built on this host includes ${file}; it is not analyzed" >&2
     fi
     ;;
   *)

@@ -181,21 +181,8 @@ jobs:
           shellcheck --version
           git ls-files -z '*.sh' | xargs -0 shellcheck --exclude=SC1091
 
-  # Owner 2026-12-15 (reorganization of the controls): RECOVERY_BACKLOG.md keeps only open items, every status starts
-  # with ABERTO, PARCIAL, BLOQUEADO or EM ANDAMENTO, no table row is broken and the index at the top lists every open
-  # item. The pre-commit hook backlog-check runs the same script.
-  backlog-check:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          persist-credentials: false
-      - name: Backlog controls
-        run: |
-          set -euo pipefail
-          python3 scripts/checks/backlog_check.py --self-test
-          python3 scripts/checks/backlog_check.py
+  # 2026-12-15 22h40: the backlog-check job moved to backlog.yml. Here it never ran when only the backlog changed,
+  # because this workflow ignores **/*.md and docs/** (review of agy and omp).
 
   linux:
     runs-on: ubuntu-24.04

@@ -34,6 +34,9 @@ INDEX_END = "<!-- indice:fim -->"
 OPEN_COLUMNS = 6
 OPEN_STATUSES = ("EM ANDAMENTO", "ABERTO", "PARCIAL", "BLOQUEADO")
 SUMMARY_CHARS = 70
+STATUS_QUOTE_CHARS = 40
+HEADING = re.compile(r"^(#+)\s")
+SEPARATOR_CELL = re.compile(r":?-+:?")
 CELL_SPLIT = re.compile(r"(?<!\\)\|")
 DONE_WORD = re.compile(r"\bFEITO\b")
 ITEM_ID = re.compile(r"\bP\d+\b")
@@ -44,11 +47,15 @@ def cells(line: str) -> list[str]:
 
 
 def tables(text: str) -> list[list[tuple[int, str]]]:
-    """Each Markdown table as its (line number, line) list: header, separator, rows."""
+    """Each Markdown table as its (line number, line) list: header, separator, rows. Lines inside a ``` code block are
+    not a table (review of MiniMax, 2026-12-15)."""
     found: list[list[tuple[int, str]]] = []
     current: list[tuple[int, str]] = []
+    fenced = False
     for number, line in enumerate(text.splitlines(), 1):
-        if line.startswith("|"):
+        if line.startswith("```"):
+            fenced = not fenced
+        if line.startswith("|") and not fenced:
             current.append((number, line))
         elif current:
             found.append(current)
@@ -59,11 +66,14 @@ def tables(text: str) -> list[list[tuple[int, str]]]:
 
 
 def open_rows(text: str) -> list[tuple[int, list[str]]]:
-    """(line number, cells) of the "Fila aberta" rows, header and separator left out."""
+    """(line number, cells) of the "Fila aberta" rows, header and separator left out. The section ends at the next
+    heading of its level or above; a subheading inside it does not cut the table (review of omp, 2026-12-15)."""
     rows: list[tuple[int, list[str]]] = []
+    open_level = OPEN_HEADING.index(" ")
     inside = False
     for number, line in enumerate(text.splitlines(), 1):
-        if line.startswith("#"):
+        heading = HEADING.match(line)
+        if heading and (not inside or len(heading.group(1)) <= open_level):
             if inside:
                 break
             inside = line.startswith(OPEN_HEADING)
@@ -100,6 +110,10 @@ def problems_of(backlog: str, done: str) -> list[str]:
     for name, text in ((BACKLOG, backlog), (DONE, done)):
         for table in tables(text):
             width = len(cells(table[0][1]))
+            # the separator line was never checked: a wrong one passed (review of Codex, 2026-12-15)
+            separator = cells(table[1][1]) if len(table) > 1 else []
+            if len(separator) != width or not all(SEPARATOR_CELL.fullmatch(cell) for cell in separator):
+                problems.append(f"{name}:{table[0][0] + 1}: a linha depois do cabecalho nao e o separador de {width} colunas")
             problems += [
                 f"{name}:{number}: {len(cells(line))} celulas, o cabecalho da tabela tem {width} (um '|' dentro da celula?)"
                 for number, line in table[2:]
@@ -111,18 +125,23 @@ def problems_of(backlog: str, done: str) -> list[str]:
     seen: dict[str, int] = {}
     for number, row in rows:
         if len(row) != OPEN_COLUMNS:
+            # a column added to the whole table also passes the cell count above; without this every check below
+            # and the index skipped all rows (review of agy, 2026-12-15)
+            problems.append(f"{BACKLOG}:{number}: {len(row)} colunas na '{OPEN_HEADING}', o script espera {OPEN_COLUMNS}")
             continue
         item, status = row[0], row[4]
         if item in seen:
             problems.append(f"{BACKLOG}:{number}: {item} repetido (primeiro na linha {seen[item]})")
         seen.setdefault(item, number)
         if not status.startswith(OPEN_STATUSES):
-            problems.append(f"{BACKLOG}:{number}: {item} com status '{status[:40]}'; aberto comeca com {', '.join(OPEN_STATUSES)}"
-                            f" (item concluido vai para {DONE})")
+            problems.append(f"{BACKLOG}:{number}: {item} com status '{status[:STATUS_QUOTE_CHARS]}'; aberto comeca com "
+                            f"{', '.join(OPEN_STATUSES)} (item concluido vai para {DONE})")
         elif status.startswith("ABERTO") and DONE_WORD.search(status):
             problems.append(f"{BACKLOG}:{number}: {item} diz ABERTO e FEITO no status: e PARCIAL (ou concluido)")
     done_ids = {found for table in tables(done) for _, line in table[2:] for found in ITEM_ID.findall(cells(line)[0])}
-    problems += [f"{BACKLOG}:{n}: {row[0]} esta aberto e tambem em {DONE}" for n, row in rows if row[0] in done_ids]
+    problems += [
+        f"{BACKLOG}:{n}: {row[0]} esta aberto e tambem em {DONE}" for n, row in rows if set(ITEM_ID.findall(row[0])) & done_ids
+    ]
     if current_index(backlog) != index_block(rows):
         problems.append(
             f"{BACKLOG}: o indice do topo nao e o da tabela '{OPEN_HEADING}' (item novo, status mudado ou indice "
@@ -160,6 +179,16 @@ def self_test() -> None:
     assert any("indice do topo" in p for p in problems_of(stale, done))
     missing = good.replace(rows, rows + "| P9 | curto | Novo | docs | ABERTO | c |\n")
     assert any("indice do topo" in p for p in problems_of(missing, done))
+    split = good.replace("| P2 | medio |", "\n#### Parte 2\n\n| P2 | medio |")
+    assert [row[0] for _, row in open_rows(split)] == ["P1", "P2"], open_rows(split)
+    widened = write_index(good.replace("| a |", "| a | x |").replace("| b |", "| b | y |")
+                          .replace("| Evidencia/onde |\n|---|---|---|---|---|---|", "| Evidencia/onde | Mais |\n|---|---|---|---|---|---|---|"))
+    assert any("7 colunas" in p for p in problems_of(widened, done)), problems_of(widened, done)
+    assert any("tambem em" in p for p in problems_of(good.replace("| P2 | medio |", "| P2 (a) | medio |"), done.replace("P0, P3", "P2")))
+    short_separator = good.replace("|---|---|---|---|---|---|\n| P1", "|---|---|---|---|---|\n| P1")
+    assert any("separador de 6 colunas" in p for p in problems_of(short_separator, done)), problems_of(short_separator, done)
+    fenced = good.replace("## Fim\n", "## Fim\n\n```\n| a | b |\n| c |\n```\n")
+    assert problems_of(fenced, done) == [], problems_of(fenced, done)
     assert summary("x " * 80).endswith(" ...") and len(summary("x " * 80)) <= SUMMARY_CHARS + 4
     assert status_token("EM ANDAMENTO desde ontem") == "EM ANDAMENTO"
     print("backlog_check self-test: ok")
@@ -178,8 +207,11 @@ def main() -> int:
         Path(BACKLOG).write_text(write_index(backlog), encoding="utf-8", newline="\n")
         print(f"backlog_check: indice reescrito com {len(open_rows(backlog))} itens abertos")
         return 0
-    done = Path(DONE).read_text(encoding="utf-8") if Path(DONE).is_file() else ""
-    problems = problems_of(backlog, done)
+    if not Path(DONE).is_file():
+        # without it the "open and also finished" check passed on an empty text (review of agy, 2026-12-15)
+        print(f"{DONE}: arquivo nao encontrado; os itens concluidos ficam nele")
+        return 1
+    problems = problems_of(backlog, Path(DONE).read_text(encoding="utf-8"))
     for problem in problems:
         print(problem)
     if problems:
