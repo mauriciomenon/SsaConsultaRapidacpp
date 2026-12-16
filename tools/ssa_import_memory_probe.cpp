@@ -89,8 +89,7 @@ namespace {
         mz_zip_archive zip{};
         const bool opened = mz_zip_writer_init_file(&zip, workbook.string().c_str(), 0) != 0;
         const bool metadataAdded =
-            opened &&
-            addEntry(zip, "[Content_Types].xml", R"(<?xml version="1.0" encoding="UTF-8"?>
+            opened && addEntry(zip, "[Content_Types].xml", R"(<?xml version="1.0" encoding="UTF-8"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
 <Default Extension="xml" ContentType="application/xml"/>
