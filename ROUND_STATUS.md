@@ -17,6 +17,10 @@
 - Testes (sem standby; o ultimo foi 21h26-22h22): suite dev completa 595/595 pelo runner as 23h11 (2012 s, fator 3,0,
   os 2 testes de dados reais rodaram); depois das correcoes, `infra|analytics` 385/385 e `infra|presentation|analytics|cli`
   437 com o MainViewModel novo. O teste novo do sidecar falhou com o codigo antigo e passou com o novo.
+- Nota 2026-12-16 00h10: portatil de `2894a5cb` (SHA-256 F282AB08...) em `Downloads\Temp\binarios_recentes`, testes do
+  pacote 596/596 sem standby, aberto na copia do banco sem erro no log. CI do `2894a5cb`: Linux falhou no teste P132 de
+  dois escritores (1 de 100, espera de 3 s) e o macOS no clazy (3 QString estaticos meus); os dois corrigidos em
+  `a4b60d47` (trava tentada a cada 10 ms; `QLatin1StringView`), prefs 55/55 e o P132 20 vezes seguidas aqui.
 
 ## Branch `v0.9.112-dev` - 2026-12-15 19h45 (vale esta secao)
 
