@@ -2545,6 +2545,13 @@ namespace ssa::infra::importing {
             appendDiagnostic(diagnostic, stager_.discardOwnedArtifacts(unconsolidatedStaging));
         }
         const bool partialBatch = importSummary.rejected > 0;
+        // The warning and the notices of the run, with or without the consolidation after it.
+        const bool runWarning = files.warning || files.failedCopies > 0 ||
+                                files.failedLegacyXls > 0 || totalSummary.invalidRows > 0 ||
+                                totalSummary.discardedRepeatRows > 0 ||
+                                totalSummary.openAfterTerminalRows > 0 || ignoredWorkbook ||
+                                partialBatch || derivadasSyncFailed;
+        const bool runNotices = totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty();
         if (!consolidateSources_) {
             importSummary.preserved = importSummary.files.size();
             const auto status = importFailed ? ports::WorkflowStatus::Failed
@@ -2553,12 +2560,8 @@ namespace ssa::infra::importing {
                                     : ports::WorkflowStatus::NoChanges;
             ports::WorkflowResult result{
                 status, workflowMessage(operation, files, totalSummary, {0, batchRejectionError}),
-                files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
-                    totalSummary.invalidRows > 0 || totalSummary.discardedRepeatRows > 0 ||
-                    totalSummary.openAfterTerminalRows > 0 || ignoredWorkbook || partialBatch ||
-                    derivadasSyncFailed,
-                std::move(diagnostic)};
-            markNotices(result, totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty());
+                runWarning, std::move(diagnostic)};
+            markNotices(result, runNotices);
             return withSummary(std::move(result), importSummary);
         }
         if (progress != nullptr) {
@@ -2609,13 +2612,8 @@ namespace ssa::infra::importing {
         ports::WorkflowResult result{
             status,
             workflowMessage(operation, files, totalSummary, {failedFiles, consolidationState}),
-            files.warning || files.failedCopies > 0 || files.failedLegacyXls > 0 ||
-                consolidation.failed > 0 || consolidation.canceled || journalFailures > 0 ||
-                totalSummary.invalidRows > 0 || totalSummary.discardedRepeatRows > 0 ||
-                totalSummary.openAfterTerminalRows > 0 || ignoredWorkbook || partialBatch ||
-                derivadasSyncFailed,
-            std::move(diagnostic)};
-        markNotices(result, totalSummary.duplicateRows > 0 || !reportedNewSamSectors.empty());
+            postCommitInterrupted || runWarning, std::move(diagnostic)};
+        markNotices(result, runNotices);
         return withSummary(std::move(result), importSummary);
     }
 
