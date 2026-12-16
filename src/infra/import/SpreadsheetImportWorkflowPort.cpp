@@ -67,7 +67,11 @@ namespace ssa::infra::importing {
 
         // Percent of the progress bar at each step of an import or a rescan. The files of a run
         // share kProgressFilesStart .. kProgressFilesStart + kProgressFilesSpan, one part per
-        // file; kProgressOfCurrentFile asks reportProgress for the part of the current file.
+        // file; the write of their SSAs takes the next kProgressWritingSpan (P180 (d), owner
+        // 2026-12-16: the bar moves during the write); kProgressOfCurrentFile asks
+        // reportProgress for the part of the current file, kProgressOfWrittenRun for the part
+        // of the run whose files are read and written.
+        constexpr int kProgressOfWrittenRun = -2;
         constexpr int kProgressOfCurrentFile = -1;
         constexpr int kProgressNone = 0;
         constexpr int kProgressCheckingConsolidation = 3;
@@ -75,18 +79,29 @@ namespace ssa::infra::importing {
         constexpr int kProgressCopyingDatabase = 8;
         constexpr int kProgressFilesStart = 10;
         constexpr int kProgressFilesSpan = 70;
-        constexpr int kProgressRescanWritingConsolidated = 81;
-        constexpr int kProgressRescanUpdatingAnalytics = 82;
-        constexpr int kProgressRescanCommitting = 85;
+        constexpr int kProgressWritingSpan = 8;
+        constexpr int kProgressRescanUpdatingAnalytics = 88;
+        constexpr int kProgressRescanCommitting = 89;
         constexpr int kProgressPublishingDatabase = 90;
         constexpr int kProgressConsolidating = 95;
         constexpr int kProgressCompleted = 100;
+        static_assert(kProgressFilesStart + kProgressFilesSpan + kProgressWritingSpan <=
+                          kProgressRescanUpdatingAnalytics,
+                      "the analytics of a rescan come after its write on the bar");
 
-        // The part of the bar the files of a run reached at currentFile of totalFiles (> 0).
-        [[nodiscard]] int filesProgressPercent(const std::size_t currentFile,
-                                               const std::size_t totalFiles) {
+        // The part of the bar a run reached with filesRead of totalFiles read and filesWritten
+        // of them written (a fraction during a write). The files of the earlier batches of an
+        // import count as read and written, so the bar never goes back from one batch to the
+        // next.
+        [[nodiscard]] int runProgressPercent(const std::size_t filesRead, const double filesWritten,
+                                             const std::size_t totalFiles) {
+            if (totalFiles == 0) {
+                return kProgressFilesStart;
+            }
             return kProgressFilesStart +
-                   static_cast<int>(kProgressFilesSpan * currentFile / totalFiles);
+                   static_cast<int>((kProgressFilesSpan * static_cast<double>(filesRead) +
+                                     kProgressWritingSpan * filesWritten) /
+                                    static_cast<double>(totalFiles));
         }
 
         enum class FileContentsComparison {
@@ -2067,10 +2082,8 @@ namespace ssa::infra::importing {
             timedFileStarted = std::chrono::steady_clock::now();
             if (progress != nullptr) {
                 const auto currentFile = progress->fileOffset + fileIndex + 1;
-                const auto percentage =
-                    progress->totalFiles == 0
-                        ? kProgressFilesStart
-                        : filesProgressPercent(currentFile, progress->totalFiles);
+                const auto percentage = runProgressPercent(
+                    currentFile, static_cast<double>(progress->fileOffset), progress->totalFiles);
                 reportProgress(*progress, ports::WorkflowProgressStage::ProcessingFile,
                                ports::WorkflowProgressLevel::Information, currentFile, percentage,
                                "Arquivo " + std::to_string(currentFile) + "/" +
@@ -2381,13 +2394,34 @@ namespace ssa::infra::importing {
                 *writeSession, failed(operation, files, totalSummary, 1, consolidationPlan.error)));
         }
         try {
+            sqlite::SqliteSsaImportWriter::WriteProgress writeProgress;
             if (progress != nullptr) {
+                const auto runEnd = progress->fileOffset + files.files.size();
+                const auto writtenBefore = static_cast<double>(progress->fileOffset);
+                const auto runFiles = static_cast<double>(files.files.size());
+                const std::string writingStatus = "Gravando SSAs consolidadas";
                 reportProgress(*progress, ports::WorkflowProgressStage::Committing,
-                               ports::WorkflowProgressLevel::Information,
-                               progress->fileOffset + files.files.size(),
-                               progress->rescan ? kProgressRescanWritingConsolidated
-                                                : kProgressOfCurrentFile,
-                               "Gravando SSAs consolidadas");
+                               ports::WorkflowProgressLevel::Information, runEnd,
+                               kProgressOfCurrentFile, writingStatus);
+                // From where the files of the run left the bar to where the next batch starts;
+                // one report per step of the bar, as each report is a line of the dialog log.
+                writeProgress =
+                    [progress, runEnd, writtenBefore, runFiles, writingStatus,
+                     reported = runProgressPercent(runEnd, writtenBefore, progress->totalFiles)](
+                        const std::size_t rowsDone, const std::size_t totalRows) mutable {
+                        const auto rowsShare =
+                            static_cast<double>(rowsDone) / static_cast<double>(totalRows);
+                        const auto percent = runProgressPercent(
+                            runEnd, writtenBefore + runFiles * rowsShare, progress->totalFiles);
+                        if (percent <= reported) {
+                            return;
+                        }
+                        reported = percent;
+                        reportProgress(*progress, ports::WorkflowProgressStage::Committing,
+                                       ports::WorkflowProgressLevel::Information, runEnd, percent,
+                                       writingStatus + ": " + std::to_string(rowsDone) + " de " +
+                                           std::to_string(totalRows));
+                    };
             }
             SsaImportBatchWriteSummary runWrite;
             const auto resolveStarted = std::chrono::steady_clock::now();
@@ -2395,7 +2429,7 @@ namespace ssa::infra::importing {
             {
                 const auto resolved = runRows.resolve(stopToken);
                 writeStarted = std::chrono::steady_clock::now();
-                runWrite = writeSession->write(resolved, pendingOutcomes.size(), 0);
+                runWrite = writeSession->write(resolved, pendingOutcomes.size(), 0, writeProgress);
                 if (winningSources != nullptr) {
                     winningSources->reserve(resolved.rows.size());
                     for (std::size_t index = 0; index < resolved.rows.size(); ++index) {
@@ -2432,7 +2466,7 @@ namespace ssa::infra::importing {
                 reportProgress(*progress, ports::WorkflowProgressStage::UpdatingAnalytics,
                                ports::WorkflowProgressLevel::Information, currentFile,
                                progress->rescan ? kProgressRescanUpdatingAnalytics
-                                                : kProgressOfCurrentFile,
+                                                : kProgressOfWrittenRun,
                                "Atualizando indicadores");
             }
             const auto analyticsStarted = std::chrono::steady_clock::now();
@@ -2472,12 +2506,12 @@ namespace ssa::infra::importing {
             importSummary.invalidDateRows = totalSummary.invalidDateRows;
             if (progress != nullptr) {
                 const auto currentFile = progress->fileOffset + files.files.size();
-                reportProgress(
-                    *progress, ports::WorkflowProgressStage::Committing,
-                    ports::WorkflowProgressLevel::Information, currentFile,
-                    progress->rescan ? kProgressRescanCommitting : kProgressOfCurrentFile,
-                    progress->rescan ? "C\xC3\xB3pia de valida\xC3\xA7\xC3\xA3o atualizada"
-                                     : "Transa\xC3\xA7\xC3\xA3o confirmada");
+                reportProgress(*progress, ports::WorkflowProgressStage::Committing,
+                               ports::WorkflowProgressLevel::Information, currentFile,
+                               progress->rescan ? kProgressRescanCommitting : kProgressOfWrittenRun,
+                               progress->rescan
+                                   ? "C\xC3\xB3pia de valida\xC3\xA7\xC3\xA3o atualizada"
+                                   : "Transa\xC3\xA7\xC3\xA3o confirmada");
             }
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
@@ -2580,7 +2614,7 @@ namespace ssa::infra::importing {
             const auto currentFile = progress->fileOffset + files.files.size();
             reportProgress(*progress, ports::WorkflowProgressStage::Consolidating,
                            ports::WorkflowProgressLevel::Information, currentFile,
-                           progress->rescan ? kProgressConsolidating : kProgressOfCurrentFile,
+                           progress->rescan ? kProgressConsolidating : kProgressOfWrittenRun,
                            "Consolidando arquivos processados");
         }
         const auto consolidation = consolidator_.consolidate(consolidationPlan, stopToken);
@@ -2684,11 +2718,16 @@ namespace ssa::infra::importing {
         if (context.callback == nullptr || !*context.callback) {
             return;
         }
-        // A negative percentage (kProgressOfCurrentFile) asks for the part of the current file.
-        const auto resolvedPercentage = percentage >= kProgressNone ? percentage
-                                        : context.totalFiles == 0
-                                            ? kProgressNone
-                                            : filesProgressPercent(currentFile, context.totalFiles);
+        // A negative percentage asks for the part of the current file (kProgressOfCurrentFile) or
+        // of the run read and written up to it (kProgressOfWrittenRun).
+        const auto filesWritten =
+            percentage == kProgressOfWrittenRun ? currentFile : context.fileOffset;
+        const auto resolvedPercentage =
+            percentage >= kProgressNone ? percentage
+            : context.totalFiles == 0
+                ? kProgressNone
+                : runProgressPercent(currentFile, static_cast<double>(filesWritten),
+                                     context.totalFiles);
         try {
             (*context.callback)(
                 {stage, level, currentFile, context.totalFiles,

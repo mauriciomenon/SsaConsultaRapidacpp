@@ -46,6 +46,9 @@ namespace ssa::infra::sqlite {
 
         constexpr std::string_view kConsolidationJournalTable = "ssa_import_consolidation_journal";
         constexpr std::string_view kFileSavepoint = "ssa_import_file";
+        // P180 (d): a write reports its progress at most this many times (each hundredth of its
+        // rows), so a write of thousands of rows never reports once per row.
+        constexpr std::size_t kWriteProgressReports = 100;
 
         // True when the database still carries the stamp older C++ builds wrote.
         bool usesLegacySchemaVersion(sqlite3* db,
@@ -993,7 +996,8 @@ namespace ssa::infra::sqlite {
 
         [[nodiscard]] importing::SsaImportBatchWriteSummary
         write(const importing::ResolvedSsaImportRows& rows,
-              const importing::SsaImportWriteSummary& batchSummary) {
+              const importing::SsaImportWriteSummary& batchSummary,
+              const SqliteSsaImportWriter::WriteProgress& rowsProgress) {
             if (state != State::Active) {
                 throw std::logic_error("sqlite import session is closed");
             }
@@ -1010,8 +1014,16 @@ namespace ssa::infra::sqlite {
             const auto ssaNumberKey = std::string{domain::kSsaNumberColumnKey};
 
             static const importing::SsaImportRow kNoOpenRow; // also "no terminal row"
-            for (std::size_t index = 0; index < rows.rows.size(); ++index) {
+            const auto totalRows = rows.rows.size();
+            const auto reportEvery =
+                (std::max)(std::size_t{1},
+                           (totalRows + kWriteProgressReports - 1) / kWriteProgressReports);
+            for (std::size_t index = 0; index < totalRows; ++index) {
                 throwIfCanceled(stopToken);
+                // Reported before the row: an unchanged row leaves the loop body early.
+                if (rowsProgress && index > 0 && index % reportEvery == 0) {
+                    rowsProgress(index, totalRows);
+                }
                 const auto& row = rows.rows[index];
                 // Rows built without a resolver carry no source or newest open row.
                 const auto source = index < rows.sources.size() ? rows.sources[index] : 0;
@@ -1184,6 +1196,9 @@ namespace ssa::infra::sqlite {
                 countRow(number, seen->second, firstTouch, category, result);
                 ++categoryCounter(result.bySource[source], category);
             }
+            if (rowsProgress && totalRows > 0) {
+                rowsProgress(totalRows, totalRows);
+            }
             return result;
         }
 
@@ -1341,13 +1356,12 @@ namespace ssa::infra::sqlite {
     SqliteSsaImportWriter::WriteSession&
     SqliteSsaImportWriter::WriteSession::operator=(WriteSession&&) noexcept = default;
 
-    importing::SsaImportBatchWriteSummary
-    SqliteSsaImportWriter::WriteSession::write(const importing::ResolvedSsaImportRows& rows,
-                                               const std::size_t fileCount,
-                                               const std::size_t skippedRows) {
+    importing::SsaImportBatchWriteSummary SqliteSsaImportWriter::WriteSession::write(
+        const importing::ResolvedSsaImportRows& rows, const std::size_t fileCount,
+        const std::size_t skippedRows, const WriteProgress& progress) {
         const importing::SsaImportWriteSummary batchSummary{.files = fileCount,
                                                             .skippedRows = skippedRows};
-        return storage_->write(rows, batchSummary);
+        return storage_->write(rows, batchSummary, progress);
     }
 
     void SqliteSsaImportWriter::WriteSession::writeEventRecords(

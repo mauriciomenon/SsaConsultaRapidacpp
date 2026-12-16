@@ -12,7 +12,9 @@
 #include "infra/sqlite/SqliteProgressHandler.h"
 
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <stop_token>
 #include <string>
@@ -37,6 +39,8 @@ namespace ssa::infra::sqlite {
     class SqliteSsaImportWriter final {
       public:
         using SynchronizationSemaphore = SqliteSynchronizationSemaphore;
+        // The rows of a write done so far and the rows it writes in all.
+        using WriteProgress = std::function<void(std::size_t rowsDone, std::size_t totalRows)>;
 
         struct SynchronizationSignals {
             std::shared_ptr<SynchronizationSemaphore> busyEntered;
@@ -51,9 +55,12 @@ namespace ssa::infra::sqlite {
             WriteSession(WriteSession&&) noexcept;
             WriteSession& operator=(WriteSession&&) noexcept;
 
+            // progress, when set, is called a bounded number of times during the write (never
+            // once per row of a large one) and once after its last row; it runs inside the write
+            // transaction, so it must be quick, and an exception from it ends the write.
             [[nodiscard]] importing::SsaImportBatchWriteSummary
             write(const importing::ResolvedSsaImportRows& rows, std::size_t fileCount,
-                  std::size_t skippedRows);
+                  std::size_t skippedRows, const WriteProgress& progress = {});
             // The hierarchical events of the run, written after its rows as Python does.
             void writeEventRecords(const domain::SsaEventRecordSet& events);
             // Values and sheets of one accepted file, as read (contract in sqlite-schema.md).

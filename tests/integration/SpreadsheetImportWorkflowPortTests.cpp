@@ -3679,3 +3679,108 @@ TEST_CASE("joined import diagnostics stop at 4096 bytes when the separator reach
     ssa::infra::importing::appendDiagnostic(shortText, "second");
     CHECK(shortText == "first; second");
 }
+
+namespace {
+
+    // A workbook of rowCount SSAs of one date: the rows the write of a run goes through.
+    void writeSsaRowsWorkbook(const std::filesystem::path& path, const int rowCount) {
+        constexpr int kFirstNumber = 202618000;
+        std::string rows =
+            row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                    inlineCell("C1", "Data de emissao")});
+        for (int index = 0; index < rowCount; ++index) {
+            const auto line = std::to_string(index + 2);
+            const auto number = std::to_string(kFirstNumber + index);
+            rows += row(index + 2, {inlineCell(("A" + line).c_str(), number),
+                                    inlineCell(("B" + line).c_str(), "SSA " + number),
+                                    inlineCell(("C" + line).c_str(), "2026-07-01")});
+        }
+        writeWorkbook(path, rows);
+    }
+
+    bool isWriteReport(const ssa::ports::WorkflowProgress& update) {
+        return update.status.starts_with("Gravando SSAs consolidadas: ");
+    }
+
+} // namespace
+
+// P180 (d), owner 2026-12-16: the bar moves while the SSAs of a run are written, from where its
+// files left it (80) to the end of the write (88), one report per step, and never goes back.
+TEST_CASE("P180 the progress bar moves during the write of an import and of a rescan") {
+    constexpr int kWriteStartPercent = 80; // kProgressFilesStart + kProgressFilesSpan
+    constexpr int kWriteEndPercent = 88;   // plus kProgressWritingSpan
+    constexpr int kRows = 6;
+    const bool rescan = GENERATE(false, true);
+    Workspace workspace;
+    const auto workbook = (rescan ? workspace.inputDirectory : workspace.root) /
+                          "Consulta SSA - 01-07-2026_0900AM.xlsx";
+    writeSsaRowsWorkbook(workbook, kRows);
+    std::vector<ssa::ports::WorkflowProgress> updates;
+    const auto record = [&updates](const ssa::ports::WorkflowProgress& update) {
+        updates.push_back(update);
+    };
+    const auto run = [&]() -> ssa::ports::WorkflowResult {
+        if (rescan) {
+            Writer::createEmpty(workspace.dbPath, importColumns());
+            Port port(workspace.inputDirectory, workspace.dbPath, importColumns());
+            return port.rescan({.mode = ssa::ports::RescanMode::Full, .progress = record});
+        }
+        Port port(workspace.inputDirectory, workspace.dbPath, importColumns(), false);
+        return port.importExternalFiles({.files = {workbook}, .progress = record});
+    };
+
+    const auto result = run();
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    const auto analytics = std::ranges::find_if(updates, [](const auto& update) {
+        return update.stage == ssa::ports::WorkflowProgressStage::UpdatingAnalytics;
+    });
+    REQUIRE(analytics != updates.end());
+    REQUIRE(std::none_of(analytics, updates.end(), isWriteReport));
+    std::vector<int> writePercents;
+    std::string lastWriteStatus;
+    for (auto update = updates.begin(); update != analytics; ++update) {
+        if (isWriteReport(*update)) {
+            writePercents.push_back(update->percentage);
+            lastWriteStatus = update->status;
+        }
+    }
+    REQUIRE(writePercents.size() >= 2);
+    CHECK(writePercents.front() > kWriteStartPercent);
+    CHECK(writePercents.back() == kWriteEndPercent);
+    for (std::size_t index = 1; index < writePercents.size(); ++index) {
+        CHECK(writePercents[index - 1] < writePercents[index]);
+    }
+    CHECK(lastWriteStatus ==
+          "Gravando SSAs consolidadas: " + std::to_string(kRows) + " de " + std::to_string(kRows));
+    CHECK(analytics->percentage >= kWriteEndPercent);
+    CHECK(std::ranges::is_sorted(updates, {}, &ssa::ports::WorkflowProgress::percentage));
+}
+
+// P180 (d): a progress callback that throws during the write is caught and logged by the
+// workflow; the write goes on and the import keeps every row.
+TEST_CASE("P180 a progress callback that throws during the write does not stop the import") {
+    constexpr int kRows = 3;
+    Workspace workspace;
+    const auto workbook = workspace.root / "Consulta SSA - 01-07-2026_0900AM.xlsx";
+    writeSsaRowsWorkbook(workbook, kRows);
+    Port port(workspace.inputDirectory, workspace.dbPath, importColumns(), false);
+    int thrown = 0;
+    const auto result = port.importExternalFiles(
+        {.files = {workbook}, .progress = [&thrown](const ssa::ports::WorkflowProgress& update) {
+             if (isWriteReport(update)) {
+                 ++thrown;
+                 throw std::runtime_error("progress sink failed");
+             }
+         }});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    CHECK(thrown >= 2);
+    sqlite3* db = openDatabase(workspace.dbPath);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == kRows);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
