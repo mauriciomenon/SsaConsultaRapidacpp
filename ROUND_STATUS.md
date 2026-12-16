@@ -1,5 +1,23 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-15 23h (vale esta secao)
+
+- Portatil de `d17921f7` aberto na copia do banco as 22h24 (dono fora, liberou a tela): 104764 SSAs, tabela e cartoes
+  carregados, log sem `Activity analytics unavailable` nem `database is locked`; captura em
+  `Downloads\Temp\pacote_2026-12-15\tela.png`.
+- CI do `a2c745a0`: job `lint` falhou em `tools/ssa_import_memory_probe.cpp:92`. Causa: 30 arquivos deste clone estavam
+  em CRLF (checkout de antes do `.gitattributes` `eol=lf`) e o clang-format local formatava a versao CRLF. Arquivos
+  convertidos para LF (iguais ao indice, conferido por hash) e probe formatado (`d3a58d52`).
+- P167 (2) feito (`08dace14`): o runner aponta os 2 testes de dados reais para copias; os 2 passaram aqui.
+- Revisao externa do dia (pedido do dono): agy, omp, MiniMax M4, DeepSeek V4.1 Flash, Codex e 1 subagente. Corrigido:
+  backlog-check em workflow proprio (`ci.yml` ignora `*.md`), `backlog_check.py` (5 brechas), hook do cppcheck
+  (cabecalho, build velho), sidecar de analises (banco .sqlite nao pega o historico de outro), constantes em
+  `MainViewModel.cpp`, `*.hpp` no lint (`7afc7067` e o commit seguinte). Plano das 48 copias do P166 (d):
+  `docs/plans/2026-12-15-p166d-copias.md`.
+- Testes (sem standby; o ultimo foi 21h26-22h22): suite dev completa 595/595 pelo runner as 23h11 (2012 s, fator 3,0,
+  os 2 testes de dados reais rodaram); depois das correcoes, `infra|analytics` 385/385 e `infra|presentation|analytics|cli`
+  437 com o MainViewModel novo. O teste novo do sidecar falhou com o codigo antigo e passou com o novo.
+
 ## Branch `v0.9.112-dev` - 2026-12-15 19h45 (vale esta secao)
 
 - Publicado: GitLab = GitHub = `376aec60`. Portatil de `d17921f7` em

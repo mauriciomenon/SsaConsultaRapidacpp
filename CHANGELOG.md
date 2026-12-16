@@ -47,7 +47,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   do SAM: no Windows a gravacao falhava as vezes, na hora, com erro de trava ("Nao foi possivel
   criar a trava"); agora espera a outra janela terminar.
 - Dois bancos na mesma pasta que diferem so na extensao (ssas.db e ssas.sqlite) nao dividem mais o
-  mesmo historico de analises; o historico que um banco .sqlite ja tinha continua com ele.
+  mesmo historico de analises; o historico que um banco .sqlite ja tinha continua com ele. Um banco
+  .sqlite que ja tem historico proprio nao passa a usar o do ssas.db quando o ssas.db sai da pasta.
 - Janela "Atualizacao SAM" com menos de 400 px de altura: as opcoes rolam e os botoes "Atualizar
   agora" e "Fechar" nao ficam mais por cima delas.
 

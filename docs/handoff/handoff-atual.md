@@ -4,6 +4,10 @@ Nota 2026-12-15: o titulo acima e de 2026-12-03 e fica como registro; o ramo atu
 ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVERY_BACKLOG.md` e o detalhe da rodada em
 `ROUND_STATUS.md`.
 
+## ESTADO 2026-12-15 23h (acrescentado; vale esta secao)
+- Portatil aberto na copia do banco sem erro; revisao externa do dia feita e corrigida; P167 (2) feito; plano do P166 (d)
+  em `docs/plans/2026-12-15-p166d-copias.md`. Detalhe: `ROUND_STATUS.md`, secao de 2026-12-15 23h.
+
 ## ESTADO 2026-12-15 19h45 (acrescentado; vale esta secao)
 - Publicado `376aec60` (GitLab = GitHub); portatil de `d17921f7` em `Downloads\Temp\binarios_recentes`. Estado, provas e
   proximos passos: `ROUND_STATUS.md`, secao de 2026-12-15 19h45; fila: indice do `RECOVERY_BACKLOG.md`.

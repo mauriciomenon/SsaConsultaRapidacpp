@@ -364,3 +364,17 @@ TEST_CASE("P71 a database keeps the analytics sidecar it already has") {
     std::ofstream{folder / "base.db"} << "another database";
     CHECK(Projection::sidecarPath(folder / "base.sqlite") != oldSidecar);
 }
+
+// Review 2026-12-15 (omp, agy, pi, MiniMax, Codex): base.sqlite already writes its own sidecar and
+// base.db, which owned base.analytics.db, was moved away; base.sqlite must not take that history.
+TEST_CASE("P71 a database with its own analytics sidecar never takes another one") {
+    using Projection = ssa::infra::sqlite::SqliteActivityAnalyticsProjection;
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const std::filesystem::path folder{directory.path().toStdString()};
+    const auto ownSidecar = Projection::sidecarPath(folder / "base.sqlite");
+    std::ofstream{ownSidecar} << "history of base.sqlite";
+    std::ofstream{folder / "base.analytics.db"} << "history of the base.db that was moved away";
+
+    CHECK(Projection::sidecarPath(folder / "base.sqlite") == ownSidecar);
+}

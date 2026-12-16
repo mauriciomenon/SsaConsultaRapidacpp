@@ -521,19 +521,25 @@ namespace ssa::infra::sqlite {
         // the name its history already has; any other file keeps its whole name, so ssas.db,
         // ssas.sqlite and ssas get one each. A file that is not .db and already has the old
         // <stem>.analytics.db, with no <stem>.db beside it, keeps it: its weekly history is not
-        // left behind.
+        // left behind. 2026-12-15 (review of omp, agy, pi, MiniMax and Codex): a file that has its
+        // own sidecar always keeps it, so it never takes the history of a <stem>.db that was moved
+        // away; a disk error counts as "there", which never adopts another file's history.
         auto previous = std::filesystem::path{dbPath}.replace_extension(kDatabaseSidecarExtension);
-        if (domain::ascii::uppercase(dbPath.extension().string()) ==
+        if (domain::ascii::uppercase(qt::toUtf8(dbPath.extension())) ==
             domain::ascii::uppercase(kDatabaseExtension)) {
             return previous;
         }
-        std::error_code missing;
-        if (std::filesystem::exists(previous, missing) &&
-            !std::filesystem::exists(
-                std::filesystem::path{dbPath}.replace_extension(kDatabaseExtension), missing)) {
+        auto own = std::filesystem::path{dbPath} += kOtherSidecarSuffix;
+        std::error_code error;
+        const bool ownExists = std::filesystem::exists(own, error) || error;
+        const bool databaseBeside =
+            std::filesystem::exists(
+                std::filesystem::path{dbPath}.replace_extension(kDatabaseExtension), error) ||
+            error;
+        if (!ownExists && !databaseBeside && std::filesystem::exists(previous, error)) {
             return previous;
         }
-        return std::filesystem::path{dbPath} += kOtherSidecarSuffix;
+        return own;
     }
 
     void SqliteActivityAnalyticsProjection::attachSidecar(

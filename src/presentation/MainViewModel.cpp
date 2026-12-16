@@ -12,6 +12,13 @@
 
 namespace ssa::presentation {
 
+    namespace {
+        // Level and source of a status failure in the recent log; a canceled export is no failure.
+        const QString kLogErrorLevel = QStringLiteral("Error");
+        const QString kLogStatusSource = QStringLiteral("Status");
+        const QString kCanceledExportStatus = QStringLiteral("canceled");
+    } // namespace
+
     MainViewModel::MainViewModel(
         std::shared_ptr<ports::ISsaBrowsePort> browsePort,
         std::shared_ptr<ports::IExternalCommandPort> commandPort,
@@ -111,7 +118,7 @@ namespace ssa::presentation {
         connect(browse_.status(), &StatusViewModel::changed, this, [this] {
             const auto error = browse_.status()->error();
             if (!error.isEmpty() && error != actions_.workflows()->lastMessage()) {
-                logs_.append(QStringLiteral("Error"), QStringLiteral("Status"), error);
+                logs_.append(kLogErrorLevel, kLogStatusSource, error);
             }
         });
         connect(actions_.workflows(), &WorkflowCommandViewModel::logEntryRequested, &logs_,
@@ -122,10 +129,10 @@ namespace ssa::presentation {
             const auto* exports = actions_.exports();
             const auto* runStatus = exports->runStatus();
             if (runStatus == nullptr || runStatus == browse_.status() || exports->lastSucceeded() ||
-                exports->lastStatus() == QStringLiteral("canceled")) {
+                exports->lastStatus() == kCanceledExportStatus) {
                 return;
             }
-            logs_.append(QStringLiteral("Error"), QStringLiteral("Status"), exports->lastMessage());
+            logs_.append(kLogErrorLevel, kLogStatusSource, exports->lastMessage());
         });
         connect(actions_.workflows(), &WorkflowCommandViewModel::stateChanged, this,
                 &MainViewModel::handleActivityStateChanged);

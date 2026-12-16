@@ -172,8 +172,9 @@ jobs:
           set -euo pipefail
           pipx install clang-format==22.1.3
           clang-format --version
+          # *.hpp too (tools/theme_lab/ThemePaletteLab.hpp; review of agy, 2026-12-15)
           git ls-files -z 'src/*.cpp' 'src/*.h' 'app/*.cpp' 'app/*.h' 'tests/*.cpp' 'tests/*.h' 'tools/*.cpp' \
-            'tools/*.h' | xargs -0 clang-format --dry-run --Werror
+            'tools/*.h' '*.hpp' | xargs -0 clang-format --dry-run --Werror
       - name: Shell scripts
         run: |
           set -euo pipefail
