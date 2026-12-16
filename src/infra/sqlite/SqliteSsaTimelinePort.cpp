@@ -51,7 +51,7 @@ namespace ssa::infra::sqlite {
                                                            const std::stop_token stopToken) const {
         throwIfCanceled(stopToken);
         SqliteConnection connection(databasePath_);
-        SqliteBusyHandler busy(connection.handle(), stopToken);
+        SqliteBusyHandler busy(connection.handle(), stopToken, kMainWindowReadBusyWait);
         SqliteProgressHandler progress(connection.handle(), stopToken);
         SqliteReadTransaction transaction(connection.handle(), stopToken,
                                           busy.cancellationObserved());

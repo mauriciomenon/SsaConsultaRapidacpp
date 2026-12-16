@@ -9,6 +9,8 @@
 #include "ports/OperationError.h"
 #include "query/SqlQueryText.h"
 
+#include <atomic>
+#include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <stop_token>
@@ -19,6 +21,36 @@
 namespace ssa::infra::sqlite {
 
     namespace {
+
+        // What every read of the main window opens (owner 2026-12-16, P180 (b)): a connection that
+        // waits kMainWindowReadBusyWait while an import writes the database, and a progress
+        // handler, both bound to the stop token. The semaphores signal the tests that the wait or
+        // the work began.
+        struct MainWindowRead {
+            MainWindowRead(const std::filesystem::path& path, const SqliteOpenMode mode,
+                           const std::stop_token& stopToken,
+                           SqliteSynchronizationSemaphore* busyEntered = nullptr,
+                           SqliteSynchronizationSemaphore* progressEntered = nullptr)
+                : connection(path, mode),
+                  busy(connection.handle(), stopToken, kMainWindowReadBusyWait, busyEntered),
+                  progress(connection.handle(), stopToken, progressEntered) {}
+            MainWindowRead(const std::filesystem::path& path, const SqliteOpenMode mode,
+                           const std::stop_token& stopToken,
+                           const SqliteSsaRepository::SynchronizationSignals& synchronization)
+                : MainWindowRead(path, mode, stopToken, synchronization.busyEntered.get(),
+                                 synchronization.progressEntered.get()) {}
+
+            [[nodiscard]] sqlite3* handle() const noexcept {
+                return connection.handle();
+            }
+            [[nodiscard]] const std::atomic_bool* cancel() const noexcept {
+                return busy.cancellationObserved();
+            }
+
+            SqliteConnection connection;
+            SqliteBusyHandler busy;
+            SqliteProgressHandler progress;
+        };
 
         // The search index only serves general-search terms; other queries skip its fingerprint.
         bool hasGeneralSearch(const domain::SsaPageRequest& request) {
@@ -153,7 +185,7 @@ namespace ssa::infra::sqlite {
                 // Every start after the first finds it ready: no write transaction for a long
                 // reader to fail (owner, 2026-11-23: "database is locked" when opening the app).
                 const SqliteConnection sqlite(dbPath_, SqliteOpenMode::ReadOnly);
-                SqliteBusyHandler busy(sqlite.handle(), stopToken);
+                SqliteBusyHandler busy(sqlite.handle(), stopToken, kMainWindowReadBusyWait);
                 if (derivedCountSummaryReady(sqlite.handle(), queryBuilder_.rawTableName(),
                                              busy.cancellationObserved())) {
                     markAvailable();
@@ -184,7 +216,7 @@ namespace ssa::infra::sqlite {
                 synchronization_.derivedCountWriteLockAcquired->release();
             }
             SqliteConnection sqlite(dbPath_, SqliteOpenMode::ReadWrite);
-            SqliteBusyHandler busy(sqlite.handle(), stopToken, std::chrono::milliseconds{3000},
+            SqliteBusyHandler busy(sqlite.handle(), stopToken, kDefaultBusyWait,
                                    synchronization_.busyEntered.get());
             SqliteProgressHandler progress(sqlite.handle(), stopToken);
             // Another process may have created it while this one waited for the lock.
@@ -272,22 +304,16 @@ namespace ssa::infra::sqlite {
                                                     std::stop_token stopToken) const {
         const bool usesDerivedCount =
             requestUsesDerivedCount(request) && ensureDerivedCountSummary(stopToken);
-        SqliteConnection sqlite(dbPath_, openMode_);
-        SqliteBusyHandler busy(sqlite.handle(), stopToken, std::chrono::milliseconds{3000},
-                               synchronization_.busyEntered.get());
-        SqliteProgressHandler progress(sqlite.handle(), stopToken,
-                                       synchronization_.progressEntered.get());
-        SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
+        const MainWindowRead read(dbPath_, openMode_, stopToken, synchronization_);
+        SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
+        const auto builder = requestBuilder(read.handle(), hasGeneralSearch(request), stopToken);
         const auto queries = builder.build(request, usesDerivedCount);
 
         domain::SsaPageResult result;
-        result.totalRows =
-            executeCount(sqlite.handle(), queries.count, stopToken, busy.cancellationObserved());
+        result.totalRows = executeCount(read.handle(), queries.count, stopToken, read.cancel());
         result.pageIndex = request.pageIndex;
         result.pageSize = request.pageSize;
-        result.rows =
-            executeRows(sqlite.handle(), queries.page, stopToken, busy.cancellationObserved());
+        result.rows = executeRows(read.handle(), queries.page, stopToken, read.cancel());
         transaction.commit();
 
         return result;
@@ -295,13 +321,11 @@ namespace ssa::infra::sqlite {
 
     std::size_t SqliteSsaRepository::count(const domain::SsaPageRequest& request,
                                            std::stop_token stopToken) const {
-        SqliteConnection sqlite(dbPath_, openMode_);
-        SqliteBusyHandler busy(sqlite.handle(), stopToken);
-        SqliteProgressHandler progress(sqlite.handle(), stopToken);
-        SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
-        const auto result = executeCount(sqlite.handle(), builder.buildCount(request), stopToken,
-                                         busy.cancellationObserved());
+        const MainWindowRead read(dbPath_, openMode_, stopToken);
+        SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
+        const auto builder = requestBuilder(read.handle(), hasGeneralSearch(request), stopToken);
+        const auto result =
+            executeCount(read.handle(), builder.buildCount(request), stopToken, read.cancel());
         transaction.commit();
         return result;
     }
@@ -310,10 +334,8 @@ namespace ssa::infra::sqlite {
     SqliteSsaRepository::recordBySsaNumber(const domain::SsaNumber& number,
                                            std::stop_token stopToken) const {
         const auto query = queryBuilder_.buildRecordBySsaNumber(number);
-        SqliteConnection sqlite(dbPath_, openMode_);
-        SqliteBusyHandler busy(sqlite.handle(), stopToken);
-        SqliteProgressHandler progress(sqlite.handle(), stopToken);
-        SqliteStatement statement(sqlite.handle(), query.record.sql, busy.cancellationObserved());
+        const MainWindowRead read(dbPath_, openMode_, stopToken);
+        SqliteStatement statement(read.handle(), query.record.sql, read.cancel());
         bindAll(statement, query.record.bindings);
         if (!statement.step()) {
             return std::nullopt;
@@ -325,13 +347,11 @@ namespace ssa::infra::sqlite {
     std::vector<std::string>
     SqliteSsaRepository::distinctValues(const domain::DistinctValuesRequest& request,
                                         std::stop_token stopToken) const {
-        SqliteConnection sqlite(dbPath_, openMode_);
-        SqliteBusyHandler busy(sqlite.handle(), stopToken);
-        SqliteProgressHandler progress(sqlite.handle(), stopToken);
-        SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
+        const MainWindowRead read(dbPath_, openMode_, stopToken);
+        SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
+        const auto builder = requestBuilder(read.handle(), hasGeneralSearch(request), stopToken);
         const auto query = builder.buildDistinctValues(request);
-        SqliteStatement statement(sqlite.handle(), query.sql, busy.cancellationObserved());
+        SqliteStatement statement(read.handle(), query.sql, read.cancel());
         bindAll(statement, query.bindings);
 
         std::vector<std::string> values;
@@ -349,20 +369,16 @@ namespace ssa::infra::sqlite {
     std::size_t SqliteSsaRepository::maxValueLength(const std::string_view columnKey,
                                                     std::stop_token stopToken) const {
         const auto query = queryBuilder_.buildMaxValueLength(columnKey);
-        SqliteConnection sqlite(dbPath_, openMode_);
-        SqliteBusyHandler busy(sqlite.handle(), stopToken);
-        SqliteProgressHandler progress(sqlite.handle(), stopToken);
-        return executeCount(sqlite.handle(), query, stopToken, busy.cancellationObserved());
+        const MainWindowRead read(dbPath_, openMode_, stopToken);
+        return executeCount(read.handle(), query, stopToken, read.cancel());
     }
 
     std::vector<domain::SsaDerivadaEntry>
     SqliteSsaRepository::derivadasDiretas(const domain::SsaNumber& number,
                                           std::stop_token stopToken) const {
         const auto query = queryBuilder_.buildDirectDerivations(number);
-        SqliteConnection sqlite(dbPath_, openMode_);
-        SqliteBusyHandler busy(sqlite.handle(), stopToken);
-        SqliteProgressHandler progress(sqlite.handle(), stopToken);
-        SqliteStatement statement(sqlite.handle(), query.sql, busy.cancellationObserved());
+        const MainWindowRead read(dbPath_, openMode_, stopToken);
+        SqliteStatement statement(read.handle(), query.sql, read.cancel());
         bindAll(statement, query.bindings);
         std::vector<domain::SsaDerivadaEntry> entries;
         while (statement.step()) {
@@ -380,24 +396,19 @@ namespace ssa::infra::sqlite {
     ports::SsaReadResult SqliteSsaRepository::readAll(const domain::SsaPageRequest& request,
                                                       ports::SsaRecordConsumer consume,
                                                       std::stop_token stopToken) const {
-        const bool usesDerivedCount =
-            requestUsesDerivedCount(request) && ensureDerivedCountSummary(stopToken);
-        SqliteConnection sqlite(dbPath_, openMode_);
-        SqliteBusyHandler busy(sqlite.handle(), stopToken, std::chrono::milliseconds{3000},
-                               synchronization_.busyEntered.get());
-        SqliteProgressHandler progress(sqlite.handle(), stopToken,
-                                       synchronization_.progressEntered.get());
-        SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
         // P114: one query for every page size. consumeRows already hands rows over one at a
         // time, so LIMIT/OFFSET chunks bounded nothing: each chunk re-ran the filter and the
         // sort, skipped a growing prefix, and could repeat or drop rows tied in the sort.
         auto unpaged = request;
         unpaged.pageIndex = 0;
         unpaged.pageSize = 0;
+        const bool usesDerivedCount =
+            requestUsesDerivedCount(unpaged) && ensureDerivedCountSummary(stopToken);
+        const MainWindowRead read(dbPath_, openMode_, stopToken, synchronization_);
+        SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
+        const auto builder = requestBuilder(read.handle(), hasGeneralSearch(unpaged), stopToken);
         const auto query = builder.buildRows(unpaged, usesDerivedCount);
-        const auto result =
-            consumeRows(sqlite.handle(), query, consume, stopToken, busy.cancellationObserved());
+        const auto result = consumeRows(read.handle(), query, consume, stopToken, read.cancel());
         if (result.ok()) {
             transaction.commit();
         }
@@ -408,13 +419,11 @@ namespace ssa::infra::sqlite {
     SqliteSsaRepository::executadasReport(const domain::SsaPageRequest& request,
                                           const bool byDivision,
                                           const std::stop_token stopToken) const {
-        SqliteConnection sqlite(dbPath_, openMode_);
-        SqliteBusyHandler busy(sqlite.handle(), stopToken);
-        SqliteProgressHandler progress(sqlite.handle(), stopToken);
-        SqliteReadTransaction transaction(sqlite.handle(), stopToken, busy.cancellationObserved());
-        const auto builder = requestBuilder(sqlite.handle(), hasGeneralSearch(request), stopToken);
+        const MainWindowRead read(dbPath_, openMode_, stopToken);
+        SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
+        const auto builder = requestBuilder(read.handle(), hasGeneralSearch(request), stopToken);
         const auto query = builder.buildExecutadasReport(request, byDivision);
-        SqliteStatement statement(sqlite.handle(), query.sql, busy.cancellationObserved());
+        SqliteStatement statement(read.handle(), query.sql, read.cancel());
         bindAll(statement, query.bindings);
 
         std::vector<domain::SsaExecutadasReportRow> rows;

@@ -184,7 +184,7 @@ namespace ssa::infra::sqlite {
         const bool wholeBase = builder.buildCount(request).sql == builder.buildCount({}).sql;
         throwIfCanceled(stopToken);
         SqliteConnection connection(databasePath_);
-        SqliteBusyHandler busy(connection.handle(), stopToken);
+        SqliteBusyHandler busy(connection.handle(), stopToken, kMainWindowReadBusyWait);
         SqliteProgressHandler progress(connection.handle(), stopToken);
         const auto* cancel = busy.cancellationObserved();
 
@@ -275,7 +275,7 @@ namespace ssa::infra::sqlite {
             request, "numero_ssa, localizacao_codigo, descricao_ssa, situacao");
         throwIfCanceled(stopToken);
         SqliteConnection connection(databasePath_);
-        SqliteBusyHandler busy(connection.handle(), stopToken);
+        SqliteBusyHandler busy(connection.handle(), stopToken, kMainWindowReadBusyWait);
         SqliteProgressHandler progress(connection.handle(), stopToken);
         SqliteStatement statement(connection.handle(),
                                   "SELECT numero_ssa, localizacao_codigo, descricao_ssa, COUNT(*) "
