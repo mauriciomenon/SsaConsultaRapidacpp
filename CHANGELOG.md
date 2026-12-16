@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
+
 ### Alterado
 
 - Painel de filtros, aba "Por coluna": cada linha mostra o nome completo da coluna, o mesmo do
