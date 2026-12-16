@@ -16,6 +16,15 @@ namespace ssa::infra::sqlite {
 
     using SqliteSynchronizationSemaphore = std::counting_semaphore<INT_MAX>;
 
+    // The wait of a busy handler on a locked database when its caller names none.
+    inline constexpr std::chrono::milliseconds kDefaultBusyWait{3000};
+    // Owner 2026-12-16 (P180 (b)): a read of the main window (table, details, filter values,
+    // stage cards, export) waits while an import writes the database (69 s in a 37-file import)
+    // instead of failing after kDefaultBusyWait with "Falha ao acessar o banco de dados"; the
+    // screen shows it is loading meanwhile, and a newer query or a cancel ends the wait at once
+    // through the stop token.
+    inline constexpr std::chrono::milliseconds kMainWindowReadBusyWait = std::chrono::minutes{10};
+
     inline void throwIfCanceled(const std::stop_token& stopToken) {
         if (stopToken.stop_requested()) {
             throw std::system_error(std::make_error_code(std::errc::operation_canceled),
@@ -25,11 +34,10 @@ namespace ssa::infra::sqlite {
 
     class SqliteBusyHandler final {
       public:
-        explicit SqliteBusyHandler(
-            sqlite3* db, std::stop_token stopToken,
-            std::chrono::milliseconds maxWait = std::chrono::milliseconds{3000},
-            SqliteSynchronizationSemaphore* busyEntered = nullptr,
-            std::atomic_flag* externalBusyReported = nullptr)
+        explicit SqliteBusyHandler(sqlite3* db, std::stop_token stopToken,
+                                   std::chrono::milliseconds maxWait = kDefaultBusyWait,
+                                   SqliteSynchronizationSemaphore* busyEntered = nullptr,
+                                   std::atomic_flag* externalBusyReported = nullptr)
             : db_(db), stopToken_(std::move(stopToken)), maxWait_(maxWait),
               deadline_(std::chrono::steady_clock::now() + maxWait), busyEntered_(busyEntered),
               externalBusyReported_(externalBusyReported) {

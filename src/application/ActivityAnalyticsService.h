@@ -14,6 +14,12 @@
 
 namespace ssa::application {
 
+    // The request of one dashboard chart: executor role; the other fields keep their defaults.
+    [[nodiscard]] domain::AnalyticsRequest
+    dashboardRequest(domain::AnalyticsMetric metric, const domain::AnalyticsPeriod& period,
+                     domain::TimeGrain grain, domain::Breakdown breakdown,
+                     std::optional<int> warningWindowDays = std::nullopt);
+
     struct ActivityAnalyticsDashboard final {
         domain::AnalyticsSeriesResult registeredBySector;
         domain::AnalyticsSeriesResult registeredMonthly;

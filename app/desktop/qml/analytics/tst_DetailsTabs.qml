@@ -164,5 +164,64 @@ Item {
             tryCompare(tabs, "currentIndex", 1);
             tryVerify(() => timeline.checked && timeline.background.active);
         }
+
+        // P145 (1): SsaTransitionsDiagram builds transition row delegates only while its tab is
+        // visible on screen, matching the P144 guard used on hidden Repeaters elsewhere.
+        function test_transitions_repeater_skips_delegates_while_hidden() {
+            const tabs = findChild(panel, "detailsTabs");
+            const loader = findChild(panel, "detailsTransitionsLoader");
+            verify(tabs !== null && loader !== null);
+            tryVerify(() => loader.item !== null, 5000);
+            const repeater = findChild(loader.item, "transitionRepeater");
+            verify(repeater !== null);
+            tabs.currentIndex = 0;
+            tryVerify(() => !loader.visible, 5000);
+            try {
+                timelineStandIn.transitions = [
+                    {
+                        "fromCode": "SPG",
+                        "fromName": "Planejada",
+                        "fromWhen": "2026-01-01",
+                        "fromSource": "",
+                        "elapsed": "2 d",
+                        "toCode": "SEX",
+                        "toName": "Em execucao",
+                        "toWhen": "2026-01-03",
+                        "toSource": ""
+                    },
+                    {
+                        "fromCode": "SEX",
+                        "fromName": "Em execucao",
+                        "fromWhen": "2026-01-03",
+                        "fromSource": "",
+                        "elapsed": "1 d",
+                        "toCode": "STE",
+                        "toName": "Encerrada",
+                        "toWhen": "2026-01-04",
+                        "toSource": ""
+                    }
+                ];
+                tryCompare(repeater, "count", 0);
+
+                const transitionsTab = findChild(panel, "detailsTransitionsTab");
+                verify(transitionsTab !== null);
+                tryVerify(() => !isPolishScheduled(tabs), 5000);
+                mouseClick(transitionsTab);
+                tryCompare(tabs, "currentIndex", 2);
+                tryVerify(() => loader.visible, 5000);
+                tryCompare(repeater, "count", 2);
+                compare(findChild(loader.item, "transitionsExportDiagram"), null);
+
+                const fieldsTab = findChild(panel, "detailsFieldsTab");
+                verify(fieldsTab !== null);
+                mouseClick(fieldsTab);
+                tryCompare(tabs, "currentIndex", 0);
+                tryVerify(() => !loader.visible, 5000);
+                tryCompare(repeater, "count", 0);
+            } finally {
+                timelineStandIn.transitions = [];
+                tabs.currentIndex = 0;
+            }
+        }
     }
 }

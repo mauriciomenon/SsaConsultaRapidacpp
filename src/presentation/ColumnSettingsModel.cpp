@@ -17,20 +17,27 @@ namespace ssa::presentation {
         using ports::kMaxColumnWidth;
         using ports::kMinColumnWidth;
 
-        [[nodiscard]] std::string toLower(const std::string_view text) {
-            return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()))
-                .toLower()
-                .toStdString();
+        // Lower case without accents: the labels carry them on screen (owner 2026-12-15, P174)
+        // and the column search finds a label typed with or without them.
+        [[nodiscard]] std::string searchText(const QString& text) {
+            auto folded = text.toLower().normalized(QString::NormalizationForm_D);
+            folded.removeIf([](const QChar c) { return c.category() == QChar::Mark_NonSpacing; });
+            return folded.toStdString();
+        }
+
+        [[nodiscard]] std::string searchText(const std::string_view text) {
+            return searchText(QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())));
         }
 
     } // namespace
 
     ColumnSettingsModel::ColumnSettingsModel(QObject* parent) : QAbstractListModel(parent) {
-        for (const auto& column : SsaColumnDisplayCatalog{}.all()) {
-            columns_.push_back(ColumnItem{column.key, column.label, toLower(column.key),
-                                          toLower(column.label), column.defaultVisible,
-                                          column.defaultVisible, column.defaultWidth,
-                                          column.defaultWidth});
+        const SsaColumnDisplayCatalog catalog;
+        for (const auto& column : catalog.all()) {
+            columns_.push_back(ColumnItem{column.key, column.label, catalog.wholeLabel(column.key),
+                                          searchText(column.key), searchText(column.label),
+                                          column.defaultVisible, column.defaultVisible,
+                                          column.defaultWidth, column.defaultWidth});
             if (column.defaultVisible) {
                 ++visibleCount_;
             }
@@ -56,6 +63,8 @@ namespace ssa::presentation {
             return QString::fromStdString(column.key);
         case LabelRole:
             return QString::fromStdString(column.label);
+        case WholeLabelRole:
+            return QString::fromStdString(column.wholeLabel);
         case VisibleRole:
             return column.visible;
         case WidthRole:
@@ -71,6 +80,7 @@ namespace ssa::presentation {
     QHash<int, QByteArray> ColumnSettingsModel::roleNames() const {
         return {{KeyRole, "columnKey"},
                 {LabelRole, "columnLabel"},
+                {WholeLabelRole, "columnWholeLabel"},
                 {VisibleRole, "columnVisible"},
                 {WidthRole, "columnWidth"},
                 {VisibilityChangeEnabledRole, "columnVisibilityChangeEnabled"}};
@@ -197,7 +207,7 @@ namespace ssa::presentation {
     }
 
     void ColumnSettingsModel::setFilterText(const QString& filterText) {
-        const auto normalized = filterText.toLower().toStdString();
+        const auto normalized = searchText(filterText);
         if (normalized == filterTextLower_) {
             return;
         }

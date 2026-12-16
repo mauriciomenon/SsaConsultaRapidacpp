@@ -38,7 +38,7 @@
 
 [correcao 2026-12-09: o pedido de gestos da tabela e do dono (2026-12-02); quais cliques fazem o que
 (duplo clique so na celula do numero, clique em "derivada de" na aba do programa, menu SAM) foi
-escolha do agente (Claude), nao do dono, tomada sem perguntar (ROUND_STATUS.md:1033-1038); fonte:
+escolha do agente (Claude), nao do dono, tomada sem perguntar (docs/handoff/historico/round-status-ate-2026-12-14.md:1036-1041 (was ROUND_STATUS.md:1067-1072), was :1059-1064, :1048-1053, :1033-1038); fonte:
 .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:665 (D45)]
 
 Added on 2026-12-03; the lines above stay as they were written.
@@ -126,7 +126,9 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   in front), "Janela de detalhes (grafo)", "Abrir SAM no programa" (moved from the SAM menu; only
   in builds with the SAM tabs) and "Abrir pesquisa em nova aba" (moved from Arquivo). The
   show/hide entries have no check box and say what a click does, so of the checkable entries
-  above only "Atualizacao automatica" stays. "Filtrar coluna" with a SAM tab in front closes the
+  above only "Atualizacao automatica" stays. Note 2026-12-16 (P177 (3)-(4), owner): the entries read
+  "Exibir/Ocultar detalhes das SSAs" and "Exibir/Ocultar filtros" (only the first letter in capitals,
+  as the other menu texts), and "Compactar DB" of Manutencao reads "Compactar banco". "Filtrar coluna" with a SAM tab in front closes the
   SAM column and shows the filters.
 - Search tabs (A12-A14): browser-style tabs with the close mark inside each tab (hint "Fechar
   aba", like the SAM tabs, same spacing); "Pesquisa atual" has none. What works on a search tab
@@ -428,6 +430,18 @@ differ this list says what changed.
   and the "Limpar" and "Aplicar" icons; two columns of lines when two fit; the box border takes
   the accent color while it has a value; the field keeps the focus after apply or clear. Enter
   still applies.
+  [2026-12-14, owner ("voltaram os textos curtos ... Sit. Loc. Emis.", "mega distancia entre o
+  texto identificador do campo e o campo", "no ssa e emis ainda ficam grudados na caixa de texto
+  alheia", "diminuir o padding do conteudo dos filtros abaixo na tela de avancados"): each line
+  shows the whole name of the details panel (`SsaColumnDisplayCatalog::wholeLabel`), right-aligned
+  in the name column so it sits `Theme.gap` from its box (right alignment: Claude choice, not asked
+  to the owner); only the visible lines set the width of the names; the two columns of lines stand
+  `Theme.listColumnGap` apart, the gap of the two columns of the "Campos" lists. The advanced cards
+  have no inner padding, and both tabs keep `Theme.filterPanelMargin` inside.]
+  [2026-12-14 22h, owner questionnaire on the "Campos" list (his answer "A": the "aba gigante" was
+  that list, one column up to the top of the window): "3 colunas, metade da janela" on "Por
+  coluna" and "2 colunas" on "Avancados"; the list is never taller than half the window and
+  scrolls. Its entries are the row names, so the "Por coluna" list shows the whole names too.]
 - Owner 2026-12-06, column filters (added; the line above stays as written): "Campos..." also
   shows on the "Por coluna" tab, at the same place, and opens the same list as on "Avancados"
   (`AdvancedCardSelectorPopup` with `columnFilters`): one entry per filter column, in
@@ -497,6 +511,14 @@ differ this list says what changed.
 - If applying filter state B fails, the controls keep B for retry or undo while
   the table continues showing the last successful result with an explicit
   failure message.
+- Note 2026-12-16 (P180 (1), owner: "deveria permitir o uso normal"): the import and
+  rescan progress window has no transient parent. A click on the main window brings it in
+  front during the run; the progress window opens centered on the main window
+  (`WorkflowProgressDialog.centerWindow`) and stays non-modal. Test:
+  `WorkflowProgressDialogQmlTest.cpp`, `window_opens_centered_on_its_owner`.
+  Open point (P180 (2)): while the import writes the database (69 s in the 37-file run of
+  2026-12-16), a table or details query of the main window waits 3 s and then shows
+  "Falha ao acessar o banco de dados"; the rollback journal blocks readers during the write.
 
 ## Preserved Behavior
 

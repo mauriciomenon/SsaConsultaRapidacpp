@@ -243,6 +243,8 @@ $repoRoot = if ($ProjectRoot) { (Resolve-Path $ProjectRoot).Path } else { (Resol
 Assert-SsaWindowsHost -RepoRoot $repoRoot -ExpectedRoot (Get-SsaWindowsRepoRoot)
 $commonHelpers = Join-Path $scriptDir "lib\package_common.ps1"
 . $commonHelpers
+. (Join-Path $scriptDir "lib\host_load.ps1")
+. (Join-Path $scriptDir "lib\real_data_tests.ps1")
 
 $preset = if ($Preset) { $Preset } else { "release" }
 $buildScript = Join-Path $repoRoot "scripts\build-windows.ps1"
@@ -335,9 +337,37 @@ if ($SkipTests) {
 if ($LASTEXITCODE -ne 0) {
     throw "SQLite FTS5 trigram support is required. Install sqlite3[fts5] for the target vcpkg triplet."
 }
+$noTestsConfigured = $false
 if (-not $SkipTests) {
-    # An empty suite (tests disabled or a wrong folder) is a failure, never a pass.
-    ctest --test-dir $buildDir --output-on-failure --no-tests=error
+    # The slow GUI tests take their limit from the machine state (scripts/lib/host_load.ps1).
+    $load = Get-HostLoad
+    Write-HostLoadWarning -Load $load
+    $ctestArgs = @('--test-dir', $buildDir, '--output-on-failure')
+    $realDataVariables = @()
+    $noTestsConfigured = (Get-ConfiguredTestCount -BuildDir $buildDir) -eq 0
+    if ($noTestsConfigured) {
+        # Owner 2026-12-14: a build with no tests is not a failure (the build is already a test); a framed warning
+        # shows now and again at the end. Until then an empty suite failed the package.
+        Write-NoTestsBanner -BuildDir $buildDir
+        $ctestArgs += '--no-tests=ignore'
+    }
+    else {
+        # Each slow GUI test limit = its base in CMakeLists.txt times the measured speed (SSA_TEST_SPEED_PERCENT).
+        $env:SSA_TEST_SPEED_PERCENT = "$(Measure-HostSpeedPercent -BuildDir $buildDir -Load $load)"
+        $ctestArgs += '--no-tests=error'
+    }
+    try {
+        if (-not $noTestsConfigured) {
+            # The two real-data tests also run on the build that is published (they skipped here until 2026-12-16).
+            $realDataVariables = @(Set-RealDataTestCopies -BuildDir $buildDir)
+        }
+        ctest @ctestArgs
+    }
+    finally {
+        # The factor lives only for this ctest: a plain ctest later in the same shell uses the bases again.
+        Remove-Item Env:SSA_TEST_SPEED_PERCENT -ErrorAction SilentlyContinue
+        foreach ($name in $realDataVariables) { Remove-Item "Env:$name" }
+    }
     if ($LASTEXITCODE -ne 0) {
         throw "Windows tests failed with exit code $LASTEXITCODE."
     }
@@ -731,3 +761,6 @@ if ($taggedRelease) {
 }
 Write-Output "  current: $artifactRoot\current.json"
 Write-Output "  tagged_release: $taggedRelease"
+if ($noTestsConfigured) {
+    Write-NoTestsBanner -BuildDir $buildDir
+}

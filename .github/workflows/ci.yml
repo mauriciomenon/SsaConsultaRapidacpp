@@ -130,6 +130,61 @@ jobs:
           path: dist/macos/arm64/*-macos-arm64-*.zip
           if-no-files-found: error
 
+  # Owner 2026-12-14: a fix never deletes an earlier test. Fails when a test (Catch2 TEST_CASE, QtTest slot, QML
+  # test_ function) or an assert of a test file disappears without the owner's order written in
+  # docs/development/approved-test-removals.md. A tool checks it, not an agent's memory.
+  # Named trava-remocao-testes since 2026-12-14 (owner), test-guard before.
+  trava-remocao-testes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: No test or assert removed
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          python3 scripts/checks/trava_remocao_testes.py --self-test
+          base="${PR_BASE_SHA:-${PUSH_BEFORE:-}}"
+          if [ -z "$base" ] || ! git cat-file -e "${base}^{commit}" 2>/dev/null; then
+            base="$(git merge-base origin/master HEAD)" || { echo "trava_remocao_testes: no merge base with origin/master"; exit 1; }
+          fi
+          if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
+          python3 scripts/checks/trava_remocao_testes.py --base "$base" --head HEAD
+
+  # P167 (4), owner 2026-12-14 ("devem rodar no pre-check e serem chamados de forma automatica") and the agy audit of
+  # 2026-12-15: clang-format ran only in the macos job, which is cancelled when no machine is free, and shellcheck only
+  # in the pre-commit hook. Both run here on every PR, on all files, with clang-format 22.1.3 as on the owner's machine.
+  # jscpd stays in the pre-commit hook: against master it reports 6 old clones whose fingerprints changed (P166).
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: C++ format
+        run: |
+          set -euo pipefail
+          pipx install clang-format==22.1.3
+          clang-format --version
+          # *.hpp too (tools/theme_lab/ThemePaletteLab.hpp; review of agy, 2026-12-15)
+          git ls-files -z 'src/*.cpp' 'src/*.h' 'app/*.cpp' 'app/*.h' 'tests/*.cpp' 'tests/*.h' 'tools/*.cpp' \
+            'tools/*.h' '*.hpp' | xargs -0 clang-format --dry-run --Werror
+      - name: Shell scripts
+        run: |
+          set -euo pipefail
+          command -v shellcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
+          shellcheck --version
+          git ls-files -z '*.sh' | xargs -0 shellcheck --exclude=SC1091
+
+  # 2026-12-15 22h40: the backlog-check job moved to backlog.yml. Here it never ran when only the backlog changed,
+  # because this workflow ignores **/*.md and docs/** (review of agy and omp).
+
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -251,6 +306,9 @@ jobs:
     timeout-minutes: 75
     env:
       QT_QPA_PLATFORM: offscreen
+      # Without a console window QtTest sends its log to OutputDebugString, so a failed QML test printed nothing
+      # through ctest --output-on-failure (run 49847112085, 2026-12-16). This sends it to stdout.
+      QT_FORCE_STDERR_LOGGING: "1"
     steps:
       # Clazy is intentionally centralized in the macOS job. The Windows job
       # remains the MSVC compile/runtime contract for platform-specific code.
@@ -272,7 +330,8 @@ jobs:
           $config.Run.Path = @(
             'tests/scripts/WindowsBuildCache.Tests.ps1', 'tests/scripts/WindowsBuildLayout.Tests.ps1',
             'tests/scripts/QtDetection.Tests.ps1',
-            'tests/scripts/MakeClean.Tests.ps1', 'tests/scripts/PublishRelease.Tests.ps1')
+            'tests/scripts/MakeClean.Tests.ps1', 'tests/scripts/PublishRelease.Tests.ps1',
+            'tests/scripts/HostLoad.Tests.ps1')
           # NativeHostGuard.Tests.ps1 stays local: it pins the owner's clone path (%USERPROFILE%\gitlab).
           $config.Run.Exit = $true
           $config.Output.Verbosity = 'Detailed'
@@ -327,10 +386,15 @@ jobs:
       # -T Test keeps each test's exit code in Testing/<tag>/Test.xml for the next step.
       # It needs --test-dir: with --preset, ctest -T Test searches the source tree and
       # finds no tests.
+      # Owner 2026-12-14: the slow GUI tests take their limit from the measured speed of this runner (it varied
+      # 1.65 times between runs: help_about 255 s, 324 s and over 400 s), through the same script used locally.
       - name: Test
-        run: ctest --test-dir build/Windows/native/dev --output-on-failure -T Test
+        shell: pwsh
+        run: ./scripts/lazy_scripts/test-windows.ps1 -BuildDir build/Windows/native/dev -CtestExtraArgs @('-T', 'Test')
       # Failed QML tests on this runner printed nothing through ctest and passed on rerun.
       # Show the exit code ctest saw, then rerun each one with a QtTest file log.
+      # Since 2026-12-16 QT_FORCE_STDERR_LOGGING (job env) prints the log of the failed run itself in the Test step;
+      # this rerun adds QT_QPA_FONTDIR, which ctest gives to only some tests, so it can pass where ctest failed.
       - name: Diagnose failed tests
         if: failure()
         env:
@@ -358,7 +422,9 @@ jobs:
             $exe = Join-Path $buildDir "$name.exe"
             if (-not (Test-Path -LiteralPath $exe)) { "{0}: no executable of that name (Catch2 case), see the ctest log" -f $name; continue }
             $log = Join-Path $buildDir "$name.diagnose.txt"
-            # Bounded above the largest ctest TIMEOUT (180 s): a hang must still leave time to print the partial log.
+            # 200 s per rerun. Written when the largest ctest TIMEOUT was 180 s; since 2026-12-14 the slow GUI tests have
+            # longer limits (base x measured speed, CMakeLists.txt), and a rerun of one of them is killed at 200 s and
+            # prints its partial log, which is what this step is for (PR #19 review, cubic).
             $process = Start-Process -FilePath $exe -ArgumentList @("-o", "$log,txt") -NoNewWindow -PassThru
             $null = $process.Handle
             if ($process.WaitForExit(200000)) {

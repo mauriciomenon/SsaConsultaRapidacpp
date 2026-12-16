@@ -157,6 +157,18 @@ Item {
         signalName: "collapseToggled"
     }
 
+    Component {
+        id: toggleablePanelComponent
+
+        Components.DetailsPanel {
+            width: scene.width
+            height: 320
+            viewModel: relationsViewModel
+            compactToggleable: true
+            onCompactFieldsToggled: compactFields = !compactFields
+        }
+    }
+
     TestCase {
         name: "DetailsRelations"
         when: windowShown
@@ -589,6 +601,49 @@ Item {
                 compare(rowLine.opacity, 0.8, cell.key);
                 verify(!findChild(cell, "detailsFieldColumnLine").visible, cell.key);
             }
+        }
+
+        // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): the SSA field names start
+        // Theme.gap from the list border; the details window half is in HelpAboutQmlTest.cpp.
+        function test_field_list_labels_keep_theme_gap_margin_in_panel() {
+            tryVerify(() => collect(listPanel, "detailsFieldLabel", []).length > 0 && !isPolishScheduled(listPanel));
+            for (const label of collect(listPanel, "detailsFieldLabel", []))
+                compare(label.mapToItem(listPanel, 0, 0).x, Theme.gap, "panel " + label.text);
+        }
+
+        // Owner 2026-12-16 (P179 (8)): discreet SVG button right of "Grafo" switches between
+        // normal and compact details, and its tooltip and icon follow the current mode.
+        function test_compact_toggle_sits_right_of_graph_and_switches_mode_and_tooltip() {
+            verify(!findChild(plainNavigator, "detailsCompactToggle").visible);
+            const panel = createTemporaryObject(toggleablePanelComponent, scene);
+            verify(panel !== null);
+            const box = findChild(panel, "detailsRelationNavigator");
+            const graph = findChild(panel, "detailsGraphButton");
+            const compactToggle = findChild(panel, "detailsCompactToggle");
+            const pager = findChild(panel, "detailsRelationPager");
+            const collapseToggle = findChild(panel, "detailsRelationsToggle");
+            verify(box !== null && graph !== null && compactToggle !== null && pager !== null && collapseToggle !== null);
+            tryVerify(() => compactToggle.visible && compactToggle.width > 0 && !isPolishScheduled(box), 5000);
+
+            verify(compactToggle.small);
+            verify(within(compactToggle, box));
+            verify(graph.mapToItem(box, 0, 0).x < compactToggle.mapToItem(box, 0, 0).x);
+            verify(compactToggle.mapToItem(box, 0, 0).x < pager.mapToItem(box, 0, 0).x);
+            verify(pager.mapToItem(box, 0, 0).x < collapseToggle.mapToItem(box, 0, 0).x);
+
+            compare(panel.compactFields, false);
+            compare(compactToggle.symbol, "table");
+            compare(compactToggle.hint, "Detalhes compactos");
+
+            mouseClick(compactToggle);
+            compare(panel.compactFields, true);
+            compare(compactToggle.symbol, "list");
+            compare(compactToggle.hint, "Detalhes normais");
+
+            mouseClick(compactToggle);
+            compare(panel.compactFields, false);
+            compare(compactToggle.symbol, "table");
+            compare(compactToggle.hint, "Detalhes compactos");
         }
     }
 }

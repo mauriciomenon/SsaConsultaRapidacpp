@@ -150,10 +150,18 @@ Item {
         }
 
         function init() {
+            scene.width = 1100;
+            filterStub.statusShortcutValues = [];
             showTerms([]);
             searchBar.preferencesEnabled = true;
             newSearchSpy.clear();
             themeSpy.clear();
+        }
+
+        function cleanup() {
+            scene.width = 1100;
+            filterStub.statusShortcutValues = [];
+            sectorStub.optionsError = "";
         }
 
         // Room between the search row, the filter box and the pager row, and the bar height.
@@ -261,7 +269,9 @@ Item {
             compare(preferences.symbol, "settings");
             compare(preferences.ToolTip.text, "Preferências");
             // Owner 2026-12-09: the import arrow points up (was "download", pointing down).
-            compare(named("mainImportXlsxButton").symbol, "upload");
+            // Owner 2026-12-16 reversed it ("deve ser um icone para baixo e nao para cima"): until
+            // then this line expected "upload".
+            compare(named("mainImportXlsxButton").symbol, "download");
             compare(named("mainImportXlsxButton").ToolTip.text, "Importar XLSX");
             verify(plus.secondary);
             compare(plus.ToolTip.text, "Nova aba");
@@ -318,6 +328,55 @@ Item {
             verify(filtros.enabled);
             verify(!preferences.enabled);
             verify(!theme.enabled);
+        }
+
+        // Owner 2026-12-15 (questionnaire item 4): at the minimum main window (1180 px) the whole
+        // pager row steps down by Theme.pagerRowCompactScale so all 26 status shortcuts fit whole;
+        // at 1580 px the factor stays 1.
+        function test_pager_row_scales_one_step_at_minimum_window_and_stays_unscaled_when_wide() {
+            const codes = ["AAD", "AAT", "ACC", "ACS", "ADI", "ADM", "AIM", "ALE", "AMP", "APG", "APL", "APV", "ASE", "ASL", "ASO", "SAD", "SAS", "SCA", "SCC", "SCD", "SCS", "SEE", "SES", "SPG", "SRP", "STE"];
+            filterStub.statusShortcutValues = codes;
+            const pager = named("mainPagerRow");
+            const frame = named("statusShortcutFrame");
+            const scroller = named("statusShortcutScroll");
+            const row = named("statusShortcutRow");
+
+            // Main.qml gives SearchAndPager anchors.margins: Theme.gap on both sides.
+            scene.width = 1180 - 2 * Theme.gap;
+            tryCompare(pager, "rowScale", Theme.pagerRowCompactScale);
+            verify(pager.rowScale < 1.0);
+            tryVerify(() => findChild(pager, "statusShortcut_STE") !== null);
+            tryVerify(() => !isPolishScheduled(pager) && row.width > 0 && row.width <= scroller.width + 0.5, 5000, "shortcut row " + row.width + " > scroll " + scroller.width);
+            compare(scroller.ScrollBar.horizontal.policy, ScrollBar.AlwaysOff);
+            for (const code of codes) {
+                const button = findChild(pager, "statusShortcut_" + code);
+                verify(button !== null, code);
+                verify(button.visible, code);
+                const inPager = boxIn(button, pager);
+                verify(inPager.x >= -0.5 && inPager.x + inPager.width <= pager.width + 0.5, code + " outside pager: " + inPager.x + ".." + (inPager.x + inPager.width) + " of " + pager.width);
+                const inFrame = boxIn(button, frame);
+                verify(inFrame.x >= -0.5 && inFrame.x + inFrame.width <= frame.width + 0.5, code + " outside frame: " + inFrame.x + ".." + (inFrame.x + inFrame.width) + " of " + frame.width);
+            }
+            const sectorBox = boxIn(named("quickSectorFilter"), pager);
+            verify(sectorBox.x + sectorBox.width <= pager.width + 0.5, "sector combo outside pager");
+
+            // The sector retry button, shown while the sector list fails to load, still leaves every
+            // shortcut whole (the first factor, 0.84, cut "STE" in that case).
+            sectorStub.optionsError = "falha";
+            const retry = named("quickSectorRetryButton");
+            tryVerify(() => retry.visible && !isPolishScheduled(pager) && row.width <= scroller.width + 0.5, 5000, "row with retry " + row.width + " > scroll " + scroller.width);
+            const steWithRetry = boxIn(findChild(pager, "statusShortcut_STE"), frame);
+            verify(steWithRetry.x + steWithRetry.width <= frame.width + 0.5, "STE outside frame with retry: " + steWithRetry.x + ".." + (steWithRetry.x + steWithRetry.width) + " of " + frame.width);
+            const retryBox = boxIn(retry, pager);
+            verify(retryBox.x + retryBox.width <= pager.width + 0.5, "retry button outside pager");
+            sectorStub.optionsError = "";
+
+            scene.width = 1580 - 2 * Theme.gap;
+            tryCompare(pager, "rowScale", 1.0);
+            tryVerify(() => !isPolishScheduled(pager) && row.width > 0 && row.width <= scroller.width + 0.5);
+            compare(scroller.ScrollBar.horizontal.policy, ScrollBar.AlwaysOff);
+            const lastBox = boxIn(findChild(pager, "statusShortcut_STE"), pager);
+            verify(lastBox.x >= -0.5 && lastBox.x + lastBox.width <= pager.width + 0.5, "STE outside wide pager");
         }
     }
 }

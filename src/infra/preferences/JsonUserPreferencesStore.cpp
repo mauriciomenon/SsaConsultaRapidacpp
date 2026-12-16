@@ -106,6 +106,21 @@ namespace ssa::infra::preferences {
             return document;
         }
 
+        // P146 (n): a lock another window holds and a lock file that cannot be created (no
+        // permission, full disk) get their own message; both stop the read, merge or copy.
+        void lockPreferencesFile(QLockFile& fileLock, const std::filesystem::path& path) {
+            if (json_persistence::tryLockFile(fileLock)) {
+                return;
+            }
+            if (fileLock.error() == QLockFile::LockFailedError) {
+                throw std::runtime_error(
+                    "Arquivo de prefer\xC3\xAAncias em uso por outra janela: " + qt::toUtf8(path));
+            }
+            throw std::runtime_error(
+                "N\xC3\xA3o foi poss\xC3\xADvel criar a trava do arquivo de prefer\xC3\xAAncias: " +
+                qt::toUtf8(path) + ".lock");
+        }
+
     } // namespace
 
     JsonUserPreferencesStore::JsonUserPreferencesStore(std::filesystem::path path)
@@ -176,10 +191,7 @@ namespace ssa::infra::preferences {
         // The same locks as save(), so the copy never takes a file another window is writing.
         const std::scoped_lock lock(baselineMutex_);
         QLockFile fileLock(qt::toQString(path_) + QStringLiteral(".lock"));
-        if (!fileLock.tryLock(json_persistence::kFileLockTimeoutMs)) {
-            throw std::runtime_error(
-                json_persistence::errorMessage("cannot lock", "preferences file", path_));
-        }
+        lockPreferencesFile(fileLock, path_);
         // Throws when the copy exists: a second copy in the same second never replaces the first.
         std::filesystem::copy_file(path_, copy);
         return copy;
@@ -205,10 +217,7 @@ namespace ssa::infra::preferences {
         // file beside the preferences keeps each read, merge and write whole.
         QLockFile fileLock(qt::toQString(path_) + QStringLiteral(".lock"));
         // Another window holds it only while it reads, merges and writes (milliseconds).
-        if (!fileLock.tryLock(json_persistence::kFileLockTimeoutMs)) {
-            throw std::runtime_error(
-                json_persistence::errorMessage("cannot lock", "preferences file", path_));
-        }
+        lockPreferencesFile(fileLock, path_);
         // Another window may have saved since this one read: keep the file and replace only
         // what this window changed. A missing file gets the whole snapshot; an unreadable one
         // is an error, never overwritten.

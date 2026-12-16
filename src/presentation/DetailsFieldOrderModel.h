@@ -20,7 +20,13 @@ namespace ssa::presentation {
         Q_PROPERTY(int orderedCount READ orderedCount NOTIFY orderChanged)
 
       public:
-        enum Role : std::uint16_t { KeyRole = Qt::UserRole + 1, LabelRole, OrderedRole };
+        // WholeLabelRole: the whole name of the field (P179 (7), owner 2026-12-16).
+        enum Role : std::uint16_t {
+            KeyRole = Qt::UserRole + 1,
+            LabelRole,
+            OrderedRole,
+            WholeLabelRole
+        };
 
         explicit DetailsFieldOrderModel(QObject* parent = nullptr);
 

@@ -3,6 +3,7 @@
 
 #include "presentation/SsaColumnDisplayCatalog.h"
 #include "presentation/SsaRecordValueFormatter.h"
+#include "qt/StringList.h"
 
 #include <QString>
 
@@ -14,15 +15,6 @@
 namespace ssa::presentation {
 
     namespace {
-
-        QStringList toStringList(const std::vector<std::string>& keys) {
-            QStringList list;
-            list.reserve(static_cast<qsizetype>(keys.size()));
-            for (const auto& key : keys) {
-                list.push_back(QString::fromStdString(key));
-            }
-            return list;
-        }
 
         std::vector<std::string> toKeys(const QStringList& list) {
             std::vector<std::string> keys;
@@ -87,13 +79,7 @@ namespace ssa::presentation {
             return QStringLiteral("Fonte");
         }
         // The details have room for the full name; the short one is for table headers.
-        const auto column = SsaColumnDisplayCatalog{}.resolve(std::string{key});
-        auto label =
-            QString::fromStdString(column.labelFull.empty() ? column.label : column.labelFull);
-        if (label.endsWith(u':')) {
-            label.chop(1); // "Derivada da SSA:"; the views add the colon
-        }
-        return label;
+        return QString::fromStdString(SsaColumnDisplayCatalog{}.wholeLabel(std::string{key}));
     }
 
     QStringList DetailsFieldsModel::labels() const {
@@ -136,7 +122,7 @@ namespace ssa::presentation {
     }
 
     QStringList DetailsFieldsModel::fieldOrder() const {
-        return toStringList(fieldOrder_);
+        return qt::toQStringList(fieldOrder_);
     }
 
     void DetailsFieldsModel::setFieldOrder(const QStringList& order) {
@@ -150,11 +136,11 @@ namespace ssa::presentation {
     }
 
     QStringList DetailsFieldsModel::hiddenFields() const {
-        return toStringList(hiddenFields_);
+        return qt::toQStringList(hiddenFields_);
     }
 
-    void DetailsFieldsModel::setHiddenFields(const QStringList& keys) {
-        auto next = toKeys(keys);
+    void DetailsFieldsModel::setHiddenFields(const QStringList& hiddenKeys) {
+        auto next = toKeys(hiddenKeys);
         if (next == hiddenFields_) {
             return;
         }

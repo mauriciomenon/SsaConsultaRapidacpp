@@ -16,13 +16,14 @@ namespace ssa::platform {
         ports::ApplicationLaunchResult launchCurrentExecutable(const QStringList& arguments) {
             const auto executable = DesktopApplicationLauncher::relaunchExecutable();
             if (executable.isEmpty()) {
-                return {false, "O executavel atual nao esta disponivel"};
+                return {false,
+                        "O execut\xC3\xA1vel atual n\xC3\xA3o est\xC3\xA1 dispon\xC3\xADvel"};
             }
 
             qint64 processId = 0;
             const bool started = QProcess::startDetached(executable, arguments, {}, &processId);
             if (!started || processId <= 0) {
-                return {false, "A nova instancia nao iniciou"};
+                return {false, "A nova inst\xC3\xA2ncia n\xC3\xA3o iniciou"};
             }
             return {true, {}};
         }

@@ -119,20 +119,20 @@ namespace ssa::presentation {
       public:
         explicit UiSettingsViewModel(QObject* parent = nullptr);
 
-        [[nodiscard]] QString theme() const;
+        [[nodiscard]] const QString& theme() const;
         void setTheme(const QString& value);
         [[nodiscard]] QString resolvedTheme() const;
-        [[nodiscard]] QString density() const;
+        [[nodiscard]] const QString& density() const;
         void setDensity(const QString& value);
-        [[nodiscard]] QString fontSize() const {
+        [[nodiscard]] const QString& fontSize() const {
             return fontSize_;
         }
         void setFontSize(const QString& value);
-        [[nodiscard]] QString mainLayout() const {
+        [[nodiscard]] const QString& mainLayout() const {
             return mainLayout_;
         }
         void setMainLayout(const QString& value);
-        void setSystemTheme(const QString& theme);
+        void setSystemTheme(const QString& value);
         [[nodiscard]] bool detailsVisible() const;
         void setDetailsVisible(bool value);
         [[nodiscard]] bool detailsRelationsShown() const {
@@ -178,7 +178,7 @@ namespace ssa::presentation {
             return bottomPaneHeight_;
         }
         void setBottomPaneHeight(int value);
-        [[nodiscard]] QString samPageMode() const {
+        [[nodiscard]] const QString& samPageMode() const {
             return samPageMode_;
         }
         void setSamPageMode(const QString& value);
@@ -306,13 +306,12 @@ namespace ssa::presentation {
         [[nodiscard]] HiddenKeyList detailsHiddenList();
         [[nodiscard]] HiddenKeyList detailsCompactHiddenList();
         // "Restaurar padrao" of one details list: the default order and no hidden field.
-        void resetFieldList(DetailsFieldOrderModel& order, HiddenKeyList hidden);
-        [[nodiscard]] static QStringList toStringList(const std::vector<std::string>& keys);
+        void resetFieldList(DetailsFieldOrderModel& order, const HiddenKeyList& hidden);
         [[nodiscard]] static std::vector<std::string> withKeyShown(std::vector<std::string> hidden,
                                                                    const QString& key, bool shown);
         // True when the normalized keys differ from the field (which then takes them).
-        bool applyHiddenKeys(HiddenKeyList list, const std::vector<std::string>& keys);
-        void saveHiddenKeys(HiddenKeyList list, const std::vector<std::string>& keys);
+        bool applyHiddenKeys(const HiddenKeyList& list, const std::vector<std::string>& keys);
+        void saveHiddenKeys(const HiddenKeyList& list, const std::vector<std::string>& keys);
 
         DetailsFieldOrderModel detailsFieldOrder_;
         DetailsFieldOrderModel detailsCompactFieldOrder_;

@@ -2,6 +2,7 @@
 // hands the arguments to the CLI runtime.
 #include "SsaCliApplicationRuntime.h"
 #include "infra/sqlite/SqliteSearchIndex.h"
+#include "platform/Utf8ConsoleOutput.h"
 
 #include <QCoreApplication>
 #include <iostream>
@@ -11,6 +12,12 @@
 #endif
 
 int main(int argc, char* argv[]) {
+    // P178: UTF-8 console for the accented output; the console code page comes back at the end.
+    const ssa::platform::Utf8ConsoleOutput utf8Console;
+    if (utf8Console.refused()) {
+        std::cerr << "warning: the console refused UTF-8; accented text may show wrong"
+                  << std::endl;
+    }
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName("ssa_consulta_rapida_cli");
     QCoreApplication::setApplicationVersion(SSA_PROJECT_VERSION);

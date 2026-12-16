@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.111
+  VERSION 0.9.112
   LANGUAGES CXX)
 
 if(MSVC
@@ -347,7 +347,8 @@ add_library(
   src/platform/SamSite.cpp
   src/platform/SamUrlBuilder.cpp
   src/platform/SupervisedProcessRunner.cpp
-  src/platform/StartupOptions.cpp)
+  src/platform/StartupOptions.cpp
+  src/platform/Utf8ConsoleOutput.cpp)
 target_include_directories(ssa_platform PUBLIC src)
 target_link_libraries(
   ssa_platform PUBLIC ssa_domain ssa_ports ssa_platform_process Qt6::Core
@@ -416,7 +417,6 @@ add_library(
   src/presentation/SamReportsViewModel.cpp
   src/presentation/MainColumnFlowCoordinator.cpp
   src/presentation/MainPreferenceFlowCoordinator.cpp
-  src/presentation/MainRequestFlowCoordinator.cpp
   src/presentation/MainSelectionFlowCoordinator.cpp
   src/presentation/ActionStatusCoordinator.cpp
   src/presentation/ExportViewModel.cpp
@@ -515,6 +515,7 @@ qt_add_qml_module(
   app/desktop/qml/components/AdvancedTextFilterGrid.qml
   app/desktop/qml/components/AdvancedWeekEmissionCard.qml
   app/desktop/qml/components/AdvancedWeekExecutionCard.qml
+  app/desktop/qml/components/AdvancedWeekRangeCard.qml
   app/desktop/qml/components/DetailsPanel.qml
   app/desktop/qml/components/DetailsFieldMenu.qml
   app/desktop/qml/components/ExportBackgroundMenu.qml
@@ -598,7 +599,6 @@ qt_add_qml_module(
   app/desktop/qml/icons/settings.svg
   app/desktop/qml/icons/table.svg
   app/desktop/qml/icons/undo.svg
-  app/desktop/qml/icons/upload.svg
   SOURCES
   app/desktop/ChartImageExport.cpp)
 
@@ -781,6 +781,35 @@ install(FILES THIRD_PARTY_NOTICES.md third_party/tinted-themes/LICENSE
 
 if(SSA_BUILD_TESTS)
   enable_testing()
+  # Owner 2026-12-14: the seven slow GUI tests have no fixed TIMEOUT. Each has a
+  # base in seconds at speed factor 1, and ctest multiplies it by the speed the
+  # test runner measured (SSA_TEST_SPEED_PERCENT, tests/slow_gui_timeouts).
+  # Windows base: 2 times the slowest Debug run of the Windows CI normalized by
+  # the reference test of the runner, rounded up to 10 s, at least 30 s
+  # (help_about 255, 324, over 400 s with the reference at 5.1, 6.2, 8.4 s:
+  # normalized up to 261 s). The 2 covers the speed change inside one run
+  # (reference 6.7 s at the start and 12.45 s at the end of a local run). Linux
+  # and macOS CI run them without the runner: about 3 times the measured
+  # (help_about 42 s and 29 s). Same order as SSA_SLOW_TESTS. Measured on the CI of
+  # PR #19 (2026-12-15, commit 4be6715e), in this order: Linux 30, 8, 5, 15, 5,
+  # 0.2 and 1 s; macOS 30, 8, 6, 21, 17, 0.6 and 3.5 s; every base is at least
+  # 2.8 times its run (macOS analytics_charts: 60 s for 20.8 s).
+  set(SSA_SLOW_TESTS
+      ssa_qml_help_about_tests
+      ssa_qml_frozen_search_tests
+      ssa_qml_activity_analytics_window_tests
+      ssa_qml_analytics_charts_tests
+      ssa_qml_advanced_popup_tests
+      ssa_qml_activity_analytics_tests
+      ssa_qml_workflow_progress_dialog_tests)
+  if(WIN32)
+    set(SSA_SLOW_TEST_BASE_SECONDS 530 210 130 110 40 30 30)
+  elseif(APPLE)
+    set(SSA_SLOW_TEST_BASE_SECONDS 100 30 30 60 50 30 30)
+  else()
+    set(SSA_SLOW_TEST_BASE_SECONDS 120 40 30 50 30 30 30)
+  endif()
+  add_subdirectory(tests/slow_gui_timeouts)
   include(CTest)
   include(Catch)
   if(WIN32)
@@ -1029,7 +1058,7 @@ if(SSA_BUILD_TESTS)
   target_link_libraries(ssa_qml_frozen_search_tests PRIVATE ssa_presentation ssa_query
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
   add_test(NAME ssa_qml_frozen_search_tests COMMAND ssa_qml_frozen_search_tests)
-  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search" TIMEOUT 180
+  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search"
     RUN_SERIAL TRUE ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   add_executable(ssa_qt_presentation_tests
                  tests/smoke/PresentationSmokeTest.cpp)
@@ -1246,8 +1275,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_advanced_popup_tests
     PROPERTIES LABELS
                "qml"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1264,8 +1291,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_activity_analytics_tests
     PROPERTIES LABELS
                "qml;analytics"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1287,8 +1312,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_analytics_charts_tests
     PROPERTIES LABELS
                "qml;analytics"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1317,8 +1340,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_activity_analytics_window_tests
     PROPERTIES LABELS
                "qml;analytics"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1335,8 +1356,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_workflow_progress_dialog_tests
     PROPERTIES LABELS
                "qml"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT
@@ -1372,8 +1391,8 @@ if(SSA_BUILD_TESTS)
             SSA_EXPECTED_QT_KIT="${SSA_QT_KIT_LABEL}"
             SSA_EXPECTED_BUILD_TYPE="$<CONFIG>")
   target_link_libraries(
-    ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query ssa_infra Qt6::Qml
-                                     Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
+    ssa_qml_help_about_tests PRIVATE ssa_presentation ssa_query ssa_infra ssa_build_info
+                                     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
                                      Qt6::Test)
   add_dependencies(ssa_qml_help_about_tests ssa_consulta_rapida ssa_consulta_rapida_cli)
   add_test(NAME ssa_qml_help_about_tests COMMAND ssa_qml_help_about_tests)
@@ -1381,8 +1400,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_help_about_tests
     PROPERTIES LABELS
                "qml"
-               TIMEOUT
-               540
                RUN_SERIAL
                TRUE
                ENVIRONMENT

@@ -236,10 +236,10 @@ namespace ssa::presentation {
     void BrowseViewModel::adoptDetachedDetailsFrom(BrowseViewModel& other) {
         auto adopted = std::move(other.detachedDetails_);
         other.detachedDetails_.clear();
-        for (const auto& details : adopted) {
-            if (details) {
-                disconnect(details.data(), nullptr, &other, nullptr);
-                trackDetachedDetails(details.data());
+        for (const auto& window : adopted) {
+            if (window) {
+                disconnect(window.data(), nullptr, &other, nullptr);
+                trackDetachedDetails(window.data());
             }
         }
         emit backgroundActivityChanged();
@@ -257,9 +257,9 @@ namespace ssa::presentation {
         orchestrator_.writePreferences(snapshot);
     }
 
-    void BrowseViewModel::applyColumnSettings(std::vector<std::string> visibleColumns,
-                                              std::map<std::string, int> columnWidths) {
-        orchestrator_.applyColumnSettings(std::move(visibleColumns), std::move(columnWidths));
+    void BrowseViewModel::applyColumnSettings(std::vector<std::string> shownColumns,
+                                              std::map<std::string, int> widths) {
+        orchestrator_.applyColumnSettings(std::move(shownColumns), std::move(widths));
     }
 
     void BrowseViewModel::invalidateDataSource() {
@@ -279,9 +279,9 @@ namespace ssa::presentation {
         orchestrator_.cancelCurrentRequest();
         filters_.cancelBackgroundWork();
         details_.cancel();
-        for (const auto& details : detachedDetails_) {
-            if (details) {
-                details->cancel();
+        for (const auto& window : detachedDetails_) {
+            if (window) {
+                window->cancel();
             }
         }
     }
@@ -340,10 +340,6 @@ namespace ssa::presentation {
 
     void BrowseViewModel::resetSort() {
         orchestrator_.resetSort();
-    }
-
-    void BrowseViewModel::cancelCurrentRequest() {
-        orchestrator_.cancelCurrentRequest();
     }
 
 } // namespace ssa::presentation

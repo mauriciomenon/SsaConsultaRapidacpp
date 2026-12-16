@@ -71,15 +71,6 @@ namespace ssa::domain {
             return text;
         }
 
-        // The state of the SSA and where it came from: decided by one row, never mixed.
-        constexpr std::array<std::string_view, 5> kDecidedFields{
-            "situacao", "arquivo_origem", "data_planilha", "data_arquivo_origem",
-            "data_criacao_arquivo"};
-
-        bool isDecidedField(const std::string& key) {
-            return std::ranges::find(kDecidedFields, key) != kDecidedFields.end();
-        }
-
         bool isTerminalRow(const SsaImportPolicy::Values& row) {
             const auto status = row.find("situacao");
             return status != row.end() && SsaImportPolicy::isTerminalStatus(status->second);
@@ -214,12 +205,12 @@ namespace ssa::domain {
             }
         };
         for (const auto& [key, field] : values_.fields) {
-            if (!isDecidedField(*key)) {
+            if (!isStateField(*key)) {
                 take(*key, field);
             }
         }
         // The state and its provenance come from the row that decides the state.
-        for (const auto key : kDecidedFields) {
+        for (const auto key : kStateFields) {
             if (const auto* field = decided.find(lookupKey(std::string{key}))) {
                 take(std::string{key}, *field);
             }
@@ -239,11 +230,11 @@ namespace ssa::domain {
             }
         };
         for (const auto& [key, field] : values_.fields) {
-            if (!isDecidedField(*key)) {
+            if (!isStateField(*key)) {
                 take(*key, field);
             }
         }
-        for (const auto key : kDecidedFields) {
+        for (const auto key : kStateFields) {
             if (const auto* field = decided.find(lookupKey(std::string{key}))) {
                 take(std::string{key}, *field);
             }
@@ -273,9 +264,7 @@ namespace ssa::domain {
     bool SsaImportGroup::hasRepeatDifference(const Values& row) const {
         const auto& fold = terminal_.top ? terminal_ : open_;
         for (const auto& [key, raw] : row) {
-            if (key == "valores_originais" || key == "situacao" || key == "arquivo_origem" ||
-                key == "data_planilha" || key == "data_criacao_arquivo" ||
-                key == "data_arquivo_origem") {
+            if (key == "valores_originais" || isStateField(key)) {
                 continue;
             }
             const auto* field = fold.find(lookupKey(key));

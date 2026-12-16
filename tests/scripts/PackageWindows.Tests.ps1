@@ -747,10 +747,12 @@ Describe "Windows portable wrapper" {
     BeforeDiscovery {
         # Same places as Resolve-MakeNsisPath; built step by step because Windows PowerShell 5.1
         # dropped every element of the one-expression array form. Audit 2026-12-01 (T4): it did not
-        # look in ProgramFiles(x86), where choco puts NSIS on the CI runner.
+        # look in ProgramFiles(x86), where choco puts NSIS on the CI runner. P146 (i): nor in NSISDIR,
+        # so a host with NSIS found only there skipped these tests while the package script used it.
         $candidates = @("C:\Tools\NSIS\makensis.exe")
         if (${env:ProgramFiles(x86)}) { $candidates = @(Join-Path ${env:ProgramFiles(x86)} "NSIS\makensis.exe") + $candidates }
         if ($env:ProgramFiles) { $candidates = @(Join-Path $env:ProgramFiles "NSIS\makensis.exe") + $candidates }
+        if ($env:NSISDIR) { $candidates = @(Join-Path $env:NSISDIR "makensis.exe") + $candidates }
         if ($env:NSIS_HOME) { $candidates = @(Join-Path $env:NSIS_HOME "makensis.exe") + $candidates }
         $command = Get-Command makensis.exe -ErrorAction SilentlyContinue
         if ($command) { $candidates = @($command.Source) + $candidates }

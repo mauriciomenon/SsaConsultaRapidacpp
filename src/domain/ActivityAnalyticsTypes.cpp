@@ -3,8 +3,10 @@
 #include "domain/ActivityAnalyticsTypes.h"
 
 #include "domain/AsciiText.h"
+#include "domain/SsaTypes.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <initializer_list>
@@ -17,7 +19,7 @@ namespace ssa::domain {
 
         std::optional<std::chrono::sys_days> isoThursday(const IsoWeek value) noexcept {
             using namespace std::chrono;
-            if (value.year < 1900 || value.year > 2999 || value.week < 1 || value.week > 53) {
+            if (!isValidFilterYear(value.year) || !isValidIsoWeek(value.week)) {
                 return std::nullopt;
             }
             const auto januaryFourth = sys_days{year{value.year} / January / 4};
@@ -41,22 +43,6 @@ namespace ssa::domain {
             return value;
         }
 
-        bool equalsAsciiCaseInsensitive(const std::string_view left,
-                                        const std::string_view right) noexcept {
-            if (left.size() != right.size()) {
-                return false;
-            }
-            for (std::size_t index = 0; index < left.size(); ++index) {
-                const char value = left[index] >= 'a' && left[index] <= 'z'
-                                       ? static_cast<char>(left[index] - ('a' - 'A'))
-                                       : left[index];
-                if (value != right[index]) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
         IsoWeek isoWeekForThursday(const std::chrono::sys_days thursday) {
             using namespace std::chrono;
             const year_month_day date{thursday};
@@ -72,14 +58,6 @@ namespace ssa::domain {
             using namespace std::chrono;
             return isoWeekForThursday(value +
                                       days{4 - static_cast<int>(weekday{value}.iso_encoding())});
-        }
-
-        IsoWeek nextIsoWeek(const IsoWeek value) {
-            const IsoWeek sameYear{value.year, value.week + 1};
-            if (isValidIsoWeek(sameYear)) {
-                return sameYear;
-            }
-            return {value.year + 1, 1};
         }
 
         std::string trimAscii(std::string_view value) {
@@ -136,7 +114,9 @@ namespace ssa::domain {
         }
 
         bool isKnownChartIdentity(std::string_view name) noexcept {
-            static constexpr std::string_view known[] = {
+            // std::to_array counts the names: a name taken out never leaves an empty one that
+            // would match "" (DeepSource CXX-W2066 asked for std::array).
+            static constexpr auto known = std::to_array<std::string_view>({
                 "total",
                 "registered_in_period",
                 "registered_before_period",
@@ -145,7 +125,7 @@ namespace ssa::domain {
                 "on_time_status",
                 "warning",
                 "overdue",
-            };
+            });
             return std::ranges::any_of(known, [&](const std::string_view candidate) {
                 return candidate == name || equalsIgnoreAsciiCase(candidate, name);
             });
@@ -162,6 +142,14 @@ namespace ssa::domain {
 
     bool isValidIsoWeek(const IsoWeek value) noexcept {
         return isoThursday(value).has_value();
+    }
+
+    IsoWeek nextIsoWeek(const IsoWeek value) {
+        const IsoWeek sameYear{value.year, value.week + 1};
+        if (isValidIsoWeek(sameYear)) {
+            return sameYear;
+        }
+        return {value.year + 1, 1};
     }
 
     std::optional<IsoWeek> isoWeekForDate(const std::string_view isoDate) noexcept {
@@ -182,7 +170,7 @@ namespace ssa::domain {
             static_cast<unsigned>((isoDate[5] - '0') * 10 + (isoDate[6] - '0'));
         const unsigned dayValue =
             static_cast<unsigned>((isoDate[8] - '0') * 10 + (isoDate[9] - '0'));
-        if (yearValue < 1900 || yearValue > 2999) {
+        if (!isValidFilterYear(yearValue)) {
             return std::nullopt;
         }
 
@@ -234,14 +222,10 @@ namespace ssa::domain {
     }
 
     std::string formatIsoYearWeekDisplay(const int yearValue, const int weekValue) {
-        if (yearValue < 1900 || yearValue > 2999 || weekValue < 1 || weekValue > 53) {
+        if (!isValidFilterYear(yearValue) || !isValidIsoWeek(weekValue)) {
             throw std::invalid_argument("ISO week display is outside analytics range");
         }
         return std::to_string(yearValue * 100 + weekValue);
-    }
-
-    std::string formatAnalyticsBucketLabel(const std::string_view bucketKey) {
-        return std::string{bucketKey};
     }
 
     bool isValidPeriod(const AnalyticsPeriod& period) noexcept {
@@ -258,7 +242,7 @@ namespace ssa::domain {
             return std::nullopt;
         }
         const auto parts = isoReferenceMonthParts(*currentWeek);
-        if (!parts.has_value() || parts->year < 1900 || parts->year > 2999) {
+        if (!parts.has_value() || !isValidFilterYear(parts->year)) {
             return std::nullopt;
         }
         return YearToDateCalendarSelection{
@@ -271,7 +255,7 @@ namespace ssa::domain {
 
     AnalyticsPeriod calendarMonthPeriod(const int yearValue, const int monthValue) {
         using namespace std::chrono;
-        if (yearValue < 1900 || yearValue > 2999 || monthValue < 1 || monthValue > 12) {
+        if (!isValidFilterYear(yearValue) || monthValue < 1 || monthValue > 12) {
             throw std::invalid_argument("calendar month is outside analytics range");
         }
         const year_month month{year{yearValue},
@@ -286,7 +270,7 @@ namespace ssa::domain {
     }
 
     AnalyticsPeriod isoReferenceMonthPeriod(const int yearValue, const int monthValue) {
-        if (yearValue < 1900 || yearValue > 2999 || monthValue < 1 || monthValue > 12) {
+        if (!isValidFilterYear(yearValue) || monthValue < 1 || monthValue > 12) {
             throw std::invalid_argument("ISO reference month is outside analytics range");
         }
         const auto searchWindow = calendarMonthPeriod(yearValue, monthValue);
@@ -391,8 +375,7 @@ namespace ssa::domain {
         const year_month lastMonth{lastDate.year(), lastDate.month()};
         const year_month firstMonth = lastMonth - months{monthCount - 1};
         const year_month_day firstDay{firstMonth / day{1}};
-        if (!firstDay.ok() || static_cast<int>(firstDay.year()) < 1900 ||
-            static_cast<int>(firstDay.year()) > 2999) {
+        if (!firstDay.ok() || !isValidFilterYear(static_cast<int>(firstDay.year()))) {
             throw std::invalid_argument("reference month history period is outside range");
         }
         const sys_days firstDate{firstDay};
@@ -485,7 +468,7 @@ namespace ssa::domain {
         const auto normalizedState = normalizedDeadlineState(sourceState);
         const auto stateIs = [normalizedState](std::initializer_list<std::string_view> names) {
             return std::ranges::any_of(names, [normalizedState](const std::string_view name) {
-                return equalsAsciiCaseInsensitive(normalizedState, name);
+                return equalsIgnoreAsciiCase(normalizedState, name);
             });
         };
         // SAM writes the state in Portuguese or English; "Nao Aplica" also comes with the accent.

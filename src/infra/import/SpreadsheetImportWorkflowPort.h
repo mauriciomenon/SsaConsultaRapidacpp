@@ -83,6 +83,12 @@ namespace ssa::infra::importing {
                                    ports::WorkflowProgressLevel level, std::size_t currentFile,
                                    int percentage, std::string status, std::string detail = {},
                                    std::string fileName = {}) noexcept;
+        // Logs the warnings of one mapped workbook (P96: the real total and at most 20 examples)
+        // and reports a new SAM sector or an invalid count on the progress as well; the entries
+        // of batch.invalidFieldWarnings move into the log line.
+        static void reportWorkbookWarnings(const std::string& fileName, std::size_t fileIndex,
+                                           SsaImportBatch& batch, const ProgressContext* progress,
+                                           std::unordered_set<std::string>& reportedNewSamSectors);
         [[nodiscard]] std::optional<ports::WorkflowResult> resumePendingConsolidation(
             const std::stop_token& stopToken, std::chrono::milliseconds sqliteBusyWait,
             const ImportStagingResult* selectedStaging = nullptr,

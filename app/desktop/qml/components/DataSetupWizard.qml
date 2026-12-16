@@ -139,38 +139,50 @@ Dialog {
         }
     }
 
-    footer: RowLayout {
-        spacing: Theme.gap
+    footer: Item {
+        objectName: "dataSetupFooter"
+        implicitWidth: wizardFooterRow.implicitWidth + Theme.spacingLg * 2
+        implicitHeight: wizardFooterRow.implicitHeight + Theme.spacingLg
         enabled: !root.viewModel.running
 
-        ActionButton {
-            text: "Voltar"
-            visible: wizardStack.depth > 1
-            onClicked: wizardStack.pop()
-        }
+        RowLayout {
+            id: wizardFooterRow
+            objectName: "dataSetupFooterRow"
+            anchors.fill: parent
+            anchors.leftMargin: Theme.spacingLg
+            anchors.rightMargin: Theme.spacingLg
+            anchors.bottomMargin: Theme.spacingLg
+            spacing: Theme.gap
 
-        Item {
-            Layout.fillWidth: true
-        }
+            ActionButton {
+                text: "Voltar"
+                visible: wizardStack.depth > 1
+                onClicked: wizardStack.pop()
+            }
 
-        ActionButton {
-            text: "Cancelar"
-            visible: !root.forceRequired
-            onClicked: root.close()
-        }
+            Item {
+                Layout.fillWidth: true
+            }
 
-        ActionButton {
-            text: "Avançar"
-            visible: wizardStack.depth < 3
-            onClicked: wizardStack.push(wizardStack.depth === 1 ? destinationPage : summaryPage)
-        }
+            ActionButton {
+                text: "Cancelar"
+                visible: !root.forceRequired
+                onClicked: root.close()
+            }
 
-        ActionButton {
-            id: executeButton
-            objectName: "executeButton"
-            text: "Executar"
-            visible: wizardStack.depth === 3
-            onClicked: root.viewModel.execute()
+            ActionButton {
+                text: "Avançar"
+                visible: wizardStack.depth < 3
+                onClicked: wizardStack.push(wizardStack.depth === 1 ? destinationPage : summaryPage)
+            }
+
+            ActionButton {
+                id: executeButton
+                objectName: "executeButton"
+                text: "Executar"
+                visible: wizardStack.depth === 3
+                onClicked: root.viewModel.execute()
+            }
         }
     }
 

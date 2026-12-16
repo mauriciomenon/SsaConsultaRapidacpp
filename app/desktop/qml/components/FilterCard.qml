@@ -7,7 +7,8 @@ import SsaConsultaRapida
 Rectangle {
     id: root
     default property alias content: contentHost.data
-    property int padding: 8
+    // Owner 2026-12-14: no inner card padding so Avancados matches the spacing of Por coluna.
+    property int padding: 0
     property real contentHeight: Math.max(0, height - 2 * padding)
 
     color: Theme.panelRaised

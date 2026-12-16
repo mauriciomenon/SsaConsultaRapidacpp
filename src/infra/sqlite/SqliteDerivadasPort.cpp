@@ -234,10 +234,11 @@ namespace ssa::infra::sqlite {
                                                   : ports::WorkflowProgressLevel::Information,
                                currentFile,
                                static_cast<int>(currentFile * 75 / request.files.size()), fileName,
-                               sourceWithoutEdges ? "Planilha sem relacoes de derivada"
+                               sourceWithoutEdges ? "Planilha sem rela\xC3\xA7\xC3\xB5"
+                                                    "es de derivada"
                                                   : "Planilha de derivadas lida",
-                               std::to_string(sourceResult.edges.size()) +
-                                   " relacoes identificadas");
+                               std::to_string(sourceResult.edges.size()) + " rela\xC3\xA7\xC3\xB5"
+                                                                           "es identificadas");
             }
             if (!input.unrecognizedFiles.empty()) {
                 std::string files;
@@ -276,15 +277,18 @@ namespace ssa::infra::sqlite {
                                                   : std::size_t{0};
             }
             result.importSummary = derivadasSummary(report, activeDerivations, fileCounts);
-            reportProgress(
-                request, ports::WorkflowProgressStage::Completed,
-                result.warning ? ports::WorkflowProgressLevel::Warning
-                               : ports::WorkflowProgressLevel::Information,
-                request.files.size(), 100, {},
-                report.unchanged ? "Sem alteracoes nas derivadas" : "Derivadas atualizadas",
-                // An unchanged sync returns before counting, so it has no count.
-                report.unchanged ? std::string{}
-                                 : std::to_string(report.activeEdges) + " derivacoes ativas");
+            reportProgress(request, ports::WorkflowProgressStage::Completed,
+                           result.warning ? ports::WorkflowProgressLevel::Warning
+                                          : ports::WorkflowProgressLevel::Information,
+                           request.files.size(), 100, {},
+                           report.unchanged ? "Sem altera\xC3\xA7\xC3\xB5"
+                                              "es nas derivadas"
+                                            : "Derivadas atualizadas",
+                           // An unchanged sync returns before counting, so it has no count.
+                           report.unchanged
+                               ? std::string{}
+                               : std::to_string(report.activeEdges) + " deriva\xC3\xA7\xC3\xB5"
+                                                                      "es ativas");
             return result;
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {

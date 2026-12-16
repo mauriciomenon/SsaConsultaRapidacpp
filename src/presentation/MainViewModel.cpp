@@ -12,6 +12,16 @@
 
 namespace ssa::presentation {
 
+    namespace {
+        // Level and source of a status failure in the recent log; a canceled export is no failure.
+        // Literal views, not QString: a QString at namespace scope is a non-POD static (clazy).
+        constexpr auto kLogErrorLevel = QLatin1StringView("Error");
+        constexpr auto kLogStatusSource = QLatin1StringView("Status");
+        constexpr auto kCanceledExportStatus = QLatin1StringView("canceled");
+        // Status text of a cancel-all; while it shows, the main query counts as canceling.
+        constexpr auto kCancelingMessage = QLatin1StringView("Cancelando...");
+    } // namespace
+
     MainViewModel::MainViewModel(
         std::shared_ptr<ports::ISsaBrowsePort> browsePort,
         std::shared_ptr<ports::IExternalCommandPort> commandPort,
@@ -56,7 +66,7 @@ namespace ssa::presentation {
                   preferencesFlow->saveAppliedColumnPreferences(std::move(visibleColumns),
                                                                 std::move(columnWidths));
               }),
-          selectionFlow_(*actions_.commands()), requestFlow_(browse_),
+          selectionFlow_(*actions_.commands()),
           tabs_(browse_, columns_, columnsFlow_, std::move(frozenSearchPort), this),
           stageIndicators_(
               std::move(stageIndicatorPort), [this] { return browse_.displayedRequest(); }, this),
@@ -111,11 +121,22 @@ namespace ssa::presentation {
         connect(browse_.status(), &StatusViewModel::changed, this, [this] {
             const auto error = browse_.status()->error();
             if (!error.isEmpty() && error != actions_.workflows()->lastMessage()) {
-                logs_.append(QStringLiteral("Error"), QStringLiteral("Status"), error);
+                logs_.append(kLogErrorLevel, kLogStatusSource, error);
             }
         });
         connect(actions_.workflows(), &WorkflowCommandViewModel::logEntryRequested, &logs_,
                 &RecentLogModel::append);
+        // P147 (e): an export of a search tab reports on the status of that tab, which the log
+        // above does not watch; its failure enters the log as one of the live search does.
+        connect(actions_.exports(), &ExportViewModel::lastResultChanged, this, [this] {
+            const auto* exports = actions_.exports();
+            const auto* runStatus = exports->runStatus();
+            if (runStatus == nullptr || runStatus == browse_.status() || exports->lastSucceeded() ||
+                exports->lastStatus() == kCanceledExportStatus) {
+                return;
+            }
+            logs_.append(kLogErrorLevel, kLogStatusSource, exports->lastMessage());
+        });
         connect(actions_.workflows(), &WorkflowCommandViewModel::stateChanged, this,
                 &MainViewModel::handleActivityStateChanged);
         connect(actions_.exports(), &ExportViewModel::stateChanged, this,
@@ -177,12 +198,12 @@ namespace ssa::presentation {
         // Owner 2026-12-03: the tab in front is exported. A search tab writes its own snapshot,
         // never the live database (a tab without an export port fails as not implemented), and
         // reports on its own status.
-        auto* browse = tabs_.activeBrowse();
+        auto* active = tabs_.activeBrowse();
         auto snapshotExport = tabs_.frozenActive()
                                   ? std::make_shared<application::SsaWorkflowService>(
                                         nullptr, tabs_.activeExportPort())
                                   : nullptr;
-        return {browse->displayedRequest(), std::move(snapshotExport), browse->status()};
+        return {active->displayedRequest(), std::move(snapshotExport), active->status()};
     }
 
     void MainViewModel::connectWorkflowRefresh() {
@@ -301,10 +322,6 @@ namespace ssa::presentation {
         return &selectionFlow_;
     }
 
-    QObject* MainViewModel::requestFlow() {
-        return &requestFlow_;
-    }
-
     QObject* MainViewModel::preferenceFlow() {
         return &preferencesFlow_;
     }
@@ -341,8 +358,8 @@ namespace ssa::presentation {
         if (tabs_.frozenActive()) {
             return tabs_.activeBrowse()->backgroundWorkRunning();
         }
-        const bool queryCancelable = browse_.status()->loading() &&
-                                     browse_.status()->message() != QStringLiteral("Cancelando...");
+        const bool queryCancelable =
+            browse_.status()->loading() && browse_.status()->message() != kCancelingMessage;
         return queryCancelable || (browse_.backgroundWorkRunning() && !backgroundCanceling_) ||
                actions_.workflows()->canCancel() || actions_.exports()->canCancel() ||
                databaseSwitch_.canCancel() || dataSetup_.canCancel() || preferences_.canCancel() ||
@@ -359,8 +376,7 @@ namespace ssa::presentation {
                actions_.exports()->canceling() || databaseSwitch_.canceling() ||
                dataSetup_.canceling() || preferences_.canceling() || preferencesFlow_.canceling() ||
                (analytics_ && analytics_->canceling()) ||
-               (browse_.status()->loading() &&
-                browse_.status()->message() == QStringLiteral("Cancelando..."));
+               (browse_.status()->loading() && browse_.status()->message() == kCancelingMessage);
     }
 
     void MainViewModel::requestCancelAll() {
@@ -384,7 +400,7 @@ namespace ssa::presentation {
         timeline_.cancel();
         stageIndicators_.cancel();
         if (hadActivity) {
-            browse_.status()->setMessage(QStringLiteral("Cancelando..."));
+            browse_.status()->setMessage(kCancelingMessage);
         }
         emit activityStateChanged();
     }
@@ -446,7 +462,7 @@ namespace ssa::presentation {
 
     void MainViewModel::handleActivityStateChanged() {
         if (!hasActiveOperations() && !cancelingActivity() &&
-            browse_.status()->message() == QStringLiteral("Cancelando...")) {
+            browse_.status()->message() == kCancelingMessage) {
             browse_.status()->setMessage(QStringLiteral("Opera\u00E7\u00E3o cancelada"));
             if (!browse_.status()->error().isEmpty()) {
                 browse_.status()->setError({});

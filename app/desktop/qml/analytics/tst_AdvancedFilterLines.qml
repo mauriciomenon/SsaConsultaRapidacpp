@@ -89,9 +89,16 @@ Item {
 
     QtObject {
         id: advancedModel
+        property var text: []
         property var macro: macroModel
         property var derivation: derivationModel
         property var week: weekModel
+    }
+
+    Component {
+        id: panelComponent
+
+        Components.AdvancedFilterPanel {}
     }
 
     Components.AdvancedTextFilterCard {
@@ -529,6 +536,79 @@ Item {
             tryCompare(grid, "columns", Theme.filterCardMaxColumns);
         }
 
+        // 2026-12-16 (CI run 49816220338): with the "..." column reserved, a week card with a range
+        // applied ran 1 to 13 px past its edge at the narrowest width of each column count (at 500 px
+        // under the runners' fonts). At that width every card holds its controls; init() applies
+        // both ranges, so both clear buttons show. The problem found is printed, not only "false".
+        function test_week_cards_with_a_range_fit_at_the_narrowest_width_of_each_column_count() {
+            // The text card that cardsWholeProblem reads, as the test above builds it.
+            const oneTextCard = ["responsavel_execucao"].map(key => ({
+                        "key": key,
+                        "label": "Responsavel execucao",
+                        "labelShort": "Resp. Exec.",
+                        "textFilter": "",
+                        "includeValues": [],
+                        "excludeValues": [],
+                        "operatorIndex": 0,
+                        "operatorLabel": "="
+                    }));
+            oneTextCard.operatorModes = textCard.operatorModes;
+            const grid = createTemporaryObject(gridComponent, scene, {
+                "width": 800,
+                "filterViewModel": filterModel,
+                "textFilters": oneTextCard,
+                "advanced": advancedModel,
+                "hiddenCards": []
+            });
+            verify(grid !== null);
+            tryVerify(() => grid.cardItems.length === 6 && grid.cardWidth > 0, 5000, "cards laid out");
+            verify(findChild(grid, "issueWeekClearButton").visible && findChild(grid, "executionWeekClearButton").visible);
+            for (let columns = 1; columns <= Theme.filterCardMaxColumns; ++columns) {
+                grid.width = columns * (grid.cardFloor + Theme.cardPadding) - Theme.cardPadding;
+                tryCompare(grid, "columns", columns);
+                tryVerify(() => grid.cardItems.every(card => Math.abs(card.width - grid.cardWidth) < 0.5), 5000, "cards resized");
+                let problem = cardsWholeProblem(grid);
+                for (let tries = 0; problem !== "" && tries < 40; ++tries) {
+                    wait(50);
+                    problem = cardsWholeProblem(grid);
+                }
+                compare(problem, "", columns + " columns at " + grid.width + " px");
+            }
+        }
+
+        // 2026-12-16 (OpenCode review): the week cards set the floor of every card only while they are
+        // on screen; hidden and without a range, the floor is the one of the text cards again.
+        function test_hidden_week_cards_leave_the_card_floor() {
+            const grid = createTemporaryObject(gridComponent, scene, {
+                "width": 800,
+                "filterViewModel": filterModel,
+                "textFilters": [],
+                "advanced": advancedModel,
+                "hiddenCards": ["week_emission", "week_execution"]
+            });
+            verify(grid !== null);
+            tryVerify(() => grid.cardItems.length === 5 && grid.cardWidth > 0, 5000, "cards laid out");
+            // The text floor of the cards on screen at the time it is read: a week name can be the
+            // widest one with some fonts (macOS CI 2026-12-16: 216 with the weeks shown, 214 without).
+            const textFloor = () => Math.ceil(grid.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall);
+            const weekFloor = Math.ceil(Math.max(...grid.cardItems.map(card => card.minimumCardWidth ?? 0)));
+            verify(weekFloor > textFloor(), "week floor " + weekFloor + ", text floor " + textFloor());
+            compare(grid.cardFloor, weekFloor, "ranges applied: the week cards show and set the floor");
+            weekModel.issueWeekStartFilter = "";
+            weekModel.issueWeekEndFilter = "";
+            weekModel.executionWeekStartFilter = "";
+            weekModel.executionWeekEndFilter = "";
+            tryVerify(() => grid.shownKeys.indexOf("week_emission") < 0 && grid.shownKeys.indexOf("week_execution") < 0, 5000, "weeks hidden");
+            tryVerify(() => grid.cardFloor === textFloor(), 5000, "floor " + grid.cardFloor + ", text floor " + textFloor());
+            // Codex review 2026-12-16: the name room of a hidden card does not count either. Here the
+            // derivation card, the widest name of this harness on Windows, goes hidden once its filter
+            // is off.
+            grid.hiddenCards = ["week_emission", "week_execution", "derivation"];
+            derivationModel.derivationMode = "all";
+            tryVerify(() => grid.shownKeys.indexOf("derivation") < 0, 5000, "derivation hidden");
+            compare(grid.nameWidth, Math.ceil(Math.max(...grid.cardItems.filter(card => card.shown).map(card => card.nameImplicitWidth))));
+        }
+
         // P155 (2026-12-07): the whole name is shown only when it fits as drawn. TextMetrics can
         // measure a pixel or more short of the drawn Text, so a box sized at that measure showed
         // the whole name cut ("Exportar CSV" at 12 px Segoe UI: drawn 68 px, TextMetrics 67 px).
@@ -544,6 +624,119 @@ Item {
                 edgeBox.width = Math.ceil(drawnNameMeasure.implicitWidth) + pad;
                 tryVerify(() => edgeBox.displayText === name && !edgeBox.contentItem.truncated, 5000, name + ": expected whole unelided, got " + edgeBox.displayText + ", cut " + edgeBox.contentItem.truncated);
             }
+        }
+
+        // Owner 2026-12-14: the advanced filter cards have no inner padding so their row and card
+        // spacing match the per-column filters tab.
+        function test_the_cards_have_no_inner_padding() {
+            for (const card of [textCard, reprogrammingCard, derivationCard, emissionCard, executionCard])
+                compare(card.padding, 0, card.key);
+        }
+
+        // Owner 2026-12-15 (questionnaire item 5): in Avancados the vertical scroll bar is visible
+        // when rows extend past the bottom edge and hidden when all rows fit.
+        function test_advanced_filter_panel_shows_scroll_bar_only_when_rows_overflow() {
+            const rows = [["setor_emissor", "Setor emissor", "Setor Emis."], ["setor_executor", "Setor executor", "Setor Exec."], ["situacao", "Situacao", "Situacao"], ["solicitante", "Solicitante", "Solicitante"], ["responsavel_programacao", "Responsavel programacao", "Resp. Plan."], ["responsavel_execucao", "Responsavel execucao", "Resp. Exec."]].map(([key, label, labelShort]) => ({
+                        "key": key,
+                        "label": label,
+                        "labelShort": labelShort,
+                        "textFilter": "",
+                        "includeValues": [],
+                        "excludeValues": [],
+                        "operatorIndex": 0,
+                        "operatorLabel": "="
+                    }));
+            rows.operatorModes = textCard.operatorModes;
+            advancedModel.text = rows;
+            const panel = createTemporaryObject(panelComponent, scene, {
+                "width": 520,
+                "height": 120,
+                "filterViewModel": filterModel,
+                "advanced": advancedModel,
+                "hiddenCards": []
+            });
+            verify(panel !== null);
+            const scroll = findChild(panel, "advancedFilterScroll");
+            verify(scroll !== null);
+            const bar = scroll.ScrollBar.vertical;
+            verify(bar !== null);
+
+            tryVerify(() => scroll.contentHeight > scroll.availableHeight, 5000, "rows overflow the viewport");
+            tryCompare(bar, "policy", ScrollBar.AlwaysOn);
+            tryVerify(() => bar.visible, 5000, "vertical scroll bar visible on overflow");
+            verify(scroll.rightPadding >= bar.implicitWidth);
+
+            panel.height = Math.ceil(scroll.contentHeight) + 2 * Theme.filterPanelMargin + 40;
+            tryVerify(() => scroll.contentHeight <= scroll.availableHeight, 5000, "rows fit the viewport");
+            tryCompare(bar, "policy", ScrollBar.AlwaysOff);
+            tryVerify(() => !bar.visible, 5000, "vertical scroll bar hidden when rows fit");
+            compare(scroll.rightPadding, 0);
+            advancedModel.text = [];
+        }
+
+        // Owner 2026-12-16: cards without the "..." button reserve its column so their control
+        // ends at the same x as a text card's value box in the same grid column, while keeping
+        // their left edge at the start of the card and the clear button in the last column.
+        function test_cards_without_more_button_align_right_edge_with_text_card() {
+            derivationModel.derivationMode = "all";
+            weekModel.issueWeekStartFilter = "";
+            weekModel.issueWeekEndFilter = "";
+            weekModel.executionWeekStartFilter = "";
+            weekModel.executionWeekEndFilter = "";
+            const rows = ["situacao", "status_prazo", "localizacao", "anomalia", "setor_emissor", "setor_executor"].map(key => ({
+                        "key": key,
+                        "label": key,
+                        "labelShort": "Campo",
+                        "textFilter": "",
+                        "includeValues": [],
+                        "excludeValues": [],
+                        "operatorIndex": 0,
+                        "operatorLabel": "="
+                    }));
+            rows.operatorModes = textCard.operatorModes;
+            const grid = createTemporaryObject(gridComponent, scene, {
+                "width": 1000,
+                "filterViewModel": filterModel,
+                "textFilters": rows,
+                "advanced": advancedModel,
+                "hiddenCards": []
+            });
+            verify(grid !== null);
+            tryVerify(() => grid.cardItems.length === rows.length + 5 && grid.columns >= 2 && grid.cardItems.every(card => card.width > 0), 5000, "grid cards laid out");
+
+            for (const [cardKey, boxName] of [["derivation", "derivationModeSelector"], ["macro", "macroSelector"], ["week_emission", "issueWeekEndField"], ["week_execution", "executionWeekEndField"]]) {
+                const cardIndex = grid.cardItems.findIndex(card => card.key === cardKey);
+                verify(cardIndex >= 0, cardKey + " card found");
+                const card = grid.cardItems[cardIndex];
+                const peerTextCard = grid.cardItems[cardIndex % grid.columns];
+                verify(peerTextCard !== null && peerTextCard.key !== cardKey, "peer text card in same column");
+                tryVerify(() => Math.abs(card.x - peerTextCard.x) <= 0.5 && card.y > peerTextCard.y, 5000, cardKey + " shares column with " + peerTextCard.key);
+
+                const box = findChild(card, boxName);
+                const peerTextBox = findChild(peerTextCard, "advancedValueSelector_" + peerTextCard.key);
+                verify(box !== null && peerTextBox !== null, boxName + " and peer text box");
+                tryVerify(() => Math.abs(box.mapToItem(grid, box.width, 0).x - peerTextBox.mapToItem(grid, peerTextBox.width, 0).x) <= 1, 5000, cardKey + " right edge matches " + peerTextCard.key);
+            }
+
+            const derivationGridCard = grid.cardItems.find(card => card.key === "derivation");
+            const derivationGridBox = findChild(derivationGridCard, "derivationModeSelector");
+            const derivationPeerCard = grid.cardItems[grid.cardItems.indexOf(derivationGridCard) % grid.columns];
+            const derivationPeerOperator = findChild(derivationPeerCard, "advancedOperator_" + derivationPeerCard.key);
+            verify(derivationGridBox !== null && derivationPeerOperator !== null);
+            tryVerify(() => Math.abs(derivationGridBox.mapToItem(derivationGridCard, 0, 0).x - derivationGridCard.padding) <= 1, 5000, "derivation box starts at the left edge of its card");
+            tryVerify(() => Math.abs(derivationGridBox.mapToItem(grid, 0, 0).x - derivationPeerOperator.mapToItem(grid, 0, 0).x) <= 1, 5000, "derivation box left edge aligns with text card operator");
+
+            // Active state: both boxes end before "..." and "x", and "x" stays in the last column.
+            textCard.textFilter = "=APV";
+            derivationModel.derivationMode = "root";
+            const activeTextBox = findChild(textCard, "advancedValueSelector_situacao");
+            const activeDerivationBox = findChild(derivationCard, "derivationModeSelector");
+            const activeTextClear = findChild(textCard, "advancedClearButton_situacao");
+            const activeDerivationClear = findChild(derivationCard, "derivationClearButton");
+            verify(activeTextBox !== null && activeDerivationBox !== null && activeTextClear !== null && activeDerivationClear !== null);
+            tryVerify(() => activeTextClear.visible && activeDerivationClear.visible, 5000, "clear buttons visible when active");
+            tryVerify(() => Math.abs(activeDerivationBox.mapToItem(scene, activeDerivationBox.width, 0).x - activeTextBox.mapToItem(scene, activeTextBox.width, 0).x) <= 1, 5000, "active derivation right edge matches active text card");
+            tryVerify(() => Math.abs(activeDerivationClear.mapToItem(scene, 0, 0).x - activeTextClear.mapToItem(scene, 0, 0).x) <= 1, 5000, "active derivation clear button stays in the last column");
         }
     }
 }

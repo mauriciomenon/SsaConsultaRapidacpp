@@ -4,6 +4,84 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
+
+### Alterado
+
+- Painel de filtros, aba "Por coluna": cada linha mostra o nome completo da coluna, o mesmo do
+  painel de detalhes ("Situacao", "Localizacao", "Emissao" em vez de "Sit.", "Loc.", "Emis."). O
+  nome fica encostado na sua caixa, e as duas colunas de linhas ficam mais afastadas. Uma coluna
+  escondida em "Campos" nao alarga mais a coluna dos nomes.
+- Painel de filtros, aba "Avancados": menos espaco entre as caixas dos filtros, o mesmo da aba
+  "Por coluna".
+- Painel de filtros, aba "Avancados": as caixas de Derivacao, Macro e das semanas (Emissao,
+  Execucao) terminam na mesma linha das caixas que tem o botao "...", em vez de passar por baixo
+  dele; o inicio de cada caixa nao muda.
+- Painel de filtros, aba "Avancados": com uma semana aplicada, o cartao de Emissao ou de Execucao
+  nao passa mais da borda nem encosta no cartao ao lado em janelas estreitas; a grade usa uma
+  coluna a menos quando os dois campos de semana nao cabem.
+- Painel de filtros, aba "Avancados": cartoes de semana escondidos (sem semana aplicada) nao
+  diminuem mais o numero de colunas da grade.
+- Preferencias, aba Detalhes: "Diagrama de relacoes aberto ao iniciar" e "... abaixo dos campos"
+  viram "Diagrama aberto ao iniciar" e "Diagrama abaixo dos campos", numa linha so, com as caixas
+  da aba na mesma largura.
+- Lista do botao "Campos" do painel de filtros: 3 colunas na aba "Por coluna" e 2 na "Avancados",
+  com no maximo metade da altura da janela (rola quando nao cabe); antes era uma coluna so que subia
+  ate o topo da janela. Os nomes da lista "Por coluna" tambem passam a ser os completos.
+- Os nomes das colunas ganham acento e cedilha na tela (tabela, detalhes, filtros e listas de
+  campos), por exemplo Situacao, Descricao SSA, Tempo Disponivel e Ate. A coluna
+  `num_reprobaciones` passa a se chamar Reprovacoes, com acento, em vez de "Reprobaciones"; o banco
+  e a planilha do SAM nao mudam. O cabecalho do CSV exportado leva os mesmos nomes. A janela
+  "Sobre" mostra Versao, Padrao C++ e nao com acento.
+- Lista de colunas: a busca acha o nome digitado com ou sem acento ("descricao ssa" acha a coluna).
+- CLI no Windows: escreve em UTF-8 no console (acentos dos dados e das mensagens saem certos) e
+  devolve a pagina de codigo anterior do console ao terminar.
+- Mensagens de tela com acento: configuracao de dados, validacao e troca de banco, progresso da
+  importacao, derivadas, analises, cartoes de etapa (Emissao, Programacao, Execucao), termos da busca
+  (contem, comeca com, nao padrao) e a janela de progresso da importacao. As descricoes das
+  situacoes (AAD a STE) e as familias dos relatorios do SAM continuam sem acento: sao comparadas com
+  o texto do SAM.
+- Lista de campos dos detalhes: 8 px entre a borda e os nomes, no painel e na janela de detalhes
+  (antes 5 e 10 px).
+- Linha do paginador e dos atalhos de situacao: no tamanho minimo da janela (1180 px) a linha
+  inteira fica um passo menor e mostra todos os atalhos; nas larguras maiores nada muda.
+- Filtros avancados: barra de rolagem vertical visivel quando ha linhas abaixo da borda.
+- Historico de log: "Ultimo evento" quando ha um so evento, em vez de "Ultimos 1 eventos".
+- Dialogo "Encerramento forcado" e assistente de configuracao de dados: os botoes do rodape nao
+  encostam mais na borda.
+- Janela de detalhes da SSA: a aba da lista de campos se chama "Campos", como no painel de
+  detalhes (antes "Detalhes").
+- Preferencias, aba Aparencia: as caixas de selecao tem a mesma altura em todos os tamanhos de
+  fonte.
+- Botao "Importar XLSX": a seta volta a apontar para baixo.
+- Menus: "Exibir/Ocultar detalhes das SSAs" e "Exibir/Ocultar filtros" so com a primeira letra
+  maiuscula, como os outros; "Compactar DB" passa a "Compactar banco".
+- Analises, tabela de valores zerados: a coluna "Serie" (texto) fica alinhada a esquerda.
+- Preferencias: as caixas de selecao e de numero de todas as abas usam duas larguras padrao; em
+  Detalhes, "Campos" tem a largura das caixas Sim/Nao de cima.
+- Preferencias, abas Tabela e Detalhes: a coluna do meio das listas de campos mostra o nome inteiro
+  do campo, nao mais o nome da coluna do banco.
+- Painel de detalhes: botao ao lado do "exibir grafo" alterna entre detalhes compactos e normais.
+- Cards de etapa (Emissao, Planejamento, Programacao, Execucao): um clique abre, acima do card, a
+  lista das SSAs que ele conta (numero, localizacao e descricao, ate 500); um clique no numero abre a
+  janela de detalhes da SSA.
+- Durante a gravacao de uma importacao, a tabela e os detalhes esperam a gravacao terminar, em vez de
+  mostrar "Falha ao acessar o banco de dados" depois de 3 s.
+
+### Corrigido
+
+- Durante uma importacao, a janela de progresso nao fica mais sempre por cima da janela principal:
+  um clique na principal traz ela para a frente, e a de progresso continua aberta atras dela.
+
+- Duas janelas do programa gravando ao mesmo tempo as preferencias ou a lista de arquivos salvos
+  do SAM: no Windows a gravacao falhava as vezes, na hora, com erro de trava ("Nao foi possivel
+  criar a trava"); agora espera a outra janela terminar.
+- Dois bancos na mesma pasta que diferem so na extensao (ssas.db e ssas.sqlite) nao dividem mais o
+  mesmo historico de analises; o historico que um banco .sqlite ja tinha continua com ele. Um banco
+  .sqlite que ja tem historico proprio nao passa a usar o do ssas.db quando o ssas.db sai da pasta.
+- Janela "Atualizacao SAM" com menos de 400 px de altura: as opcoes rolam e os botoes "Atualizar
+  agora" e "Fechar" nao ficam mais por cima delas.
+
 ## 0.9.111 - 2026-12-14 (tag `v0.9.111`; notas em `docs/release-notes-v0.9.111.md`)
 
 ### Corrigido

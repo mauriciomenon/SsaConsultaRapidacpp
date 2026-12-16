@@ -36,11 +36,6 @@ namespace ssa::infra::importing {
             }
         }
 
-        std::string uppercase(std::string value) {
-            std::ranges::transform(value, value.begin(), domain::ascii::toUpper);
-            return value;
-        }
-
         bool rowHasContent(const std::vector<std::string>& row) {
             return std::ranges::any_of(
                 row, [](const auto& value) { return !domain::trimWhitespace(value).empty(); });
@@ -81,7 +76,8 @@ namespace ssa::infra::importing {
         std::string knownStatus(const std::string& value) {
             // Accent-free and single-spaced like the headers: SAM may write "SERVICO TERMINADO"
             // with its accents or "ALE  - ...", and the catalog descriptions are plain ASCII.
-            auto normalized = uppercase(SsaSpreadsheetHeaderCatalog::normalizedHeader(value));
+            auto normalized =
+                domain::ascii::uppercase(SsaSpreadsheetHeaderCatalog::normalizedHeader(value));
             if (const auto separator = normalized.find(" - "); separator != std::string::npos) {
                 normalized.resize(separator);
             }
@@ -90,7 +86,7 @@ namespace ssa::infra::importing {
             const auto codes = domain::ColumnCatalog::statusShortcutCodes();
             const auto status = std::ranges::find_if(codes, [&](const auto& entry) {
                 return normalized == entry.code ||
-                       normalized == uppercase(std::string{entry.description});
+                       normalized == domain::ascii::uppercase(std::string{entry.description});
             });
             return status == codes.end() ? std::string{} : std::string{status->code};
         }
@@ -100,7 +96,7 @@ namespace ssa::infra::importing {
         }
 
         std::optional<bool> detailPresent(const std::string& value) {
-            const auto normalized = uppercase(domain::trimWhitespace(value));
+            const auto normalized = domain::ascii::uppercase(domain::trimWhitespace(value));
             if (normalized == "TRUE" || normalized == "1") {
                 return true;
             }
@@ -158,7 +154,8 @@ namespace ssa::infra::importing {
             const auto hasDetail = detailPresent(cell(row, 10));
             // The sector typed by the user ("iee3") and the one SAM writes ("IEE3") are one code.
             if (number.empty() || description.empty() || date.empty() ||
-                uppercase(executor) != uppercase(artifact.executorSector) ||
+                domain::ascii::uppercase(executor) !=
+                    domain::ascii::uppercase(artifact.executorSector) ||
                 !validYearWeek(yearWeek) || status.empty() || !hasDetail) {
                 return {.rejectionReason = "sam_row_contract_invalid"};
             }

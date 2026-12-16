@@ -1,6 +1,8 @@
 # Pre-commit hooks for SSA Consulta Rapida Cpp.
 # Install once: pre-commit install
 # Run manually: pre-commit run --all-files
+# Windows PowerShell (2026-12-14, P170): first $env:PATH = "C:\Program Files\Git\bin;$env:PATH", or the WSL bash.exe
+# runs the bash hooks; they then fail with a message (scripts/dev-build-dir.sh).
 #
 # POLICY: formatting, lint, and secret-scanning findings block a commit.
 #
@@ -11,6 +13,25 @@
 repos:
   - repo: local
     hooks:
+      # Owner 2026-12-14: a test or an assert never disappears without the owner's order
+      # (docs/development/approved-test-removals.md). The CI job trava-remocao-testes runs the same check.
+      # Named trava_remocao_testes since 2026-12-14 (owner), test_guard before.
+      - id: trava-remocao-testes
+        name: trava-remocao-testes (no test or assert removed)
+        entry: uv run --script scripts/checks/trava_remocao_testes.py --staged
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      # Owner 2026-12-15 (reorganization of the controls): open items only in RECOVERY_BACKLOG.md, with an index made
+      # from its table; finished ones in docs/backlog/concluidos.md. The CI job backlog-check runs the same check.
+      - id: backlog-check
+        name: backlog-check (open items, index and whole table rows)
+        entry: uv run --script scripts/checks/backlog_check.py
+        language: system
+        files: ^(RECOVERY_BACKLOG\.md|docs/backlog/concluidos\.md|scripts/checks/backlog_check\.py)$
+        pass_filenames: false
+
       - id: clang-format
         name: clang-format (C++)
         description: Format C/C++ sources; formatting changes block the commit.
@@ -21,11 +42,14 @@ repos:
 
       - id: cmake-format
         name: cmake-format
-        description: Format CMake files; formatting changes block the commit.
+        description: Manual only (stages manual); formats CMake files in place when run.
         entry: cmake-format -i
         language: system
         files: (CMakeLists\.txt|.*\.cmake)$
         exclude: ^build/
+        # Owner 2026-12-14: manual until the owner decides to format CMakeLists.txt (338 lines out of format); as a
+        # commit hook it would rewrite the whole file on the next commit that touches it.
+        stages: [manual]
 
       - id: shellcheck
         name: shellcheck (scripts)
@@ -45,37 +69,37 @@ repos:
       - id: cppcheck
         name: cppcheck
         description: Static analysis for changed production C/C++; findings block.
-        entry: bash -c 'builddir=$(bash scripts/dev-build-dir.sh) || exit 1;
-          filters=(); for file in "$@"; do case "$file" in
-          *.h|*.hpp) source="${file%.*}.cpp"; test ! -f "$source" ||
-          filters+=(--file-filter="$source");;
-          *) filters+=(--file-filter="$file");; esac; done;
-          ((${#filters[@]})) || exit 0;
-          case "$(uname -s)" in
-          Darwin) platform=(-D__APPLE__);;
-          Linux) platform=(-D__linux__);;
-          MINGW*|MSYS*|CYGWIN*) platform=(-D_WIN32);;
-          *) echo "cppcheck platform is unsupported for $(uname -s)" >&2; exit 1;;
-          esac;
-          cppcheck --project="$builddir/compile_commands.json"
-          "${filters[@]}" "${platform[@]}" -Demit= --enable=warning,style --inconclusive
-          --error-exitcode=1
-          --suppress=missingIncludeSystem --suppress=useStlAlgorithm
-          --suppress=functionStatic --suppress=constParameterReference
-          --suppress=constVariableReference --suppress=unknownMacro' --
+        # 2026-12-14 23h (P170): the "bash -c" script moved to a file; on Windows the WSL bash.exe first on PATH
+        # dropped the arguments and the exit code of "bash -c", so a manual run passed without checking anything.
+        entry: bash scripts/checks/cppcheck-changed.sh
         language: system
         files: \.(cpp|h|hpp|cc)$
         exclude: ^build/|^build-dev/|^_deps/|^tests/
         pass_filenames: true
-        stages: [manual]
+        # Owner 2026-12-14: runs on every commit (was manual), not from an agent's memory; about 3 s per file.
+        # 2026-12-14 22h: --library=qt, so Q_OBJECT classes parse (without it ColumnFilterViewModel.h:54 and
+        # AdvancedTextFilterViewModel.h:18 were false "not initialized" / "no constructor" findings).
+
+      # Owner 2026-12-14: copied code is found by a tool on every commit. Reports only clones that are new against
+      # HEAD and touch a changed file (the old copies are the first task of 0.9.113); the baseline lives in .git.
+      - id: jscpd
+        name: jscpd (no new copied code, 70 tokens)
+        # 2026-12-14 22h: --fail-on-new-clones 0 (was --exit-code 1, which failed on any clone of a changed file,
+        # also the old ones of HEAD); checked: an old clone passes, a new copy fails with "[NEW]".
+        # 2026-12-15 (PR #19 review, cubic): the whole app folder, so C++ under app/desktop and app/cli is checked too
+        # (was src app/desktop/qml); measured: 488 files, 2 s, no clone on the changed files.
+        entry: jscpd --changed --baseline .git/jscpd-baseline.json --min-tokens 70 --fail-on-new-clones 0 --reporters console
+          --formats-exts javascript:qml src app
+        language: system
+        files: \.(cpp|h|hpp|cc|qml|js)$
+        exclude: ^build/
+        pass_filenames: false
 
       - id: qmllint
         name: qmllint
         description: Type-aware QML lint; blocks commits on findings.
-        entry: bash -c 'case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*)
-          pwsh -NoProfile -File scripts/lazy_scripts/build-windows.ps1 -Preset dev -Target all_qmllint;;
-          *) builddir=$(bash scripts/dev-build-dir.sh) || exit 1;
-          cmake --build "$builddir" --target all_qmllint;; esac' --
+        # 2026-12-14 23h (P170): script file instead of "bash -c", same reason as cppcheck above.
+        entry: bash scripts/checks/qmllint-dev-build.sh
         language: system
         files: \.qml$
         exclude: ^build/
@@ -98,6 +122,16 @@ repos:
         files: (CMakeLists\.txt|.*\.cmake)$
         exclude: ^build/
         stages: [manual]
+
+      # 2026-12-15 (owner order 2026-12-14, personal data blocks like secrets): no user-name path, e-mail or machine
+      # name in the staged files, and the next commit's author and committer are GitHub noreply addresses. CI runs
+      # the same script (.github/workflows/secrets.yml, job personal-data).
+      - id: personal-data
+        name: personal-data (no user path, e-mail or machine name; noreply identity)
+        entry: uv run --script scripts/checks/personal_data.py --identity
+        language: system
+        always_run: true
+        pass_filenames: true
 
       - id: gitleaks
         name: gitleaks (secrets)
@@ -124,7 +158,9 @@ repos:
       - id: trufflehog
         name: trufflehog staged files
         description: Verified staged-file scan; may call verifier APIs and block the commit.
-        entry: bash -c 'for file in "$@"; do trufflehog filesystem "$file" --results=verified,unknown --fail --fail-on-scan-errors --no-update || exit; done' --
+        # 2026-12-14 23h (P170): trufflehog takes every file in one call; the "bash -c" loop lost its arguments under
+        # the WSL bash.exe (Windows PATH) and passed without scanning. A missing file still fails (scan error).
+        entry: trufflehog filesystem --results=verified,unknown --fail --fail-on-scan-errors --no-update
         language: system
         exclude: ^build/|^dist/|^\.semgrep/
         pass_filenames: true

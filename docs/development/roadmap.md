@@ -1,4 +1,4 @@
-# Roadmap: SSA Consulta Rapida C++
+# Roadmap: SSA Consulta Rapida C++ - HISTORICO (nota 2026-12-15: registro; a fila atual e `RECOVERY_BACKLOG.md`, os concluidos `docs/backlog/concluidos.md`)
 
 ## Estado autoritativo apos v0.9.15
 

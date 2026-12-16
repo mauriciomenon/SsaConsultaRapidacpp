@@ -27,19 +27,6 @@ namespace ssa::infra::importing {
         constexpr std::size_t kMaxImportFilesPerBatch = 64;
         constexpr std::uintmax_t kMaxImportFileBytes = 128ULL * 1024ULL * 1024ULL;
         constexpr std::uintmax_t kMaxImportBatchBytes = 1024ULL * 1024ULL * 1024ULL;
-        constexpr std::size_t kMaxDiagnosticBytes = 4'096;
-
-        void appendDiagnostic(std::string& destination, const std::string_view diagnostic) {
-            if (diagnostic.empty() || destination.size() >= kMaxDiagnosticBytes) {
-                return;
-            }
-            if (!destination.empty()) {
-                destination += "; ";
-            }
-            destination.append(diagnostic.substr(
-                0, (std::min)(diagnostic.size(), kMaxDiagnosticBytes - destination.size())));
-        }
-
         bool isXlsxFile(const std::filesystem::path& path) {
             return lowercaseExtension(path) == ".xlsx";
         }

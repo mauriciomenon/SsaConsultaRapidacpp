@@ -41,19 +41,6 @@ namespace ssa::infra::importing {
 
     namespace {
 
-        constexpr std::size_t kMaxDiagnosticBytes = 4'096;
-
-        void appendDiagnostic(std::string& destination, const std::string_view diagnostic) {
-            if (diagnostic.empty() || destination.size() >= kMaxDiagnosticBytes) {
-                return;
-            }
-            if (!destination.empty()) {
-                destination += "; ";
-            }
-            destination.append(diagnostic.substr(
-                0, (std::min)(diagnostic.size(), kMaxDiagnosticBytes - destination.size())));
-        }
-
         enum class DirectoryEntryState {
             Missing,
             RegularFile,
@@ -775,6 +762,13 @@ namespace ssa::infra::importing {
             for (std::size_t moveIndex = 0; moveIndex < entry.moves.size(); ++moveIndex) {
                 const auto& move = entry.moves[moveIndex];
                 auto& moveResult = entryResult.moves[moveIndex];
+                // A failed move: the caller goes on with the next one.
+                const auto fail = [&result, &entryResult, &moveResult](std::string error) {
+                    result.error = std::move(error);
+                    ++result.failed;
+                    ++entryResult.failed;
+                    moveResult.failed = true;
+                };
                 if (stopToken.stop_requested()) {
                     result.canceled = true;
                     result.error = "consolidation canceled";
@@ -786,57 +780,37 @@ namespace ssa::infra::importing {
                 const auto sourceState =
                     directoryEntryState(inputHandle, move.source.filename(), sourceError);
                 if (sourceState == DirectoryEntryState::Error) {
-                    result.error = "cannot inspect consolidation source: " + sourceError.message();
-                    ++result.failed;
-                    ++entryResult.failed;
-                    moveResult.failed = true;
+                    fail("cannot inspect consolidation source: " + sourceError.message());
                     continue;
                 }
                 std::error_code destinationError;
                 const auto destinationState = directoryEntryState(
                     destinationHandle, move.destination.filename(), destinationError);
                 if (destinationState == DirectoryEntryState::Error) {
-                    result.error =
-                        "cannot inspect consolidation destination: " + destinationError.message();
-                    ++result.failed;
-                    ++entryResult.failed;
-                    moveResult.failed = true;
+                    fail("cannot inspect consolidation destination: " + destinationError.message());
                     continue;
                 }
                 const bool removeSource = !move.archivedIdentity.empty();
                 if (!removeSource && sourceState == DirectoryEntryState::Missing &&
                     destinationState == DirectoryEntryState::RegularFile) {
                     if (move.sourceIdentity.empty() || !move.sourceSize) {
-                        result.error =
-                            "consolidation destination identity is unavailable for resume";
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail("consolidation destination identity is unavailable for resume");
                         continue;
                     }
                     std::error_code identityError;
                     const auto destinationSnapshot =
                         inspectFileIdentity(move.destination, identityError);
                     if (!destinationSnapshot) {
-                        result.error = "cannot inspect consolidation destination identity: " +
-                                       identityError.message();
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail("cannot inspect consolidation destination identity: " +
+                             identityError.message());
                         continue;
                     }
                     if (destinationSnapshot->value != move.sourceIdentity) {
-                        result.error = "consolidation destination identity does not match journal";
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail("consolidation destination identity does not match journal");
                         continue;
                     }
                     if (destinationSnapshot->size != *move.sourceSize) {
-                        result.error = "consolidation destination size does not match journal";
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail("consolidation destination size does not match journal");
                         continue;
                     }
                     moveResult.completed = true;
@@ -850,46 +824,31 @@ namespace ssa::infra::importing {
                 if (sourceState != DirectoryEntryState::RegularFile ||
                     destinationState != (removeSource ? DirectoryEntryState::RegularFile
                                                       : DirectoryEntryState::Missing)) {
-                    result.error = "consolidation source and destination state is ambiguous";
-                    ++result.failed;
-                    ++entryResult.failed;
-                    moveResult.failed = true;
+                    fail("consolidation source and destination state is ambiguous");
                     moveResult.stale = !removeSource &&
                                        sourceState == DirectoryEntryState::Missing &&
                                        destinationState == DirectoryEntryState::Missing;
                     continue;
                 }
                 if (move.sourceIdentity.empty() != !move.sourceSize) {
-                    result.error = "consolidation journal identity is incomplete";
-                    ++result.failed;
-                    ++entryResult.failed;
-                    moveResult.failed = true;
+                    fail("consolidation journal identity is incomplete");
                     continue;
                 }
                 if (!move.sourceIdentity.empty()) {
                     std::error_code identityError;
                     const auto sourceSnapshot = inspectFileIdentity(move.source, identityError);
                     if (!sourceSnapshot) {
-                        result.error = "cannot inspect consolidation source identity: " +
-                                       identityError.message();
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail("cannot inspect consolidation source identity: " +
+                             identityError.message());
                         continue;
                     }
                     if (sourceSnapshot->value != move.sourceIdentity) {
-                        result.error = "consolidation source identity does not match journal";
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail("consolidation source identity does not match journal");
                         moveResult.stale = true;
                         continue;
                     }
                     if (sourceSnapshot->size != *move.sourceSize) {
-                        result.error = "consolidation source size does not match journal";
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail("consolidation source size does not match journal");
                         moveResult.stale = true;
                         continue;
                     }
@@ -903,15 +862,11 @@ namespace ssa::infra::importing {
                         0, move.sourceIdentity.find('@'));
                     if (!archived || archived->value != move.archivedIdentity ||
                         !removeAnchored(inputHandle, move.source, expectedFile, removeError)) {
-                        result.error = !archived ? "cannot inspect archived consolidation copy: " +
-                                                       archivedError.message()
-                                       : removeError
-                                           ? "cannot remove archived consolidation source: " +
+                        fail(!archived     ? "cannot inspect archived consolidation copy: " +
+                                                 archivedError.message()
+                             : removeError ? "cannot remove archived consolidation source: " +
                                                  removeError.message()
-                                           : "archived consolidation copy changed after planning";
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                                           : "archived consolidation copy changed after planning");
                         continue;
                     }
                     qInfo().noquote()
@@ -928,10 +883,7 @@ namespace ssa::infra::importing {
                 std::error_code renameError;
                 if (!renameNoReplace(inputHandle, destinationHandle, move.source, move.destination,
                                      renameError)) {
-                    result.error = "cannot move consolidated file: " + renameError.message();
-                    ++result.failed;
-                    ++entryResult.failed;
-                    moveResult.failed = true;
+                    fail("cannot move consolidated file: " + renameError.message());
                     continue;
                 }
                 if (!move.sourceIdentity.empty()) {
@@ -939,20 +891,14 @@ namespace ssa::infra::importing {
                     const auto destinationSnapshot =
                         inspectFileIdentity(move.destination, identityError);
                     if (!destinationSnapshot || destinationSnapshot->value != move.sourceIdentity) {
-                        result.error = !destinationSnapshot
-                                           ? "cannot verify moved consolidation identity: " +
-                                                 identityError.message()
-                                           : "moved consolidation identity does not match journal";
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail(!destinationSnapshot
+                                 ? "cannot verify moved consolidation identity: " +
+                                       identityError.message()
+                                 : "moved consolidation identity does not match journal");
                         continue;
                     }
                     if (destinationSnapshot->size != *move.sourceSize) {
-                        result.error = "moved consolidation size does not match journal";
-                        ++result.failed;
-                        ++entryResult.failed;
-                        moveResult.failed = true;
+                        fail("moved consolidation size does not match journal");
                         continue;
                     }
                 }

@@ -84,7 +84,7 @@ namespace ssa::presentation {
         [[nodiscard]] bool loading() const noexcept;
         [[nodiscard]] bool canceling() const noexcept;
         [[nodiscard]] bool canCancel() const noexcept;
-        [[nodiscard]] QString errorMessage() const;
+        [[nodiscard]] const QString& errorMessage() const;
         [[nodiscard]] QString dimensionValuesStatus() const;
         [[nodiscard]] QString customSeriesStatus() const;
         [[nodiscard]] const QVariantMap& dashboard() const noexcept;
@@ -119,7 +119,7 @@ namespace ssa::presentation {
         // week ({monday, sunday, month}); empty for an invalid day or week.
         Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekOfDate(QDate date) const;
         Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekDays(int year, int week) const;
-        Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& code) const;
+        Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& rawCode) const;
         Q_INVOKABLE void clearCustomSeries();
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;
         // The breakdown is read from the request of the form (its three boxes).
@@ -230,7 +230,7 @@ namespace ssa::presentation {
         // A refused request fails its kind; a helper that is no request has no kind.
         void rejectSelection(const std::exception& error,
                              std::optional<RequestKind> kind = std::nullopt);
-        void setState(bool loading, bool canceling);
+        void setState(bool nowLoading, bool nowCanceling);
         void setRequestStatus(RequestKind kind, RequestStatus status);
         // The message of a request keeps its kind: only that kind clears it.
         void setErrorMessage(QString message, std::optional<RequestKind> kind = std::nullopt);

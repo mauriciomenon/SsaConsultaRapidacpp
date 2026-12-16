@@ -19,7 +19,7 @@ namespace ssa::domain {
     struct SamOrganizationalUnit final {
         std::string_view code;
         std::string_view name;
-        SamOrganizationGroup group;
+        SamOrganizationGroup group{};
     };
 
     inline constexpr auto kSamOrganizationalUnits = std::array{

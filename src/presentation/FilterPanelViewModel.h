@@ -53,6 +53,9 @@ namespace ssa::presentation {
             std::shared_ptr<ports::ISsaBrowsePort> browsePort,
             std::shared_ptr<ports::IExecutadasReportPort> reportPort = nullptr,
             QObject* parent = nullptr);
+        // Deletes advanced_ while state_ and weekColumnKeys_ still live: as a plain QObject child
+        // it was deleted by ~QObject after them, with its references to them dangling.
+        ~FilterPanelViewModel() override;
 
         [[nodiscard]] QString quickSector() const;
         void setQuickSector(const QString& value);
@@ -64,7 +67,7 @@ namespace ssa::presentation {
         void setColumnKey(const QString& value);
         [[nodiscard]] QString columnValue() const;
         void setColumnValue(const QString& value);
-        [[nodiscard]] QStringList weekColumnKeys() const;
+        [[nodiscard]] const QStringList& weekColumnKeys() const;
         [[nodiscard]] QObject* advanced() const;
         // The macro card, wired by the browse view to the grid it reports on.
         [[nodiscard]] AdvancedMacroFilterViewModel& macroReport() const;
@@ -74,8 +77,8 @@ namespace ssa::presentation {
         [[nodiscard]] QStringList quickSectorOptions() const;
         [[nodiscard]] QStringList quickSectorSelectorValues() const;
         [[nodiscard]] int quickSectorSelectorIndex() const;
-        [[nodiscard]] QStringList activeFilters() const;
-        [[nodiscard]] QString activeFilterSummary() const;
+        [[nodiscard]] const QStringList& activeFilters() const;
+        [[nodiscard]] const QString& activeFilterSummary() const;
         [[nodiscard]] QVariantList activeFilterEntries() const;
         [[nodiscard]] bool hasExclusionFilter() const;
         [[nodiscard]] const std::map<std::string, std::string>& columnFilters() const;

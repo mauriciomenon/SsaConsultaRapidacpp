@@ -3,6 +3,8 @@
 
 #include "application/SsaWorkflowService.h"
 #include "ports/OperationError.h"
+#include "presentation/ColumnSettingsModel.h"
+#include "presentation/DetailsFieldOrderModel.h"
 #include "presentation/FilterPanelAdvancedViewModel.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/SearchTabsViewModel.h"
@@ -548,6 +550,69 @@ class SearchTabsViewModelTests final : public QObject {
         QCOMPARE(QString::fromStdString(keys.at(1)), QStringLiteral("situacao"));
     }
 
+    // Owner 2026-12-15 (P174): the screen labels carry accents again; the column search finds
+    // a label typed without them and with them.
+    void column_search_ignores_accents() {
+        ssa::presentation::ColumnSettingsModel columns;
+        const auto labelsFound = [&columns](const QString& typed) {
+            columns.setFilterText(typed);
+            QStringList labels;
+            for (int row = 0; row < columns.rowCount(); ++row) {
+                labels << columns
+                              .data(columns.index(row),
+                                    ssa::presentation::ColumnSettingsModel::LabelRole)
+                              .toString();
+            }
+            return labels;
+        };
+        const auto plain = labelsFound(QStringLiteral("descricao ssa"));
+        QCOMPARE(plain.size(), 1);
+        QCOMPARE(labelsFound(QString::fromUtf8("DESCRI\xC3\x87\xC3\x83O SSA")), plain);
+    }
+
+    // Owner 2026-12-16 (P179 (7)): the column and details field lists of Preferencias show the
+    // name used on screen and the whole name, never the database column name.
+    void column_and_details_field_lists_give_the_whole_name() {
+        using ssa::presentation::ColumnSettingsModel;
+        using ssa::presentation::DetailsFieldOrderModel;
+        const auto roleOf = [](const QAbstractItemModel& model, const int keyRole,
+                               const QString& key, const int role) {
+            for (int row = 0; row < model.rowCount(); ++row) {
+                const auto index = model.index(row, 0);
+                if (model.data(index, keyRole).toString() == key) {
+                    return model.data(index, role).toString();
+                }
+            }
+            return QStringLiteral("<no row %1>").arg(key);
+        };
+        const ColumnSettingsModel columns;
+        const auto column = [&](const QString& key, const int role) {
+            return roleOf(columns, ColumnSettingsModel::KeyRole, key, role);
+        };
+        QCOMPARE(column(QStringLiteral("situacao"), ColumnSettingsModel::LabelRole),
+                 QStringLiteral("Sit."));
+        QCOMPARE(column(QStringLiteral("situacao"), ColumnSettingsModel::WholeLabelRole),
+                 QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o"));
+        // No whole name of its own: the label; a trailing colon is dropped.
+        QCOMPARE(column(QStringLiteral("solicitante"), ColumnSettingsModel::WholeLabelRole),
+                 QStringLiteral("Solicitante"));
+        QCOMPARE(column(QStringLiteral("derivada_de"), ColumnSettingsModel::WholeLabelRole),
+                 QStringLiteral("Derivada da SSA"));
+
+        const DetailsFieldOrderModel fields;
+        const auto field = [&](const QString& key, const int role) {
+            return roleOf(fields, DetailsFieldOrderModel::KeyRole, key, role);
+        };
+        QCOMPARE(field(QStringLiteral("servico_origem"), DetailsFieldOrderModel::LabelRole),
+                 QString::fromUtf8("Servi\xC3\xA7o"));
+        QCOMPARE(field(QStringLiteral("servico_origem"), DetailsFieldOrderModel::WholeLabelRole),
+                 QString::fromUtf8("Servi\xC3\xA7o Origem"));
+        QCOMPARE(columns.roleNames().value(ColumnSettingsModel::WholeLabelRole),
+                 QByteArray("columnWholeLabel"));
+        QCOMPARE(fields.roleNames().value(DetailsFieldOrderModel::WholeLabelRole),
+                 QByteArray("fieldWholeLabel"));
+    }
+
     // Owner 2026-12-04 (P148 o7): the snapshot file of a closed tab is dropped on a worker, and
     // releasing() holds the close drain until then.
     void closing_a_tab_drops_its_snapshot_file_on_a_worker() {
@@ -817,6 +882,37 @@ class SearchTabsViewModelTests final : public QObject {
         QCOMPARE(tabStatus->message(), QStringLiteral("Exporta\u00E7\u00E3o conclu\u00EDda"));
         QVERIFY(!liveMessages.contains(QStringLiteral("Exportando dados...")));
         QVERIFY(!liveMessages.contains(QStringLiteral("Exporta\u00E7\u00E3o conclu\u00EDda")));
+    }
+
+    // P147 (e): a failed export of a search tab enters the log history, as one of the live
+    // search does.
+    void tab_export_failure_enters_the_log_history() {
+        // No export port in the snapshot: the export of the tab fails as not implemented.
+        auto snapshots = std::make_shared<CapturingSnapshot>();
+        ssa::presentation::MainViewModel model(
+            std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+            std::make_shared<FakeCommands>(), nullptr, nullptr,
+            std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, std::make_shared<CapturingExportPort>()),
+            nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, {}, true, snapshots);
+        model.browse()->load();
+        QTRY_VERIFY(model.tabs()->canFreeze());
+        model.tabs()->freeze();
+        QTRY_VERIFY(model.tabs()->frozenActive());
+        auto* frozen = model.tabs()->activeBrowse();
+        QTRY_VERIFY(frozen->publishedState().has_value());
+        QTRY_VERIFY(!frozen->backgroundWorkRunning());
+        auto* logs = model.logs();
+        const int before = logs->rowCount();
+
+        auto* exports = model.actions()->exports();
+        exports->exportFilteredList(QUrl::fromLocalFile(QStringLiteral("/tmp/ssa-export-tab.csv")));
+        QTRY_VERIFY(!exports->running());
+        QVERIFY(!exports->lastSucceeded());
+        QCOMPARE(frozen->status()->error(), exports->lastMessage());
+        QCOMPARE(logs->rowCount(), before + 1);
+        QVERIFY2(logs->entryText(0).contains(exports->lastMessage()),
+                 qPrintable(logs->entryText(0)));
     }
 };
 

@@ -1,0 +1,36 @@
+name: backlog
+
+# Owner 2026-12-15 (reorganization of the controls): RECOVERY_BACKLOG.md keeps only open items, every status starts
+# with ABERTO, PARCIAL, BLOQUEADO or EM ANDAMENTO, no table row is broken and the index at the top lists every open
+# item. The pre-commit hook backlog-check runs the same script. Its own workflow, because ci.yml ignores **/*.md and
+# docs/** (owner decision 2026-11-11: no ci run for docs-only changes), so there the job never ran when only the
+# backlog changed. This one runs only when the backlog files or the script change: one small Linux job.
+on:
+  push:
+    branches: [master]
+    paths: [RECOVERY_BACKLOG.md, docs/backlog/**, scripts/checks/backlog_check.py, .github/workflows/backlog.yml]
+  pull_request:
+    branches: [master]
+    paths: [RECOVERY_BACKLOG.md, docs/backlog/**, scripts/checks/backlog_check.py, .github/workflows/backlog.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  backlog-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - name: Backlog controls
+        run: |
+          set -euo pipefail
+          python3 scripts/checks/backlog_check.py --self-test
+          python3 scripts/checks/backlog_check.py

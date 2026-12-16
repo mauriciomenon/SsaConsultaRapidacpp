@@ -21,41 +21,18 @@ Rectangle {
 
     // Owner 2026-12-09: every yes/no option is a selection box whose index matches 0/1.
     readonly property var yesNoLabels: ["Não", "Sim"]
-    // Owner 2026-12-09: every choice of the tab is a selection box of one shared width, the widest
-    // of all lists in the tab.
-    readonly property int choiceWidth: {
-        let widest = 0;
-        for (const item of choicesGrid.children) {
-            if (item.ownWidth !== undefined)
-                widest = Math.max(widest, item.ownWidth);
-        }
-        return widest;
-    }
 
-    // One choice of a list (key of ports::kAnalyticsOptions). An inline component sees no id of
-    // this file: ui and the shared width come in.
+    // One choice of a list (key of ports::kAnalyticsOptions). Owner 2026-12-16 (P179 (2)):
+    // every choice box uses Theme.settingsWideBoxWidth instead of a per-tab measured width.
     component Choice: AppComboBox {
         id: choice
         required property var ui
         required property string key
-        required property int sharedWidth
-        // As wide as its longest text.
-        readonly property int ownWidth: {
-            if (choiceMetrics.font.family !== choice.font.family || choiceMetrics.font.pixelSize !== choice.font.pixelSize)
-                return choice.implicitWidth;
-            const texts = choice.model.map(text => choiceMetrics.advanceWidth(text));
-            return Math.ceil(Math.max(...texts)) + 2 + 2 * (choice.leftPadding + choice.rightPadding);
-        }
 
-        Layout.preferredWidth: Math.max(choice.ownWidth, choice.sharedWidth)
-        Layout.minimumWidth: Math.max(choice.ownWidth, choice.sharedWidth)
+        Layout.preferredWidth: Theme.settingsWideBoxWidth
+        Layout.minimumWidth: Theme.settingsWideBoxWidth
         currentIndex: choice.ui.analyticsOptions[choice.key]
         onActivated: index => choice.ui.setAnalyticsOption(choice.key, index)
-
-        FontMetrics {
-            id: choiceMetrics
-            font: choice.font
-        }
     }
 
     Flickable {
@@ -85,7 +62,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsTab"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "tab"
                     model: ["Painel do relatório", "Análise customizada"]
@@ -107,7 +83,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsDashboardPeriod"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "dashboard_period"
                     model: ["Último mês civil completo", "Ano até agora", "Último mês ISO completo"]
@@ -126,7 +101,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsCustomPeriod"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "custom_period"
                     model: ["Último mês", "Mês atual até agora", "Últimos 12 meses", "Ano até agora"]
@@ -141,7 +115,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsMetric"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "metric"
                     model: ["Cadastradas", "Executadas", "Atenção parcial", "SPG", "APG", "APL", "Pendentes", "Emitidas", "Prazo das pendentes"]
@@ -154,7 +127,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsGrain"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "grain"
                     model: ["Acumulado no período", "Separado por semana ISO", "Separado por mês ISO"]
@@ -173,7 +145,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsBreakdownDivision"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "breakdown_division"
                     model: root.yesNoLabels
@@ -184,7 +155,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsBreakdownSector"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "breakdown_sector"
                     model: root.yesNoLabels
@@ -195,7 +165,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsBreakdownPerson"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "breakdown_person"
                     model: root.yesNoLabels
@@ -206,7 +175,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsPersonRole"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "person_role"
                     model: ["Solicitante", "Planejamento/programação", "Execução"]
@@ -217,7 +185,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsCategorySort"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "category_sort"
                     model: ["Ordem padrão", "Setor alfabético"]
@@ -228,7 +195,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsLegend"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "legend"
                     model: ["No gráfico", "Separada por setor", "Separada por divisão", "Separada geral (A-Z)"]
@@ -239,7 +205,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsQuickReports"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "quick_reports"
                     model: ["Juntos", "Por período"]
@@ -258,7 +223,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsHideZeroCategories"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "hide_zero_categories"
                     model: root.yesNoLabels
@@ -269,7 +233,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsHideZeroSeries"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "hide_zero_series"
                     model: root.yesNoLabels
@@ -280,7 +243,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsIncludeEmptyPeople"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "include_empty_people"
                     model: root.yesNoLabels
@@ -291,7 +253,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsListZeroValues"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "list_zero_values"
                     model: root.yesNoLabels
@@ -302,7 +263,6 @@ Rectangle {
                 }
                 Choice {
                     objectName: "preferencesAnalyticsChartTable"
-                    sharedWidth: root.choiceWidth
                     ui: root.viewModel.ui
                     key: "chart_table"
                     model: root.yesNoLabels

@@ -29,6 +29,8 @@ namespace ssa::presentation {
             VisibleRole,
             WidthRole,
             VisibilityChangeEnabledRole,
+            // The whole name of the column, as the details show it (P179 (7), owner 2026-12-16).
+            WholeLabelRole,
         };
 
         explicit ColumnSettingsModel(QObject* parent = nullptr);
@@ -61,6 +63,7 @@ namespace ssa::presentation {
         struct ColumnItem {
             std::string key;
             std::string label;
+            std::string wholeLabel;
             std::string keyLower;
             std::string labelLower;
             bool defaultVisible{false};

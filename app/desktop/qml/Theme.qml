@@ -999,7 +999,11 @@ QtObject {
     readonly property int cardPadding: 12 // between the border of a card and what it holds
     readonly property int controlHeight: 30
     readonly property int detailsLabelWidth: 190
-    readonly property int settingsNumberWidth: 120 // number boxes of the Preferencias tabs
+    // Owner 2026-12-16 (P179 (2)): two standard box widths across every Preferencias tab
+    // (regular for number, yes/no and compact choices; wide for Aparencia and Analises).
+    readonly property int settingsBoxWidth: Math.round(186 * Math.max(1, fontScale))
+    readonly property int settingsWideBoxWidth: Math.round(244 * Math.max(1, fontScale))
+    readonly property int settingsNumberWidth: settingsBoxWidth // number boxes of the Preferencias tabs
     readonly property int listRowHeight: controlHeight + gap // rows of the field and column lists
 
     // Height of a list frame (a 1 px border around the rows) inside room: only whole rows, at
@@ -1061,6 +1065,8 @@ QtObject {
     readonly property int spacingSm: 4
     readonly property int spacingMd: gap // 8 - alias of the canonical gap
     readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar
+    readonly property int filterPanelMargin: 10 // inner margin shared by Avancados and Por coluna, owner 2026-12-14
+    readonly property int listColumnGap: spacingLg * 4 // 64 - gap between side-by-side list columns, owner 2026-12-09 and 2026-12-14
 
     // ---------------------------------------------------------------------------
     // ControlHeights - unified row/control heights. Ends the 26 vs 28 vs 24
@@ -1127,6 +1133,11 @@ QtObject {
     // Limpar and Aplicar action buttons in the multi-select popup share one
     // width so the header stays balanced.
     readonly property int popupActionButtonWidth: 64
+    // Owner 2026-12-16 (P157 (2)): stage card SSA list popup sizing (initial chosen max width).
+    readonly property int stageSsaListPopupMinWidth: 320
+    readonly property int stageSsaListPopupMaxWidth: 680
+    readonly property int stageSsaListNumberWidth: 96
+    readonly property int stageSsaListLocationWidth: 112
 
     // ---------------------------------------------------------------------------
     // FilterMetrics - geometry of the advanced filter cards. Replaces literals
@@ -1147,7 +1158,11 @@ QtObject {
     readonly property int valuePreferredWidth: 96 // value combo preferred floor
     readonly property real valuePreferredRatio: 0.32 // value combo share of cardWidth
     readonly property int applyButtonWidth: 88 // "Aplicar" button in popups
-    readonly property int weekFieldWidth: 72 // week/year field in week filter cards
+    readonly property int weekFieldWidth: 70 // narrowest week/year field in the week filter cards (was 72 and unused; the cards had 70 written in place)
+    // The narrowest controls of a week filter card after its label, all of fixed width: the two week
+    // fields, the reserved "..." column, the clear button (counted while hidden, so applying a range
+    // never reflows the grid) and the 4 gaps between those 5 controls (2026-12-16).
+    readonly property int weekCardControlsMinWidth: 2 * weekFieldWidth + 2 * iconBoxSmall + 4 * spacingSm
 
     // ---------------------------------------------------------------------------
     // ChipMetrics - summary tag sizing. A tag is as wide as its text and its remove mark, an
@@ -1194,6 +1209,16 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int shortcutSpacing: 3
     readonly property int shortcutGap: 2 // popup y offset below the strip
+    // Owner 2026-12-15 (questionnaire item 4): single-step scale for PagerQuickFilters when the
+    // whole row (page arrows, page-size spin box, all 26 status shortcuts at 38 px minimum and
+    // the sector filter) would clip. At Main.minimumWidth (1180 px), Main (16 px) and
+    // SearchAndPager (16 normal / 20 comfortable) margins leave 1148 px (1144 px comfortable).
+    // Unscaled minimum width: 2*26 + 58 + (26*38 + 25*3 + 8 = 1071) + 31..35 ("Setor:" at 12 px)
+    // + 104 + 5*8 (Theme.gap) = 1356..1360 px, plus the sector retry button (26 + 8 px) while the
+    // sector list fails to load = 1390..1394 px. 0.82 is the largest two-decimal factor that fits
+    // that worst case (1148 / 0.82 = 1400 px, 1144 / 0.82 = 1395.1 px; 0.83 gives 1383.1 px).
+    // 0.84 (first value) still cut "STE" with the retry button shown (popup-smoke-1180 capture).
+    readonly property real pagerRowCompactScale: 0.82
 
     readonly property var themeOptions: ["system", "ssa-dark", "classico", "mint-light", "paper", "solarized-light", "windows7", "catppuccin", "dark", "dracula", "grayscale", "gruvbox", "nord", "solarized-dark", "tokyo-night", "ayu-light", "ayu-mirage", "flexoki-dark", "flexoki-light", "kanagawa", "kanagawa-dragon", "rose-pine", "rose-pine-moon", "rose-pine-dawn", "primer-dark", "primer-light", "oxocarbon-light", "grayscalepy", "windows7py", "classicopy", "gruvboxpy", "darkpy", "draculapy", "solarized-darkpy", "solarized-lightpy", "mint-lightpy", "paperpy", "tokyo-nightpy", "catppuccinpy", "nordpy"]
 

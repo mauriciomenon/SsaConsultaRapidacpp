@@ -21,7 +21,7 @@ namespace ssa::presentation {
 
         explicit SearchViewModel(QObject* parent = nullptr);
 
-        [[nodiscard]] QString text() const;
+        [[nodiscard]] const QString& text() const;
         // Programmatic text (tab switch, restore, clear) cancels a pending typed apply.
         void setText(const QString& value);
         // User typing: sets the text and applies it after kTypingApplyDelayMs without typing.

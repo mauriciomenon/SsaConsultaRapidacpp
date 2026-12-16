@@ -46,6 +46,9 @@ namespace ssa::infra::sqlite {
 
         constexpr std::string_view kConsolidationJournalTable = "ssa_import_consolidation_journal";
         constexpr std::string_view kFileSavepoint = "ssa_import_file";
+        // P180 (d): a write reports its progress at most this many times (each hundredth of its
+        // rows), so a write of thousands of rows never reports once per row.
+        constexpr std::size_t kWriteProgressReports = 100;
 
         // True when the database still carries the stamp older C++ builds wrote.
         bool usesLegacySchemaVersion(sqlite3* db,
@@ -64,15 +67,6 @@ namespace ssa::infra::sqlite {
                         " supported=0," + std::to_string(legacyVersion));
             }
             return actualVersion == legacyVersion;
-        }
-
-        bool hasTable(sqlite3* db, const std::string& name,
-                      const std::atomic_bool* busyCancellationObserved) {
-            SqliteStatement statement(db,
-                                      "SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?",
-                                      busyCancellationObserved);
-            statement.bindTextOneBased(1, name);
-            return statement.step();
         }
 
         // The Python app's config/schema.sql, run verbatim: sqlite_master keeps each
@@ -152,7 +146,8 @@ namespace ssa::infra::sqlite {
         // same tables as one written by the Python app.
         void dropEmptyConsolidationJournal(sqlite3* db,
                                            const std::atomic_bool* busyCancellationObserved) {
-            if (!hasTable(db, std::string{kConsolidationJournalTable}, busyCancellationObserved)) {
+            if (!tableExists(db, std::string{kConsolidationJournalTable},
+                             busyCancellationObserved)) {
                 return;
             }
             {
@@ -575,7 +570,7 @@ namespace ssa::infra::sqlite {
             dropEmptyConsolidationJournal(db, busyCancellationObserved);
             SqliteActivityAnalyticsProjection::moveTablesOutOfMain(db, busyCancellationObserved);
             if (tableName == domain::ColumnCatalog::schemaTableName() &&
-                !hasTable(db, tableName, busyCancellationObserved)) {
+                !tableExists(db, tableName, busyCancellationObserved)) {
                 createCanonicalSchema(db, busyCancellationObserved);
             }
             executeSqlScript(db, createTableSql(tableName, columns), busyCancellationObserved);
@@ -606,8 +601,11 @@ namespace ssa::infra::sqlite {
             }
         }
 
+        // An imported integer must parse. A stored one carried over is never revalidated (P116:
+        // the Python app wrote "2.5" or "-" before da8d1ea5): kept as it is and reported.
         void bindValue(SqliteStatement& statement, const int index, const domain::ColumnDef& column,
-                       const std::string* value) {
+                       const std::string* value, const std::string* stored,
+                       const std::string& number) {
             if (value == nullptr) {
                 statement.bindNullOneBased(index);
                 return;
@@ -622,8 +620,13 @@ namespace ssa::infra::sqlite {
                     statement.bindInt64OneBased(index, parsed);
                     return;
                 }
-                throw ports::OperationError("Falha ao validar valor numerico importado",
-                                            "invalid integer value for column " + column.key);
+                if (stored == nullptr || *stored != *value) {
+                    throw ports::OperationError("Falha ao validar valor numerico importado",
+                                                "invalid integer value for column " + column.key);
+                }
+                qWarning().noquote() << QString::fromStdString(
+                    "Import kept a stored value that is not an integer: ssa=" + number +
+                    " field=" + column.key + " stored=\"" + *value + "\"");
             }
             statement.bindTextOneBased(index, *value);
         }
@@ -993,7 +996,8 @@ namespace ssa::infra::sqlite {
 
         [[nodiscard]] importing::SsaImportBatchWriteSummary
         write(const importing::ResolvedSsaImportRows& rows,
-              const importing::SsaImportWriteSummary& batchSummary) {
+              const importing::SsaImportWriteSummary& batchSummary,
+              const SqliteSsaImportWriter::WriteProgress& rowsProgress) {
             if (state != State::Active) {
                 throw std::logic_error("sqlite import session is closed");
             }
@@ -1010,8 +1014,16 @@ namespace ssa::infra::sqlite {
             const auto ssaNumberKey = std::string{domain::kSsaNumberColumnKey};
 
             static const importing::SsaImportRow kNoOpenRow; // also "no terminal row"
-            for (std::size_t index = 0; index < rows.rows.size(); ++index) {
+            const auto totalRows = rows.rows.size();
+            const auto reportEvery =
+                (std::max)(std::size_t{1},
+                           (totalRows + kWriteProgressReports - 1) / kWriteProgressReports);
+            for (std::size_t index = 0; index < totalRows; ++index) {
                 throwIfCanceled(stopToken);
+                // Reported before the row: an unchanged row leaves the loop body early.
+                if (rowsProgress && index > 0 && index % reportEvery == 0) {
+                    rowsProgress(index, totalRows);
+                }
                 const auto& row = rows.rows[index];
                 // Rows built without a resolver carry no source or newest open row.
                 const auto source = index < rows.sources.size() ? rows.sources[index] : 0;
@@ -1161,7 +1173,13 @@ namespace ssa::infra::sqlite {
                 auto& statement = existing.empty() ? *insert : *update;
                 int bindIndex = 1;
                 for (const auto& column : columns) {
-                    bindValue(statement, bindIndex, column, rowValuePtr(merged.values, column.key));
+                    // Only a value the new sheet does not bring is carried over from the stored
+                    // row; one the sheet brings is checked even when it equals the stored text.
+                    const auto* carried = rowValuePtr(normalizedRow, column.key) == nullptr
+                                              ? rowValuePtr(existing, column.key)
+                                              : nullptr;
+                    bindValue(statement, bindIndex, column, rowValuePtr(merged.values, column.key),
+                              carried, number);
                     ++bindIndex;
                 }
                 if (!existing.empty()) {
@@ -1177,6 +1195,9 @@ namespace ssa::infra::sqlite {
                                           : RowCategory::Updated;
                 countRow(number, seen->second, firstTouch, category, result);
                 ++categoryCounter(result.bySource[source], category);
+            }
+            if (rowsProgress && totalRows > 0) {
+                rowsProgress(totalRows, totalRows);
             }
             return result;
         }
@@ -1335,13 +1356,12 @@ namespace ssa::infra::sqlite {
     SqliteSsaImportWriter::WriteSession&
     SqliteSsaImportWriter::WriteSession::operator=(WriteSession&&) noexcept = default;
 
-    importing::SsaImportBatchWriteSummary
-    SqliteSsaImportWriter::WriteSession::write(const importing::ResolvedSsaImportRows& rows,
-                                               const std::size_t fileCount,
-                                               const std::size_t skippedRows) {
+    importing::SsaImportBatchWriteSummary SqliteSsaImportWriter::WriteSession::write(
+        const importing::ResolvedSsaImportRows& rows, const std::size_t fileCount,
+        const std::size_t skippedRows, const WriteProgress& progress) {
         const importing::SsaImportWriteSummary batchSummary{.files = fileCount,
                                                             .skippedRows = skippedRows};
-        return storage_->write(rows, batchSummary);
+        return storage_->write(rows, batchSummary, progress);
     }
 
     void SqliteSsaImportWriter::WriteSession::writeEventRecords(
@@ -1439,11 +1459,8 @@ namespace ssa::infra::sqlite {
                                           busy.cancellationObserved());
         static_cast<void>(
             usesLegacySchemaVersion(connection.handle(), busy.cancellationObserved()));
-        SqliteStatement tableExists(
-            connection.handle(), "SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name=?",
-            busy.cancellationObserved());
-        tableExists.bindTextOneBased(1, std::string{kConsolidationJournalTable});
-        if (!tableExists.step() || tableExists.columnInt64(0) == 0) {
+        if (!tableExists(connection.handle(), std::string{kConsolidationJournalTable},
+                         busy.cancellationObserved())) {
             return {};
         }
         const auto identityExpression =

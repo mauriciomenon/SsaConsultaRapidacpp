@@ -4,6 +4,8 @@
 
 #include "domain/SsaImportPolicy.h"
 
+#include <algorithm>
+#include <array>
 #include <map>
 #include <optional>
 #include <string>
@@ -11,6 +13,15 @@
 #include <vector>
 
 namespace ssa::domain {
+
+    // The state of the SSA and where it came from: decided by one row, never mixed.
+    inline constexpr std::array<std::string_view, 5> kStateFields{
+        "situacao", "arquivo_origem", "data_planilha", "data_arquivo_origem",
+        "data_criacao_arquivo"};
+
+    [[nodiscard]] inline bool isStateField(const std::string_view key) {
+        return std::ranges::find(kStateFields, key) != kStateFields.end();
+    }
 
     // The observation (one row of one file) that owns the value of a field, identified by its
     // precedence (sheet date, then file date). A file path is not part of it: staged copies and

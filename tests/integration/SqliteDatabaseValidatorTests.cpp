@@ -1,4 +1,5 @@
-// Catch2 tests of the SQLite database validator: invalid, future, damaged, locked databases.
+// Catch2 tests of the SQLite database validator: invalid, future, damaged, locked and unreadable
+// databases.
 #include "domain/ColumnCatalog.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "qt/FilesystemPath.h"
@@ -77,6 +78,59 @@ namespace {
         return sql.str();
     }
 
+    // While it lives it is the default VFS, and the main database file it opens fails every read
+    // longer than the 100-byte file header with readError. sqlite3_open_v2 reads only that
+    // header, so the failure reaches the validator in its first query, as a failing disk would.
+    // The file keeps the object of the base VFS; only its method table is a changed copy.
+    class FailingPageReadVfs final {
+      public:
+        explicit FailingPageReadVfs(const int readError) {
+            base_ = sqlite3_vfs_find(nullptr);
+            REQUIRE(base_ != nullptr);
+            readError_ = readError;
+            vfs_ = *base_;
+            vfs_.zName = "ssa_failing_page_read";
+            vfs_.xOpen = &FailingPageReadVfs::openFile;
+            REQUIRE(sqlite3_vfs_register(&vfs_, 1) == SQLITE_OK);
+        }
+
+        ~FailingPageReadVfs() {
+            sqlite3_vfs_unregister(&vfs_);
+        }
+
+        FailingPageReadVfs(const FailingPageReadVfs&) = delete;
+        FailingPageReadVfs& operator=(const FailingPageReadVfs&) = delete;
+
+      private:
+        static constexpr int kFileHeaderBytes = 100;
+
+        static int openFile(sqlite3_vfs*, const char* name, sqlite3_file* file, const int flags,
+                            int* outFlags) {
+            const int result = base_->xOpen(base_, name, file, flags, outFlags);
+            if (result == SQLITE_OK && (flags & SQLITE_OPEN_MAIN_DB) != 0) {
+                baseMethods_ = file->pMethods;
+                failingMethods_ = *baseMethods_;
+                // Version 1 has no xFetch: page reads go through xRead, never a memory map.
+                failingMethods_.iVersion = 1;
+                failingMethods_.xRead = &FailingPageReadVfs::readPage;
+                file->pMethods = &failingMethods_;
+            }
+            return result;
+        }
+
+        static int readPage(sqlite3_file* file, void* buffer, const int amount,
+                            const sqlite3_int64 offset) {
+            return amount > kFileHeaderBytes ? readError_
+                                             : baseMethods_->xRead(file, buffer, amount, offset);
+        }
+
+        inline static sqlite3_vfs* base_ = nullptr;
+        inline static const sqlite3_io_methods* baseMethods_ = nullptr;
+        inline static sqlite3_io_methods failingMethods_{};
+        inline static int readError_ = SQLITE_OK;
+        sqlite3_vfs vfs_{};
+    };
+
 } // namespace
 
 TEST_CASE("database validator rejects missing and non-regular paths") {
@@ -85,11 +139,11 @@ TEST_CASE("database validator rejects missing and non-regular paths") {
 
     const auto missing = validator.validate(temporary.path() / "missing.db");
     REQUIRE(missing.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(missing.message == "O arquivo de banco nao existe");
+    REQUIRE(missing.message == "O arquivo de banco n\xC3\xA3o existe");
 
     const auto directory = validator.validate(temporary.path());
     REQUIRE(directory.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(directory.message == "O caminho selecionado nao e um arquivo regular");
+    REQUIRE(directory.message == "O caminho selecionado n\xC3\xA3o \xC3\xA9 um arquivo regular");
 }
 
 TEST_CASE("database validator rejects invalid SQLite and missing table") {
@@ -103,13 +157,13 @@ TEST_CASE("database validator rejects invalid SQLite and missing table") {
 
     const auto invalid = validator.validate(invalidPath);
     REQUIRE(invalid.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(invalid.message == "O arquivo nao e um banco SQLite valido");
+    REQUIRE(invalid.message == "O arquivo n\xC3\xA3o \xC3\xA9 um banco SQLite v\xC3\xA1lido");
 
     const auto missingTablePath = temporary.path() / "missing_table.db";
     executeSql(missingTablePath, "CREATE TABLE another_table (id INTEGER)");
     const auto missingTable = validator.validate(missingTablePath);
     REQUIRE(missingTable.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(missingTable.message == "O banco nao contem a tabela ssa_table");
+    REQUIRE(missingTable.message == "O banco n\xC3\xA3o cont\xC3\xA9m a tabela ssa_table");
 }
 
 TEST_CASE("database validator rejects incompatible and empty ssa_table") {
@@ -120,13 +174,13 @@ TEST_CASE("database validator rejects incompatible and empty ssa_table") {
     executeSql(incompatiblePath, "CREATE TABLE ssa_table (id INTEGER PRIMARY KEY)");
     const auto incompatible = validator.validate(incompatiblePath);
     REQUIRE(incompatible.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(incompatible.message == "Schema incompativel: coluna ausente numero_ssa");
+    REQUIRE(incompatible.message == "Schema incompat\xC3\xADvel: coluna ausente numero_ssa");
 
     const auto emptyPath = temporary.path() / "empty.db";
     executeSql(emptyPath, compatibleSchema());
     const auto empty = validator.validate(emptyPath);
     REQUIRE(empty.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(empty.message == "A tabela ssa_table nao contem registros");
+    REQUIRE(empty.message == "A tabela ssa_table n\xC3\xA3o cont\xC3\xA9m registros");
 }
 
 TEST_CASE("database validator accepts legacy and current populated databases read-only") {
@@ -163,7 +217,8 @@ TEST_CASE("database validator rejects a populated future schema") {
     const auto result = validator.validate(databasePath);
 
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(result.message == "Schema incompativel: versao 2 nao suportada (aceitas 0 e 1)");
+    REQUIRE(result.message ==
+            "Schema incompat\xC3\xADvel: vers\xC3\xA3o 2 n\xC3\xA3o suportada (aceitas 0 e 1)");
 }
 
 TEST_CASE("P96 database validator reports a database damaged inside a valid header") {
@@ -187,7 +242,8 @@ TEST_CASE("P96 database validator reports a database damaged inside a valid head
 
     INFO(result.diagnostic);
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Invalid);
-    REQUIRE(result.message == "O banco esta danificado (a verificacao de integridade falhou)");
+    REQUIRE(result.message ==
+            "O banco est\xC3\xA1 danificado (a verifica\xC3\xA7\xC3\xA3o de integridade falhou)");
     REQUIRE_FALSE(result.diagnostic.empty());
 }
 
@@ -212,6 +268,29 @@ TEST_CASE("database validator reports a database locked by another program as in
     INFO(result.diagnostic);
     // The file is a good database; saying it is not SQLite would send the user to the wrong fix.
     REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Failed);
-    REQUIRE(result.message == "O banco esta em uso por outro programa");
+    REQUIRE(result.message == "O banco est\xC3\xA1 em uso por outro programa");
     REQUIRE_FALSE(result.diagnostic.empty());
+}
+
+TEST_CASE("P96 database validator reports a disk or permission failure while reading") {
+    const TemporaryDirectory temporary;
+    const auto databasePath = temporary.path() / "unreadable.db";
+    executeSql(databasePath, compatibleSchema());
+    executeSql(databasePath, "INSERT INTO ssa_table (id, numero_ssa) VALUES (1, 'SSA-1')");
+
+    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
+    for (const int readError : {SQLITE_IOERR_READ, SQLITE_CANTOPEN, SQLITE_PERM}) {
+        const auto result = [&] {
+            const FailingPageReadVfs failingDisk(readError);
+            return validator.validate(databasePath);
+        }();
+
+        INFO(readError);
+        INFO(result.diagnostic);
+        // A good file on a failing disk is not "not a SQLite database": the user checks the disk.
+        REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Failed);
+        REQUIRE(result.message ==
+                "Falha de leitura do arquivo do banco (disco ou permiss\xC3\xA3o)");
+        REQUIRE_FALSE(result.diagnostic.empty());
+    }
 }

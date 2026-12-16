@@ -1028,11 +1028,6 @@ Item {
         root.invalidateCustomChart();
     }
 
-    function setGrainIndex(index) {
-        grainCombo.currentIndex = index;
-        root.invalidateCustomAnalysis();
-    }
-
     // Owner 2026-12-08 (item 4): nothing deleted without a warning. Claude reading: a new metric
     // or person role keeps the divisions, sectors and people chosen; the ones its lists do not
     // have stay checked, shown as without data (the look: Claude recommendation, pending owner
@@ -1049,10 +1044,6 @@ Item {
 
     function setMetricIndex(index) {
         return root.changeMetric(index);
-    }
-
-    function setPersonRoleIndex(index) {
-        return root.changePersonRole(index);
     }
 
     // Returns whether it asked for the dimensions. A stepped field (the year of the month) asks
@@ -1221,11 +1212,6 @@ Item {
 
     function applyYearToDate() {
         root.applyPeriodShortcut(root.analyticsViewModel.yearToDateSelection(), 1);
-    }
-
-    function notifyFirstWeekEdited(week) {
-        root.firstWeek = week;
-        root.onPeriodEdited();
     }
 
     // "Selecionar todas" adds the values the search shows and keeps the checked ones it hides.
@@ -2693,7 +2679,9 @@ Item {
                         visible: customChart.zeroRows.length > 0
                         categoryHeader: qsTr("Categoria")
                         // Owner 2026-12-09: Portuguese accent on displayed screen text.
+                        // Owner 2026-12-16 (P177 (5)): text column "Serie" aligns left, numeric "Valor" stays right.
                         headers: [qsTr("Série"), qsTr("Valor")]
+                        leftAlignedColumns: [0]
                         rows: customChart.zeroRows
                     }
                 }

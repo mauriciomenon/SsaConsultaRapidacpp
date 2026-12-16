@@ -852,6 +852,30 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     REQUIRE(rc == SQLITE_OK);
 }
 
+// Owner 2026-12-16 (P180 (b)): while an import writes the database, a page of the main window
+// waits for the write to end instead of failing after the default busy wait (it failed after 3 s
+// with "Falha ao acessar o banco de dados" during the 69 s write of a 37-file import).
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "a page waits past the default busy wait while a writer holds the database") {
+    ssa::infra::sqlite::SqliteConnection writer(path,
+                                                ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+    REQUIRE(sqlite3_exec(writer.handle(), "BEGIN EXCLUSIVE", nullptr, nullptr, nullptr) ==
+            SQLITE_OK);
+    auto release = std::async(std::launch::async, [&writer] {
+        std::this_thread::sleep_for(ssa::infra::sqlite::kDefaultBusyWait +
+                                    std::chrono::milliseconds{500});
+        return sqlite3_exec(writer.handle(), "ROLLBACK", nullptr, nullptr, nullptr);
+    });
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    request.columnFilters = {{"numero_ssa", "=202500003"}};
+
+    const auto page = repository.page(request);
+
+    REQUIRE(release.get() == SQLITE_OK);
+    REQUIRE(page.rows.size() == 1);
+}
+
 TEST_CASE("sqlite maintenance stops promptly while locked and remains reusable") {
     const SqliteFixture fixture;
     ssa::infra::sqlite::SqliteConnection blocker(fixture.path,

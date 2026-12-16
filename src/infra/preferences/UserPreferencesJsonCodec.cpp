@@ -226,16 +226,22 @@ namespace ssa::infra::preferences {
             snapshot.filters.quickSector = "IEE3";
         }
 
-        void migrateDefaultColumnWidths(ports::UserPreferencesSnapshot& snapshot) {
-            if (snapshot.schemaVersion >= 5) {
-                return;
-            }
-            for (const auto& migration : kSchema5WidthMigrations) {
+        // Each listed width that still has its old default gets the new one.
+        void applyWidthMigrations(ports::UserPreferencesSnapshot& snapshot,
+                                  const std::span<const WidthMigration> migrations) {
+            for (const auto& migration : migrations) {
                 const auto width = snapshot.columnWidths.find(std::string{migration.key});
                 if (width != snapshot.columnWidths.end() && width->second == migration.oldWidth) {
                     width->second = migration.newWidth;
                 }
             }
+        }
+
+        void migrateDefaultColumnWidths(ports::UserPreferencesSnapshot& snapshot) {
+            if (snapshot.schemaVersion >= 5) {
+                return;
+            }
+            applyWidthMigrations(snapshot, kSchema5WidthMigrations);
             if (const auto width = snapshot.columnWidths.find("responsavel_execucao");
                 width != snapshot.columnWidths.end() && width->second == 180) {
                 width->second = 240;
@@ -246,24 +252,14 @@ namespace ssa::infra::preferences {
             if (snapshot.schemaVersion >= 6) {
                 return;
             }
-            for (const auto& migration : kSchema6WidthMigrations) {
-                const auto width = snapshot.columnWidths.find(std::string{migration.key});
-                if (width != snapshot.columnWidths.end() && width->second == migration.oldWidth) {
-                    width->second = migration.newWidth;
-                }
-            }
+            applyWidthMigrations(snapshot, kSchema6WidthMigrations);
         }
 
         void migrateSchema7ColumnWidths(ports::UserPreferencesSnapshot& snapshot) {
             if (snapshot.schemaVersion >= 7) {
                 return;
             }
-            for (const auto& migration : kSchema7WidthMigrations) {
-                const auto width = snapshot.columnWidths.find(std::string{migration.key});
-                if (width != snapshot.columnWidths.end() && width->second == migration.oldWidth) {
-                    width->second = migration.newWidth;
-                }
-            }
+            applyWidthMigrations(snapshot, kSchema7WidthMigrations);
         }
 
         void migrateSchema8DerivationWidth(ports::UserPreferencesSnapshot& snapshot) {
@@ -289,12 +285,7 @@ namespace ssa::infra::preferences {
             if (snapshot.schemaVersion >= 10) {
                 return;
             }
-            for (const auto& migration : kSchema10WidthMigrations) {
-                const auto width = snapshot.columnWidths.find(std::string{migration.key});
-                if (width != snapshot.columnWidths.end() && width->second == migration.oldWidth) {
-                    width->second = migration.newWidth;
-                }
-            }
+            applyWidthMigrations(snapshot, kSchema10WidthMigrations);
         }
 
         void migrateSchema11DefaultColumns(ports::UserPreferencesSnapshot& snapshot) {
@@ -310,12 +301,7 @@ namespace ssa::infra::preferences {
             if (snapshot.schemaVersion >= 11) {
                 return;
             }
-            for (const auto& migration : kSchema11WidthMigrations) {
-                const auto width = snapshot.columnWidths.find(std::string{migration.key});
-                if (width != snapshot.columnWidths.end() && width->second == migration.oldWidth) {
-                    width->second = migration.newWidth;
-                }
-            }
+            applyWidthMigrations(snapshot, kSchema11WidthMigrations);
         }
 
         void removeVisibleColumn(std::vector<std::string>& columns, const std::string_view key) {

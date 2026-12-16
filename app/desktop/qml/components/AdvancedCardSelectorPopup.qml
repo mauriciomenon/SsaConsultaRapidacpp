@@ -15,6 +15,9 @@ Popup {
     required property var cards
     required property var shownKeys
     property bool columnFilters: false
+    // Owner 2026-12-14 (questionnaire P169, "metade da janela"): cap the popup height to half of
+    // the window so long lists scroll instead of covering the window.
+    readonly property real maxWindowHeightShare: 0.5
 
     parent: Overlay.overlay
     x: 0
@@ -38,13 +41,14 @@ Popup {
         }
         const origin = root.trigger.mapToItem(overlayRoot, 0, 0);
         const boundsHeight = overlayRoot.height;
+        const cappedPreferredHeight = Math.min(preferredHeight, boundsHeight * root.maxWindowHeightShare);
         const originBottomY = origin.y + root.trigger.height;
         const x = Theme.clampedPopupX(overlayRoot.width, origin.x + root.trigger.width, preferredWidth);
-        const belowHeight = Theme.clampedPopupHeightBelow(boundsHeight, originBottomY + Theme.shortcutGap, preferredHeight, 0);
-        const aboveHeight = Math.min(preferredHeight, origin.y - Theme.shortcutGap - Theme.popupMargin);
+        const belowHeight = Theme.clampedPopupHeightBelow(boundsHeight, originBottomY + Theme.shortcutGap, cappedPreferredHeight, 0);
+        const aboveHeight = Math.min(cappedPreferredHeight, origin.y - Theme.shortcutGap - Theme.popupMargin);
         // The filter panel sits at the bottom of the window: under the trigger when the whole
         // list fits there, otherwise on the side with more room, always against the trigger.
-        if (belowHeight >= preferredHeight || (belowHeight > 0 && belowHeight >= aboveHeight)) {
+        if (belowHeight >= cappedPreferredHeight || (belowHeight > 0 && belowHeight >= aboveHeight)) {
             return {
                 x: x,
                 y: originBottomY + Theme.shortcutGap,
@@ -58,7 +62,7 @@ Popup {
                 h: aboveHeight
             };
         }
-        const clampedHeight = Theme.clampedPopupHeight(boundsHeight, preferredHeight, 0);
+        const clampedHeight = Theme.clampedPopupHeight(boundsHeight, cappedPreferredHeight, 0);
         return {
             x: x,
             y: Theme.clampedPopupY(boundsHeight, origin.y, root.trigger.height, clampedHeight),
@@ -126,6 +130,9 @@ Popup {
         // Owner 2026-12-09 ("tambem corrigir em filtros avancados/por coluna"): the "Todos" box of
         // Preferencias in place of the "Mostrar todos" text button.
         allAsCheckBox: true
+        // Owner 2026-12-09 (3 columns for column filters, 2 for advanced) and 2026-12-14 (P169
+        // option A: shorten the Campos popup list instead of a tall single column).
+        columnCount: root.columnFilters ? 3 : 2
         ui: root.ui
         cards: root.cards
         shownKeys: root.shownKeys

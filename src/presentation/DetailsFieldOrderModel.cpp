@@ -3,6 +3,7 @@
 
 #include "domain/ColumnCatalog.h"
 #include "presentation/DetailsFieldsModel.h"
+#include "presentation/SsaColumnDisplayCatalog.h"
 
 #include <algorithm>
 #include <iterator>
@@ -32,6 +33,9 @@ namespace ssa::presentation {
         if (role == LabelRole) {
             return DetailsFieldsModel::labelFor(rows_[row]);
         }
+        if (role == WholeLabelRole) {
+            return QString::fromStdString(SsaColumnDisplayCatalog{}.wholeLabel(rows_[row]));
+        }
         if (role == OrderedRole) {
             return row < orderedCount_;
         }
@@ -39,7 +43,10 @@ namespace ssa::presentation {
     }
 
     QHash<int, QByteArray> DetailsFieldOrderModel::roleNames() const {
-        return {{KeyRole, "fieldKey"}, {LabelRole, "fieldLabel"}, {OrderedRole, "fieldOrdered"}};
+        return {{KeyRole, "fieldKey"},
+                {LabelRole, "fieldLabel"},
+                {OrderedRole, "fieldOrdered"},
+                {WholeLabelRole, "fieldWholeLabel"}};
     }
 
     std::vector<std::string> DetailsFieldOrderModel::order() const {

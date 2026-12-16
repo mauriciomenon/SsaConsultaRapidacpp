@@ -417,12 +417,12 @@ ApplicationWindow {
 
             MenuItem {
                 objectName: "toggleDetailsMenuItem"
-                text: root.vm.ui.detailsVisible ? "Ocultar Detalhes das SSAs" : "Exibir Detalhes das SSAs"
+                text: root.vm.ui.detailsVisible ? "Ocultar detalhes das SSAs" : "Exibir detalhes das SSAs"
                 onTriggered: root.vm.ui.detailsVisible = !root.vm.ui.detailsVisible
             }
             MenuItem {
                 objectName: "toggleFiltersMenuItem"
-                text: root.vm.ui.filtersVisible ? "Ocultar Filtros" : "Exibir Filtros"
+                text: root.vm.ui.filtersVisible ? "Ocultar filtros" : "Exibir filtros"
                 enabled: !root.samShown
                 onTriggered: root.vm.ui.filtersVisible = !root.vm.ui.filtersVisible
             }
@@ -523,7 +523,7 @@ ApplicationWindow {
             }
             MenuItem {
                 objectName: "compactDatabaseMenuItem"
-                text: "Compactar DB"
+                text: "Compactar banco"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.compactDatabase()
             }
@@ -687,6 +687,8 @@ ApplicationWindow {
                 relationsBelow: root.vm.ui.detailsRelationsBelow
                 compactFields: root.vm.ui.detailsCompactFields
                 compactColumnsChoice: root.vm.ui.detailsCompactColumns
+                compactToggleable: true
+                onCompactFieldsToggled: root.vm.ui.detailsCompactFields = !root.vm.ui.detailsCompactFields
                 onGraphWindowRequested: root.openDetailsWindow()
                 onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
                 onLoadRelationRequested: relationIndex => root.activeBrowse.details.requestLoadRelationAt(relationIndex)
@@ -860,6 +862,8 @@ ApplicationWindow {
                                     visible: root.vm.stageIndicators.indicators.length > 0
                                     maxColumns: root.indicatorsAtSide ? 3 : root.vm.stageIndicators.indicators.length
                                     indicators: root.vm.stageIndicators.indicators
+                                    viewModel: root.vm.stageIndicators
+                                    onOpenSsaDetailsRequested: ssaNumber => root.openDetailsWindowFor(ssaNumber)
                                     // Review 2026-12-04: the numbers of the previous search fade
                                     // while the new count runs.
                                     opacity: root.vm.stageIndicators.loading ? 0.5 : 1.0
@@ -1018,20 +1022,32 @@ ApplicationWindow {
             wrapMode: Text.WordWrap
         }
 
-        footer: RowLayout {
-            spacing: Theme.spacingSm
-            layoutDirection: Qt.RightToLeft
+        footer: Item {
+            objectName: "forceShutdownFooter"
+            implicitWidth: forceShutdownFooterRow.implicitWidth + Theme.spacingLg * 2
+            implicitHeight: forceShutdownFooterRow.implicitHeight + Theme.spacingLg
 
-            ActionButton {
-                text: "Encerrar"
-                danger: true
-                onClicked: root.vm.requestForcedShutdown()
-            }
+            RowLayout {
+                id: forceShutdownFooterRow
+                objectName: "forceShutdownFooterRow"
+                anchors.fill: parent
+                anchors.leftMargin: Theme.spacingLg
+                anchors.rightMargin: Theme.spacingLg
+                anchors.bottomMargin: Theme.spacingLg
+                spacing: Theme.spacingSm
+                layoutDirection: Qt.RightToLeft
 
-            ActionButton {
-                text: "Continuar aguardando"
-                implicitWidth: 180
-                onClicked: forceShutdownDialog.close()
+                ActionButton {
+                    text: "Encerrar"
+                    danger: true
+                    onClicked: root.vm.requestForcedShutdown()
+                }
+
+                ActionButton {
+                    text: "Continuar aguardando"
+                    implicitWidth: 180
+                    onClicked: forceShutdownDialog.close()
+                }
             }
         }
     }
@@ -1159,6 +1175,7 @@ ApplicationWindow {
     WorkflowProgressDialog {
         id: workflowProgressDialog
         objectName: "workflowProgressDialog"
+        centerWindow: root
         workflowViewModel: root.vm.actions.workflows
         logFileUrl: root.logFileUrl
         onCopyTextRequested: text => root.vm.copyTextToClipboard(text)
@@ -1170,9 +1187,8 @@ ApplicationWindow {
         mainPreferencesDialog.open();
     }
 
-    function openDetailsWindow() {
-        const ssaNumber = root.activeBrowse.details.selectedSsaNumber;
-        if (ssaNumber.length === 0)
+    function openDetailsWindowFor(ssaNumber) {
+        if (!ssaNumber || ssaNumber.length === 0)
             return;
         const window = detailsWindowComponent.createObject(root) as SsaDetailsWindow;
         if (window === null)
@@ -1181,6 +1197,10 @@ ApplicationWindow {
         if (root.vm.timeline !== null)
             window.timelineViewModel = root.vm.timeline.createForWindow(window);
         window.visible = true;
+    }
+
+    function openDetailsWindow() {
+        root.openDetailsWindowFor(root.activeBrowse.details.selectedSsaNumber);
     }
 
     function openHelpDialog() {

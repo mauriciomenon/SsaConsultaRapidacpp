@@ -38,6 +38,7 @@
 #include <QFileInfo>
 #include <QLockFile>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTimeZone>
 
@@ -405,6 +406,31 @@ TEST_CASE("external import rejects a symlink source before copying") {
     REQUIRE(workflow.importSummary->ignored == 0);
     REQUIRE(workflow.importSummary->failed == 0);
     REQUIRE(workflow.importSummary->files.front().status == ssa::ports::ImportFileStatus::Rejected);
+}
+
+TEST_CASE("external import reports a source that is gone as an operational failure") {
+    TempDir tempDir;
+
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto missing = root / "removed.xlsx";
+
+    const ssa::infra::importing::ImportFileStager stager(root / "docs_entrada");
+    const auto result = stager.stageExternalFiles({missing});
+
+    // The picked file was deleted before the import: the source failed, not the workbook.
+    REQUIRE(result.rejectionReason == "file_size_unavailable");
+    REQUIRE(result.operationalFailure);
+    REQUIRE(result.files.empty());
+
+    Port port(root / "docs_entrada", root / "data" / "ssas.db", importColumns());
+    const auto workflow = port.importExternalFiles({.files = {missing}});
+
+    REQUIRE(workflow.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(workflow.message.find("file_size_unavailable") != std::string::npos);
+    REQUIRE(workflow.importSummary.has_value());
+    REQUIRE(workflow.importSummary->failed == 1);
+    REQUIRE(workflow.importSummary->rejected == 0);
+    REQUIRE(workflow.importSummary->files.front().status == ssa::ports::ImportFileStatus::Failed);
 }
 
 #ifndef _WIN32
@@ -2016,6 +2042,64 @@ TEST_CASE("ssa import update drops originals of columns outside the catalog and 
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
+TEST_CASE("P116 an update keeps a non-integer value stored by the Python app and reports it") {
+    const auto stored = GENERATE(as<std::string>{}, "2.5", "-");
+    TempDir tempDir;
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
+    REQUIRE(
+        writer.write(fileRows(ssaRow("ADM", "2026-05-01"), "a.xlsx"), 1, 0, false).rowsWritten ==
+        1);
+    // The Python app before da8d1ea5 stored the cell text of an integer column as it came.
+    sqlite3* db = openDatabase(dbPath);
+    REQUIRE(sqlite3_exec(db, ("UPDATE ssa_table SET num_reprobaciones = '" + stored + "'").c_str(),
+                         nullptr, nullptr, nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    static QStringList reported;
+    reported.clear();
+    const auto previous =
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+            if (text.startsWith("Import kept a stored value")) {
+                reported << text;
+            }
+        });
+    const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+
+    // A newer file changes the SSA without the column: the stored value is carried over as it is.
+    const auto incoming =
+        fileRows(ssaRow("ADM", "2026-05-02", {{"prazo_limite", "2026-06-01"}}), "b.xlsx");
+    const auto updated = writer.write(incoming, 1, 0, false);
+    REQUIRE(updated.rowsUpdated == 1);
+    REQUIRE(storedRow(dbPath).starts_with("ADM|Description|2026-06-01|"));
+    REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+    REQUIRE(scalarText(db, "SELECT num_reprobaciones FROM ssa_table") == stored);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(reported == QStringList{QString::fromStdString(
+                            "Import kept a stored value that is not an integer: ssa=202600131 "
+                            "field=num_reprobaciones stored=\"" +
+                            stored + "\"")});
+}
+
+// P116, audit of 2026-12-15: only a value the new sheet does not bring is carried over. A sheet
+// that brings the same invalid text as the stored one is still refused.
+TEST_CASE("P116 a sheet that brings an invalid integer is refused even when it equals the stored "
+          "text") {
+    TempDir tempDir;
+    const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
+    REQUIRE(
+        writer.write(fileRows(ssaRow("ADM", "2026-05-01"), "a.xlsx"), 1, 0, false).rowsWritten ==
+        1);
+    sqlite3* db = openDatabase(dbPath);
+    REQUIRE(sqlite3_exec(db, "UPDATE ssa_table SET num_reprobaciones = '2.5'", nullptr, nullptr,
+                         nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    const auto incoming =
+        fileRows(ssaRow("ADM", "2026-05-02", {{"num_reprobaciones", "2.5"}}), "b.xlsx");
+    REQUIRE_THROWS_AS(writer.write(incoming, 1, 0, false), ssa::ports::OperationError);
+}
+
 TEST_CASE("sqlite import rejects semantic SSA collisions before mutation") {
     TempDir tempDir;
 
@@ -2205,6 +2289,48 @@ TEST_CASE("sqlite import fails closed for embedded-NUL identities and references
     }
 }
 
+// P175 (2026-12-16): the consolidation counters of the summary had no assert before the marking
+// moved out of rescanInternal (consolidateRescan) and importDiscoveredFiles
+// (markConsolidatedOutcomes). Pins today's behavior of both paths, including their one
+// difference: a workbook without rows is "consolidated" after a rescan, not after an import.
+TEST_CASE("the summary counts consolidated, no-survivor and preserved workbooks after a run") {
+    const auto mode = GENERATE(std::string_view{"external"}, std::string_view{"incremental"});
+    INFO(mode);
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const auto sourceDirectory = mode == "external" ? root / "external" : inputDirectory;
+    std::filesystem::create_directories(sourceDirectory);
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    const auto valid = sourceDirectory / "valid.xlsx";
+    const auto empty = sourceDirectory / "empty.xlsx";
+    writeWorkbook(
+        valid, header + row(2, {inlineCell("A2", "202600140"), inlineCell("B2", "ASE"),
+                                inlineCell("C2", "Linha valida"), inlineCell("D2", "2026-07-01")}));
+    writeWorkbook(empty, header);
+    Port port(inputDirectory, dbPath, importColumns());
+
+    const auto result = mode == "external" ? port.importExternalFiles({.files = {valid, empty}})
+                                           : port.rescan({ssa::ports::RescanMode::Incremental});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary);
+    const auto& summary = *result.importSummary;
+    REQUIRE(summary.files.size() == 2);
+    CHECK(summary.consolidated == 1);
+    CHECK(summary.noSurvivor == 1);
+    CHECK(summary.preserved == 0);
+    for (const auto& file : summary.files) {
+        INFO(file.source);
+        const bool hasRows = file.source.ends_with("valid.xlsx");
+        CHECK(file.noSurvivor == !hasRows);
+        CHECK(file.consolidated == (hasRows || mode == "incremental"));
+    }
+}
+
 TEST_CASE("incremental rescan consolidates only committed input workbooks") {
     TempDir tempDir;
 
@@ -2296,6 +2422,52 @@ TEST_CASE("rescan keeps an open reader attached to the published database") {
     REQUIRE_FALSE(std::filesystem::exists(dbPath.string() + "-journal"));
     REQUIRE_FALSE(std::filesystem::exists(dbPath.string() + "-wal"));
     REQUIRE_FALSE(std::filesystem::exists(dbPath.string() + "-shm"));
+}
+
+// P175 (2026-12-16): the sweep of working copies a killed rescan left had no test before its
+// code moved out of rescanInternal. Only copies of this database go; another database's stays.
+TEST_CASE("a rescan removes the working copy a killed rescan of the same database left") {
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const auto databaseDirectory = dbPath.parent_path();
+    const auto ownPrefix = ".ssa-rescan-" + dbPath.filename().string() + "-";
+    const auto abandoned = databaseDirectory / (ownPrefix + "AbCdEf");
+    const auto otherDatabaseCopy = databaseDirectory / ".ssa-rescan-other.db-AbCdEf";
+    std::filesystem::create_directories(abandoned);
+    std::filesystem::create_directories(otherDatabaseCopy);
+    {
+        std::ofstream output(abandoned / dbPath.filename());
+        output << "left by a killed rescan";
+    }
+    // A plain file with the same prefix is no working copy (review of agy, 2026-12-16).
+    const auto plainFile = databaseDirectory / (ownPrefix + "plain.txt");
+    {
+        std::ofstream output(plainFile);
+        output << "not a rescan copy";
+    }
+    writeWorkbook(
+        inputDirectory / "after-a-killed-rescan.xlsx",
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+            row(2,
+                {inlineCell("A2", "202600127"), inlineCell("B2", "ASE"),
+                 inlineCell("C2", "Depois da copia abandonada"), inlineCell("D2", "2026-07-01")}));
+    Port port(inputDirectory, dbPath, importColumns());
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE_FALSE(std::filesystem::exists(abandoned));
+    REQUIRE(std::filesystem::is_directory(otherDatabaseCopy));
+    std::size_t ownCopiesLeft = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(databaseDirectory)) {
+        ownCopiesLeft +=
+            entry.is_directory() && entry.path().filename().string().starts_with(ownPrefix) ? 1 : 0;
+    }
+    REQUIRE(ownCopiesLeft == 0);
+    REQUIRE(std::filesystem::is_regular_file(plainFile));
 }
 
 #ifndef _WIN32
@@ -2396,6 +2568,61 @@ TEST_CASE("spreadsheet import workflow full rescan replaces existing rows") {
     REQUIRE(scalarInt(db, "SELECT id FROM ssa_table") == 1);
     REQUIRE(scalarInt(db, "SELECT seq FROM sqlite_sequence WHERE name='ssa_table'") == 1);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// P175 (2026-12-16): the ssa_* counts of a full rescan in the message had no test before their
+// code moved out of rescanInternal. They match the summary and come before " ignored=".
+TEST_CASE("a full rescan reports the SSA changes in its message before the file classification") {
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    writeWorkbook(inputDirectory / "first.xlsx",
+                  header +
+                      row(2, {inlineCell("A2", "202600030"), inlineCell("B2", "ASE"),
+                              inlineCell("C2", "Ja no banco"), inlineCell("D2", "2026-07-01")}));
+    Port port(inputDirectory, dbPath, importColumns());
+    REQUIRE(port.rescan({ssa::ports::RescanMode::Full}).ok());
+    writeWorkbook(inputDirectory / "second.xlsx",
+                  header + row(2, {inlineCell("A2", "202600031"), inlineCell("B2", "ASE"),
+                                   inlineCell("C2", "Nova"), inlineCell("D2", "2026-07-02")}));
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Full});
+
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary);
+    const auto& summary = *result.importSummary;
+    REQUIRE(summary.inserts == 1);
+    const auto counts = " ssa_inserted=" + std::to_string(summary.inserts) +
+                        " ssa_updated=" + std::to_string(summary.updates) +
+                        " ssa_verified=" + std::to_string(summary.verified) +
+                        " ssa_unchanged=" + std::to_string(summary.unchangedRows);
+    const auto countsAt = result.message.find(counts);
+    REQUIRE(countsAt != std::string::npos);
+    const auto ignoredAt = result.message.rfind(" ignored=");
+    REQUIRE(ignoredAt != std::string::npos);
+    REQUIRE(countsAt < ignoredAt);
+    std::size_t newFileInserts = 0;
+    for (const auto& file : summary.files) {
+        newFileInserts += file.source.ends_with("second.xlsx") ? file.inserts : 0;
+    }
+    REQUIRE(newFileInserts == 1);
+    // Validation review (agy, DeepSeek): the rebuilt table writes every row as new, so only the
+    // exact values show that the classification replaced the totals, per file and in the message.
+    REQUIRE(summary.updates == 0);
+    REQUIRE(summary.verified == 0);
+    REQUIRE(summary.unchangedRows == 1);
+    REQUIRE(countsAt + counts.size() == ignoredAt);
+    REQUIRE(counts == " ssa_inserted=1 ssa_updated=0 ssa_verified=0 ssa_unchanged=1");
+    REQUIRE(summary.files.size() == 2);
+    for (const auto& file : summary.files) {
+        INFO(file.source);
+        const bool isNew = file.source.ends_with("second.xlsx");
+        REQUIRE(file.inserts == (isNew ? 1U : 0U));
+        REQUIRE(file.unchangedRows == (isNew ? 0U : 1U));
+    }
 }
 
 #ifndef _WIN32
@@ -3437,3 +3664,123 @@ TEST_CASE("a repeated Desde and Ate take their source key from the time header b
 
 // Characterizes slice 1 (it passes before slice 2A): both timestamps are kept; only the winner of
 // columnMapFromHeader carries the app key. Separate columns are not defined by any document.
+
+// PR #19 review (cubic): at 4095 bytes the "; " separator passed the limit and the size
+// subtraction wrapped, so the whole next diagnostic was appended.
+TEST_CASE("joined import diagnostics stop at 4096 bytes when the separator reaches the limit") {
+    constexpr std::size_t limit = 4'096;
+    std::string joined(limit - 1, 'a');
+    ssa::infra::importing::appendDiagnostic(joined, "second diagnostic");
+    CHECK(joined.size() == limit);
+    ssa::infra::importing::appendDiagnostic(joined, "third diagnostic");
+    CHECK(joined.size() == limit);
+
+    std::string shortText = "first";
+    ssa::infra::importing::appendDiagnostic(shortText, "second");
+    CHECK(shortText == "first; second");
+}
+
+namespace {
+
+    // A workbook of rowCount SSAs of one date: the rows the write of a run goes through.
+    void writeSsaRowsWorkbook(const std::filesystem::path& path, const int rowCount) {
+        constexpr int kFirstNumber = 202618000;
+        std::string rows =
+            row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                    inlineCell("C1", "Data de emissao")});
+        for (int index = 0; index < rowCount; ++index) {
+            const auto line = std::to_string(index + 2);
+            const auto number = std::to_string(kFirstNumber + index);
+            rows += row(index + 2, {inlineCell(("A" + line).c_str(), number),
+                                    inlineCell(("B" + line).c_str(), "SSA " + number),
+                                    inlineCell(("C" + line).c_str(), "2026-07-01")});
+        }
+        writeWorkbook(path, rows);
+    }
+
+    bool isWriteReport(const ssa::ports::WorkflowProgress& update) {
+        return update.status.starts_with("Gravando SSAs consolidadas: ");
+    }
+
+} // namespace
+
+// P180 (d), owner 2026-12-16: the bar moves while the SSAs of a run are written, from where its
+// files left it (80) to the end of the write (88), one report per step, and never goes back.
+TEST_CASE("P180 the progress bar moves during the write of an import and of a rescan") {
+    constexpr int kWriteStartPercent = 80; // kProgressFilesStart + kProgressFilesSpan
+    constexpr int kWriteEndPercent = 88;   // plus kProgressWritingSpan
+    constexpr int kRows = 6;
+    const bool rescan = GENERATE(false, true);
+    Workspace workspace;
+    const auto workbook = (rescan ? workspace.inputDirectory : workspace.root) /
+                          "Consulta SSA - 01-07-2026_0900AM.xlsx";
+    writeSsaRowsWorkbook(workbook, kRows);
+    std::vector<ssa::ports::WorkflowProgress> updates;
+    const auto record = [&updates](const ssa::ports::WorkflowProgress& update) {
+        updates.push_back(update);
+    };
+    const auto run = [&]() -> ssa::ports::WorkflowResult {
+        if (rescan) {
+            Writer::createEmpty(workspace.dbPath, importColumns());
+            Port port(workspace.inputDirectory, workspace.dbPath, importColumns());
+            return port.rescan({.mode = ssa::ports::RescanMode::Full, .progress = record});
+        }
+        Port port(workspace.inputDirectory, workspace.dbPath, importColumns(), false);
+        return port.importExternalFiles({.files = {workbook}, .progress = record});
+    };
+
+    const auto result = run();
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    const auto analytics = std::ranges::find_if(updates, [](const auto& update) {
+        return update.stage == ssa::ports::WorkflowProgressStage::UpdatingAnalytics;
+    });
+    REQUIRE(analytics != updates.end());
+    REQUIRE(std::none_of(analytics, updates.end(), isWriteReport));
+    std::vector<int> writePercents;
+    std::string lastWriteStatus;
+    for (auto update = updates.begin(); update != analytics; ++update) {
+        if (isWriteReport(*update)) {
+            writePercents.push_back(update->percentage);
+            lastWriteStatus = update->status;
+        }
+    }
+    REQUIRE(writePercents.size() >= 2);
+    CHECK(writePercents.front() > kWriteStartPercent);
+    CHECK(writePercents.back() == kWriteEndPercent);
+    for (std::size_t index = 1; index < writePercents.size(); ++index) {
+        CHECK(writePercents[index - 1] < writePercents[index]);
+    }
+    CHECK(lastWriteStatus ==
+          "Gravando SSAs consolidadas: " + std::to_string(kRows) + " de " + std::to_string(kRows));
+    CHECK(analytics->percentage >= kWriteEndPercent);
+    CHECK(std::ranges::is_sorted(updates, {}, &ssa::ports::WorkflowProgress::percentage));
+}
+
+// P180 (d): a progress callback that throws during the write is caught and logged by the
+// workflow; the write goes on and the import keeps every row.
+TEST_CASE("P180 a progress callback that throws during the write does not stop the import") {
+    constexpr int kRows = 3;
+    Workspace workspace;
+    const auto workbook = workspace.root / "Consulta SSA - 01-07-2026_0900AM.xlsx";
+    writeSsaRowsWorkbook(workbook, kRows);
+    Port port(workspace.inputDirectory, workspace.dbPath, importColumns(), false);
+    int thrown = 0;
+    const auto result = port.importExternalFiles(
+        {.files = {workbook}, .progress = [&thrown](const ssa::ports::WorkflowProgress& update) {
+             if (isWriteReport(update)) {
+                 ++thrown;
+                 throw std::runtime_error("progress sink failed");
+             }
+         }});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    CHECK(thrown >= 2);
+    sqlite3* db = openDatabase(workspace.dbPath);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM ssa_table") == kRows);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}

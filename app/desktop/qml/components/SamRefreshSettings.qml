@@ -14,9 +14,8 @@ ColumnLayout {
     // The least width of the name column: a page with other options above these (the SAM tab of
     // Preferencias) gives the width of its own names, so both columns of boxes line up.
     property real labelWidth: 0
-    // The width of the two Nao/Sim boxes: the SAM tab of Preferencias gives the width of its
-    // "Pagina" box (owner 2026-12-10, P158 e).
-    property real choiceWidth: Theme.settingsNumberWidth
+    // The width of the two Nao/Sim boxes: standardized to Theme.settingsBoxWidth.
+    property real choiceWidth: Theme.settingsBoxWidth
     // The width the name column takes now: where the boxes begin, less the gap before them.
     readonly property real labelColumnWidth: intervalRow.x - settingsGrid.columnSpacing
     readonly property var yesNoLabels: ["Não", "Sim"]

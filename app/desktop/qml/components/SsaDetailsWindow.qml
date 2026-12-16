@@ -195,6 +195,7 @@ ApplicationWindow {
             // SSA information: fields, timeline and transitions as tabs under the diagram.
             Rectangle {
                 id: infoPane
+                objectName: "detailsWindowInfoPane"
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 180
                 color: Theme.panel
@@ -204,7 +205,9 @@ ApplicationWindow {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 6
+                    // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): 8 px between the
+                    // list border and the field names, as in DetailsPanel.qml.
+                    anchors.margins: Theme.gap
                     spacing: 4
 
                     BrowserTabBar {
@@ -213,7 +216,9 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.controlHeight
                         visible: root.timelineViewModel !== null
-                        titles: ["Detalhes", "Linha do tempo", "Transições"]
+                        // Owner rule 19 (one feature, one form): the same field list is "Campos"
+                        // here as in the details panel (questionnaire 2026-12-15, item 1).
+                        titles: ["Campos", "Linha do tempo", "Transições"]
                         tabObjectNames: ["", "detailsWindowTimelineTab", "detailsWindowTransitionsTab"]
                     }
 
@@ -243,7 +248,6 @@ ApplicationWindow {
                                 id: detailsList
                                 readonly property int labelColumnWidth: Theme.detailsLabelColumnWidth(windowLabelMetrics, model ? model.labels : [], width)
                                 anchors.fill: parent
-                                anchors.margins: 4
                                 clip: true
                                 interactive: true
                                 model: root.detailsViewModel ? root.detailsViewModel.fields : null
@@ -316,7 +320,7 @@ ApplicationWindow {
 
                             Label {
                                 anchors.fill: parent
-                                anchors.margins: 10
+                                anchors.margins: Theme.gap
                                 visible: root.detailsViewModel && root.detailsViewModel.fieldCount === 0
                                 text: "Selecione uma linha da tabela para ver os detalhes"
                                 color: Theme.mutedText

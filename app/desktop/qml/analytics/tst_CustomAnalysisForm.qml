@@ -1110,5 +1110,55 @@ Item {
             verify(box(t.form, "analyticsIsoMonthCalendar").y >= box(t.form, "analyticsCustomPeriodArea").y + box(t.form, "analyticsCustomPeriodArea").height);
             verify(box(t.form, "analyticsPeopleBox").y >= box(t.form, "analyticsSectorBox").y + box(t.form, "analyticsSectorBox").height);
         }
+
+        // P156 (2): with the three wrappers without callers removed, the controls still update
+        // grain, person role and first week of the form.
+        function test_controls_update_grain_role_and_first_week() {
+            const t = makeForm();
+            const grain = findChild(t.form, "analyticsGrain");
+            const role = findChild(t.form, "analyticsPersonRole");
+            const firstWeek = findChild(t.form, "analyticsCustomFirstWeek");
+            verify(grain !== null && role !== null && firstWeek !== null);
+
+            grain.currentIndex = 2;
+            grain.activated(2);
+            compare(t.form.grainIndex, 2);
+
+            role.currentIndex = 0;
+            role.activated(0);
+            compare(t.form.personRoleIndex, 0);
+
+            firstWeek.value = 12;
+            firstWeek.valueModified();
+            compare(t.form.firstWeek, 12);
+        }
+
+        // Owner 2026-12-16 (P177 (5)): in the zero-values table, the text column "Serie" aligns
+        // left and the numeric column "Valor" stays right-aligned.
+        function test_zero_values_table_aligns_serie_left_and_valor_right() {
+            const t = makeForm();
+            t.form.listZeroValues = true;
+            t.model.customSeries = {
+                "categories": ["IEE1", "IEE3"],
+                "series": [
+                    {
+                        "name": "Executadas",
+                        "values": [0, 4],
+                        "trendValues": []
+                    }
+                ],
+                "subtitle": "",
+                "qualityText": "",
+                "available": true
+            };
+            const table = findChild(t.form, "analyticsZeroValuesTable");
+            verify(table !== null);
+            tryVerify(() => table.visible && findChild(table, "analyticsChartTableValue-0-0") !== null, 5000);
+            compare(table.leftAlignedColumns, [0]);
+            compare(findChild(table, "analyticsChartTableHeader-0").horizontalAlignment, Text.AlignLeft);
+            compare(findChild(table, "analyticsChartTableValue-0-0").horizontalAlignment, Text.AlignLeft);
+            compare(findChild(table, "analyticsChartTableHeader-1").horizontalAlignment, Text.AlignRight);
+            compare(findChild(table, "analyticsChartTableValue-0-1").horizontalAlignment, Text.AlignRight);
+        }
     }
 }

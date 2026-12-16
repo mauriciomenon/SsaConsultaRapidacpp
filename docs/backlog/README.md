@@ -3,6 +3,12 @@
 This directory stores deferred work only. Functional parity is tracked in
 `docs/contracts/functional-coverage.md`.
 
+Nota 2026-12-15 (reorganizacao dos controles, ordem do dono; vale por cima do texto abaixo, que fica como registro):
+`RECOVERY_BACKLOG.md` na raiz tem so os itens abertos (indice no topo e a tabela "Fila aberta"); os concluidos
+estao em `docs/backlog/concluidos.md`; as listas antigas e as secoes historicas, palavra por palavra, em
+`docs/backlog/historico/backlog-ate-2026-12-15.md`, com o manifesto da mudanca em
+`docs/backlog/historico/manifesto-2026-12-15.md`. `scripts/checks/backlog_check.py` confere tudo (pre-commit e CI).
+
 O backlog operacional canonico e `RECOVERY_BACKLOG.md` na raiz. Use somente a
 tabela "Fila aberta" do bloco "Plano ativo" (atualizada em 2026-11-07); as
 secoes inferiores e o handoff de 07/2026

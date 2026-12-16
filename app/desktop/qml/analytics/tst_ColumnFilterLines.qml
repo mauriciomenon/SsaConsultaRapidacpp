@@ -290,5 +290,48 @@ Item {
             const line = lineAt(2);
             verify(list.contentY <= line.y && line.y + line.height <= list.contentY + list.height);
         }
+
+        // Owner 2026-12-14: a short name sits right-aligned inside the shared label column,
+        // Theme.gap away from its box (Claude choice, not asked to the owner).
+        function test_a_short_name_sits_next_to_its_box() {
+            const label = partOf(0, "columnFilterLineLabel");
+            const box = partOf(0, "columnFilterLineBox");
+            verify(label !== null && box !== null);
+            compare(label.horizontalAlignment, Text.AlignRight);
+            tryVerify(() => label.width > 0 && label.contentWidth > 0 && label.contentWidth < label.width);
+            tryVerify(() => Math.abs(box.x - (label.x + label.width) - Theme.gap) <= 1);
+        }
+
+        // Owner 2026-12-14: keep the two per-column filter columns as far apart as the
+        // two-column choice list (Theme.listColumnGap).
+        function test_the_two_columns_keep_the_list_gap() {
+            const grid = findChild(panel, "columnFilterGrid");
+            verify(grid !== null);
+            compare(grid.columnSpacing, Theme.listColumnGap);
+            tryVerify(() => grid.lineWidth > 0);
+            const frame = panel.width - grid.width;
+            panel.width = Math.max(scene.width, frame + 2 * grid.lineWidth + Theme.listColumnGap + 2);
+            tryCompare(grid, "columns", 2);
+            tryVerify(() => lineAt(1).y === lineAt(0).y && Math.abs(lineAt(1).x - (lineAt(0).x + lineAt(0).width) - Theme.listColumnGap) <= 1);
+        }
+
+        // Owner 2026-12-14: a line hidden in "Campos" does not widen the shared label column.
+        function test_a_hidden_line_does_not_widen_the_names() {
+            const grid = findChild(panel, "columnFilterGrid");
+            verify(grid !== null);
+            tryVerify(() => grid.labelWidth > 0 && lineAt(1).labelImplicitWidth > lineAt(2).labelImplicitWidth);
+            const hiddenWidth = lineAt(1).labelImplicitWidth;
+            const rows = columnStandIn.rows.slice();
+            rows[1] = Object.assign({}, rows[1], {
+                "value": ""
+            });
+            columnStandIn.rows = rows;
+            panel.hiddenColumns = ["responsavel_execucao"];
+            tryVerify(() => !lineAt(1).visible && lineAt(0).visible && lineAt(2).visible);
+            const expected = Math.max(lineAt(0).labelImplicitWidth, lineAt(2).labelImplicitWidth);
+            tryCompare(grid, "labelWidth", expected);
+            verify(grid.labelWidth < hiddenWidth);
+            tryVerify(() => Math.abs(partOf(0, "columnFilterLineLabel").width - expected) <= 1);
+        }
     }
 }

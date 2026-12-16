@@ -392,10 +392,28 @@ Default commit hooks follow these conditions:
 - qmllint runs only when QML is staged, blocks on findings, and requires an
   existing build tree of the host (`scripts/dev-build-dir.sh`; on Windows run the
   hook from Git Bash, which builds through `scripts/lazy_scripts/build-windows.ps1 -Target`). Previous text, kept: "requires an existing `build/dev/build.ninja` configuration."
+- Note 2026-12-14 (P170): in Windows PowerShell the first `bash` on `PATH` is the WSL `bash.exe`, which drops the
+  arguments and the exit code of a `bash -c` script, so the cppcheck, qmllint and TruffleHog hooks passed without
+  checking anything. The cppcheck and qmllint hooks now run script files (`scripts/checks/cppcheck-changed.sh`,
+  `scripts/checks/qmllint-dev-build.sh`), TruffleHog runs without bash, and `scripts/dev-build-dir.sh` fails with a
+  message when it sees the Windows clone from WSL or finds no dev build. Before `pre-commit run` in PowerShell, run
+  `$env:PATH = "C:\Program Files\Git\bin;$env:PATH"`; `git commit` already puts Git's bash first.
 - the local Semgrep QML policy runs only when QML is staged, blocks on findings,
   and requires Semgrep 1.169.0 or newer.
 - gitleaks, detect-secrets, and the changed-file TruffleHog hook block on secret
   findings. TruffleHog may call verifier APIs and treats scan errors as failures.
+- Note 2026-12-15 (P171): the `personal-data` hook (`scripts/checks/personal_data.py --identity`) blocks a staged
+  file with a path that names a user (`C:\Users\<name>`, `/home/<name>`, `/Users/<name>`), an e-mail that is not a
+  GitHub noreply or example address, or a default Windows machine name, and a commit whose author or committer is not
+  a GitHub noreply address. A line with fictional test data carries the text `personal-data: example`. CI runs the
+  same script and a full-history Gitleaks scan in `.github/workflows/secrets.yml`.
+- Note 2026-12-15 (PR #19 review): the `personal-data` hook reads the identity Git is configured with (`git var`),
+  not an author given with `git commit --author`; the CI job checks the authors of the commits themselves. The
+  `personal-data: example` marker counts only in test files (under `tests/`, or named `tst_*`).
+- Note 2026-12-15 (PR #19 review): cppcheck (`scripts/checks/cppcheck-changed.sh`) and jscpd also run as commit hooks
+  since 2026-12-14, when the commit changes C/C++ files (cppcheck: production files outside `tests/`) or C/C++, QML
+  and JS files (jscpd: new copied code against HEAD in `src` and `app`). The manual cppcheck command above still
+  works.
 
 Run each manual hook with its intended scope:
 

@@ -575,6 +575,24 @@ namespace {
             QCOMPARE(numbers, expected);
         }
 
+        // Owner 2026-12-14 ("voltaram os textos curtos ... Sit. Loc. Emis."): the per-column
+        // filter lines carry the whole names of the details panel, not the table headers.
+        void column_filter_lines_carry_the_whole_column_names() {
+            ssa::presentation::filterpanel::FilterPanelState state;
+            const ssa::presentation::ColumnFilterViewModel columns(state);
+            QHash<QString, QString> labels;
+            for (const auto& row : columns.rows()) {
+                const auto map = row.toMap();
+                labels.insert(map.value("key").toString(), map.value("label").toString());
+            }
+            QCOMPARE(labels.value("situacao"), QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o"));
+            QCOMPARE(labels.value("localizacao_codigo"),
+                     QString::fromUtf8("Localiza\xC3\xA7\xC3\xA3o"));
+            QCOMPARE(labels.value("setor_emissor"), QString::fromUtf8("Emiss\xC3\xA3o"));
+            QCOMPARE(labels.value("derivada_de"), QStringLiteral("Derivada da SSA"));
+            QCOMPARE(labels.value("numero_ssa"), QStringLiteral("No SSA"));
+        }
+
         void reprogramming_filter_accepts_zero() {
             ssa::presentation::filterpanel::FilterPanelState state;
 

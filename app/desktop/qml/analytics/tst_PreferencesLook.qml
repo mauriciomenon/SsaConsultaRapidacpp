@@ -252,6 +252,12 @@ Item {
         columnFilterShownKeys: ["numero_ssa"]
     }
 
+    Component {
+        id: samRefreshDialogComponent
+
+        Components.SamRefreshDialog {}
+    }
+
     TestCase {
         name: "PreferencesLook"
         when: windowShown
@@ -288,6 +294,7 @@ Item {
                 const row = {
                     "fieldKey": "field_" + index,
                     "fieldLabel": "Campo " + index,
+                    "fieldWholeLabel": "Nome longo campo " + index,
                     "fieldOrdered": index < 18
                 };
                 fieldOrderStub.append(row);
@@ -295,6 +302,7 @@ Item {
                 columnsStub.append({
                     "columnKey": "column_" + index,
                     "columnLabel": "Coluna " + index,
+                    "columnWholeLabel": "Nome longo coluna " + index,
                     "columnVisible": true,
                     "columnVisibilityChangeEnabled": true,
                     "columnWidth": 100
@@ -897,7 +905,7 @@ Item {
                             "key": "k" + index,
                             "label": label
                         }));
-            const columnLabels = ["ID", "No SSA", "Sit.", "Loc.", "Emis.", "Exec.", "Qtd Der.", "Descricao SSA", "Cadastro", "Der. de", "Sem. Cad.", "Desc. Loc.", "Equip.", "Descricao Execucao", "Solicitante", "Resp. Programacao", "Resp. Execucao", "Servico Origem", "Sistema Origem", "Arquivo Origem", "Data Planilha", "Prior. Emissao", "Prior. Planej.", "Exec. Simples", "Sem. Prog.", "Prazo Limite", "Status Prazo", "Tempo Disponivel", "Data Limite", "Tempo Excedido", "Desde", "Tempo Total", "Desde 1", "TPE Planejado", "TEX Planejado", "TPO Planejado", "Horas Programadas", "TPE Executada", "Sem. Exec.", "Reprogramacoes", "Exec. Parcial", "Anomalia", "Reg. Espera", "Reprobaciones", "Situacao Espera", "Desvios", "Ate", "Justificativa", "TEX Executada", "Parciais", "Situacao Parcial", "Ate 1", "Ate 2", "Desde 2", "TPO Executada", "Atividade Especial", "Equip. Retirado", "SN Retirado", "Destino", "Equip. Instalado", "SN Instalado", "SN Extra", "Origem", "Desativacao Local", "Instalacao Estimada", "Executado", "Concluido", "Inicio Programado", "Data Programacao", "Inicio Reprogramado", "Data Reprogramacao", "Situacao Reprog.", "Total Reprog.", "Situacao Desvio", "SSA Rel. 1", "SSA Rel. 2", "SSA Rel. 3", "Setor Em. Rel. 1", "Setor Em. Rel. 2", "Setor Ex. Rel. 1", "Setor Ex. Rel. 2", "Situacao Rel. 1", "Situacao Rel. 2", "Relacao", "Data Arq. Origem"];
+            const columnLabels = ["ID", "No SSA", "Sit.", "Loc.", "Emis.", "Exec.", "Qtd Der.", "Descrição SSA", "Cadastro", "Der. de", "Sem. Cad.", "Desc. Loc.", "Equip.", "Descrição Execução", "Solicitante", "Resp. Programação", "Resp. Execução", "Serviço Origem", "Sistema Origem", "Arquivo Origem", "Data Planilha", "Prior. Emissão", "Prior. Planej.", "Exec. Simples", "Sem. Prog.", "Prazo Limite", "Status Prazo", "Tempo Disponível", "Data Limite", "Tempo Excedido", "Desde", "Tempo Total", "Desde 1", "TPE Planejado", "TEX Planejado", "TPO Planejado", "Horas Programadas", "TPE Executada", "Sem. Exec.", "Reprogramações", "Exec. Parcial", "Anomalia", "Reg. Espera", "Reprovações", "Situação Espera", "Desvios", "Até", "Justificativa", "TEX Executada", "Parciais", "Situação Parcial", "Até 1", "Até 2", "Desde 2", "TPO Executada", "Atividade Especial", "Equip. Retirado", "SN Retirado", "Destino", "Equip. Instalado", "SN Instalado", "SN Extra", "Origem", "Desativação Local", "Instalação Estimada", "Executado", "Concluído", "Início Programado", "Data Programação", "Início Reprogramado", "Data Reprogramação", "Situação Reprog.", "Total Reprog.", "Situação Desvio", "SSA Rel. 1", "SSA Rel. 2", "SSA Rel. 3", "Setor Em. Rel. 1", "Setor Em. Rel. 2", "Setor Ex. Rel. 1", "Setor Ex. Rel. 2", "Situação Rel. 1", "Situação Rel. 2", "Relação", "Data Arq. Origem"];
             const cardLabels = ["Setor emissor", "Setor executor", "Situação", "Solicitante", "Responsável programação", "Responsável execução", "Localização", "Status prazo", "Anomalia", "Situação espera", "Situação parcial"];
             dialog.columnFilterChoices = choices(columnLabels);
             dialog.advancedCardChoices = choices(cardLabels);
@@ -1024,7 +1032,7 @@ Item {
         // "de onde saiu esse negrito para Habilitar atualizacao SAM? Isso esta errado."
         function test_details_and_sam_choices_are_plain_names_and_boxes_of_one_width() {
             const yesNo = ["Não", "Sim"];
-            const parts = [[1, "detailsOptionsGrid", ["Mostrar detalhes", "Diagrama de relações aberto ao iniciar", "Diagrama de relações abaixo dos campos", "Campos", "Largura dos detalhes"]], [4, "preferencesSamRefreshSettings", ["Habilitar atualização SAM", "Executar automaticamente"]]];
+            const parts = [[1, "detailsOptionsGrid", ["Mostrar detalhes", "Diagrama aberto ao iniciar", "Diagrama abaixo dos campos", "Campos", "Largura dos detalhes"]], [4, "preferencesSamRefreshSettings", ["Habilitar atualização SAM", "Executar automaticamente"]]];
             for (const [page, partName, names] of parts) {
                 showTab(page);
                 const part = named(partName);
@@ -1062,6 +1070,101 @@ Item {
                 compare(box.width, page.width, name);
                 compare(box.mapToItem(null, 0, 0).x, page.mapToItem(null, 0, 0).x, name);
             }
+            showTab(0);
+        }
+
+        // Owner 2026-12-16 15h4x (questionnaire option (b), rule 99 of the UI checklist): the two
+        // diagram labels stay on one line whenever their one-line width fits the room the tab gives
+        // them; only a wider font may wrap them, and the options stay inside the tab (Codex review).
+        function test_details_diagram_labels_stay_on_one_line_when_they_fit() {
+            showTab(1);
+            const part = named("detailsOptionsGrid");
+            tryVerify(() => part.visible && part.width > 0 && !isPolishScheduled(part), 5000);
+            const tab = part.parent.parent;
+            verify(tab.leftLabelRoom > 0, "room " + tab.leftLabelRoom);
+            for (const name of ["Diagrama aberto ao iniciar", "Diagrama abaixo dos campos"]) {
+                const label = descendants(part).find(item => item.visible && item.text === name && item.lineCount !== undefined);
+                verify(label !== undefined, name);
+                if (Math.ceil(label.implicitWidth) <= tab.leftLabelRoom)
+                    compare(label.lineCount, 1, name + ": " + Math.ceil(label.implicitWidth) + " px fit the room of " + tab.leftLabelRoom + " px");
+            }
+            verify(part.implicitWidth <= part.parent.width + 0.5, "options " + part.implicitWidth + " px in " + part.parent.width + " px");
+            showTab(0);
+        }
+
+        // P157 (12): every selection box of the Aparencia tab shares Theme.controlHeight across
+        // all font sizes instead of varying with displayed text or vertical padding.
+        function test_appearance_selection_boxes_share_theme_control_height() {
+            showTab(0);
+            const names = ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize"];
+            const combos = names.map(name => named(name));
+            const savedFontSize = Theme.fontSize;
+            try {
+                for (const size of ["small", "normal", "large", "larger"]) {
+                    Theme.fontSize = size;
+                    tryVerify(() => combos.every(combo => combo.visible && combo.height > 0) && !isPolishScheduled(combos[0].parent), 5000, size);
+                    for (const combo of combos) {
+                        compare(combo.height, Theme.controlHeight, size + " " + combo.objectName);
+                        compare(combo.height, combos[0].height, size + " " + combo.objectName);
+                    }
+                }
+            } finally {
+                Theme.fontSize = savedFontSize;
+            }
+        }
+
+        // P145 (5): below 400 px high, SamRefreshDialog scrolls its settings inside a clipped
+        // Flickable so "Atualizar agora" and "Fechar" stay below it without overlapping.
+        function test_sam_refresh_dialog_scrolls_without_overlapping_footer_below_400px() {
+            const samDialog = createTemporaryObject(samRefreshDialogComponent, scene, {
+                "workflowViewModel": workflowsStub,
+                "minimumHeight": 320,
+                "height": 320
+            });
+            verify(samDialog !== null);
+            samDialog.show();
+            try {
+                tryVerify(() => samDialog.visible, 5000);
+                const scroll = findChild(samDialog, "samRefreshDialogScroll");
+                const nowButton = findChild(samDialog, "samRefreshDialogNowButton");
+                const closeButton = findChild(samDialog, "samRefreshDialogCloseButton");
+                verify(scroll !== null && nowButton !== null && closeButton !== null);
+                tryVerify(() => scroll.height > 0 && nowButton.height > 0 && !isPolishScheduled(scroll.parent), 5000);
+                compare(samDialog.height, 320);
+                verify(scroll.clip);
+                verify(scroll.contentHeight > scroll.height, "expected scroll below 400 px: content " + scroll.contentHeight + ", viewport " + scroll.height);
+                const scrollBottom = scroll.mapToItem(samDialog.contentItem, 0, scroll.height).y;
+                const nowTop = nowButton.mapToItem(samDialog.contentItem, 0, 0).y;
+                const nowBottom = nowButton.mapToItem(samDialog.contentItem, 0, nowButton.height).y;
+                verify(scrollBottom + Theme.gap <= nowTop, "scroll ends at " + scrollBottom + ", button starts at " + nowTop);
+                verify(nowBottom <= samDialog.height - Theme.cardGap, "button ends at " + nowBottom + ", dialog " + samDialog.height);
+                compare(nowButton.width, closeButton.width);
+                compare(nowButton.height, closeButton.height);
+            } finally {
+                samDialog.close();
+            }
+        }
+
+        // Owner 2026-12-16 (P179 (2)): every Preferences tab uses the two standard box widths
+        // from Theme (settingsBoxWidth and settingsWideBoxWidth). In Detalhes, Campos matches
+        // the Sim/Nao boxes and Largura dos detalhes matches Largura detalhes and Proporcao.
+        function test_preferences_boxes_use_standardized_theme_widths() {
+            const groups = [[0, Theme.settingsWideBoxWidth, ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize"]], [1, Theme.settingsBoxWidth, ["detailsVisibleCombo", "detailsRelationsShownCheck", "detailsRelationsBelowCheck", "detailsFieldsCombo", "detailsWidthModeCombo", "detailsWidthInput", "detailsWidthPercentInput"]], [2, Theme.settingsBoxWidth, ["preferencesPageSize"]], [4, Theme.settingsBoxWidth, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamColumnPercent", "samRefreshEnabledCheck", "samAutoRefreshCombo", "samIntervalSpinBox"]], [5, Theme.settingsWideBoxWidth, ["preferencesAnalyticsTab", "preferencesAnalyticsDashboardPeriod", "preferencesAnalyticsCustomPeriod", "preferencesAnalyticsMetric", "preferencesAnalyticsGrain", "preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsPersonRole", "preferencesAnalyticsCategorySort", "preferencesAnalyticsLegend", "preferencesAnalyticsQuickReports", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"]], [6, Theme.settingsBoxWidth, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait"]]];
+            const distinctWidths = [];
+            for (const [page, expectedWidth, names] of groups) {
+                showTab(page);
+                for (const name of names) {
+                    const box = named(name);
+                    tryVerify(() => box.visible && box.width > 0 && !isPolishScheduled(box.parent), 5000, name);
+                    compare(box.width, expectedWidth, name);
+                    if (distinctWidths.indexOf(box.width) < 0)
+                        distinctWidths.push(box.width);
+                }
+            }
+            verify(distinctWidths.length >= 2 && distinctWidths.length <= 4, "expected 2..4 standard box widths, got " + distinctWidths);
+            showTab(1);
+            const grid = named("detailsOptionsGrid");
+            tryVerify(() => grid.visible && grid.implicitWidth <= grid.parent.width, 5000, "details grid " + grid.implicitWidth + " > " + grid.parent.width);
             showTab(0);
         }
     }

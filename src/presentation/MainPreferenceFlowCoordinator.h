@@ -92,7 +92,7 @@ namespace ssa::presentation {
         Q_INVOKABLE void removeSavedFilter(const QString& name);
         Q_INVOKABLE void exportFilterPreset(const QUrl& outputUrl);
         Q_INVOKABLE void importFilterPreset(const QUrl& inputUrl);
-        [[nodiscard]] QString defaultsMessage() const {
+        [[nodiscard]] const QString& defaultsMessage() const {
             return defaultsMessage_;
         }
         // Owner 2026-12-03 (A33): copies the preferences file first; only then every section

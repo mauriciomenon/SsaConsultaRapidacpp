@@ -319,8 +319,9 @@ TestCase {
     function test_export_path_decodes_dialog_urls() {
         const item = createChart(simpleBarComponent);
 
-        compare(item.localExportPath("file:///C:/Users/ana/Meus%20Graficos/ssa.png"), "C:/Users/ana/Meus Graficos/ssa.png");
-        compare(item.localExportPath("file:///home/ana/ssa%20chart.png"), "/home/ana/ssa chart.png");
+        // "ana" below is a fictional user (scripts/checks/personal_data.py skips each line marked personal-data: example)
+        compare(item.localExportPath("file:///C:/Users/ana/Meus%20Graficos/ssa.png"), "C:/Users/ana/Meus Graficos/ssa.png"); // personal-data: example
+        compare(item.localExportPath("file:///home/ana/ssa%20chart.png"), "/home/ana/ssa chart.png"); // personal-data: example
         compare(item.localExportPath(""), "");
         compare(item.localExportPath("https://example.invalid/report.csv"), "");
         compare(item.ensureExportExtension("C:/tmp/chart", "png"), "C:/tmp/chart.png");
@@ -750,5 +751,39 @@ TestCase {
         compare(everyBar[0], 0);
         // Names of two slots: every other bar, from the first one.
         compare(canvas.categoryLabelIndices(canvas.categoryLabelStride(2 * slot - 13)), [0, 2, 4, 6, 8, 10, 12, 14]);
+    }
+
+    Component {
+        id: zeroValuesTableComponent
+
+        AnalyticsChartTable {
+            width: 480
+            categoryHeader: "Categoria"
+            headers: ["Série", "Valor"]
+            leftAlignedColumns: [0]
+            rows: [
+                {
+                    "category": "IEE1",
+                    "values": ["Executadas", "0"]
+                }
+            ]
+        }
+    }
+
+    // Owner 2026-12-16 (P177 (5)): text columns listed in leftAlignedColumns align left while
+    // numeric value columns stay right-aligned.
+    function test_table_aligns_text_columns_left_and_numeric_columns_right() {
+        // Column 1 ("Valor") is not listed in leftAlignedColumns: it keeps the right alignment every
+        // table column had before. The cells themselves are not built here: a TestCase is
+        // invisible, so the table builds no cell under it; tst_CustomAnalysisForm checks the cells
+        // of the real zero-values table.
+        const zeroTable = createTemporaryObject(zeroValuesTableComponent, testCase);
+        verify(zeroTable !== null);
+        compare(zeroTable.columnAlignment(0), Text.AlignLeft);
+        compare(zeroTable.columnAlignment(1), Text.AlignRight);
+        const chartTable = createTemporaryObject(zeroValuesTableComponent, testCase, {
+            "leftAlignedColumns": []
+        });
+        compare(chartTable.columnAlignment(0), Text.AlignRight);
     }
 }

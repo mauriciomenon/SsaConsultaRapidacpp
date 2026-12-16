@@ -26,15 +26,6 @@ namespace ssa::domain {
             return value.size() == prefix.size() || !ascii::isAlnum(value[prefix.size()]);
         }
 
-        std::string uppercaseAsciiCopy(const std::string_view value) {
-            std::string result;
-            result.reserve(value.size());
-            for (const char ch : value) {
-                result.push_back(ascii::toUpper(ch));
-            }
-            return result;
-        }
-
         std::optional<unsigned long long> parseUnsignedInteger(const std::string_view value) {
             if (value.empty()) {
                 return std::nullopt;
@@ -88,8 +79,8 @@ namespace ssa::domain {
         if (leftNumber.has_value() && rightNumber.has_value() && *leftNumber != *rightNumber) {
             return *leftNumber < *rightNumber;
         }
-        const auto leftUpper = uppercaseAsciiCopy(left);
-        const auto rightUpper = uppercaseAsciiCopy(right);
+        const auto leftUpper = ascii::uppercase(std::string{left});
+        const auto rightUpper = ascii::uppercase(std::string{right});
         if (leftUpper != rightUpper) {
             return leftUpper < rightUpper;
         }

@@ -52,7 +52,7 @@ ApplicationWindow {
             text: "SSAs com os mesmos dados do banco; foi registrada apenas a planilha mais recente como origem."
         },
         {
-            term: "Sem alteracao / SSAs sem alteracao",
+            term: "Sem alteração / SSAs sem alteração",
             text: "SSAs com os mesmos dados do banco; nada foi gravado."
         },
         {
@@ -88,11 +88,11 @@ ApplicationWindow {
             text: "Linhas de dados lidas nas planilhas, incluindo as descartadas."
         },
         {
-            term: "Linhas descartadas sem numero valido",
+            term: "Linhas descartadas sem número válido",
             text: "Linhas com número de SSA inválido. Não foram gravadas."
         },
         {
-            term: "SSAs sem descricao / SSAs sem data de cadastro",
+            term: "SSAs sem descrição / SSAs sem data de cadastro",
             text: "SSAs gravadas normalmente, mas com esse campo vazio na planilha."
         },
         {
@@ -141,14 +141,14 @@ ApplicationWindow {
     property int maxLogLines: 4000
     property int logTrimBatch: 500
     // Tempo, size and modification time stay in the exported report only.
-    readonly property var columnTitles: ["Status", "Arquivo", "Novas", "Atualizadas", "Verificadas", "Sem alteracao"]
+    readonly property var columnTitles: ["Status", "Arquivo", "Novas", "Atualizadas", "Verificadas", "Sem alteração"]
     readonly property var columnKeys: ["status", "fileName", "inserted", "updated", "verified", "unchanged"]
     readonly property var columnSizes: columnTitles.map((title, index) => index === 1 ? 0 : Math.ceil(reportMetrics.advanceWidth(title)) + Theme.gap * 3)
     readonly property real fixedColumnsWidth: columnSizes.reduce((total, value) => total + value, 0)
     signal copyTextRequested(string text)
     function reportText() {
         const summary = root.summaryRows.map(row => row.label + ": " + row.value).join("\n");
-        return root.title + "\n\nResumo\n" + summary + "\n\nRelatorio por arquivo\n" + root.workflowViewModel.fileReportText + "\n\nErros e avisos\n" + root.issueRows.join("\n") + "\n\nLog completo\n" + root.fullOutput.join("\n") + "\n" + root.fullErrors.join("\n") + "\n";
+        return root.title + "\n\nResumo\n" + summary + "\n\nRelatório por arquivo\n" + root.workflowViewModel.fileReportText + "\n\nErros e avisos\n" + root.issueRows.join("\n") + "\n\nLog completo\n" + root.fullOutput.join("\n") + "\n" + root.fullErrors.join("\n") + "\n";
     }
     // The filename owns the remaining space; numeric columns share header metrics.
     function columnWidth(index, viewWidth) {
@@ -159,6 +159,11 @@ ApplicationWindow {
         return String(value).replace(/\|/g, " ");
     }
     modality: Qt.NonModal
+    // Not a transient of the main window: a transient stays above its owner, and during an import
+    // the main window could not come in front (owner 2026-12-16: "deveria permitir o uso normal").
+    // It opens centered on centerWindow instead, as AnalyticsWindow does without an owner.
+    transientParent: null
+    property Window centerWindow: null
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
     minimumWidth: Math.min(640, availableGeometry.width)
     minimumHeight: Math.min(480, availableGeometry.height)
@@ -177,7 +182,7 @@ ApplicationWindow {
             return false;
         const targetWidth = Math.min(root.geometryInitialized ? root.width : 1120, available.width);
         const targetHeight = Math.min(root.geometryInitialized ? root.height : 700, available.height);
-        const owner = root.transientParent;
+        const owner = root.centerWindow;
         const centerX = owner ? owner.x + owner.width / 2 : available.x + available.width / 2;
         const centerY = owner ? owner.y + owner.height / 2 : available.y + available.height / 2;
         const targetX = root.geometryInitialized ? root.x : centerX - targetWidth / 2;
@@ -191,6 +196,10 @@ ApplicationWindow {
         return true;
     }
     function open() {
+        // Without a transient parent the window would open on the primary screen; it belongs on
+        // the screen of the window it centers on (reviews of pi and OpenCode, 2026-12-16).
+        if (root.centerWindow !== null && !root.geometryInitialized)
+            root.screen = root.centerWindow.screen;
         if (!resolveWindowGeometry())
             return;
         show();

@@ -2,6 +2,7 @@
 #include "presentation/UiSettingsViewModel.h"
 
 #include "domain/ColumnCatalog.h"
+#include "qt/StringList.h"
 
 #include <algorithm>
 #include <utility>
@@ -17,7 +18,7 @@ namespace ssa::presentation {
                 &UiSettingsViewModel::preferencesSaveRequested);
     }
 
-    QString UiSettingsViewModel::theme() const {
+    const QString& UiSettingsViewModel::theme() const {
         return theme_;
     }
 
@@ -38,17 +39,17 @@ namespace ssa::presentation {
         return systemTheme_;
     }
 
-    void UiSettingsViewModel::setSystemTheme(const QString& theme) {
-        if (systemTheme_ == theme) {
+    void UiSettingsViewModel::setSystemTheme(const QString& value) {
+        if (systemTheme_ == value) {
             return;
         }
-        systemTheme_ = theme;
+        systemTheme_ = value;
         if (theme_ == "system") {
             emit resolvedThemeChanged();
         }
     }
 
-    QString UiSettingsViewModel::density() const {
+    const QString& UiSettingsViewModel::density() const {
         return density_;
     }
 
@@ -178,14 +179,15 @@ namespace ssa::presentation {
 
     QVariantMap UiSettingsViewModel::userThemes() const {
         QVariantMap themes;
-        for (const auto& [name, theme] : userThemes_) {
+        for (const auto& [name, userTheme] : userThemes_) {
             QVariantMap colors;
-            for (const auto& [key, value] : theme.colors) {
+            for (const auto& [key, value] : userTheme.colors) {
                 colors.insert(QString::fromStdString(key), QString::fromStdString(value));
             }
-            themes.insert(QString::fromStdString(name),
-                          QVariantMap{{QStringLiteral("base"), QString::fromStdString(theme.base)},
-                                      {QStringLiteral("colors"), colors}});
+            themes.insert(
+                QString::fromStdString(name),
+                QVariantMap{{QStringLiteral("base"), QString::fromStdString(userTheme.base)},
+                            {QStringLiteral("colors"), colors}});
         }
         return themes;
     }
@@ -208,11 +210,11 @@ namespace ssa::presentation {
                 .arg(ports::kMaxUserThemes);
         }
         // A theme of the user as base: the new one starts from its base and colors.
-        ports::UserThemeSnapshot theme;
+        ports::UserThemeSnapshot saved;
         if (const auto from = userThemes_.find(base.toStdString()); from != userThemes_.end()) {
-            theme = from->second;
+            saved = from->second;
         } else if (ports::isUserThemeBaseValid(base.toStdString())) {
-            theme.base = base.toStdString();
+            saved.base = base.toStdString();
         } else {
             return QStringLiteral("Tema de origem desconhecido: %1.").arg(base);
         }
@@ -223,9 +225,9 @@ namespace ssa::presentation {
                 return QString::fromUtf8("Cor inv\xC3\xA1lida em %1: use #rrggbb.")
                     .arg(color.key());
             }
-            theme.colors[key] = value;
+            saved.colors[key] = value;
         }
-        userThemes_[themeName] = std::move(theme);
+        userThemes_[themeName] = std::move(saved);
         emit userThemesChanged();
         if (applyThemeValue(QString::fromStdString(themeName))) {
             emit themeChanged();
@@ -351,7 +353,7 @@ namespace ssa::presentation {
     // Claude choice 2026-12-08, not asked to the owner: "Restaurar padrao" also shows every
     // hidden field again (questionnaire 2 asks it).
     void UiSettingsViewModel::resetFieldList(DetailsFieldOrderModel& order,
-                                             const HiddenKeyList hidden) {
+                                             const HiddenKeyList& hidden) {
         const bool orderChanged = order.setOrder({});
         const bool hiddenChanged = applyHiddenKeys(hidden, {});
         detailsFieldOrderEdited(orderChanged || hiddenChanged);
@@ -366,7 +368,7 @@ namespace ssa::presentation {
     }
 
     QStringList UiSettingsViewModel::advancedFilterHiddenCards() const {
-        return toStringList(advancedFilterHiddenCards_);
+        return qt::toQStringList(advancedFilterHiddenCards_);
     }
 
     void UiSettingsViewModel::setAdvancedFilterCardShown(const QString& key, const bool shown) {
@@ -378,7 +380,7 @@ namespace ssa::presentation {
     }
 
     QStringList UiSettingsViewModel::columnFilterHiddenColumns() const {
-        return toStringList(columnFilterHiddenColumns_);
+        return qt::toQStringList(columnFilterHiddenColumns_);
     }
 
     void UiSettingsViewModel::setColumnFilterShown(const QString& key, const bool shown) {
@@ -390,11 +392,11 @@ namespace ssa::presentation {
     }
 
     QStringList UiSettingsViewModel::detailsHiddenFields() const {
-        return toStringList(detailsHiddenFields_);
+        return qt::toQStringList(detailsHiddenFields_);
     }
 
     QStringList UiSettingsViewModel::detailsCompactHiddenFields() const {
-        return toStringList(detailsCompactHiddenFields_);
+        return qt::toQStringList(detailsCompactHiddenFields_);
     }
 
     void UiSettingsViewModel::setDetailsFieldShown(const QString& key, const bool shown) {
@@ -412,14 +414,6 @@ namespace ssa::presentation {
 
     void UiSettingsViewModel::showAllDetailsCompactFields() {
         saveHiddenKeys(detailsCompactHiddenList(), {});
-    }
-
-    QStringList UiSettingsViewModel::toStringList(const std::vector<std::string>& keys) {
-        QStringList list;
-        for (const auto& key : keys) {
-            list.push_back(QString::fromStdString(key));
-        }
-        return list;
     }
 
     std::vector<std::string> UiSettingsViewModel::withKeyShown(std::vector<std::string> hidden,
@@ -453,7 +447,7 @@ namespace ssa::presentation {
                 &UiSettingsViewModel::detailsCompactHiddenFieldsChanged};
     }
 
-    bool UiSettingsViewModel::applyHiddenKeys(const HiddenKeyList list,
+    bool UiSettingsViewModel::applyHiddenKeys(const HiddenKeyList& list,
                                               const std::vector<std::string>& keys) {
         auto normalized = list.normalize(keys);
         if (normalized == list.field) {
@@ -464,7 +458,7 @@ namespace ssa::presentation {
         return true;
     }
 
-    void UiSettingsViewModel::saveHiddenKeys(const HiddenKeyList list,
+    void UiSettingsViewModel::saveHiddenKeys(const HiddenKeyList& list,
                                              const std::vector<std::string>& keys) {
         if (!applyHiddenKeys(list, keys)) {
             return;
@@ -482,10 +476,8 @@ namespace ssa::presentation {
         applyHiddenKeys(detailsCompactHiddenList(), snapshot.detailsCompactHiddenFields);
         // Before the theme: the theme may be one of them.
         userThemes_ = snapshot.userThemes;
-        const QString theme = QString::fromStdString(snapshot.theme);
-        const bool themeWasUpdated = applyThemeValue(theme);
-        const QString density = QString::fromStdString(snapshot.density);
-        const bool densityWasUpdated = applyDensityValue(density);
+        const bool themeWasUpdated = applyThemeValue(QString::fromStdString(snapshot.theme));
+        const bool densityWasUpdated = applyDensityValue(QString::fromStdString(snapshot.density));
         const bool fontSizeWasUpdated =
             applyChoiceValue(fontSize_, QString::fromStdString(snapshot.fontSize),
                              ports::isFontSizeValid(snapshot.fontSize));

@@ -1,9 +1,11 @@
-// Port for the indicators per stage of the SSA over the rows of a browse request.
+// Port for the indicators per stage of the SSA over the rows of a browse request, and for the
+// SSAs each stage card counts.
 #pragma once
 
 #include "domain/SsaTypes.h"
 #include "domain/StageIndicators.h"
 
+#include <cstddef>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -20,6 +22,13 @@ namespace ssa::ports {
         [[nodiscard]] virtual std::vector<domain::StageIndicator>
         stageIndicators(const domain::SsaPageRequest& request, const std::string& observedDate,
                         std::stop_token stopToken = {}) const = 0;
+
+        // The SSAs that the card of `stage` counts in stageIndicators for the same `request`,
+        // in the order of the browse without a sort (newest SSA number first), at most
+        // `rowLimit` of them; `total` counts them all.
+        [[nodiscard]] virtual domain::StageSsaList
+        stageSsas(const domain::SsaPageRequest& request, domain::SsaStage stage,
+                  std::size_t rowLimit, std::stop_token stopToken = {}) const = 0;
     };
 
 } // namespace ssa::ports

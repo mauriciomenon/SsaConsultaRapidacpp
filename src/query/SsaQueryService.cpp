@@ -65,7 +65,7 @@ namespace ssa::query {
     SsaQueryService::executadasReport(const domain::SsaPageRequest& request, const bool byDivision,
                                       const std::stop_token stopToken) const {
         if (!reportPort_) {
-            throw ports::OperationError("Relatorio de executadas indisponivel",
+            throw ports::OperationError("Relat\xC3\xB3rio de executadas indispon\xC3\xADvel",
                                         "executadas report port is not configured");
         }
         return reportPort_->executadasReport(request, byDivision, std::move(stopToken));

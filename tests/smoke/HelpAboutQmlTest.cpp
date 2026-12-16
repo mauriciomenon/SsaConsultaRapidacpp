@@ -1,4 +1,6 @@
 // QtTest smoke tests of the main window QML: help, theme, details pane and window, menus, settings.
+#include "BuildInfo.h"
+#include "HelpText.h"
 #include "PresentationSmokeFakes.h"
 
 #include "DesktopSmokeObjectNames.h"
@@ -30,6 +32,7 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 // 2026-12-03 (owner A21): the column selector window stays in the work area of the screen.
 #include <QScopeGuard>
 #include <QScreen>
@@ -47,6 +50,7 @@
 #include <stop_token>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -150,6 +154,37 @@ namespace {
         }
         if (!image.save(outputPath)) {
             return QStringLiteral("failed to save screenshot: outputPath='%1'").arg(outputPath);
+        }
+        return {};
+    }
+
+    // Saves a picture of a shown window in menus/ next to the test, for the owner's eye (P168 5).
+    bool saveMenuPicture(QQuickWindow& window, const QString& name) {
+        QDir folder(QCoreApplication::applicationDirPath());
+        const auto image = window.grabWindow();
+        return folder.mkpath(QStringLiteral("menus")) && !image.isNull() &&
+               image.save(folder.filePath(QStringLiteral("menus/") + name));
+    }
+
+    // Opens a window of the menus through the main window, saves its picture and closes it;
+    // empty when all went well, else what failed.
+    QString openSaveAndClose(QObject& mainWindow, const char* openMethod, const QString& title,
+                             const QString& file) {
+        if (!QMetaObject::invokeMethod(&mainWindow, openMethod)) {
+            return QStringLiteral("cannot call %1").arg(QLatin1StringView{openMethod});
+        }
+        auto* dialog = qobject_cast<QQuickWindow*>(waitForVisibleWindow(title));
+        if (dialog == nullptr || !QTest::qWaitFor([dialog] { return dialog->isExposed(); }, 1000) ||
+            !QQuickTest::qWaitForPolish(dialog)) {
+            return QStringLiteral("window %1 did not show").arg(title);
+        }
+        if (!saveMenuPicture(*dialog, file)) {
+            return QStringLiteral("picture of %1 not saved").arg(title);
+        }
+        const QPointer<QWindow> guard(dialog);
+        dialog->close();
+        if (!QTest::qWaitFor([&guard] { return guard.isNull() || !guard->isVisible(); }, 1000)) {
+            return QStringLiteral("window %1 did not close").arg(title);
         }
         return {};
     }
@@ -295,6 +330,102 @@ namespace {
             QPointer<QWindow> guard(dialog);
             dialog->close();
             QVERIFY(waitForDestruction(guard));
+        }
+
+        // Owner 2026-12-14 15h13 ("prints em testes de QML") and P168 (5): the windows the menus
+        // open, every Preferences tab and every menu of the bar open and are saved in menus/ next
+        // to this test, for the owner's eye (fake data; Analises and the progress dialog have
+        // their own pictures in other tests; the SAM page needs Qt WebEngine).
+        void menu_windows_tabs_and_menus_open_and_are_saved() {
+            // The letter main() sets, as in theme_window_opens_with_every_color_whole, so the
+            // pictures look like the program; restored for the next tests.
+            const auto restoreFont =
+                qScopeGuard([font = QGuiApplication::font()] { QGuiApplication::setFont(font); });
+            QFont applicationFont;
+            applicationFont.setFamilies({QStringLiteral("Segoe UI"), QStringLiteral("DejaVu Sans"),
+                                         QStringLiteral("Arial")});
+            applicationFont.setPointSize(9);
+            QGuiApplication::setFont(applicationFont);
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            // The texts the program gives Ajuda and Sobre
+            // (DesktopApplicationRuntime::loadMainWindow).
+            const MainWindowHarness harness(
+                viewModel, {{QStringLiteral("helpText"), ssa::app::helpText()},
+                            {QStringLiteral("buildCompiler"), ssa::app::buildCompilerDescription()},
+                            {QStringLiteral("buildInformation"), ssa::app::buildInformation()}});
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            const auto& mainWindow = harness.mainWindow;
+            auto* window = harness.show({1580, 940});
+            QVERIFY(window != nullptr);
+
+            QCOMPARE(openSaveAndClose(*mainWindow, "openHelpDialog", QStringLiteral("Ajuda"),
+                                      QStringLiteral("ajuda.png")),
+                     QString{});
+            QCOMPARE(openSaveAndClose(*mainWindow, "openAboutDialog", QStringLiteral("Sobre"),
+                                      QStringLiteral("sobre.png")),
+                     QString{});
+            QCOMPARE(openSaveAndClose(
+                         *mainWindow, "openSamRefreshDialog",
+                         QStringLiteral("Atualiza%1%2o SAM").arg(QChar{0xE7}).arg(QChar{0xE3}),
+                         QStringLiteral("atualizacao-sam.png")),
+                     QString{});
+
+            auto* preferencesDialog =
+                mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
+            QVERIFY(preferencesDialog != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(), 1000);
+            auto* tabs = findVisualChild(*preferencesDialog->contentItem(),
+                                         QStringLiteral("preferencesTabs"));
+            QVERIFY(tabs != nullptr);
+            const int tabCount = tabs->property("count").toInt();
+            QVERIFY(tabCount > 1);
+            for (int index = 0; index < tabCount; ++index) {
+                QVERIFY(tabs->setProperty("currentIndex", index));
+                QTRY_COMPARE_WITH_TIMEOUT(tabs->property("currentIndex").toInt(), index, 1000);
+                QVERIFY(QQuickTest::qWaitForPolish(preferencesDialog));
+                QVERIFY(saveMenuPicture(*preferencesDialog,
+                                        QStringLiteral("preferencias-%1.png").arg(index + 1)));
+            }
+            QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "close"));
+            QTRY_VERIFY_WITH_TIMEOUT(!preferencesDialog->isVisible(), 1000);
+
+            // Every item of the menu bar that holds a menu, left to right (Arquivo ... Ajuda;
+            // "Preferencias" opens the window above and holds no menu).
+            std::vector<QQuickItem*> barItems;
+            for (auto* item : window->findChildren<QQuickItem*>()) {
+                if (item->isVisible() && item->inherits("QQuickMenuBarItem") &&
+                    item->property("menu").value<QObject*>() != nullptr) {
+                    barItems.push_back(item);
+                }
+            }
+            std::ranges::sort(barItems, {}, [window](const QQuickItem* item) {
+                return item->mapToItem(window->contentItem(), QPointF{}).x();
+            });
+            QVERIFY2(barItems.size() >= 8, qPrintable(QString::number(barItems.size())));
+            for (auto* barItem : barItems) {
+                const auto title = barItem->property("text").toString();
+                auto* menu = barItem->property("menu").value<QObject*>();
+                const auto center =
+                    barItem->mapToItem(window->contentItem(),
+                                       QPointF{barItem->width() / 2.0, barItem->height() / 2.0});
+                QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
+                QTRY_VERIFY2_WITH_TIMEOUT(menu->property("opened").toBool(), qPrintable(title),
+                                          1000);
+                QVERIFY(QQuickTest::qWaitForPolish(window));
+                // ASCII file names: "Importacao", not the screen title with its accents.
+                const auto fileName = title.normalized(QString::NormalizationForm_D)
+                                          .toLower()
+                                          .remove(QRegularExpression(QStringLiteral("[^a-z]")));
+                QVERIFY2(saveMenuPicture(*window, QStringLiteral("menu-%1.png").arg(fileName)),
+                         qPrintable(title));
+                QVERIFY(QMetaObject::invokeMethod(menu, "close"));
+                QTRY_VERIFY_WITH_TIMEOUT(!menu->property("visible").toBool(), 1000);
+            }
         }
 
         void closing_column_editors_without_applying_discards_the_draft() {
@@ -812,12 +943,38 @@ namespace {
             QCOMPARE(tabs->property("count").toInt(), 3);
             // Owner 2026-12-03 (AreasLab section 6): browser-style tabs, as the search tabs.
             QCOMPARE(tabs->property("titles").value<QJSValue>().toVariant().toStringList(),
-                     QStringList({QStringLiteral("Detalhes"), QStringLiteral("Linha do tempo"),
+                     QStringList({QStringLiteral("Campos"), QStringLiteral("Linha do tempo"),
                                   QStringLiteral("Transi\u00E7\u00F5es")}));
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTimelineTab")) != nullptr);
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTransitionsTab")) !=
                     nullptr);
             QCOMPARE(tabs->property("currentIndex").toInt(), 0);
+            // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): the field names start
+            // Theme.gap from the border of the information pane, as in the details panel.
+            auto* infoPane =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("detailsWindowInfoPane"));
+            QVERIFY(infoPane != nullptr);
+            const int gap = qmlEngine(infoPane)
+                                ->singletonInstance<QObject*>("SsaConsultaRapida", "Theme")
+                                ->property("gap")
+                                .toInt();
+            const auto fieldLabels = [infoPane] {
+                QList<QQuickItem*> found;
+                QList<QQuickItem*> pending{infoPane};
+                while (!pending.isEmpty()) {
+                    auto* item = pending.takeFirst();
+                    if (item->objectName() == QStringLiteral("detailsWindowFieldLabel") &&
+                        item->isVisible()) {
+                        found.append(item);
+                    }
+                    pending.append(item->childItems());
+                }
+                return found;
+            };
+            QTRY_COMPARE_WITH_TIMEOUT(fieldLabels().size(), 2, 1000);
+            for (const auto* label : fieldLabels()) {
+                QCOMPARE(label->mapToItem(infoPane, QPointF{0, 0}).x(), qreal(gap));
+            }
             // Second review: the tabs belong to the SSA information, under the derivadas
             // diagram (its pane is at least 210 px tall), not above it.
             QVERIFY(tabs->mapToScene(QPointF{0, 0}).y() >= 210);
@@ -1145,7 +1302,7 @@ namespace {
             viewModel.browse()->details()->setRecord(record);
             QTRY_COMPARE_WITH_TIMEOUT(panelFields->rowCount(), 5, 1000);
             QVERIFY(!panelFields->keys().contains(QStringLiteral("situacao")));
-            QVERIFY(!panelFields->allText().contains(QStringLiteral("Situacao")));
+            QVERIFY(!panelFields->allText().contains(QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o")));
 
             // The five labels on screen ("Derivada da SSA" and "Resp. Programacao" wrapped at this
             // width under the 40% cap): the faulty ones, or how many were seen when not five.
@@ -1648,6 +1805,120 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(situacaoLine->isVisible(), 1000);
             QTest::keyClick(window, Qt::Key_Escape);
             QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
+        }
+
+        // Owner 2026-12-14 (P169, "voltaram os textos curtos ... Sit. Loc. Emis.", "mega distancia
+        // entre o texto identificador do campo e o campo"): on the real window the per-column
+        // lines show the whole names, each name ends a theme gap before its box, and the two
+        // columns of lines stand apart; the tabs of the panel keep the tab height (the "aba
+        // gigante" of P169 was measured at that height). Both tabs are saved in p169/ for the eye.
+        void filter_tabs_show_whole_names_next_to_their_boxes() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1366, 768});
+            QVERIFY(window != nullptr);
+            const auto* theme =
+                harness.engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme != nullptr);
+            const auto nameToBoxGap = theme->property("gap").toReal();
+            const auto lineColumnGap = theme->property("listColumnGap").toReal();
+            QVERIFY(nameToBoxGap > 0 && lineColumnGap > nameToBoxGap);
+            auto* panel = window->findChild<QQuickItem*>(QStringLiteral("mainFilterPanel"));
+            auto* lines = window->findChild<QObject*>(QStringLiteral("columnFilterLines"));
+            auto* grid = window->findChild<QQuickItem*>(QStringLiteral("columnFilterGrid"));
+            auto* cardButton =
+                window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
+            QVERIFY(panel != nullptr && lines != nullptr && grid != nullptr &&
+                    cardButton != nullptr);
+            for (const auto* control : cardButton->parentItem()->childItems()) {
+                if (control->inherits("QQuickTabBar")) {
+                    QCOMPARE(control->height(), theme->property("tabHeight").toReal());
+                }
+            }
+            const QDir folder(QCoreApplication::applicationDirPath());
+            QVERIFY(folder.mkpath(QStringLiteral("p169")));
+            const auto save = [window, &folder](const QString& name) {
+                return QQuickTest::qWaitForPolish(window) &&
+                       window->grabWindow().save(folder.filePath(QStringLiteral("p169/") + name));
+            };
+            const auto lineAt = [lines](const int index) {
+                QQuickItem* line = nullptr;
+                QMetaObject::invokeMethod(lines, "itemAt", Q_RETURN_ARG(QQuickItem*, line),
+                                          Q_ARG(int, index));
+                return line;
+            };
+            QVERIFY(save(QStringLiteral("avancados-1366x768.png")));
+            QVERIFY(QMetaObject::invokeMethod(panel, "showColumnFilters"));
+            for (const QSize size : {QSize{1366, 768}, QSize{1920, 1080}}) {
+                window->resize(size);
+                QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF{size}, 1000);
+                QTRY_VERIFY_WITH_TIMEOUT(lineAt(1) != nullptr && lineAt(1)->isVisible() &&
+                                             (lineAt(1)->x() > 0 || lineAt(1)->y() > 0),
+                                         2000);
+                const auto* label =
+                    findVisualChild(*lineAt(0), QStringLiteral("columnFilterLineLabel"));
+                const auto* box =
+                    findVisualChild(*lineAt(0), QStringLiteral("columnFilterLineBox"));
+                QVERIFY(label != nullptr && box != nullptr);
+                QCOMPARE(label->property("text").toString(),
+                         QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o"));
+                qInfo() << "first name width" << label->width() << "text width"
+                        << label->property("contentWidth") << "names"
+                        << grid->property("labelWidth");
+                // The tab was hidden: the names take the widest visible one once it shows.
+                QTRY_VERIFY_WITH_TIMEOUT(label->property("contentWidth").toReal() < label->width(),
+                                         2000);
+                QCOMPARE(label->property("horizontalAlignment").toInt(), int{Qt::AlignRight});
+                const auto nameEnd = label->mapToScene(QPointF{label->width(), 0}).x();
+                QVERIFY(qAbs(box->mapToScene(QPointF{}).x() - nameEnd - nameToBoxGap) <= 1);
+                if (grid->property("columns").toInt() == 2) {
+                    QVERIFY(qAbs(lineAt(1)->x() - (lineAt(0)->x() + lineAt(0)->width()) -
+                                 lineColumnGap) <= 1);
+                }
+                qInfo() << "per-column lines" << size << "columns" << grid->property("columns")
+                        << "name width" << label->width() << "first text"
+                        << label->property("text");
+                QVERIFY(save(
+                    QStringLiteral("por-coluna-%1x%2.png").arg(size.width()).arg(size.height())));
+            }
+            QCOMPARE(grid->property("columns").toInt(), 2);
+
+            // Owner 2026-12-14 (answer "A": the giant one was the list of "Campos", one column up
+            // to the top of the window; questionnaire answers "3 colunas, metade da janela" and
+            // "2 colunas"): three columns for the per-column lines, two for the advanced cards,
+            // never taller than half the window.
+            auto* popup = window->findChild<QObject*>(QStringLiteral("advancedCardSelectorPopup"));
+            QVERIFY(popup != nullptr);
+            window->resize(1366, 768);
+            QTRY_COMPARE_WITH_TIMEOUT(window->contentItem()->size(), QSizeF(1366, 768), 1000);
+            for (const auto& [tab, gridName, columns] :
+                 {std::tuple{"showColumnFilters", "columnFilterChoiceGrid", 3},
+                  std::tuple{"showAdvancedFilters", "advancedCardChoiceGrid", 2}}) {
+                QVERIFY(QMetaObject::invokeMethod(panel, tab));
+                QTRY_VERIFY_WITH_TIMEOUT(cardButton->isVisible() && cardButton->width() > 0, 1000);
+                QTest::mouseClick(
+                    window, Qt::LeftButton, Qt::NoModifier,
+                    cardButton->mapToScene(cardButton->boundingRect().center()).toPoint());
+                QTRY_VERIFY_WITH_TIMEOUT(popup->property("opened").toBool(), 1000);
+                auto* content = popup->property("contentItem").value<QQuickItem*>();
+                QVERIFY(content != nullptr);
+                const auto* choiceGrid = findVisualChild(*content, QString::fromLatin1(gridName));
+                QVERIFY2(choiceGrid != nullptr, gridName);
+                QCOMPARE(choiceGrid->property("columns").toInt(), columns);
+                // Owner answer 2026-12-14 22h: "3 colunas, metade da janela".
+                QVERIFY(popup->property("height").toReal() <= window->height() / 2.0);
+                qInfo() << "Campos" << gridName << "popup" << popup->property("width")
+                        << popup->property("height") << "content height"
+                        << popup->property("implicitHeight");
+                QVERIFY(save(QStringLiteral("campos-%1-1366x768.png").arg(columns)));
+                QTest::keyClick(window, Qt::Key_Escape);
+                QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
+            }
         }
 
         void preferences_tabs_include_the_advanced_filter_cards() {
@@ -2587,8 +2858,8 @@ namespace {
             // A click on the entry shows or hides the details, and the text follows.
             const bool shown = viewModel.ui()->detailsVisible();
             const auto detailsText = [](const bool visible) {
-                return visible ? QStringLiteral("Ocultar Detalhes das SSAs")
-                               : QStringLiteral("Exibir Detalhes das SSAs");
+                return visible ? QStringLiteral("Ocultar detalhes das SSAs")
+                               : QStringLiteral("Exibir detalhes das SSAs");
             };
             QCOMPARE(checkable->property("text").toString(), detailsText(shown));
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
@@ -2828,8 +3099,8 @@ namespace {
             const bool initialDetailsVisible = viewModel.ui()->detailsVisible();
             // Owner 2026-12-03 (A06): no check mark; the label says what a click does.
             QCOMPARE(toggleDetails->property("text").toString(),
-                     initialDetailsVisible ? QStringLiteral("Ocultar Detalhes das SSAs")
-                                           : QStringLiteral("Exibir Detalhes das SSAs"));
+                     initialDetailsVisible ? QStringLiteral("Ocultar detalhes das SSAs")
+                                           : QStringLiteral("Exibir detalhes das SSAs"));
             QVERIFY(!toggleDetails->property("checkable").toBool());
             QVERIFY(QMetaObject::invokeMethod(toggleDetails, "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->detailsVisible(), !initialDetailsVisible,
@@ -2933,6 +3204,31 @@ namespace {
                 captureDialogScreenshot(*mainWindow, QStringLiteral("force-shutdown.png"));
             QVERIFY2(forceShutdownScreenshotError.isEmpty(),
                      qPrintable(forceShutdownScreenshotError));
+            // Owner rule 3 (2026-12-01): the footer buttons keep Theme.spacingLg from the right
+            // and bottom edges of the dialog; before 2026-12-15 they touched them.
+            const auto* footerRow = forceShutdownDialog->findChild<QQuickItem*>(
+                QStringLiteral("forceShutdownFooterRow"));
+            const auto* dialogFrame =
+                forceShutdownDialog->property("background").value<QQuickItem*>();
+            QVERIFY(footerRow != nullptr && dialogFrame != nullptr);
+            const qreal room = qmlEngine(footerRow)
+                                   ->singletonInstance<QObject*>("SsaConsultaRapida", "Theme")
+                                   ->property("spacingLg")
+                                   .toReal();
+            QCOMPARE(footerRow->childItems().size(), 2);
+            for (const auto* button : footerRow->childItems()) {
+                const auto box = button->mapRectToItem(
+                    dialogFrame, QRectF{0, 0, button->width(), button->height()});
+                QVERIFY2(box.right() <= dialogFrame->width() - room + 0.5 &&
+                             box.bottom() <= dialogFrame->height() - room + 0.5,
+                         qPrintable(QStringLiteral("button %1,%2 %3x%4 in %5x%6")
+                                        .arg(box.x())
+                                        .arg(box.y())
+                                        .arg(box.width())
+                                        .arg(box.height())
+                                        .arg(dialogFrame->width())
+                                        .arg(dialogFrame->height())));
+            }
             QVERIFY(QMetaObject::invokeMethod(forceShutdownDialog, "close"));
             importPort->holdRescans(false);
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.actions()->workflows()->running(), 2000);
@@ -3337,7 +3633,7 @@ namespace {
                     openAdvancedMenu != nullptr);
 
             // The label says what a click does (owner 2026-12-03, A06); the filters start shown.
-            QCOMPARE(toggleFilters->property("text").toString(), QStringLiteral("Ocultar Filtros"));
+            QCOMPARE(toggleFilters->property("text").toString(), QStringLiteral("Ocultar filtros"));
             QVERIFY(!toggleFilters->property("checkable").toBool());
             QTRY_VERIFY_WITH_TIMEOUT(filterPanel->isVisible() && filterPanel->width() > 0, 1000);
             const qreal detailsWidthBesideFilters = detailsPane->width();
@@ -3365,7 +3661,7 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(filterPanel->isVisible() && bottomPane->isVisible(), 1000);
             QCOMPARE(filterPanel->property("selectedTabIndex").toInt(), 1);
             QTRY_COMPARE_WITH_TIMEOUT(toggleFilters->property("text").toString(),
-                                      QStringLiteral("Ocultar Filtros"), 1000);
+                                      QStringLiteral("Ocultar filtros"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(filterPanel->width(), bottomPane->width(), 1000);
 
             // "Filtrar coluna" of a table header shows them too, on the column tab.
@@ -3542,25 +3838,25 @@ namespace {
 
             viewModel.ui()->setDetailsVisible(true);
             QTRY_COMPARE_WITH_TIMEOUT(details->property("text").toString(),
-                                      QStringLiteral("Ocultar Detalhes das SSAs"), 1000);
+                                      QStringLiteral("Ocultar detalhes das SSAs"), 1000);
             QVERIFY(QMetaObject::invokeMethod(details, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.ui()->detailsVisible(), 1000);
             QCOMPARE(details->property("text").toString(),
-                     QStringLiteral("Exibir Detalhes das SSAs"));
+                     QStringLiteral("Exibir detalhes das SSAs"));
             QVERIFY(QMetaObject::invokeMethod(details, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->detailsVisible(), 1000);
             QCOMPARE(details->property("text").toString(),
-                     QStringLiteral("Ocultar Detalhes das SSAs"));
+                     QStringLiteral("Ocultar detalhes das SSAs"));
 
             viewModel.ui()->setFiltersVisible(true);
             QTRY_COMPARE_WITH_TIMEOUT(filters->property("text").toString(),
-                                      QStringLiteral("Ocultar Filtros"), 1000);
+                                      QStringLiteral("Ocultar filtros"), 1000);
             QVERIFY(QMetaObject::invokeMethod(filters, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.ui()->filtersVisible(), 1000);
-            QCOMPARE(filters->property("text").toString(), QStringLiteral("Exibir Filtros"));
+            QCOMPARE(filters->property("text").toString(), QStringLiteral("Exibir filtros"));
             QVERIFY(QMetaObject::invokeMethod(filters, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->filtersVisible(), 1000);
-            QCOMPARE(filters->property("text").toString(), QStringLiteral("Ocultar Filtros"));
+            QCOMPARE(filters->property("text").toString(), QStringLiteral("Ocultar filtros"));
         }
 
         // A SAM tab in front takes the place of the filters: the filters entry waits, and a
@@ -3972,6 +4268,38 @@ namespace {
                          qPrintable(names.at(index)));
             }
             QVERIFY(QMetaObject::invokeMethod(splitMenu, "close"));
+        }
+
+        // Owner 2026-12-16 (P177 (3) and (4)): "Compactar banco" in Manutencao and sentence case
+        // in Exibir ("Ocultar/Exibir detalhes das SSAs" and "Ocultar/Exibir filtros").
+        void maintenance_menu_uses_compactar_banco_and_view_menu_uses_sentence_case() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* compact = harness.mainWindow->findChild<QQuickItem*>(
+                QStringLiteral("compactDatabaseMenuItem"));
+            auto* details =
+                harness.mainWindow->findChild<QQuickItem*>(QStringLiteral("toggleDetailsMenuItem"));
+            auto* filters =
+                harness.mainWindow->findChild<QQuickItem*>(QStringLiteral("toggleFiltersMenuItem"));
+            QVERIFY(compact != nullptr && details != nullptr && filters != nullptr);
+            QCOMPARE(compact->property("text").toString(), QStringLiteral("Compactar banco"));
+            viewModel.ui()->setDetailsVisible(true);
+            QTRY_COMPARE_WITH_TIMEOUT(details->property("text").toString(),
+                                      QStringLiteral("Ocultar detalhes das SSAs"), 1000);
+            viewModel.ui()->setDetailsVisible(false);
+            QTRY_COMPARE_WITH_TIMEOUT(details->property("text").toString(),
+                                      QStringLiteral("Exibir detalhes das SSAs"), 1000);
+            viewModel.ui()->setFiltersVisible(true);
+            QTRY_COMPARE_WITH_TIMEOUT(filters->property("text").toString(),
+                                      QStringLiteral("Ocultar filtros"), 1000);
+            viewModel.ui()->setFiltersVisible(false);
+            QTRY_COMPARE_WITH_TIMEOUT(filters->property("text").toString(),
+                                      QStringLiteral("Exibir filtros"), 1000);
         }
     };
 

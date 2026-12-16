@@ -1,10 +1,11 @@
 // Path checks shared by the import: safe file names, lowercase extension and the reason an
-// input directory is rejected.
+// input directory is rejected. Also the diagnostic text the import steps join.
 
 #pragma once
 
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace ssa::infra::importing {
 
@@ -14,5 +15,7 @@ namespace ssa::infra::importing {
     [[nodiscard]] std::string lowercaseExtension(const std::filesystem::path& path);
     [[nodiscard]] std::string inputDirectoryRejectionReason(const std::filesystem::path& directory,
                                                             std::string& diagnostic);
+    // Appends one diagnostic, "; " between entries; the whole text stops at 4096 bytes.
+    void appendDiagnostic(std::string& destination, std::string_view diagnostic);
 
 } // namespace ssa::infra::importing

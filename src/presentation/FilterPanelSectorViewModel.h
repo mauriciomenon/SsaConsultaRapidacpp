@@ -35,10 +35,10 @@ namespace ssa::presentation {
         void setQuickSector(const QString& value);
         [[nodiscard]] bool excludeScaSesSte() const;
         void setExcludeScaSesSte(bool value);
-        [[nodiscard]] QStringList options() const;
-        [[nodiscard]] QStringList selectorValues() const;
+        [[nodiscard]] const QStringList& options() const;
+        [[nodiscard]] const QStringList& selectorValues() const;
         [[nodiscard]] int selectorIndex() const;
-        [[nodiscard]] QString optionsError() const;
+        [[nodiscard]] const QString& optionsError() const;
 
         void setOptions(const std::vector<std::string>& values);
         void setOptionsError(const QString& message);

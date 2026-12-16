@@ -36,7 +36,9 @@ namespace ssa::presentation {
         // (over its snapshot) and its status; null means the service given here and the status
         // the actions report on.
         struct ExportSource final {
-            // Implicit: a factory that returns only a request exports as before.
+            // Implicit: a factory that returns only a request exports as before (tests and callers
+            // return a plain SsaPageRequest).
+            // cppcheck-suppress noExplicitConstructor
             ExportSource(domain::SsaPageRequest request,
                          std::shared_ptr<application::SsaWorkflowService> service = nullptr,
                          StatusViewModel* reportStatus = nullptr)
@@ -53,9 +55,9 @@ namespace ssa::presentation {
                         QObject* parent = nullptr);
         ~ExportViewModel() override;
 
-        [[nodiscard]] QString lastMessage() const;
+        [[nodiscard]] const QString& lastMessage() const;
         [[nodiscard]] bool lastSucceeded() const;
-        [[nodiscard]] QString lastStatus() const;
+        [[nodiscard]] const QString& lastStatus() const;
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canceling() const;
         [[nodiscard]] bool canCancel() const;

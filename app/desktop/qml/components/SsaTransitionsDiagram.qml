@@ -73,6 +73,9 @@ Item {
     component DiagramBody: Rectangle {
         id: body
         property var colors: Theme.palette
+        // P145 (1): build row delegates only while shown on screen; the off-screen export loader
+        // is active only during savePng() and sets renderRows: true so the PNG is never empty.
+        property bool renderRows: body.visible
         height: diagramRows.implicitHeight + 16
         color: body.colors.panel
 
@@ -84,7 +87,8 @@ Item {
             spacing: 8
 
             Repeater {
-                model: root.rows
+                objectName: "transitionRepeater"
+                model: body.renderRows ? root.rows : []
 
                 delegate: RowLayout {
                     id: transitionRow
@@ -209,6 +213,7 @@ Item {
             objectName: "transitionsExportDiagram"
             width: diagram.width
             colors: root.exportColors
+            renderRows: true
         }
         onLoaded: {
             const body = exportLoader.item as Item;

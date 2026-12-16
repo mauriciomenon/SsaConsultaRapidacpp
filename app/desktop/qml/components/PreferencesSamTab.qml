@@ -66,22 +66,11 @@ Rectangle {
                     // What the list shows for each stored value above, in the same order.
                     readonly property var modeLabels: ["Seguir o tema", "Sempre clara", "Sempre escura"]
 
-                    // The width of the longest choice, so the box keeps its size on a new choice
-                    // (as the "Colunas" box of PreferencesDetailsTab.qml).
-                    Layout.preferredWidth: {
-                        void pageModeMetrics.font; // advanceWidth() alone is no binding dependency
-                        const widest = Math.max(...modeLabels.map(text => pageModeMetrics.advanceWidth(text)));
-                        return Math.ceil(widest) + 2 + 2 * (pageModeCombo.leftPadding + pageModeCombo.rightPadding);
-                    }
+                    Layout.preferredWidth: Theme.settingsBoxWidth
                     model: modeLabels
                     currentIndex: modeOptions.indexOf(root.viewModel.ui.samPageMode)
                     onActivated: function (index) {
                         root.viewModel.ui.samPageMode = modeOptions[index];
-                    }
-
-                    FontMetrics {
-                        id: pageModeMetrics
-                        font: pageModeCombo.font
                     }
                 }
 
@@ -153,7 +142,7 @@ Rectangle {
                 objectName: "preferencesSamRefreshSettings"
                 Layout.fillWidth: true
                 labelWidth: Math.max(pageModeName.implicitWidth, zoomName.implicitWidth, columnWidthName.implicitWidth)
-                choiceWidth: pageModeCombo.Layout.preferredWidth
+                choiceWidth: Theme.settingsBoxWidth
                 workflowViewModel: root.workflows
             }
         }
