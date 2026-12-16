@@ -111,6 +111,7 @@ ColumnLayout {
                     required property int index
                     required property string fieldKey
                     required property string fieldLabel
+                    required property string fieldWholeLabel
                     required property bool fieldOrdered
 
                     width: fieldList.width
@@ -160,8 +161,10 @@ ColumnLayout {
                             }
                         }
                         Label {
+                            objectName: "detailsFieldWholeLabel"
                             Layout.fillWidth: true
-                            text: fieldDelegate.fieldKey
+                            // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
+                            text: fieldDelegate.fieldWholeLabel
                             color: Theme.mutedText
                             elide: Text.ElideRight
                         }

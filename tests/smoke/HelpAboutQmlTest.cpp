@@ -2858,8 +2858,8 @@ namespace {
             // A click on the entry shows or hides the details, and the text follows.
             const bool shown = viewModel.ui()->detailsVisible();
             const auto detailsText = [](const bool visible) {
-                return visible ? QStringLiteral("Ocultar Detalhes das SSAs")
-                               : QStringLiteral("Exibir Detalhes das SSAs");
+                return visible ? QStringLiteral("Ocultar detalhes das SSAs")
+                               : QStringLiteral("Exibir detalhes das SSAs");
             };
             QCOMPARE(checkable->property("text").toString(), detailsText(shown));
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
@@ -3099,8 +3099,8 @@ namespace {
             const bool initialDetailsVisible = viewModel.ui()->detailsVisible();
             // Owner 2026-12-03 (A06): no check mark; the label says what a click does.
             QCOMPARE(toggleDetails->property("text").toString(),
-                     initialDetailsVisible ? QStringLiteral("Ocultar Detalhes das SSAs")
-                                           : QStringLiteral("Exibir Detalhes das SSAs"));
+                     initialDetailsVisible ? QStringLiteral("Ocultar detalhes das SSAs")
+                                           : QStringLiteral("Exibir detalhes das SSAs"));
             QVERIFY(!toggleDetails->property("checkable").toBool());
             QVERIFY(QMetaObject::invokeMethod(toggleDetails, "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.ui()->detailsVisible(), !initialDetailsVisible,
@@ -3633,7 +3633,7 @@ namespace {
                     openAdvancedMenu != nullptr);
 
             // The label says what a click does (owner 2026-12-03, A06); the filters start shown.
-            QCOMPARE(toggleFilters->property("text").toString(), QStringLiteral("Ocultar Filtros"));
+            QCOMPARE(toggleFilters->property("text").toString(), QStringLiteral("Ocultar filtros"));
             QVERIFY(!toggleFilters->property("checkable").toBool());
             QTRY_VERIFY_WITH_TIMEOUT(filterPanel->isVisible() && filterPanel->width() > 0, 1000);
             const qreal detailsWidthBesideFilters = detailsPane->width();
@@ -3661,7 +3661,7 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(filterPanel->isVisible() && bottomPane->isVisible(), 1000);
             QCOMPARE(filterPanel->property("selectedTabIndex").toInt(), 1);
             QTRY_COMPARE_WITH_TIMEOUT(toggleFilters->property("text").toString(),
-                                      QStringLiteral("Ocultar Filtros"), 1000);
+                                      QStringLiteral("Ocultar filtros"), 1000);
             QTRY_COMPARE_WITH_TIMEOUT(filterPanel->width(), bottomPane->width(), 1000);
 
             // "Filtrar coluna" of a table header shows them too, on the column tab.
@@ -3838,25 +3838,25 @@ namespace {
 
             viewModel.ui()->setDetailsVisible(true);
             QTRY_COMPARE_WITH_TIMEOUT(details->property("text").toString(),
-                                      QStringLiteral("Ocultar Detalhes das SSAs"), 1000);
+                                      QStringLiteral("Ocultar detalhes das SSAs"), 1000);
             QVERIFY(QMetaObject::invokeMethod(details, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.ui()->detailsVisible(), 1000);
             QCOMPARE(details->property("text").toString(),
-                     QStringLiteral("Exibir Detalhes das SSAs"));
+                     QStringLiteral("Exibir detalhes das SSAs"));
             QVERIFY(QMetaObject::invokeMethod(details, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->detailsVisible(), 1000);
             QCOMPARE(details->property("text").toString(),
-                     QStringLiteral("Ocultar Detalhes das SSAs"));
+                     QStringLiteral("Ocultar detalhes das SSAs"));
 
             viewModel.ui()->setFiltersVisible(true);
             QTRY_COMPARE_WITH_TIMEOUT(filters->property("text").toString(),
-                                      QStringLiteral("Ocultar Filtros"), 1000);
+                                      QStringLiteral("Ocultar filtros"), 1000);
             QVERIFY(QMetaObject::invokeMethod(filters, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.ui()->filtersVisible(), 1000);
-            QCOMPARE(filters->property("text").toString(), QStringLiteral("Exibir Filtros"));
+            QCOMPARE(filters->property("text").toString(), QStringLiteral("Exibir filtros"));
             QVERIFY(QMetaObject::invokeMethod(filters, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.ui()->filtersVisible(), 1000);
-            QCOMPARE(filters->property("text").toString(), QStringLiteral("Ocultar Filtros"));
+            QCOMPARE(filters->property("text").toString(), QStringLiteral("Ocultar filtros"));
         }
 
         // A SAM tab in front takes the place of the filters: the filters entry waits, and a
@@ -4268,6 +4268,38 @@ namespace {
                          qPrintable(names.at(index)));
             }
             QVERIFY(QMetaObject::invokeMethod(splitMenu, "close"));
+        }
+
+        // Owner 2026-12-16 (P177 (3) and (4)): "Compactar banco" in Manutencao and sentence case
+        // in Exibir ("Ocultar/Exibir detalhes das SSAs" and "Ocultar/Exibir filtros").
+        void maintenance_menu_uses_compactar_banco_and_view_menu_uses_sentence_case() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            ssa::presentation::MainViewModel viewModel(service, commands, preferences);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* compact = harness.mainWindow->findChild<QQuickItem*>(
+                QStringLiteral("compactDatabaseMenuItem"));
+            auto* details =
+                harness.mainWindow->findChild<QQuickItem*>(QStringLiteral("toggleDetailsMenuItem"));
+            auto* filters =
+                harness.mainWindow->findChild<QQuickItem*>(QStringLiteral("toggleFiltersMenuItem"));
+            QVERIFY(compact != nullptr && details != nullptr && filters != nullptr);
+            QCOMPARE(compact->property("text").toString(), QStringLiteral("Compactar banco"));
+            viewModel.ui()->setDetailsVisible(true);
+            QTRY_COMPARE_WITH_TIMEOUT(details->property("text").toString(),
+                                      QStringLiteral("Ocultar detalhes das SSAs"), 1000);
+            viewModel.ui()->setDetailsVisible(false);
+            QTRY_COMPARE_WITH_TIMEOUT(details->property("text").toString(),
+                                      QStringLiteral("Exibir detalhes das SSAs"), 1000);
+            viewModel.ui()->setFiltersVisible(true);
+            QTRY_COMPARE_WITH_TIMEOUT(filters->property("text").toString(),
+                                      QStringLiteral("Ocultar filtros"), 1000);
+            viewModel.ui()->setFiltersVisible(false);
+            QTRY_COMPARE_WITH_TIMEOUT(filters->property("text").toString(),
+                                      QStringLiteral("Exibir filtros"), 1000);
         }
     };
 

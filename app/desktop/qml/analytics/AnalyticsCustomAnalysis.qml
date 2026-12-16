@@ -2679,7 +2679,9 @@ Item {
                         visible: customChart.zeroRows.length > 0
                         categoryHeader: qsTr("Categoria")
                         // Owner 2026-12-09: Portuguese accent on displayed screen text.
+                        // Owner 2026-12-16 (P177 (5)): text column "Serie" aligns left, numeric "Valor" stays right.
                         headers: [qsTr("Série"), qsTr("Valor")]
+                        leftAlignedColumns: [0]
                         rows: customChart.zeroRows
                     }
                 }

@@ -294,6 +294,7 @@ Item {
                 const row = {
                     "fieldKey": "field_" + index,
                     "fieldLabel": "Campo " + index,
+                    "fieldWholeLabel": "Nome longo campo " + index,
                     "fieldOrdered": index < 18
                 };
                 fieldOrderStub.append(row);
@@ -301,6 +302,7 @@ Item {
                 columnsStub.append({
                     "columnKey": "column_" + index,
                     "columnLabel": "Coluna " + index,
+                    "columnWholeLabel": "Nome longo coluna " + index,
                     "columnVisible": true,
                     "columnVisibilityChangeEnabled": true,
                     "columnWidth": 100
@@ -1122,6 +1124,29 @@ Item {
             } finally {
                 samDialog.close();
             }
+        }
+
+        // Owner 2026-12-16 (P179 (2)): every Preferences tab uses the two standard box widths
+        // from Theme (settingsBoxWidth and settingsWideBoxWidth). In Detalhes, Campos matches
+        // the Sim/Nao boxes and Largura dos detalhes matches Largura detalhes and Proporcao.
+        function test_preferences_boxes_use_standardized_theme_widths() {
+            const groups = [[0, Theme.settingsWideBoxWidth, ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize"]], [1, Theme.settingsBoxWidth, ["detailsVisibleCombo", "detailsRelationsShownCheck", "detailsRelationsBelowCheck", "detailsFieldsCombo", "detailsWidthModeCombo", "detailsWidthInput", "detailsWidthPercentInput"]], [2, Theme.settingsBoxWidth, ["preferencesPageSize"]], [4, Theme.settingsBoxWidth, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamColumnPercent", "samRefreshEnabledCheck", "samAutoRefreshCombo", "samIntervalSpinBox"]], [5, Theme.settingsWideBoxWidth, ["preferencesAnalyticsTab", "preferencesAnalyticsDashboardPeriod", "preferencesAnalyticsCustomPeriod", "preferencesAnalyticsMetric", "preferencesAnalyticsGrain", "preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsPersonRole", "preferencesAnalyticsCategorySort", "preferencesAnalyticsLegend", "preferencesAnalyticsQuickReports", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"]], [6, Theme.settingsBoxWidth, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait"]]];
+            const distinctWidths = [];
+            for (const [page, expectedWidth, names] of groups) {
+                showTab(page);
+                for (const name of names) {
+                    const box = named(name);
+                    tryVerify(() => box.visible && box.width > 0 && !isPolishScheduled(box.parent), 5000, name);
+                    compare(box.width, expectedWidth, name);
+                    if (distinctWidths.indexOf(box.width) < 0)
+                        distinctWidths.push(box.width);
+                }
+            }
+            verify(distinctWidths.length >= 2 && distinctWidths.length <= 4, "expected 2..4 standard box widths, got " + distinctWidths);
+            showTab(1);
+            const grid = named("detailsOptionsGrid");
+            tryVerify(() => grid.visible && grid.implicitWidth <= grid.parent.width, 5000, "details grid " + grid.implicitWidth + " > " + grid.parent.width);
+            showTab(0);
         }
     }
 }

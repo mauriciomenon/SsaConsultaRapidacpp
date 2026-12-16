@@ -76,6 +76,7 @@ Item {
                         required property int index
                         required property string columnKey
                         required property string columnLabel
+                        required property string columnWholeLabel
                         required property bool columnVisible
                         required property bool columnVisibilityChangeEnabled
                         required property int columnWidth
@@ -164,14 +165,17 @@ Item {
                                 }
                             }
                             Label {
+                                objectName: "columnDisplayLabel"
                                 Layout.preferredWidth: 210
                                 text: columnDelegate.columnLabel
                                 color: Theme.text
                                 elide: Text.ElideRight
                             }
                             Label {
+                                objectName: "columnWholeLabel"
                                 Layout.fillWidth: true
-                                text: columnDelegate.columnKey
+                                // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
+                                text: columnDelegate.columnWholeLabel
                                 color: Theme.mutedText
                                 elide: Text.ElideRight
                             }

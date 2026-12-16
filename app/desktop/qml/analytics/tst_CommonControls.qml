@@ -119,6 +119,7 @@ Item {
         ListElement {
             columnKey: "numero_ssa"
             columnLabel: "No SSA"
+            columnWholeLabel: "No SSA"
             columnVisible: true
             columnVisibilityChangeEnabled: false
             columnWidth: 110
@@ -126,6 +127,7 @@ Item {
         ListElement {
             columnKey: "situacao"
             columnLabel: "Sit."
+            columnWholeLabel: "Situação"
             columnVisible: true
             columnVisibilityChangeEnabled: true
             columnWidth: 60
@@ -133,6 +135,7 @@ Item {
         ListElement {
             columnKey: "equipamento"
             columnLabel: "Equipamento"
+            columnWholeLabel: "Equipamento"
             columnVisible: false
             columnVisibilityChangeEnabled: true
             columnWidth: 160
@@ -140,6 +143,7 @@ Item {
         ListElement {
             columnKey: "localizacao_codigo"
             columnLabel: "Loc."
+            columnWholeLabel: "Localização"
             columnVisible: true
             columnVisibilityChangeEnabled: true
             columnWidth: 100

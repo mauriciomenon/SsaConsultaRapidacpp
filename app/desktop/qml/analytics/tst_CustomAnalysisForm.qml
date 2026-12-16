@@ -1132,5 +1132,33 @@ Item {
             firstWeek.valueModified();
             compare(t.form.firstWeek, 12);
         }
+
+        // Owner 2026-12-16 (P177 (5)): in the zero-values table, the text column "Serie" aligns
+        // left and the numeric column "Valor" stays right-aligned.
+        function test_zero_values_table_aligns_serie_left_and_valor_right() {
+            const t = makeForm();
+            t.form.listZeroValues = true;
+            t.model.customSeries = {
+                "categories": ["IEE1", "IEE3"],
+                "series": [
+                    {
+                        "name": "Executadas",
+                        "values": [0, 4],
+                        "trendValues": []
+                    }
+                ],
+                "subtitle": "",
+                "qualityText": "",
+                "available": true
+            };
+            const table = findChild(t.form, "analyticsZeroValuesTable");
+            verify(table !== null);
+            tryVerify(() => table.visible && findChild(table, "analyticsChartTableValue-0-0") !== null, 5000);
+            compare(table.leftAlignedColumns, [0]);
+            compare(findChild(table, "analyticsChartTableHeader-0").horizontalAlignment, Text.AlignLeft);
+            compare(findChild(table, "analyticsChartTableValue-0-0").horizontalAlignment, Text.AlignLeft);
+            compare(findChild(table, "analyticsChartTableHeader-1").horizontalAlignment, Text.AlignRight);
+            compare(findChild(table, "analyticsChartTableValue-0-1").horizontalAlignment, Text.AlignRight);
+        }
     }
 }

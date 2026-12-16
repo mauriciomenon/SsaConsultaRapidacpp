@@ -16,9 +16,42 @@ GridLayout {
     // StageIndicatorsViewModel.indicators: family, value, caption, late, lateCount, state and
     // trend per card.
     required property var indicators
+    // Optional StageIndicatorsViewModel for card clicks (P157 (2)); null keeps cards read-only.
+    property var viewModel: null
     // All cards in one row unless a place asks for fewer per row.
     property int maxColumns: indicators.length
     readonly property int cardCount: indicators.length
+    property Item activeCardItem: null
+    property string activeCardTitle: ""
+    property bool showSlowLoading: false
+
+    signal openSsaDetailsRequested(string ssaNumber)
+
+    function openCardPopup(cardItem, cardIndex, family) {
+        if (root.viewModel === null)
+            return;
+        root.activeCardItem = cardItem;
+        root.activeCardTitle = String(family ?? "");
+        root.showSlowLoading = false;
+        root.viewModel.loadSsaList(cardIndex);
+        if (root.viewModel.ssaListLoading)
+            slowLoadingTimer.restart();
+        else
+            slowLoadingTimer.stop();
+        stageSsaPopup.updatePopupGeometry();
+        if (!stageSsaPopup.visible)
+            stageSsaPopup.open();
+    }
+
+    // Search results changed or the strip hid: the card list belongs to the search on screen.
+    onIndicatorsChanged: {
+        if (stageSsaPopup.visible)
+            stageSsaPopup.close();
+    }
+    onVisibleChanged: {
+        if (!visible && stageSsaPopup.visible)
+            stageSsaPopup.close();
+    }
 
     // A layout fills the height by default: under the filters in Main.qml the strip took the
     // whole band and left no room for them (capture of split "a", 2026-12-04).
@@ -33,6 +66,7 @@ GridLayout {
 
         Rectangle {
             id: card
+            required property int index
             required property var modelData
             readonly property bool known: modelData.value !== "sem dado"
             readonly property real trendMax: Math.max(0, ...modelData.trend)
@@ -47,7 +81,7 @@ GridLayout {
             Layout.fillHeight: true
             Layout.preferredHeight: cardColumn.implicitHeight + 2 * Theme.gap
             color: Theme.panelRaised
-            border.color: Theme.border
+            border.color: cardMouse.containsMouse && root.viewModel !== null ? Theme.accent : Theme.border
             radius: Theme.radius
 
             // The state stripe along the left border, inside it.
@@ -137,6 +171,393 @@ GridLayout {
                     color: card.counted && card.modelData.lateCount > 0 ? Theme.dangerStrong : Theme.mutedText
                     font.pixelSize: Theme.fontSizeMicro
                     elide: Text.ElideRight
+                }
+            }
+
+            MouseArea {
+                id: cardMouse
+                anchors.fill: parent
+                enabled: root.viewModel !== null
+                hoverEnabled: true
+                cursorShape: root.viewModel !== null ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.openCardPopup(card, card.index, card.modelData.family)
+            }
+        }
+    }
+
+    Timer {
+        id: slowLoadingTimer
+        interval: Theme.slowLoadingDelayMs
+        repeat: false
+        onTriggered: {
+            if (stageSsaPopup.visible && root.viewModel !== null && root.viewModel.ssaListLoading) {
+                root.showSlowLoading = true;
+                stageSsaPopup.updatePopupGeometry();
+            }
+        }
+    }
+
+    Connections {
+        target: root.viewModel
+        function onChanged() {
+            if (stageSsaPopup.visible)
+                stageSsaPopup.close();
+        }
+        function onSsaListChanged() {
+            if (root.viewModel.ssaListLoading) {
+                if (stageSsaPopup.visible && !root.showSlowLoading && !slowLoadingTimer.running)
+                    slowLoadingTimer.restart();
+            } else {
+                slowLoadingTimer.stop();
+                root.showSlowLoading = false;
+            }
+            if (stageSsaPopup.visible)
+                stageSsaPopup.updatePopupGeometry();
+        }
+    }
+
+    // Owner 2026-12-16 (P157 (2)): clicking a stage card opens a popup above the card with the
+    // SSAs counted in that stage; clicking an SSA number emits openSsaDetailsRequested.
+    Popup {
+        id: stageSsaPopup
+        objectName: "stageSsaListPopup"
+        parent: Overlay.overlay
+        modal: false
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        padding: Theme.cardPadding
+
+        function resolvePopupGeometry() {
+            const overlayRoot = Overlay.overlay;
+            const host = overlayRoot !== null ? overlayRoot : root;
+            const anchor = root.activeCardItem;
+            if (anchor === null) {
+                return ({
+                        x: Theme.popupMargin,
+                        y: Theme.popupMargin,
+                        w: Theme.stageSsaListPopupMaxWidth,
+                        h: Theme.popupPreferredHeight
+                    });
+            }
+            const win = root.Window.window;
+            const boundsWidth = win !== null && win.width > 0 ? win.width : host.width;
+            const boundsHeight = win !== null && win.height > 0 ? win.height : host.height;
+            const origin = anchor.mapToItem(host, 0, 0);
+            const availableWidth = Math.max(Theme.stageSsaListPopupMinWidth, boundsWidth - 2 * Theme.popupMargin);
+            const popupWidth = Math.min(Theme.stageSsaListPopupMaxWidth, availableWidth);
+            const x = Theme.clampedPopupX(boundsWidth, origin.x + popupWidth, popupWidth);
+            const loading = root.viewModel !== null && root.viewModel.ssaListLoading;
+            const hasError = root.viewModel !== null && root.viewModel.ssaListError.length > 0;
+            const rowCount = root.viewModel !== null && !loading && !hasError ? root.viewModel.ssaList.length : 0;
+            const isTruncated = root.viewModel !== null && !loading && !hasError && root.viewModel.ssaListTruncated;
+            const listHeight = rowCount > 0 ? Math.min(Theme.popupMaxHeight, rowCount * Theme.listRowHeight + 2) : (hasError ? Math.max(Theme.controlHeight, errorLabel.implicitHeight) : Theme.controlHeight);
+            const headerHeight = Math.max(Theme.iconBoxSmall, popupHeader.implicitHeight);
+            const tableHeaderHeight = rowCount > 0 ? Theme.controlHeight + popupColumn.spacing : 0;
+            const truncatedHeight = isTruncated ? Math.max(Theme.fontSizeCaption, truncatedLabel.implicitHeight) + popupColumn.spacing : 0;
+            const preferredHeight = stageSsaPopup.topPadding + stageSsaPopup.bottomPadding + headerHeight + popupColumn.spacing + tableHeaderHeight + listHeight + truncatedHeight;
+            const availableAbove = origin.y - Theme.shortcutGap - Theme.popupMargin;
+            const maxHeight = Math.max(Theme.controlHeight * 3, boundsHeight - 2 * Theme.popupMargin);
+            if (availableAbove >= Theme.controlHeight * 3) {
+                const h = Math.min(preferredHeight, availableAbove, maxHeight);
+                const y = Math.max(Theme.popupMargin, origin.y - Theme.shortcutGap - h);
+                return ({
+                        x: x,
+                        y: y,
+                        w: popupWidth,
+                        h: h
+                    });
+            }
+            const h = Theme.clampedPopupHeight(boundsHeight, preferredHeight, 0);
+            const y = Theme.clampedPopupY(boundsHeight, origin.y, anchor.height, h);
+            return ({
+                    x: x,
+                    y: y,
+                    w: popupWidth,
+                    h: h
+                });
+        }
+
+        function updatePopupGeometry() {
+            const g = stageSsaPopup.resolvePopupGeometry();
+            stageSsaPopup.x = g.x;
+            stageSsaPopup.y = g.y;
+            stageSsaPopup.width = g.w;
+            stageSsaPopup.height = g.h;
+        }
+
+        onAboutToShow: stageSsaPopup.updatePopupGeometry()
+        onOpened: stageSsaPopup.updatePopupGeometry()
+        onClosed: {
+            slowLoadingTimer.stop();
+            root.showSlowLoading = false;
+        }
+
+        Connections {
+            target: root.Window.window
+            function onWidthChanged() {
+                if (stageSsaPopup.visible)
+                    stageSsaPopup.updatePopupGeometry();
+            }
+            function onHeightChanged() {
+                if (stageSsaPopup.visible)
+                    stageSsaPopup.updatePopupGeometry();
+            }
+        }
+
+        background: Rectangle {
+            color: Theme.panelRaised
+            border.color: Theme.border
+            border.width: 1
+            radius: Theme.radius
+        }
+
+        contentItem: ColumnLayout {
+            id: popupColumn
+            spacing: Theme.gap
+
+            RowLayout {
+                id: popupHeader
+                Layout.fillWidth: true
+                spacing: Theme.gap
+
+                Label {
+                    objectName: "stageSsaListTitle"
+                    text: root.activeCardTitle
+                    color: Theme.text
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeLabel
+                    font.bold: true
+                }
+                Label {
+                    objectName: "stageSsaListCount"
+                    visible: root.viewModel !== null && !root.viewModel.ssaListLoading && root.viewModel.ssaListError.length === 0
+                    text: root.viewModel !== null ? "(" + root.viewModel.ssaListTotal + ")" : ""
+                    color: Theme.mutedText
+                    font.family: Theme.fontFamily
+                    font.pixelSize: Theme.fontSizeBody
+                }
+                Item {
+                    Layout.fillWidth: true
+                }
+                IconButton {
+                    objectName: "stageSsaListClose"
+                    symbol: "close"
+                    hint: "Fechar"
+                    small: true
+                    onClicked: stageSsaPopup.close()
+                }
+            }
+
+            Label {
+                id: truncatedLabel
+                objectName: "stageSsaListTruncated"
+                Layout.fillWidth: true
+                visible: root.viewModel !== null && !root.viewModel.ssaListLoading && root.viewModel.ssaListError.length === 0 && root.viewModel.ssaListTruncated
+                text: root.viewModel !== null ? "Mostrando " + root.viewModel.ssaList.length + " de " + root.viewModel.ssaListTotal : ""
+                color: Theme.mutedText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeCaption
+                elide: Text.ElideRight
+            }
+
+            Label {
+                id: errorLabel
+                objectName: "stageSsaListError"
+                Layout.fillWidth: true
+                visible: root.viewModel !== null && root.viewModel.ssaListError.length > 0
+                text: root.viewModel !== null ? root.viewModel.ssaListError : ""
+                color: Theme.danger
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeBody
+                wrapMode: Text.Wrap
+            }
+
+            Label {
+                objectName: "stageSsaListLoading"
+                Layout.fillWidth: true
+                visible: root.showSlowLoading && root.viewModel !== null && root.viewModel.ssaListLoading
+                text: "Consultando..."
+                color: Theme.mutedText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeBody
+            }
+
+            Label {
+                objectName: "stageSsaListEmpty"
+                Layout.fillWidth: true
+                visible: root.viewModel !== null && !root.viewModel.ssaListLoading && root.viewModel.ssaListError.length === 0 && root.viewModel.ssaList.length === 0
+                text: "Nenhuma SSA nesta etapa."
+                color: Theme.mutedText
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeBody
+            }
+
+            Rectangle {
+                id: tableHeaderRow
+                Layout.fillWidth: true
+                Layout.preferredHeight: Theme.controlHeight
+                visible: ssaListFrame.visible
+                color: Theme.tableHeader
+                border.color: Theme.borderSoft
+                radius: Theme.radius
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Theme.gap
+                    anchors.rightMargin: Theme.gap
+                    spacing: Theme.gap
+
+                    Label {
+                        Layout.preferredWidth: Theme.stageSsaListNumberWidth
+                        Layout.minimumWidth: Theme.stageSsaListNumberWidth
+                        text: "SSA"
+                        color: Theme.text
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeCaption
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.preferredWidth: Theme.stageSsaListLocationWidth
+                        Layout.minimumWidth: Theme.stageSsaListLocationWidth
+                        text: "Localização"
+                        color: Theme.text
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeCaption
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: "Descrição"
+                        color: Theme.text
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Theme.fontSizeCaption
+                        font.bold: true
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+
+            Rectangle {
+                id: ssaListFrame
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: root.viewModel !== null && !root.viewModel.ssaListLoading && root.viewModel.ssaListError.length === 0 && root.viewModel.ssaList.length > 0
+                color: Theme.window
+                border.color: Theme.border
+                radius: Theme.radius
+                clip: true
+
+                ListView {
+                    id: ssaListView
+                    objectName: "stageSsaListView"
+                    anchors.fill: parent
+                    anchors.margins: 1
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: stageSsaPopup.visible && root.viewModel !== null ? root.viewModel.ssaList : []
+                    ScrollBar.vertical: ScrollBar {
+                        id: ssaListScrollBar
+                    }
+
+                    delegate: Rectangle {
+                        id: ssaRow
+                        required property int index
+                        required property var modelData
+                        readonly property string ssaNumber: String(ssaRow.modelData.number ?? "")
+                        readonly property string ssaLocation: String(ssaRow.modelData.location ?? "")
+                        readonly property string ssaDescription: String(ssaRow.modelData.description ?? "")
+
+                        width: ssaListView.width
+                        height: Theme.listRowHeight
+                        color: ssaRow.index % 2 === 0 ? Theme.panel : Theme.rowAlt
+
+                        Rectangle {
+                            width: parent.width
+                            height: 1
+                            color: Theme.borderSoft
+                            visible: ssaRow.y - ssaListView.contentY >= 1
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: Theme.gap
+                            anchors.rightMargin: Theme.gap + (ssaListScrollBar.visible ? ssaListScrollBar.width : 0)
+                            spacing: Theme.gap
+
+                            Label {
+                                objectName: "stageSsaNumber-" + ssaRow.index
+                                Layout.preferredWidth: Theme.stageSsaListNumberWidth
+                                Layout.minimumWidth: Theme.stageSsaListNumberWidth
+                                Layout.fillHeight: true
+                                verticalAlignment: Text.AlignVCenter
+                                text: ssaRow.ssaNumber
+                                textFormat: Text.PlainText
+                                color: Theme.link
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBody
+                                font.underline: true
+                                elide: Text.ElideRight
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    ToolTip.visible: containsMouse
+                                    ToolTip.text: "Abrir janela de detalhes (grafo)"
+                                    ToolTip.delay: 500
+                                    onClicked: {
+                                        const number = ssaRow.ssaNumber;
+                                        stageSsaPopup.close();
+                                        if (number.length > 0)
+                                            root.openSsaDetailsRequested(number);
+                                    }
+                                }
+                            }
+
+                            Label {
+                                objectName: "stageSsaLocation-" + ssaRow.index
+                                Layout.preferredWidth: Theme.stageSsaListLocationWidth
+                                Layout.minimumWidth: Theme.stageSsaListLocationWidth
+                                Layout.fillHeight: true
+                                verticalAlignment: Text.AlignVCenter
+                                text: ssaRow.ssaLocation
+                                textFormat: Text.PlainText
+                                color: Theme.text
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBody
+                                elide: Text.ElideRight
+                                ToolTip.visible: locationHover.hovered && truncated
+                                ToolTip.text: text
+                                ToolTip.delay: 400
+
+                                HoverHandler {
+                                    id: locationHover
+                                }
+                            }
+
+                            Label {
+                                objectName: "stageSsaDescription-" + ssaRow.index
+                                Layout.fillWidth: true
+                                Layout.fillHeight: true
+                                verticalAlignment: Text.AlignVCenter
+                                text: ssaRow.ssaDescription
+                                textFormat: Text.PlainText
+                                color: Theme.text
+                                font.family: Theme.fontFamily
+                                font.pixelSize: Theme.fontSizeBody
+                                elide: Text.ElideRight
+                                ToolTip.visible: descriptionHover.hovered && text.length > 0
+                                ToolTip.text: text
+                                ToolTip.delay: 400
+
+                                HoverHandler {
+                                    id: descriptionHover
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

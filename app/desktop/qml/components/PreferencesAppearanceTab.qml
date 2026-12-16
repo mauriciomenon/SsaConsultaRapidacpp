@@ -14,21 +14,6 @@ Rectangle {
     id: root
     required property var viewModel
 
-    // Owner 2026-12-09: count the combo paddings once plus Theme.gap breathing room (instead of
-    // doubling both paddings), so the two columns fit cleanly inside the <= 800 px window.
-    function choiceComboWidth(combo, choices) {
-        // A binding follows properties, not advanceWidth(): until the metrics have the font of
-        // the combo the measure is of another font, and reading it here measures again then.
-        if (choiceMetrics.font.family !== combo.font.family || choiceMetrics.font.pixelSize !== combo.font.pixelSize)
-            return combo.implicitWidth;
-        let widest = 0;
-        for (const choice of choices)
-            widest = Math.max(widest, choiceMetrics.advanceWidth(choice));
-        return Math.ceil(widest) + 2 + combo.leftPadding + combo.rightPadding + Theme.gap;
-    }
-    // One width for every box: the widest of all their lists.
-    readonly property int lookComboWidth: Math.max(choiceComboWidth(themeCombo, Theme.allThemeOptions), choiceComboWidth(densityCombo, densityCombo.densityLabels), choiceComboWidth(fontSizeCombo, fontSizeCombo.fontSizeLabels), choiceComboWidth(mainLayoutCombo, mainLayoutCombo.layoutLabels), choiceComboWidth(filtersCombo, filtersCombo.filterLabels))
-
     // Owner 2026-12-09: a test of colors not saved goes when Preferencias closes.
     function dropColorTest() {
         colorsEditor.dropDraft();
@@ -40,16 +25,12 @@ Rectangle {
 
     // P157 (12): every selection box in Aparencia shares Theme.controlHeight.
     component AppearanceComboBox: AppComboBox {
+        Layout.preferredWidth: Theme.settingsWideBoxWidth
         Layout.preferredHeight: Theme.controlHeight
         Layout.minimumHeight: Theme.controlHeight
         Layout.maximumHeight: Theme.controlHeight
         topPadding: 0
         bottomPadding: 0
-    }
-
-    FontMetrics {
-        id: choiceMetrics
-        font: themeCombo.font
     }
 
     ColumnLayout {
@@ -70,7 +51,6 @@ Rectangle {
             AppearanceComboBox {
                 id: themeCombo
                 objectName: "preferencesThemeCombo"
-                Layout.preferredWidth: root.lookComboWidth
                 model: Theme.allThemeOptions
                 currentIndex: Theme.allThemeOptions.indexOf(root.viewModel.ui.theme) >= 0 ? Theme.allThemeOptions.indexOf(root.viewModel.ui.theme) : Theme.allThemeOptions.indexOf("system")
                 onActivated: function (index) {
@@ -91,7 +71,6 @@ Rectangle {
                 readonly property var layoutLabels: ["Detalhes e filtros embaixo", "Faixa de baixo menor (padrão)", "Detalhes na lateral direita", "Detalhes e filtros na lateral direita"]
                 readonly property int layoutIndex: layoutOptions.indexOf(root.viewModel.ui.mainLayout)
 
-                Layout.preferredWidth: root.lookComboWidth
                 model: layoutLabels
                 currentIndex: layoutIndex >= 0 ? layoutIndex : layoutOptions.indexOf("a")
                 onActivated: function (index) {
@@ -110,7 +89,6 @@ Rectangle {
                 readonly property var densityLabels: ["Compacta", "Normal", "Confortável"]
                 readonly property int densityIndex: densityOptions.indexOf(root.viewModel.ui.density)
 
-                Layout.preferredWidth: root.lookComboWidth
                 model: densityLabels
                 currentIndex: densityIndex >= 0 ? densityIndex : densityOptions.indexOf("normal")
                 onActivated: function (index) {
@@ -127,7 +105,6 @@ Rectangle {
                 objectName: "preferencesFiltersVisible"
                 readonly property var filterLabels: ["Exibir", "Ocultar"]
 
-                Layout.preferredWidth: root.lookComboWidth
                 model: filterLabels
                 currentIndex: root.viewModel.ui.filtersVisible ? 0 : 1
                 onActivated: function (index) {
@@ -147,7 +124,6 @@ Rectangle {
                 readonly property var fontSizeLabels: ["Pequena", "Normal", "Grande", "Maior"]
                 readonly property int fontSizeIndex: fontSizeOptions.indexOf(root.viewModel.ui.fontSize)
 
-                Layout.preferredWidth: root.lookComboWidth
                 model: fontSizeLabels
                 currentIndex: fontSizeIndex >= 0 ? fontSizeIndex : fontSizeOptions.indexOf("normal")
                 onActivated: function (index) {

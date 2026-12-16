@@ -21,32 +21,21 @@ Rectangle {
     // The stored columns of the compact fields (0: the panel width chooses) behind the last three
     // choices of "Campos", in the same order.
     readonly property var compactColumnOptions: [0, 2, 3]
-    // "Campos" and "Largura dos detalhes" share the width of the widest of their texts, so a box
-    // keeps its size on a new choice; the paddings once plus Theme.gap, as in Aparencia.
-    readonly property int longChoiceWidth: {
-        void choiceMetrics.font; // advanceWidth() alone is no binding dependency
-        const texts = fieldsCombo.model.concat(widthModeCombo.model);
-        return Math.ceil(Math.max(...texts.map(text => choiceMetrics.advanceWidth(text)))) + 2 + fieldsCombo.leftPadding + fieldsCombo.rightPadding + Theme.gap;
-    }
-    // The room between the two parts of the options, added to the column spacing. CI 2026-12-11:
-    // with the letters of Linux (DejaVu) the options needed 737 px where the 800 px window gives
-    // 732; this room gives way by what is missing (the column spacing, Theme.gap, always stays),
-    // so on Windows (673 px) it stays as before.
+    // Owner 2026-12-16 (P179 (2)): all seven controls use Theme.settingsBoxWidth, so the two
+    // long left labels wrap cleanly to keep both columns inside the 800 px window on every OS.
+    readonly property int leftLabelMaxWidth: Math.round(136 * Math.max(1, Theme.fontScale))
+    readonly property int leftLabelMinWidth: Math.round(105 * Math.max(1, Theme.fontScale))
+    readonly property int rightLabelsWidth: Math.ceil(Math.max(widthModeLabel.implicitWidth, widthLabel.implicitWidth, widthShareLabel.implicitWidth))
+    readonly property int rightUnitsWidth: Math.ceil(Math.max(widthUnitLabel.implicitWidth, widthShareUnitLabel.implicitWidth))
+    readonly property int leftLabelWidth: Math.min(root.leftLabelMaxWidth, Math.max(root.leftLabelMinWidth, Math.floor(optionsContent.width - 2 * Theme.settingsBoxWidth - root.rightLabelsWidth - root.rightUnitsWidth - 4 * Theme.gap) - 1))
+    // Room between the left and right halves; shrinks only when a wider OS font needs it.
     readonly property int fullPartsGap: 2 * Theme.cardPadding - Theme.gap
-    property int partsGap: fullPartsGap
-    function fitPartsGap() {
-        const room = optionsContent.width - (optionsGrid.implicitWidth - root.partsGap);
-        root.partsGap = Math.max(0, Math.min(root.fullPartsGap, Math.floor(room)));
-    }
+    readonly property int gridBaseWidth: Math.ceil(Math.max(showDetailsLabel.implicitWidth, fieldsLabel.implicitWidth, root.leftLabelWidth)) + 2 * Theme.settingsBoxWidth + root.rightLabelsWidth + root.rightUnitsWidth + 4 * Theme.gap
+    readonly property int partsGap: Math.max(0, Math.min(root.fullPartsGap, Math.floor(optionsContent.width - root.gridBaseWidth)))
 
     color: Theme.surface
     border.color: Theme.border
     radius: Theme.radius
-
-    FontMetrics {
-        id: choiceMetrics
-        font: fieldsCombo.font
-    }
 
     ColumnLayout {
         id: optionsContent
@@ -54,7 +43,6 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: Theme.cardPadding
         spacing: Theme.cardGap
-        onWidthChanged: Qt.callLater(root.fitPartsGap)
 
         // Owner 2026-12-09: what is shown at the left, the width of the panel at the right ("usou
         // as duas opcoes que se referem aos detalhes de largura e proporcao e acompanhar janela na
@@ -73,14 +61,14 @@ Rectangle {
             columns: 5
             columnSpacing: Theme.gap
             rowSpacing: Theme.gap
-            onImplicitWidthChanged: Qt.callLater(root.fitPartsGap)
 
             SettingsLabel {
+                id: showDetailsLabel
                 text: "Mostrar detalhes"
             }
             AppComboBox {
                 objectName: "detailsVisibleCombo"
-                Layout.preferredWidth: Theme.settingsNumberWidth
+                Layout.preferredWidth: Theme.settingsBoxWidth
                 model: root.yesNoLabels
                 currentIndex: root.viewModel.ui.detailsVisible ? 1 : 0
                 onActivated: index => root.viewModel.ui.detailsVisible = index === 1
@@ -88,6 +76,7 @@ Rectangle {
             // The share of the window or the width in pixels; the details follow the window
             // with the share.
             SettingsLabel {
+                id: widthModeLabel
                 objectName: "detailsWidthModeLabel"
                 Layout.leftMargin: root.partsGap
                 text: "Largura dos detalhes"
@@ -96,7 +85,7 @@ Rectangle {
                 id: widthModeCombo
                 objectName: "detailsWidthModeCombo"
                 Layout.columnSpan: 2
-                Layout.preferredWidth: root.longChoiceWidth
+                Layout.preferredWidth: Theme.settingsBoxWidth
                 model: ["Fixa em px", "Proporção da janela"]
                 currentIndex: root.viewModel.ui.detailsWidthFollowsWindow ? 1 : 0
                 ToolTip.visible: hovered
@@ -107,16 +96,20 @@ Rectangle {
 
             // Owner 2026-12-01 (lot E): only the details panel of the main window.
             SettingsLabel {
+                Layout.preferredWidth: root.leftLabelWidth
+                Layout.maximumWidth: root.leftLabelWidth
+                wrapMode: Text.WordWrap
                 text: "Diagrama de relações aberto ao iniciar"
             }
             AppComboBox {
                 objectName: "detailsRelationsShownCheck"
-                Layout.preferredWidth: Theme.settingsNumberWidth
+                Layout.preferredWidth: Theme.settingsBoxWidth
                 model: root.yesNoLabels
                 currentIndex: root.viewModel.ui.detailsRelationsShown ? 1 : 0
                 onActivated: index => root.viewModel.ui.detailsRelationsShown = index === 1
             }
             SettingsLabel {
+                id: widthLabel
                 objectName: "detailsWidthLabel"
                 Layout.leftMargin: root.partsGap
                 text: "Largura detalhes"
@@ -142,22 +135,27 @@ Rectangle {
                 onValueModified: root.viewModel.ui.detailsPanelWidth = value
             }
             SettingsLabel {
+                id: widthUnitLabel
                 text: "px"
                 color: Theme.mutedText
             }
 
             SettingsLabel {
+                Layout.preferredWidth: root.leftLabelWidth
+                Layout.maximumWidth: root.leftLabelWidth
+                wrapMode: Text.WordWrap
                 text: "Diagrama de relações abaixo dos campos"
             }
             AppComboBox {
                 objectName: "detailsRelationsBelowCheck"
-                Layout.preferredWidth: Theme.settingsNumberWidth
+                Layout.preferredWidth: Theme.settingsBoxWidth
                 model: root.yesNoLabels
                 currentIndex: root.viewModel.ui.detailsRelationsBelow ? 1 : 0
                 onActivated: index => root.viewModel.ui.detailsRelationsBelow = index === 1
             }
             // Item 15 (a): the width as a share of the window, so it grows and shrinks with it.
             SettingsLabel {
+                id: widthShareLabel
                 objectName: "detailsWidthShareLabel"
                 Layout.leftMargin: root.partsGap
                 text: "Proporção detalhes"
@@ -173,6 +171,7 @@ Rectangle {
                 onValueModified: root.viewModel.ui.detailsPanelWidthPercent = value
             }
             SettingsLabel {
+                id: widthShareUnitLabel
                 text: "% da janela"
                 color: Theme.mutedText
             }
@@ -180,13 +179,13 @@ Rectangle {
             // Owner 2026-12-08 (questionnaire 11): the columns of the compact grid; they change
             // nothing in the standard fields. "Padrao" keeps the columns chosen before.
             SettingsLabel {
+                id: fieldsLabel
                 text: "Campos"
             }
             AppComboBox {
                 id: fieldsCombo
                 objectName: "detailsFieldsCombo"
-                Layout.columnSpan: 4
-                Layout.preferredWidth: root.longChoiceWidth
+                Layout.preferredWidth: Theme.settingsBoxWidth
                 model: ["Padrão", "Compactos (automático)", "Compactos (2 colunas)", "Compactos (3 colunas)"]
                 currentIndex: root.viewModel.ui.detailsCompactFields ? 1 + Math.max(0, root.compactColumnOptions.indexOf(root.viewModel.ui.detailsCompactColumns)) : 0
                 onActivated: function (index) {

@@ -21,16 +21,19 @@ Item {
         ListElement {
             fieldKey: "numero_ssa"
             fieldLabel: "No SSA"
+            fieldWholeLabel: "Número da SSA"
             fieldOrdered: true
         }
         ListElement {
             fieldKey: "situacao"
             fieldLabel: "Situacao"
+            fieldWholeLabel: "Situação"
             fieldOrdered: true
         }
         ListElement {
             fieldKey: "anomalia"
             fieldLabel: "Anomalia"
+            fieldWholeLabel: "Anomalia (código e descrição)"
             fieldOrdered: false
         }
     }
@@ -41,17 +44,60 @@ Item {
         ListElement {
             fieldKey: "descricao_ssa"
             fieldLabel: "Descricao"
+            fieldWholeLabel: "Descrição da SSA"
             fieldOrdered: true
         }
         ListElement {
             fieldKey: "setor"
             fieldLabel: "Setor"
+            fieldWholeLabel: "Setor executor"
             fieldOrdered: true
         }
         ListElement {
             fieldKey: "numero_ssa"
             fieldLabel: "No SSA"
+            fieldWholeLabel: "Número da SSA"
             fieldOrdered: false
+        }
+    }
+
+    ListModel {
+        id: columnListModel
+        property int minColumnWidth: 40
+        property int maxColumnWidth: 1000
+        function setFilterText(text) {
+        }
+        function setColumnVisibleByKey(key, visible) {
+        }
+        function setColumnWidth(key, width) {
+        }
+        function moveColumn(from, to) {
+        }
+        ListElement {
+            columnKey: "numero_ssa"
+            columnLabel: "No SSA"
+            columnWholeLabel: "Número da SSA"
+            columnVisible: true
+            columnVisibilityChangeEnabled: false
+            columnWidth: 110
+        }
+        ListElement {
+            columnKey: "setor_executor"
+            columnLabel: "Setor exec."
+            columnWholeLabel: "Setor executor"
+            columnVisible: true
+            columnVisibilityChangeEnabled: true
+            columnWidth: 120
+        }
+    }
+
+    Component {
+        id: columnConfigComponent
+
+        Components.ColumnConfigList {
+            width: 560
+            height: 240
+            viewModel: columnListModel
         }
     }
 
@@ -395,6 +441,42 @@ Item {
             compare(cardsUi.advancedFilterHiddenCards, ["anomalia"]);
             verify(!all.checked);
             verify(all.enabled);
+        }
+
+        function visibleTextsOf(item, found) {
+            if (item.visible && typeof item.text === "string" && item.text.length > 0)
+                found.push(item.text);
+            for (const child of item.children)
+                visibleTextsOf(child, found);
+            return found;
+        }
+
+        // Owner 2026-12-16 (P179 (7)): both Preferences lists show the displayed name and the
+        // whole human label; the internal database column key never appears on screen.
+        function test_lists_show_whole_label_and_never_show_database_key() {
+            compare(findChild(row(standardList, 0), "detailsFieldName").text, "No SSA");
+            compare(findChild(row(standardList, 0), "detailsFieldWholeLabel").text, "Número da SSA");
+            compare(findChild(row(compactList, 0), "detailsFieldName").text, "Descricao");
+            compare(findChild(row(compactList, 0), "detailsFieldWholeLabel").text, "Descrição da SSA");
+
+            const standardTexts = visibleTextsOf(standardList, []);
+            for (const key of ["numero_ssa", "situacao", "anomalia"])
+                verify(standardTexts.indexOf(key) < 0, "database key shown in standard list: " + key);
+            const compactTexts = visibleTextsOf(compactList, []);
+            for (const key of ["descricao_ssa", "setor", "numero_ssa"])
+                verify(compactTexts.indexOf(key) < 0, "database key shown in compact list: " + key);
+
+            const columns = createTemporaryObject(columnConfigComponent, scene);
+            verify(columns !== null);
+            const view = findChild(columns, "columnConfigRows");
+            tryVerify(() => view !== null && view.itemAtIndex(1) !== null, 5000);
+            compare(findChild(view.itemAtIndex(0), "columnDisplayLabel").text, "No SSA");
+            compare(findChild(view.itemAtIndex(0), "columnWholeLabel").text, "Número da SSA");
+            compare(findChild(view.itemAtIndex(1), "columnDisplayLabel").text, "Setor exec.");
+            compare(findChild(view.itemAtIndex(1), "columnWholeLabel").text, "Setor executor");
+            const columnTexts = visibleTextsOf(columns, []);
+            for (const key of ["numero_ssa", "setor_executor"])
+                verify(columnTexts.indexOf(key) < 0, "database key shown in column list: " + key);
         }
     }
 }

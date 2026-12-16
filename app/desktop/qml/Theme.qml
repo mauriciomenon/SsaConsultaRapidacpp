@@ -999,7 +999,11 @@ QtObject {
     readonly property int cardPadding: 12 // between the border of a card and what it holds
     readonly property int controlHeight: 30
     readonly property int detailsLabelWidth: 190
-    readonly property int settingsNumberWidth: 120 // number boxes of the Preferencias tabs
+    // Owner 2026-12-16 (P179 (2)): two standard box widths across every Preferencias tab
+    // (regular for number, yes/no and compact choices; wide for Aparencia and Analises).
+    readonly property int settingsBoxWidth: Math.round(186 * Math.max(1, fontScale))
+    readonly property int settingsWideBoxWidth: Math.round(244 * Math.max(1, fontScale))
+    readonly property int settingsNumberWidth: settingsBoxWidth // number boxes of the Preferencias tabs
     readonly property int listRowHeight: controlHeight + gap // rows of the field and column lists
 
     // Height of a list frame (a 1 px border around the rows) inside room: only whole rows, at
@@ -1129,6 +1133,11 @@ QtObject {
     // Limpar and Aplicar action buttons in the multi-select popup share one
     // width so the header stays balanced.
     readonly property int popupActionButtonWidth: 64
+    // Owner 2026-12-16 (P157 (2)): stage card SSA list popup sizing (initial chosen max width).
+    readonly property int stageSsaListPopupMinWidth: 320
+    readonly property int stageSsaListPopupMaxWidth: 680
+    readonly property int stageSsaListNumberWidth: 96
+    readonly property int stageSsaListLocationWidth: 112
 
     // ---------------------------------------------------------------------------
     // FilterMetrics - geometry of the advanced filter cards. Replaces literals

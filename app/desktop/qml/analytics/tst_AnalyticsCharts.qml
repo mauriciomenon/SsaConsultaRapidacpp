@@ -752,4 +752,38 @@ TestCase {
         // Names of two slots: every other bar, from the first one.
         compare(canvas.categoryLabelIndices(canvas.categoryLabelStride(2 * slot - 13)), [0, 2, 4, 6, 8, 10, 12, 14]);
     }
+
+    Component {
+        id: zeroValuesTableComponent
+
+        AnalyticsChartTable {
+            width: 480
+            categoryHeader: "Categoria"
+            headers: ["Série", "Valor"]
+            leftAlignedColumns: [0]
+            rows: [
+                {
+                    "category": "IEE1",
+                    "values": ["Executadas", "0"]
+                }
+            ]
+        }
+    }
+
+    // Owner 2026-12-16 (P177 (5)): text columns listed in leftAlignedColumns align left while
+    // numeric value columns stay right-aligned.
+    function test_table_aligns_text_columns_left_and_numeric_columns_right() {
+        // Column 1 ("Valor") is not listed in leftAlignedColumns: it keeps the right alignment every
+        // table column had before. The cells themselves are not built here: a TestCase is
+        // invisible, so the table builds no cell under it; tst_CustomAnalysisForm checks the cells
+        // of the real zero-values table.
+        const zeroTable = createTemporaryObject(zeroValuesTableComponent, testCase);
+        verify(zeroTable !== null);
+        compare(zeroTable.columnAlignment(0), Text.AlignLeft);
+        compare(zeroTable.columnAlignment(1), Text.AlignRight);
+        const chartTable = createTemporaryObject(zeroValuesTableComponent, testCase, {
+            "leftAlignedColumns": []
+        });
+        compare(chartTable.columnAlignment(0), Text.AlignRight);
+    }
 }

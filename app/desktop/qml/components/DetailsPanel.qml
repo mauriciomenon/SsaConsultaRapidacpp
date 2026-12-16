@@ -21,6 +21,7 @@ Rectangle {
     property bool relationsShownAtStart: true
     property bool relationsBelow: false
     property bool compactFields: false
+    property bool compactToggleable: false
     // Owner 2026-12-08 (questionnaire 11): columns of the compact grid, 2 or 3; 0 lets the panel
     // width choose.
     property int compactColumnsChoice: 0
@@ -62,6 +63,7 @@ Rectangle {
     // Span and row end of each compact cell, by row of the model; empty in the list.
     readonly property var compactCells: root.compactFields ? root.compactCellPlan(root.viewModel.fields.keys, root.compactColumns) : []
     signal graphWindowRequested
+    signal compactFieldsToggled
     signal copyTextRequested(string text)
     // Owner 2026-12-09: a right click on a field opens the SSA in the SAM, as in the table.
     property bool internalBrowserAvailable: false
@@ -146,7 +148,10 @@ Rectangle {
                 density: root.density
                 collapsible: true
                 collapsed: root.relationsCollapsed
+                compactToggleable: root.compactToggleable
+                compactFields: root.compactFields
                 onCollapseToggled: root.relationsCollapsed = !root.relationsCollapsed
+                onCompactFieldsToggled: root.compactFieldsToggled()
                 onGraphWindowRequested: root.graphWindowRequested()
                 onLoadRelationRequested: relationIndex => root.loadRelationRequested(relationIndex)
             }

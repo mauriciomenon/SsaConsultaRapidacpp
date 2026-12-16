@@ -11,6 +11,8 @@ Rectangle {
     required property var headers
     required property var rows
     property string categoryHeader: qsTr("Categoria")
+    // Zero-based value column indices that carry text and align left; numeric columns align right.
+    property var leftAlignedColumns: []
     // The text size of its chart (audit 2026-12-01 night, N4: it stayed at 10 px under 14 px charts).
     property int fontSize: Theme.fontSizeCaption
 
@@ -71,6 +73,10 @@ Rectangle {
         return (root.measuredValueColumnWidths[index] ?? root.minimumValueColumnWidth) + root.extraValueColumnWidth;
     }
 
+    function columnAlignment(columnIndex) {
+        return root.leftAlignedColumns.indexOf(columnIndex) >= 0 ? Text.AlignLeft : Text.AlignRight;
+    }
+
     Flickable {
         id: tableFlick
 
@@ -128,6 +134,7 @@ Rectangle {
                         border.color: Theme.borderSoft
 
                         Text {
+                            objectName: "analyticsChartTableHeader-" + headerCell.index
                             anchors.fill: parent
                             anchors.margins: Theme.spacingSm
                             text: String(headerCell.modelData)
@@ -137,7 +144,7 @@ Rectangle {
                             font.pixelSize: root.fontSize
                             font.bold: true
                             verticalAlignment: Text.AlignVCenter
-                            horizontalAlignment: Text.AlignRight
+                            horizontalAlignment: root.columnAlignment(headerCell.index)
                             elide: Text.ElideRight
                         }
                     }
@@ -189,6 +196,7 @@ Rectangle {
                             border.color: Theme.borderSoft
 
                             Text {
+                                objectName: "analyticsChartTableValue-" + dataRow.index + "-" + valueCell.index
                                 anchors.fill: parent
                                 anchors.margins: Theme.spacingSm
                                 text: String(dataRow.modelData.values[valueCell.index] ?? "")
@@ -197,7 +205,7 @@ Rectangle {
                                 font.family: Theme.fontFamily
                                 font.pixelSize: root.fontSize
                                 verticalAlignment: Text.AlignVCenter
-                                horizontalAlignment: Text.AlignRight
+                                horizontalAlignment: root.columnAlignment(valueCell.index)
                                 elide: Text.ElideRight
                             }
                         }

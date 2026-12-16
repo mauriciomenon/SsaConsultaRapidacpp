@@ -126,7 +126,9 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   in front), "Janela de detalhes (grafo)", "Abrir SAM no programa" (moved from the SAM menu; only
   in builds with the SAM tabs) and "Abrir pesquisa em nova aba" (moved from Arquivo). The
   show/hide entries have no check box and say what a click does, so of the checkable entries
-  above only "Atualizacao automatica" stays. "Filtrar coluna" with a SAM tab in front closes the
+  above only "Atualizacao automatica" stays. Note 2026-12-16 (P177 (3)-(4), owner): the entries read
+  "Exibir/Ocultar detalhes das SSAs" and "Exibir/Ocultar filtros" (only the first letter in capitals,
+  as the other menu texts), and "Compactar DB" of Manutencao reads "Compactar banco". "Filtrar coluna" with a SAM tab in front closes the
   SAM column and shows the filters.
 - Search tabs (A12-A14): browser-style tabs with the close mark inside each tab (hint "Fechar
   aba", like the SAM tabs, same spacing); "Pesquisa atual" has none. What works on a search tab

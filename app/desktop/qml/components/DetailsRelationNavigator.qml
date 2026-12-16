@@ -16,12 +16,17 @@ Rectangle {
     // The user that keeps the collapse state shows the show/hide button and answers it.
     property bool collapsible: false
     property bool collapsed: false
+    // Owner 2026-12-16 (P179 (8)): panels that support switching normal/compact details show a
+    // discreet toggle button right of the graph button.
+    property bool compactToggleable: false
+    property bool compactFields: false
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
     readonly property int relationNodeHeight: Theme.densityValue(root.density, 36, 40, 44)
     readonly property int relationNodeMinWidth: Theme.densityValue(root.density, 78, 86, 94)
     signal graphWindowRequested
     signal loadRelationRequested(int relationIndex)
     signal collapseToggled
+    signal compactFieldsToggled
 
     function relationBadge(role) {
         if (role === "parent")
@@ -275,6 +280,15 @@ Rectangle {
             small: true
             enabled: root.viewModel.selectedSsaNumber.length > 0
             onClicked: root.graphWindowRequested()
+        }
+
+        IconButton {
+            objectName: "detailsCompactToggle"
+            visible: root.compactToggleable
+            symbol: root.compactFields ? "list" : "table"
+            hint: root.compactFields ? "Detalhes normais" : "Detalhes compactos"
+            small: true
+            onClicked: root.compactFieldsToggled()
         }
 
         Row {

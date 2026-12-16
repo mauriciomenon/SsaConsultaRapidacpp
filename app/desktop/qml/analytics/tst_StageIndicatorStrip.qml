@@ -10,7 +10,7 @@ import "../components" as Components
 Item {
     id: scene
     width: 900
-    height: 500
+    height: 580
 
     // As in Main.qml: the filters fill the band and the strip sits under them.
     ColumnLayout {
@@ -29,6 +29,53 @@ Item {
             Layout.fillWidth: true
             indicators: strip.indicators
         }
+    }
+
+    QtObject {
+        id: stageVmStub
+        property var ssaList: []
+        property bool ssaListLoading: false
+        property int ssaListTotal: 0
+        property bool ssaListTruncated: false
+        property string ssaListError: ""
+        property var loadedCards: []
+        signal changed
+
+        function loadSsaList(cardIndex) {
+            loadedCards = loadedCards.concat([cardIndex]);
+            ssaListLoading = false;
+            ssaListError = "";
+            if (cardIndex === 1) {
+                ssaListTotal = 540;
+                ssaListTruncated = true;
+                ssaList = [
+                    {
+                        "number": "202600101",
+                        "location": "UHE-01",
+                        "description": "Inspecao detalhada do painel de protecao da unidade geradora 1"
+                    },
+                    {
+                        "number": "202600102",
+                        "location": "UHE-02",
+                        "description": "Troca de rele auxiliar"
+                    }
+                ];
+            } else {
+                ssaListTotal = 0;
+                ssaListTruncated = false;
+                ssaList = [];
+            }
+        }
+    }
+
+    Components.StageIndicatorStrip {
+        id: interactiveStrip
+        y: 490
+        width: scene.width
+        indicators: strip.indicators
+        viewModel: stageVmStub
+        property var openedNumbers: []
+        onOpenSsaDetailsRequested: ssaNumber => openedNumbers = openedNumbers.concat([ssaNumber])
     }
 
     Components.StageIndicatorStrip {
@@ -244,6 +291,62 @@ Item {
             const late = findChild(card(2), "stageIndicatorLate");
             const bottom = late.mapToItem(card(2), 0, late.height).y;
             verify(bottom <= card(2).height - Theme.gap);
+        }
+
+        // Owner 2026-12-16 (P157 (2)): clicking a stage card calls loadSsaList, opens the popup
+        // above the card with the rows and "N de M" truncation notice, clicking an SSA emits the
+        // details open signal, and Escape / search change closes the popup.
+        function test_card_click_opens_ssa_popup_above_and_emits_open_request() {
+            stageVmStub.loadedCards = [];
+            interactiveStrip.openedNumbers = [];
+            const cards = namedChildren(interactiveStrip, "stageIndicatorCard");
+            compare(cards.length, 4);
+            tryVerify(() => cards[1].width > 0 && cards[1].height > 0, 5000);
+
+            mouseClick(cards[1]);
+            compare(stageVmStub.loadedCards, [1]);
+
+            const popup = findChild(interactiveStrip, "stageSsaListPopup");
+            verify(popup !== null);
+            tryVerify(() => popup.opened, 5000);
+            const cardTopInOverlay = cards[1].mapToItem(popup.parent, 0, 0).y;
+            verify(popup.y >= Theme.popupMargin, "popup y " + popup.y);
+            verify(popup.y + popup.height <= cardTopInOverlay, "popup bottom " + (popup.y + popup.height) + " should sit above card y " + cardTopInOverlay);
+            verify(popup.width <= Theme.stageSsaListPopupMaxWidth);
+
+            const truncated = findChild(popup.contentItem, "stageSsaListTruncated");
+            verify(truncated !== null && truncated.visible);
+            compare(truncated.text, "Mostrando 2 de 540");
+
+            const listView = findChild(popup.contentItem, "stageSsaListView");
+            verify(listView !== null);
+            tryVerify(() => listView.count === 2 && findChild(popup.contentItem, "stageSsaNumber-0") !== null, 5000);
+            const firstNumber = findChild(popup.contentItem, "stageSsaNumber-0");
+            const firstLocation = findChild(popup.contentItem, "stageSsaLocation-0");
+            const firstDescription = findChild(popup.contentItem, "stageSsaDescription-0");
+            compare(firstNumber.text, "202600101");
+            compare(firstLocation.text, "UHE-01");
+            verify(firstDescription.text.indexOf("Inspecao detalhada") >= 0);
+
+            // Clicking the SSA link closes the popup and requests opening its details window.
+            // Click only once the row has its layout: before that the number sits where the
+            // header row will be, and the click lands on the header.
+            tryVerify(() => firstNumber.width === Theme.stageSsaListNumberWidth, 5000, "list row laid out");
+            mouseClick(firstNumber);
+            tryVerify(() => !popup.visible, 5000);
+            compare(interactiveStrip.openedNumbers, ["202600101"]);
+
+            // Re-open and verify Escape closes it.
+            mouseClick(cards[1]);
+            tryVerify(() => popup.opened, 5000);
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !popup.visible, 5000);
+
+            // Re-open and verify a search change (viewModel.changed) closes it.
+            mouseClick(cards[1]);
+            tryVerify(() => popup.opened, 5000);
+            stageVmStub.changed();
+            tryVerify(() => !popup.visible, 5000);
         }
     }
 }
