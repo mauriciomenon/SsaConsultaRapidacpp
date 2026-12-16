@@ -515,6 +515,36 @@ namespace ssa::infra::importing {
             }
         }
 
+        // After an import: marks each workbook whose sources all moved as consolidated (or as
+        // having no surviving row) and counts the others, and the ones with nothing to move, as
+        // preserved. Not the rescan marking above: here a file without valid rows is never
+        // "consolidated", and a file without sources is skipped.
+        void markConsolidatedOutcomes(const std::vector<PendingImportOutcome>& outcomes,
+                                      const ImportConsolidationResult& consolidation,
+                                      ports::ImportSummary& summary) {
+            std::size_t completedFiles = 0;
+            for (std::size_t index = 0; index < outcomes.size(); ++index) {
+                const auto& outcome = outcomes[index];
+                if (outcome.file->consolidationSources.empty() ||
+                    index >= consolidation.entries.size()) {
+                    continue;
+                }
+                const auto& entry = consolidation.entries[index];
+                if (entry.failed > 0 ||
+                    entry.completed != outcome.file->consolidationSources.size()) {
+                    continue;
+                }
+                auto& fileResult = summary.files[outcome.summaryIndex];
+                fileResult.consolidated = outcome.hasValidRows;
+                fileResult.noSurvivor = !outcome.hasValidRows;
+                summary.consolidated += outcome.hasValidRows ? 1 : 0;
+                summary.noSurvivor += outcome.hasValidRows ? 0 : 1;
+                ++completedFiles;
+            }
+            summary.preserved =
+                summary.files.size() > completedFiles ? summary.files.size() - completedFiles : 0;
+        }
+
         void backupDatabaseSnapshot(const std::filesystem::path& source,
                                     const std::filesystem::path& destination,
                                     const std::stop_token& stopToken,
@@ -2533,27 +2563,7 @@ namespace ssa::infra::importing {
                                         : consolidation.canceled
                                             ? std::string_view{"consolidation_canceled"}
                                             : std::string_view{batchRejectionError};
-        std::size_t completedFiles = 0;
-        for (std::size_t index = 0; index < pendingOutcomes.size(); ++index) {
-            const auto& outcome = pendingOutcomes[index];
-            if (outcome.file->consolidationSources.empty() ||
-                index >= consolidation.entries.size()) {
-                continue;
-            }
-            const auto& entry = consolidation.entries[index];
-            if (entry.failed > 0 || entry.completed != outcome.file->consolidationSources.size()) {
-                continue;
-            }
-            auto& fileResult = importSummary.files[outcome.summaryIndex];
-            fileResult.consolidated = outcome.hasValidRows;
-            fileResult.noSurvivor = !outcome.hasValidRows;
-            importSummary.consolidated += outcome.hasValidRows ? 1 : 0;
-            importSummary.noSurvivor += outcome.hasValidRows ? 0 : 1;
-            ++completedFiles;
-        }
-        importSummary.preserved = importSummary.files.size() > completedFiles
-                                      ? importSummary.files.size() - completedFiles
-                                      : 0;
+        markConsolidatedOutcomes(pendingOutcomes, consolidation, importSummary);
         const bool postCommitInterrupted =
             consolidation.failed > 0 || consolidation.canceled || journalFailures > 0;
         const auto status =
