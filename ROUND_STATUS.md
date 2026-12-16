@@ -1,5 +1,21 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-16 10h50 (vale esta secao)
+
+- Fusao autorizada pelo dono ("voce coordena e toma cuidado para nao ter sobreposicao e perdas"): `78dd79e5` (PR #20,
+  `rescanInternal`) e `510e4256` (PR #21, `importDiscoveredFiles`), `--no-ff` local como as fusoes anteriores. Antes:
+  `git merge-tree` sem conflito; depois: `git diff` mostra os dois lados inteiros. Suite completa 599/599 (10h30-10h42,
+  sem standby). Publicado: GitLab = GitHub = `510e4256`; PRs #20 e #21 MERGED. Ramos apagados nos dois remotos e no
+  clone (ordem do dono); `git worktree list` so o clone.
+- Revisores automaticos das PRs #20 e #21: cubic, codereviewbot e Amazon Q sem achado real (o `assert` sugerido pelo
+  Amazon Q nao entra: AGENTS.md, codigo defensivo); CodeRabbit so resumo (plano gratuito); Sourcery nao revisa
+  repositorio privado; DeepSource C++ da PR #20 estourou o tempo do servico (sem medida oficial do R1000).
+- Medida local (clang-tidy): `rescanInternal` 257 -> 169 linhas, 27 -> 19 desvios, cognitiva 67 -> 44;
+  `importDiscoveredFiles` 823 -> 729, 65 -> 58, 225 -> 200. Passos de risco medio: proxima versao (dono).
+- Clawness (repositorio `claude-plugins-custom`, commit local `fba99e8`, sem push): `access_guard.py` libera escrita so
+  nas pastas de `additionalDirectories` do settings do usuario; a segunda regra do `guard.py` (settings do projeto),
+  de outra sessao, voltou ao HEAD pelo script que o dono rodou.
+
 ## Branch `v0.9.112-dev` - 2026-12-16 09h50 (vale esta secao)
 
 - Ramos de complexidade (P175), no clone principal, sem worktree: `v0.9.112-dev-rescan-internal` (`2651d343`, suite

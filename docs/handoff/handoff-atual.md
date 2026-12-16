@@ -4,6 +4,13 @@ Nota 2026-12-15: o titulo acima e de 2026-12-03 e fica como registro; o ramo atu
 ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVERY_BACKLOG.md` e o detalhe da rodada em
 `ROUND_STATUS.md`.
 
+## ESTADO 2026-12-16 10h50 (acrescentado; vale esta secao)
+- `v0.9.112-dev` publicado em `510e4256` (GitLab = GitHub) com as PRs #20 e #21 mescladas (complexidade de
+  `rescanInternal` e passos de baixo risco de `importDiscoveredFiles`, P175); suite completa 599/599 depois da fusao.
+  Os dois ramos foram apagados (ordem do dono); nenhuma worktree. PR #19 (`v0.9.112-dev` -> `master`) segue aberta.
+- Proximo, a tarde (dono): proxima versao com os passos de risco medio de `importDiscoveredFiles` e o P166 (d).
+  Detalhe: `ROUND_STATUS.md`, secao de 2026-12-16 10h50.
+
 ## ESTADO 2026-12-15 23h (acrescentado; vale esta secao)
 - Portatil aberto na copia do banco sem erro; revisao externa do dia feita e corrigida; P167 (2) feito; plano do P166 (d)
   em `docs/plans/2026-12-15-p166d-copias.md`. Detalhe: `ROUND_STATUS.md`, secao de 2026-12-15 23h.
