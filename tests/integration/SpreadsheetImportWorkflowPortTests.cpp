@@ -2397,6 +2397,12 @@ TEST_CASE("a rescan removes the working copy a killed rescan of the same databas
         std::ofstream output(abandoned / dbPath.filename());
         output << "left by a killed rescan";
     }
+    // A plain file with the same prefix is no working copy (review of agy, 2026-12-16).
+    const auto plainFile = databaseDirectory / (ownPrefix + "plain.txt");
+    {
+        std::ofstream output(plainFile);
+        output << "not a rescan copy";
+    }
     writeWorkbook(
         inputDirectory / "after-a-killed-rescan.xlsx",
         row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
@@ -2415,9 +2421,11 @@ TEST_CASE("a rescan removes the working copy a killed rescan of the same databas
     REQUIRE(std::filesystem::is_directory(otherDatabaseCopy));
     std::size_t ownCopiesLeft = 0;
     for (const auto& entry : std::filesystem::directory_iterator(databaseDirectory)) {
-        ownCopiesLeft += entry.path().filename().string().starts_with(ownPrefix) ? 1 : 0;
+        ownCopiesLeft +=
+            entry.is_directory() && entry.path().filename().string().starts_with(ownPrefix) ? 1 : 0;
     }
     REQUIRE(ownCopiesLeft == 0);
+    REQUIRE(std::filesystem::is_regular_file(plainFile));
 }
 
 #ifndef _WIN32
@@ -2559,6 +2567,20 @@ TEST_CASE("a full rescan reports the SSA changes in its message before the file 
         newFileInserts += file.source.ends_with("second.xlsx") ? file.inserts : 0;
     }
     REQUIRE(newFileInserts == 1);
+    // Validation review (agy, DeepSeek): the rebuilt table writes every row as new, so only the
+    // exact values show that the classification replaced the totals, per file and in the message.
+    REQUIRE(summary.updates == 0);
+    REQUIRE(summary.verified == 0);
+    REQUIRE(summary.unchangedRows == 1);
+    REQUIRE(countsAt + counts.size() == ignoredAt);
+    REQUIRE(counts == " ssa_inserted=1 ssa_updated=0 ssa_verified=0 ssa_unchanged=1");
+    REQUIRE(summary.files.size() == 2);
+    for (const auto& file : summary.files) {
+        INFO(file.source);
+        const bool isNew = file.source.ends_with("second.xlsx");
+        REQUIRE(file.inserts == (isNew ? 1U : 0U));
+        REQUIRE(file.unchangedRows == (isNew ? 0U : 1U));
+    }
 }
 
 #ifndef _WIN32
