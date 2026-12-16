@@ -1043,6 +1043,30 @@ namespace ssa::infra::importing {
             return {ports::WorkflowStatus::Canceled, std::string{operation} + " canceled"};
         }
 
+        // A staging that ends the run before its write session: nothing staged after an
+        // operational failure, a rejected staging, or copies that failed in a full rescan or
+        // with nothing else to import. The caller discards the staged copies.
+        std::optional<ports::WorkflowResult> stagingFailure(const char* operation,
+                                                            const ImportStagingResult& files,
+                                                            const bool replaceAll) {
+            if (files.operationalFailure && files.files.empty()) {
+                const auto cause =
+                    files.rejectionReason.empty() ? "staging_failed" : files.rejectionReason;
+                return ports::WorkflowResult{ports::WorkflowStatus::Failed,
+                                             std::string{operation} + " " + cause};
+            }
+            if (!files.rejectionReason.empty()) {
+                return ports::WorkflowResult{ports::WorkflowStatus::Rejected,
+                                             std::string{operation} + " " + files.rejectionReason};
+            }
+            if ((replaceAll || files.files.empty()) &&
+                (files.failedCopies > 0 || files.failedLegacyXls > 0)) {
+                return ports::WorkflowResult{ports::WorkflowStatus::Failed,
+                                             rejectedMessage(operation, files)};
+            }
+            return std::nullopt;
+        }
+
         ports::WorkflowResult failed(const char* operation, const ImportStagingResult& files,
                                      const SsaImportWriteSummary& summary,
                                      const std::size_t failedFiles, std::string diagnostic) {
@@ -1860,25 +1884,10 @@ namespace ssa::infra::importing {
                                          files.diagnostic};
             return withSummary(std::move(result), importSummary);
         }
-        if (files.operationalFailure && files.files.empty()) {
-            const auto cause =
-                files.rejectionReason.empty() ? "staging_failed" : files.rejectionReason;
-            return discardBeforeCommit(
-                {ports::WorkflowStatus::Failed, std::string{operation} + " " + cause});
-        }
-        if (!files.rejectionReason.empty()) {
-            return discardBeforeCommit({ports::WorkflowStatus::Rejected,
-                                        std::string{operation} + " " + files.rejectionReason});
-        }
-        if (replaceAll && (files.failedCopies > 0 || files.failedLegacyXls > 0)) {
-            return discardBeforeCommit(
-                {ports::WorkflowStatus::Failed, rejectedMessage(operation, files)});
+        if (auto failure = stagingFailure(operation, files, replaceAll)) {
+            return discardBeforeCommit(std::move(*failure));
         }
         if (files.files.empty()) {
-            if (files.failedCopies > 0 || files.failedLegacyXls > 0) {
-                return discardBeforeCommit(
-                    {ports::WorkflowStatus::Failed, rejectedMessage(operation, files)});
-            }
             if (replaceAll) {
                 return withSummary({ports::WorkflowStatus::Rejected,
                                     std::string{operation} + " no_importable_files"},
