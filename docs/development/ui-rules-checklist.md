@@ -475,6 +475,13 @@ Where rules 1 to 15 were recorded:
     with the whole name in the tooltip), and the right-aligned names line up at their right edge,
     not at one left x as in rule 8; the boxes stay at one x (note of 2026-12-15, PR #19 review).
 
+98. Filter cards (owner 2026-12-16, image "de-para pequeno ajuste.png"): a selection box of a card that does not use
+    the "=" and "..." buttons ends where the box with "..." of the same column ends, and starts where the card starts;
+    the rule is general for every such box, shown or hidden ("a regra nao era somente para o que era exibido, ela
+    deve ser geral para qualquer caixa similar que nao usa os campos = diferente ..."). Today: Derivacao, Macro and
+    the two week cards (`7fb23f42`); the "x" of an active card stays in the last column, as in the text cards. Test:
+    `app/desktop/qml/analytics/tst_AdvancedFilterLines.qml`, `test_cards_without_more_button_align_right_edge_with_text_card`.
+
 ## 3. The check before delivering a screen change
 
 1. List the rules of section 2 that the change touches.
