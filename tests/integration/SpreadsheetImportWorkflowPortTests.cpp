@@ -2382,6 +2382,44 @@ TEST_CASE("rescan keeps an open reader attached to the published database") {
     REQUIRE_FALSE(std::filesystem::exists(dbPath.string() + "-shm"));
 }
 
+// P175 (2026-12-16): the sweep of working copies a killed rescan left had no test before its
+// code moved out of rescanInternal. Only copies of this database go; another database's stays.
+TEST_CASE("a rescan removes the working copy a killed rescan of the same database left") {
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const auto databaseDirectory = dbPath.parent_path();
+    const auto ownPrefix = ".ssa-rescan-" + dbPath.filename().string() + "-";
+    const auto abandoned = databaseDirectory / (ownPrefix + "AbCdEf");
+    const auto otherDatabaseCopy = databaseDirectory / ".ssa-rescan-other.db-AbCdEf";
+    std::filesystem::create_directories(abandoned);
+    std::filesystem::create_directories(otherDatabaseCopy);
+    {
+        std::ofstream output(abandoned / dbPath.filename());
+        output << "left by a killed rescan";
+    }
+    writeWorkbook(
+        inputDirectory / "after-a-killed-rescan.xlsx",
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+            row(2,
+                {inlineCell("A2", "202600127"), inlineCell("B2", "ASE"),
+                 inlineCell("C2", "Depois da copia abandonada"), inlineCell("D2", "2026-07-01")}));
+    Port port(inputDirectory, dbPath, importColumns());
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE_FALSE(std::filesystem::exists(abandoned));
+    REQUIRE(std::filesystem::is_directory(otherDatabaseCopy));
+    std::size_t ownCopiesLeft = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(databaseDirectory)) {
+        ownCopiesLeft += entry.path().filename().string().starts_with(ownPrefix) ? 1 : 0;
+    }
+    REQUIRE(ownCopiesLeft == 0);
+}
+
 #ifndef _WIN32
 #endif
 
