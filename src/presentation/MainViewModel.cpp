@@ -18,6 +18,8 @@ namespace ssa::presentation {
         constexpr auto kLogErrorLevel = QLatin1StringView("Error");
         constexpr auto kLogStatusSource = QLatin1StringView("Status");
         constexpr auto kCanceledExportStatus = QLatin1StringView("canceled");
+        // Status text of a cancel-all; while it shows, the main query counts as canceling.
+        constexpr auto kCancelingMessage = QLatin1StringView("Cancelando...");
     } // namespace
 
     MainViewModel::MainViewModel(
@@ -356,8 +358,8 @@ namespace ssa::presentation {
         if (tabs_.frozenActive()) {
             return tabs_.activeBrowse()->backgroundWorkRunning();
         }
-        const bool queryCancelable = browse_.status()->loading() &&
-                                     browse_.status()->message() != QStringLiteral("Cancelando...");
+        const bool queryCancelable =
+            browse_.status()->loading() && browse_.status()->message() != kCancelingMessage;
         return queryCancelable || (browse_.backgroundWorkRunning() && !backgroundCanceling_) ||
                actions_.workflows()->canCancel() || actions_.exports()->canCancel() ||
                databaseSwitch_.canCancel() || dataSetup_.canCancel() || preferences_.canCancel() ||
@@ -374,8 +376,7 @@ namespace ssa::presentation {
                actions_.exports()->canceling() || databaseSwitch_.canceling() ||
                dataSetup_.canceling() || preferences_.canceling() || preferencesFlow_.canceling() ||
                (analytics_ && analytics_->canceling()) ||
-               (browse_.status()->loading() &&
-                browse_.status()->message() == QStringLiteral("Cancelando..."));
+               (browse_.status()->loading() && browse_.status()->message() == kCancelingMessage);
     }
 
     void MainViewModel::requestCancelAll() {
@@ -399,7 +400,7 @@ namespace ssa::presentation {
         timeline_.cancel();
         stageIndicators_.cancel();
         if (hadActivity) {
-            browse_.status()->setMessage(QStringLiteral("Cancelando..."));
+            browse_.status()->setMessage(kCancelingMessage);
         }
         emit activityStateChanged();
     }
@@ -461,7 +462,7 @@ namespace ssa::presentation {
 
     void MainViewModel::handleActivityStateChanged() {
         if (!hasActiveOperations() && !cancelingActivity() &&
-            browse_.status()->message() == QStringLiteral("Cancelando...")) {
+            browse_.status()->message() == kCancelingMessage) {
             browse_.status()->setMessage(QStringLiteral("Opera\u00E7\u00E3o cancelada"));
             if (!browse_.status()->error().isEmpty()) {
                 browse_.status()->setError({});
