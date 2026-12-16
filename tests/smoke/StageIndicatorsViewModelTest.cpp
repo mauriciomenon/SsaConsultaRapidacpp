@@ -4,10 +4,12 @@
 
 #include <QDate>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QVariantMap>
 
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -86,6 +88,10 @@ namespace {
                 ++stoppedLists_;
                 throw std::system_error(std::make_error_code(std::errc::operation_canceled));
             }
+            // A step that does not look at its stop, as a long database read between two checks.
+            while (stage == holdListOf && !releaseHeld) {
+                std::this_thread::sleep_for(std::chrono::milliseconds{1});
+            }
             const auto number = std::to_string(static_cast<int>(stage));
             ssa::domain::StageSsaList list;
             list.rows.push_back({"S" + number, "LOC" + number, "Desc " + number});
@@ -128,6 +134,9 @@ namespace {
         bool block = false;
         // The list of this stage waits for its stop; set before the list is asked for.
         std::optional<SsaStage> blockListOf;
+        // The list of this stage waits for releaseHeld and ignores its stop.
+        std::optional<SsaStage> holdListOf;
+        std::atomic_bool releaseHeld{false};
 
       private:
         mutable std::mutex mutex_;
@@ -438,6 +447,30 @@ namespace {
             model.loadSsaList(1);
             QTRY_VERIFY_WITH_TIMEOUT(!model.ssaListLoading(), 3000);
             QCOMPARE(QString::fromStdString(port->lastRequest().searchText), QString("nova"));
+        }
+
+        // pi review 2026-12-16: a list replaced by a newer one still runs until it sees its stop;
+        // running() (the shutdown drain) waits for it and its end is announced.
+        void running_waits_for_a_replaced_list_that_has_not_ended() {
+            const auto port = std::make_shared<FakeStagePort>();
+            port->holdListOf = SsaStage::Emission;
+            StageIndicatorsViewModel model(port, [] { return SsaPageRequest{}; });
+            // Runs before the model's destructor, which waits for the held list, on a failed check.
+            const auto releaseOnExit = qScopeGuard([&port] { port->releaseHeld = true; });
+            model.loadSsaList(0);
+            QTRY_COMPARE_WITH_TIMEOUT(port->listStages().size(), std::size_t{1}, 3000);
+            model.loadSsaList(1);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.ssaListLoading(), 3000);
+            QCOMPARE(row(model.ssaList(), 0).value("number").toString(), QString("S1"));
+            QSignalSpy running(&model, &StageIndicatorsViewModel::runningChanged);
+
+            QVERIFY(model.running());
+
+            port->releaseHeld = true;
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 3000);
+            QCOMPARE(running.count(), 1);
+            // The replaced list published nothing.
+            QCOMPARE(row(model.ssaList(), 0).value("number").toString(), QString("S1"));
         }
     };
 

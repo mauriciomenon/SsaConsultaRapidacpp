@@ -107,8 +107,14 @@ namespace ssa::presentation {
             QString error;
         };
 
+        // A worker replaced by a newer one runs on until it sees its stop: running() and the
+        // destructor wait for it too, and its end emits runningChanged (pi review 2026-12-16).
+        void keepWaitingFor(const QFuture<void>& replaced);
+
         std::shared_ptr<const ports::IStageIndicatorPort> port_;
         RequestSource requestSource_;
+        // Workers replaced while still running; each watcher leaves when its worker ends.
+        std::vector<QFutureWatcher<void>*> replaced_;
         QFutureWatcher<Loaded> watcher_;
         std::stop_source stopSource_;
         QFutureWatcher<LoadedList> listWatcher_;

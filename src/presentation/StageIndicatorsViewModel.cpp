@@ -138,6 +138,23 @@ namespace ssa::presentation {
         listStopSource_.request_stop();
         watcher_.waitForFinished();
         listWatcher_.waitForFinished();
+        for (auto* replaced : replaced_) {
+            replaced->waitForFinished();
+        }
+    }
+
+    void StageIndicatorsViewModel::keepWaitingFor(const QFuture<void>& replaced) {
+        if (replaced.isFinished()) {
+            return;
+        }
+        auto* watcher = new QFutureWatcher<void>(this);
+        replaced_.push_back(watcher);
+        connect(watcher, &QFutureWatcher<void>::finished, this, [this, watcher] {
+            std::erase(replaced_, watcher);
+            watcher->deleteLater();
+            emit runningChanged();
+        });
+        watcher->setFuture(replaced);
     }
 
     QVariantList StageIndicatorsViewModel::indicators() const {
@@ -202,6 +219,7 @@ namespace ssa::presentation {
         loading_ = true;
         emit changed();
         // setFuture detaches the previous count: only this one publishes (latest wins).
+        keepWaitingFor(watcher_.future());
         watcher_.setFuture(QtConcurrent::run([port = port_, request = std::move(request),
                                               observedDate =
                                                   countedDay_.toString(Qt::ISODate).toStdString(),
@@ -237,6 +255,7 @@ namespace ssa::presentation {
         ssaListLoading_ = true;
         emit ssaListChanged();
         // setFuture detaches the previous list: only this one publishes (latest wins).
+        keepWaitingFor(listWatcher_.future());
         listWatcher_.setFuture(QtConcurrent::run(
             // The search the cards counted, so the list matches the number shown.
             [port = port_, request = countedFilters_.value_or(requestSource_()),
@@ -290,7 +309,7 @@ namespace ssa::presentation {
     }
 
     bool StageIndicatorsViewModel::running() const {
-        return watcher_.isRunning() || listWatcher_.isRunning();
+        return watcher_.isRunning() || listWatcher_.isRunning() || !replaced_.empty();
     }
 
     QVariantList StageIndicatorsViewModel::ssaList() const {
