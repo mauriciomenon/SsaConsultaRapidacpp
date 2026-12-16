@@ -1,5 +1,5 @@
-// Implementation of StageIndicatorsViewModel: texts of the stage cards and the count off the GUI
-// thread.
+// Implementation of StageIndicatorsViewModel: texts of the stage cards, and the count and the list
+// of one card off the GUI thread.
 #include "presentation/StageIndicatorsViewModel.h"
 
 #include "presentation/AsyncOperationErrorLog.h"
@@ -61,6 +61,37 @@ namespace ssa::presentation {
             return request;
         }
 
+        QVariantList ssaRows(const domain::StageSsaList& list) {
+            QVariantList rows;
+            rows.reserve(static_cast<qsizetype>(list.rows.size()));
+            for (const auto& entry : list.rows) {
+                rows.push_back(QVariantMap{
+                    {QStringLiteral("number"), QString::fromStdString(entry.number)},
+                    {QStringLiteral("location"), QString::fromStdString(entry.location)},
+                    {QStringLiteral("description"), QString::fromStdString(entry.description)}});
+            }
+            return rows;
+        }
+
+        // The body of a worker: work(), or `failure` with the cause in the log. A stopped worker
+        // was replaced or canceled: nothing reads its result, so its stop is not logged.
+        template <typename Result, typename Work>
+        Result runOrFail(const char* context, const std::stop_token& token, Result failure,
+                         const Work& work) {
+            try {
+                return work();
+            } catch (const std::exception& error) {
+                if (!token.stop_requested()) {
+                    qWarning() << context << error.what();
+                }
+            } catch (...) {
+                // Any other type would be rethrown by result() on the GUI thread (owner
+                // 2026-12-04, exception sweep F2).
+                logAsyncOperationError(context, std::current_exception());
+            }
+            return failure;
+        }
+
     } // namespace
 
     StageIndicatorsViewModel::StageIndicatorsViewModel(
@@ -83,6 +114,19 @@ namespace ssa::presentation {
             indicators_ = std::move(loaded.indicators);
             emit changed();
         });
+        connect(&listWatcher_, &QFutureWatcher<LoadedList>::finished, this, [this] {
+            emit runningChanged();
+            // A canceled list is no longer loading and publishes nothing.
+            if (!ssaListLoading_) {
+                return;
+            }
+            auto loaded = listWatcher_.result();
+            ssaListLoading_ = false;
+            ssaList_ = std::move(loaded.rows);
+            ssaListTotal_ = loaded.total;
+            ssaListError_ = std::move(loaded.error);
+            emit ssaListChanged();
+        });
         dayTimer_.setInterval(std::chrono::minutes{1});
         connect(&dayTimer_, &QTimer::timeout, this,
                 [this] { refreshIfDayChanged(QDate::currentDate()); });
@@ -91,7 +135,9 @@ namespace ssa::presentation {
 
     StageIndicatorsViewModel::~StageIndicatorsViewModel() {
         stopSource_.request_stop();
+        listStopSource_.request_stop();
         watcher_.waitForFinished();
+        listWatcher_.waitForFinished();
     }
 
     QVariantList StageIndicatorsViewModel::indicators() const {
@@ -146,28 +192,52 @@ namespace ssa::presentation {
         loading_ = true;
         emit changed();
         // setFuture detaches the previous count: only this one publishes (latest wins).
-        watcher_.setFuture(
-            QtConcurrent::run([port = port_, request = std::move(request),
-                               observedDate = countedDay_.toString(Qt::ISODate).toStdString(),
-                               token = stopSource_.get_token()]() -> Loaded {
-                try {
-                    QElapsedTimer elapsed;
-                    elapsed.start();
-                    auto rows = displayRows(port->stageIndicators(request, observedDate, token));
-                    return {std::move(rows), {}, elapsed.elapsed()};
-                } catch (const std::exception& error) {
-                    // A stopped count was replaced or canceled: nothing reads its result.
-                    if (!token.stop_requested()) {
-                        qWarning() << "StageIndicatorsViewModel::refresh" << error.what();
-                    }
-                    return {{}, QStringLiteral("Falha ao carregar os indicadores")};
-                } catch (...) {
-                    // Any other type would be rethrown by result() on the GUI thread (owner
-                    // 2026-12-04, exception sweep F2).
-                    logAsyncOperationError("StageIndicatorsViewModel::refresh",
-                                           std::current_exception());
-                    return {{}, QStringLiteral("Falha ao carregar os indicadores")};
-                }
+        watcher_.setFuture(QtConcurrent::run([port = port_, request = std::move(request),
+                                              observedDate =
+                                                  countedDay_.toString(Qt::ISODate).toStdString(),
+                                              token = stopSource_.get_token()]() -> Loaded {
+            return runOrFail("StageIndicatorsViewModel::refresh", token,
+                             Loaded{{}, QStringLiteral("Falha ao carregar os indicadores")}, [&] {
+                                 QElapsedTimer elapsed;
+                                 elapsed.start();
+                                 auto rows = displayRows(
+                                     port->stageIndicators(request, observedDate, token));
+                                 return Loaded{std::move(rows), {}, elapsed.elapsed()};
+                             });
+        }));
+    }
+
+    void StageIndicatorsViewModel::loadSsaList(const int card) {
+        if (card < 0 || static_cast<std::size_t>(card) >= domain::kStageDefinitions.size()) {
+            qWarning() << "StageIndicatorsViewModel::loadSsaList: no card" << card;
+            return;
+        }
+        listStopSource_.request_stop();
+        listStopSource_ = {};
+        // The list of another card never shows while this one loads.
+        ssaList_.clear();
+        ssaListTotal_ = 0;
+        if (!port_) {
+            ssaListLoading_ = false;
+            ssaListError_ = QStringLiteral("Lista indispon\u00EDvel");
+            emit ssaListChanged();
+            return;
+        }
+        ssaListError_.clear();
+        ssaListLoading_ = true;
+        emit ssaListChanged();
+        // setFuture detaches the previous list: only this one publishes (latest wins).
+        listWatcher_.setFuture(QtConcurrent::run(
+            [port = port_, request = requestSource_(),
+             stage = domain::kStageDefinitions.at(static_cast<std::size_t>(card)).stage,
+             token = listStopSource_.get_token()]() -> LoadedList {
+                return runOrFail(
+                    "StageIndicatorsViewModel::loadSsaList", token,
+                    LoadedList{{}, 0, QStringLiteral("Falha ao carregar a lista")}, [&] {
+                        const auto list =
+                            port->stageSsas(request, stage, domain::kStageSsaListLimit, token);
+                        return LoadedList{ssaRows(list), list.total, {}};
+                    });
             }));
     }
 
@@ -190,8 +260,14 @@ namespace ssa::presentation {
 
     void StageIndicatorsViewModel::cancel() {
         stopSource_.request_stop();
+        listStopSource_.request_stop();
         // The next change of the search counts again.
         countedFilters_.reset();
+        if (ssaListLoading_) {
+            ssaListLoading_ = false;
+            ssaListError_ = QStringLiteral("Lista cancelada");
+            emit ssaListChanged();
+        }
         if (!loading_) {
             return;
         }
@@ -203,7 +279,27 @@ namespace ssa::presentation {
     }
 
     bool StageIndicatorsViewModel::running() const {
-        return watcher_.isRunning();
+        return watcher_.isRunning() || listWatcher_.isRunning();
+    }
+
+    QVariantList StageIndicatorsViewModel::ssaList() const {
+        return ssaList_;
+    }
+
+    bool StageIndicatorsViewModel::ssaListLoading() const {
+        return ssaListLoading_;
+    }
+
+    qlonglong StageIndicatorsViewModel::ssaListTotal() const {
+        return ssaListTotal_;
+    }
+
+    bool StageIndicatorsViewModel::ssaListTruncated() const {
+        return ssaListTotal_ > ssaList_.size();
+    }
+
+    const QString& StageIndicatorsViewModel::ssaListError() const {
+        return ssaListError_;
     }
 
     QVariantList

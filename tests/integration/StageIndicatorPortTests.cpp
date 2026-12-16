@@ -1,5 +1,6 @@
 // Catch2 tests of the SQLite stage indicator port: the stages of the searched rows, the late line
-// of each rule, "sem dado" for a search without rows and the weekly trend of the whole base.
+// of each rule, "sem dado" for a search without rows, the weekly trend of the whole base and the
+// SSA list of a card.
 #include "domain/StageIndicators.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteStageIndicatorPort.h"
@@ -10,6 +11,7 @@
 #include <sqlite3.h>
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <future>
@@ -132,6 +134,22 @@ namespace {
     std::vector<std::pair<int, std::string>> sixWeeks() {
         return {{202601, "2026-01-01"}, {202602, "2026-01-08"}, {202603, "2026-01-15"},
                 {202604, "2026-01-22"}, {202605, "2026-01-29"}, {202606, "2026-02-05"}};
+    }
+
+    // The fixture with the two text columns of a card's list, filled from the SSA number.
+    void addListColumns(const StageFixture& fixture) {
+        fixture.executeSql("ALTER TABLE ssa_table ADD COLUMN localizacao_codigo TEXT");
+        fixture.executeSql("ALTER TABLE ssa_table ADD COLUMN descricao_ssa TEXT");
+        fixture.executeSql("UPDATE ssa_table SET localizacao_codigo = 'LOC' || numero_ssa, "
+                           "descricao_ssa = 'Desc ' || numero_ssa");
+    }
+
+    std::vector<std::string> numbersOf(const ssa::domain::StageSsaList& list) {
+        std::vector<std::string> numbers;
+        for (const auto& entry : list.rows) {
+            numbers.push_back(entry.number);
+        }
+        return numbers;
     }
 
 } // namespace
@@ -326,4 +344,70 @@ TEST_CASE("stage count of the whole base lets a sidecar writer commit while it c
     CHECK(indicators[3].value == 300004);
     // The trend is still read, after the count.
     CHECK(indicators[1].trend == Trend{1, 2, 3, 4, 5, 6});
+}
+
+// Owner 2026-12-16: a click on a card lists the SSAs it counts.
+TEST_CASE("stage list holds exactly the SSAs each card counts, newest number first",
+          "[infra][stages]") {
+    const StageFixture fixture;
+    addListColumns(fixture);
+    const ssa::infra::sqlite::SqliteStageIndicatorPort port{fixture.path()};
+    using Numbers = std::vector<std::string>;
+    const auto listOf = [&port](const SsaPageRequest& request, const SsaStage stage) {
+        return port.stageSsas(request, stage, ssa::domain::kStageSsaListLimit);
+    };
+
+    // The whole base, a filtered search and a search without rows: each list is as long as the
+    // number of its card.
+    for (const auto& request : {SsaPageRequest{}, filtered("setor_executor", "MEC1"),
+                                filtered("setor_executor", "NADA")}) {
+        for (const auto& indicator : fixture.count(request)) {
+            const auto list = listOf(request, indicator.stage);
+            CHECK(list.total == indicator.value.value_or(0));
+            CHECK(list.rows.size() == static_cast<std::size_t>(list.total));
+        }
+    }
+
+    CHECK(numbersOf(listOf({}, SsaStage::Emission)) == Numbers{"002", "001"});
+    CHECK(numbersOf(listOf({}, SsaStage::Planning)) == Numbers{"003"});
+    CHECK(numbersOf(listOf({}, SsaStage::Programming)) == Numbers{"004"});
+    // 008 ("spg") is read trimmed and without case, as the count reads it.
+    CHECK(numbersOf(listOf({}, SsaStage::Execution)) == Numbers{"010", "009", "008", "007"});
+
+    // The filters of the search apply.
+    const auto mec1 = filtered("setor_executor", "MEC1");
+    CHECK(listOf(mec1, SsaStage::Emission).rows.empty());
+    CHECK(numbersOf(listOf(mec1, SsaStage::Planning)) == Numbers{"003"});
+    CHECK(listOf(mec1, SsaStage::Programming).rows.empty());
+    CHECK(numbersOf(listOf(mec1, SsaStage::Execution)) == Numbers{"010", "009"});
+
+    // Page, sort and columns select the same rows in the same order.
+    SsaPageRequest paged;
+    paged.pageIndex = 3;
+    paged.sort.columnKey = "situacao";
+    paged.sort.ascending = true;
+    paged.visibleColumns = {"numero_ssa", "situacao"};
+    CHECK(numbersOf(listOf(paged, SsaStage::Execution)) == Numbers{"010", "009", "008", "007"});
+
+    // Location and description as stored.
+    const auto planning = listOf({}, SsaStage::Planning);
+    REQUIRE(planning.rows.size() == 1);
+    CHECK(planning.rows[0].location == "LOC003");
+    CHECK(planning.rows[0].description == "Desc 003");
+}
+
+TEST_CASE("stage list stops at the row limit and still counts every SSA of the card",
+          "[infra][stages]") {
+    const StageFixture fixture;
+    addListColumns(fixture);
+    const ssa::infra::sqlite::SqliteStageIndicatorPort port{fixture.path()};
+
+    const auto cut = port.stageSsas({}, SsaStage::Execution, 2);
+    CHECK(numbersOf(cut) == std::vector<std::string>{"010", "009"});
+    CHECK(cut.total == 4);
+
+    // A limit as long as the list cuts nothing.
+    const auto whole = port.stageSsas({}, SsaStage::Execution, 4);
+    CHECK(whole.rows.size() == 4);
+    CHECK(whole.total == 4);
 }

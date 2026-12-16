@@ -1,6 +1,6 @@
 // Implementation of SqliteStageIndicatorPort: one aggregate over the searched rows, the "Status
-// prazo" classes of the overdue stage and, for a search of the whole base, the stored weekly stock
-// of the analytics sidecar.
+// prazo" classes of the overdue stage, the SSAs of one stage over the same rows and, for a search
+// of the whole base, the stored weekly stock of the analytics sidecar.
 
 #include "infra/sqlite/SqliteStageIndicatorPort.h"
 
@@ -10,6 +10,7 @@
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "query/SqlQueryBuilder.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -251,6 +252,48 @@ namespace ssa::infra::sqlite {
             transaction.commit();
         }
         return indicators;
+    }
+
+    domain::StageSsaList
+    SqliteStageIndicatorPort::stageSsas(const domain::SsaPageRequest& request,
+                                        const domain::SsaStage stage, const std::size_t rowLimit,
+                                        const std::stop_token stopToken) const {
+        const auto definition =
+            std::ranges::find(domain::kStageDefinitions, stage, &domain::StageDefinition::stage);
+        if (definition == domain::kStageDefinitions.end()) {
+            throw std::invalid_argument("unknown SSA stage");
+        }
+        // LIMIT 0 would return no row to read the total from.
+        if (rowLimit == 0) {
+            throw std::invalid_argument("stage SSA list limit must be above zero");
+        }
+        // The rows stageIndicators counts, narrowed by the same predicate as the stage's count,
+        // in the browse order without a sort. COUNT(*) OVER () is taken before LIMIT: every SSA
+        // of the card, also past the limit.
+        const query::SqlQueryBuilder builder;
+        const auto rows = builder.buildSnapshotRows(
+            request, "numero_ssa, localizacao_codigo, descricao_ssa, situacao");
+        throwIfCanceled(stopToken);
+        SqliteConnection connection(databasePath_);
+        SqliteBusyHandler busy(connection.handle(), stopToken);
+        SqliteProgressHandler progress(connection.handle(), stopToken);
+        SqliteStatement statement(connection.handle(),
+                                  "SELECT numero_ssa, localizacao_codigo, descricao_ssa, COUNT(*) "
+                                  "OVER () FROM (" +
+                                      rows.sql + ") WHERE " + stateIn(definition->codes) +
+                                      " ORDER BY numero_ssa DESC LIMIT ?",
+                                  busy.cancellationObserved());
+        bindFrom(statement, 1, rows.bindings);
+        statement.bindInt64OneBased(static_cast<int>(rows.bindings.size()) + 1,
+                                    static_cast<long long>(rowLimit));
+        domain::StageSsaList list;
+        while (statement.step()) {
+            throwIfCanceled(stopToken);
+            list.rows.push_back(
+                {statement.columnText(0), statement.columnText(1), statement.columnText(2)});
+            list.total = statement.columnInt64(3);
+        }
+        return list;
     }
 
 } // namespace ssa::infra::sqlite

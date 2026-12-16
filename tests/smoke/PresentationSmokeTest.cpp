@@ -772,6 +772,11 @@ namespace {
                     searches_.push_back(request.searchText);
                     return {};
                 }
+                [[nodiscard]] ssa::domain::StageSsaList
+                stageSsas(const ssa::domain::SsaPageRequest&, ssa::domain::SsaStage, std::size_t,
+                          std::stop_token) const override {
+                    return {};
+                }
                 [[nodiscard]] std::vector<std::string> searches() const {
                     const std::scoped_lock lock(mutex_);
                     return searches_;

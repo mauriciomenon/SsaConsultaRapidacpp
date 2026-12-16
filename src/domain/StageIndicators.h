@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -91,6 +92,25 @@ namespace ssa::domain {
         std::optional<std::int64_t> late;
         // Stored weekly counts, oldest first; empty when no written rule gives the past weeks.
         std::vector<std::int64_t> trend;
+    };
+
+    // Owner 2026-12-16: a click on a card lists the SSAs it counts. The size of the list is a
+    // Claude choice ("uma largura maxima definida agora aleatoria podemos refinar").
+    inline constexpr std::size_t kStageSsaListLimit = 500;
+
+    // One SSA of a card's list, as stored: numero_ssa, localizacao_codigo (the "Localizacao" of
+    // the details) and descricao_ssa.
+    struct StageSsa final {
+        std::string number;
+        std::string location;
+        std::string description;
+    };
+
+    struct StageSsaList final {
+        // Newest SSA number first, at most the limit asked for.
+        std::vector<StageSsa> rows;
+        // Every SSA the card counts: above rows.size() when the limit cut the list.
+        std::int64_t total = 0;
     };
 
 } // namespace ssa::domain

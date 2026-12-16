@@ -1,5 +1,6 @@
 // StageIndicatorsViewModel: the indicators per stage of the SSA (Emissao, Planejamento,
-// Programacao, Execucao) over the rows of the search in front, counted off the GUI thread.
+// Programacao, Execucao) over the rows of the search in front, counted off the GUI thread, and
+// the list of the SSAs one card counts.
 #pragma once
 
 #include "domain/SsaTypes.h"
@@ -32,6 +33,14 @@ namespace ssa::presentation {
         // Review 2026-12-04: the cards on screen. Hidden cards count nothing (each count scans
         // every filtered row); showing them again counts the search in front.
         Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY shownChanged)
+        // Owner 2026-12-16: the SSAs of the card loadSsaList asked for, one map each: number,
+        // location and description; newest number first, at most domain::kStageSsaListLimit.
+        Q_PROPERTY(QVariantList ssaList READ ssaList NOTIFY ssaListChanged)
+        Q_PROPERTY(bool ssaListLoading READ ssaListLoading NOTIFY ssaListChanged)
+        // Every SSA the card counts; above the length of ssaList when the list was cut.
+        Q_PROPERTY(qlonglong ssaListTotal READ ssaListTotal NOTIFY ssaListChanged)
+        Q_PROPERTY(bool ssaListTruncated READ ssaListTruncated NOTIFY ssaListChanged)
+        Q_PROPERTY(QString ssaListError READ ssaListError NOTIFY ssaListChanged)
 
       public:
         // The request of the search in front.
@@ -46,6 +55,16 @@ namespace ssa::presentation {
         [[nodiscard]] const QString& error() const;
         [[nodiscard]] bool shown() const;
         void setShown(bool isShown);
+        [[nodiscard]] QVariantList ssaList() const;
+        [[nodiscard]] bool ssaListLoading() const;
+        [[nodiscard]] qlonglong ssaListTotal() const;
+        [[nodiscard]] bool ssaListTruncated() const;
+        [[nodiscard]] const QString& ssaListError() const;
+
+        // Lists the SSAs that the card `card` (an index of domain::kStageDefinitions) counts in
+        // the search in front. The latest list wins: an earlier one is stopped and never
+        // published.
+        Q_INVOKABLE void loadSsaList(int card);
 
         // Counts the search in front again (after an import the same filters count other rows).
         Q_INVOKABLE void refresh();
@@ -59,9 +78,10 @@ namespace ssa::presentation {
         // with the program open counts again. Checked each minute: a timer to midnight would
         // fire late after a standby.
         void refreshIfDayChanged(QDate today);
-        // Cancel All and shutdown: stops the count; its late result is never published.
+        // Cancel All and shutdown: stops the count and the list; their late results are never
+        // published.
         void cancel();
-        // The worker is still running, even after cancel (shutdown waits for it).
+        // A worker is still running, even after cancel (shutdown waits for it).
         [[nodiscard]] bool running() const;
 
         [[nodiscard]] static QVariantList
@@ -70,7 +90,8 @@ namespace ssa::presentation {
       signals:
         void changed();
         void shownChanged();
-        // The worker finished (published or not); MainViewModel rechecks its activity.
+        void ssaListChanged();
+        // A worker finished (published or not); MainViewModel rechecks its activity.
         void runningChanged();
 
       private:
@@ -80,10 +101,18 @@ namespace ssa::presentation {
             qint64 elapsedMs = 0;
         };
 
+        struct LoadedList {
+            QVariantList rows;
+            qint64 total = 0;
+            QString error;
+        };
+
         std::shared_ptr<const ports::IStageIndicatorPort> port_;
         RequestSource requestSource_;
         QFutureWatcher<Loaded> watcher_;
         std::stop_source stopSource_;
+        QFutureWatcher<LoadedList> listWatcher_;
+        std::stop_source listStopSource_;
         QTimer dayTimer_;
         // The filters of the last count, without page, sort and columns.
         std::optional<domain::SsaPageRequest> countedFilters_;
@@ -93,6 +122,10 @@ namespace ssa::presentation {
         QString error_;
         bool loading_ = false;
         bool shown_ = true;
+        QVariantList ssaList_;
+        qint64 ssaListTotal_ = 0;
+        QString ssaListError_;
+        bool ssaListLoading_ = false;
     };
 
 } // namespace ssa::presentation
