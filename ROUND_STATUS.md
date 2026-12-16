@@ -1,5 +1,27 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-16 07h15 (vale esta secao)
+
+- CI do `f960f73b` verde nos 3 sistemas (inclui o `a4b60d47`); vermelho so o DeepSource C++ (P175). Standby 02h08-06h08.
+- Dono 06h2x: "ok 1-4, de acordo, mas os worktrees tem que ficar sob controle". Feito (`ec2a202f`, `8d0f6873`): secao
+  "Rules" do AGENTS.md em `docs/development/agent-review-rules.md` (34,9 -> 27,8 KB); copias 25 e 35-36 do P166 (d)
+  ficam; trava com caminho a partir da raiz do repositorio (global e SSA com o mesmo SHA-256); plano dos ramos de
+  complexidade em `docs/plans/2026-12-16-complexidade-import.md`. Worktrees: nenhuma alem do clone; os ramos ficam no
+  clone principal.
+- Validacao externa das correcoes de ontem (agy, MiniMax M4, DeepSeek V4.1 Flash, Codex): 8 achados novos (2 P2, 6 P3),
+  corrigidos em `db250146` e `8e80fd74` (copia velha do banco, variavel que vazava, cerca de codigo e separador no
+  `backlog_check.py`, `tools/` no hook do cppcheck, "Cancelando..." repetido). Os 2 testes de dados reais passam a
+  rodar tambem nos testes do pacote.
+- Testes: `presentation|help|qml|prefs` 102/104; os 2 que estouraram (`ssa_qml_analytics_charts_tests` 173 s,
+  `ssa_qml_activity_analytics_window_tests` 205 s, fator 1,57) rodaram com 4 revisores externos abertos depois da
+  medicao; sozinhos passaram (68 s e 96 s, fator 1,23).
+- Publicado: GitLab = GitHub = `8e80fd74` (07h09). Pacote do `8e80fd74` (rc 0, 07h09-08h12): testes do pacote
+  596/596, e pela primeira vez os 2 testes de dados reais rodaram nele (so 218 e 311 ficaram de fora, como no CI). O
+  build cruzou standby por "Idle Timeout" (07h13-07h15, 07h52-08h00); a fase de testes levou 267 s (273 s no pacote
+  anterior) com fator 1,00, sem sinal de lentidao. Portatil em `Downloads\Temp\binarios_recentes` (SHA-256 4D8F1B4A...).
+  Janela na copia do banco: NAO aberta; o dono abriu o portatil de `2894a5cb` pelo Explorer as 08h11 (regra: sem janela
+  de teste com o dono presente).
+
 ## Branch `v0.9.112-dev` - 2026-12-15 23h (vale esta secao)
 
 - Portatil de `d17921f7` aberto na copia do banco as 22h24 (dono fora, liberou a tela): 104764 SSAs, tabela e cartoes
