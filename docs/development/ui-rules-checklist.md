@@ -410,6 +410,9 @@ Where rules 1 to 15 were recorded:
     Cancelar) stay text (Claude reading, shown to the owner).
 85. The import arrow points up: "para upload de arquivos importacao a seta e PARA CIMA" (owner
     2026-12-09).
+    Replaced 2026-12-16 by the owner: the import arrow points DOWN ("eu estava errado, realmente o icone svg para
+    importacao deve ser um icone para baixo e nao para cima"); `SearchAndPager.qml` uses `download` again and
+    `tst_SearchBar.qml` pins it.
 86. Analises, the period: one box with its fields and the four shortcuts, no box of their own, one
     common outer line; the buttons keep their size; the SOM/ISO calendar always beside it, as high,
     with a scroll bar; "Mes inicial" and "Mes final" in boxes exactly as wide as a year, with the

@@ -269,7 +269,9 @@ Item {
             compare(preferences.symbol, "settings");
             compare(preferences.ToolTip.text, "Preferências");
             // Owner 2026-12-09: the import arrow points up (was "download", pointing down).
-            compare(named("mainImportXlsxButton").symbol, "upload");
+            // Owner 2026-12-16 reversed it ("deve ser um icone para baixo e nao para cima"): until
+            // then this line expected "upload".
+            compare(named("mainImportXlsxButton").symbol, "download");
             compare(named("mainImportXlsxButton").ToolTip.text, "Importar XLSX");
             verify(plus.secondary);
             compare(plus.ToolTip.text, "Nova aba");
