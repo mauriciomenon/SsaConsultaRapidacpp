@@ -1,6 +1,16 @@
 # Status Da Rodada
 
-## Branch `v0.9.112-dev` - 2026-12-16 14h55 (vale esta secao)
+## Branch `v0.9.112-dev` - 2026-12-16 16h10 (vale esta secao)
+
+- Publicado `df899bf6` (GitLab = GitHub). Depois do `40e6c23e`: `4bc344f1` (log do QtTest visivel no CI Windows),
+  `e95b6bfa` (Detalhes: rotulos curtos numa linha, escolha (b) do dono), `ed0503c6` (contagem/lista substituida
+  esperada no encerramento), `5503d5de` (cartao de semana escondido nao estreita a grade), `df899bf6` (docs, regra 99).
+- Testes: etapas 17/17 (3 vezes), analytics_charts passou (213 s), slots de Preferencias do help_about passaram;
+  advanced_popup falhou 2 vezes com a CPU em 99% no isExposed (N8 do P143) e passou 2 de 2 sozinho.
+- Proximo: revisoes Codex/pi/OpenCode, CI, merge da PR #19 e release 0.9.112 (so Windows 11); depois `v0.9.113-dev`
+  com as copias do jscpd.
+
+## Branch `v0.9.112-dev` - 2026-12-16 14h55
 
 - Commits sobre `9d4e66df`: `c1bd2795` telas do agy (menus, "Compactar banco", Serie a esquerda, larguras padrao das
   Preferencias, nome inteiro nas listas, botao compacto/normal, popup dos cards de etapa) com 4 testes corrigidos pelo
