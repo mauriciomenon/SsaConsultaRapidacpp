@@ -1,5 +1,13 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-16 11h10 (vale esta secao)
+
+- Publicado: GitLab = GitHub = `e1d0871f`. CI do `e1d0871f` na fila as 11h05 (o do `69d6b2ed` foi substituido); PR #19:
+  codereviewbot sem revisao (limite do plano gratuito), sem outro comentario novo.
+- Pedidos do dono das 11h no P179 do `RECOVERY_BACKLOG.md`; P168 resolvido (dono) e movido para os concluidos.
+- Pacote do `e1d0871f` em construcao desde 11h05 para o teste do dono no almoco; ramos de trabalho: so `v0.9.112-dev`
+  (os 5 ramos antigos ja mesclados no master seguem, apagar so com ordem do dono); nenhuma worktree.
+
 ## Branch `v0.9.112-dev` - 2026-12-16 10h50 (vale esta secao)
 
 - Fusao autorizada pelo dono ("voce coordena e toma cuidado para nao ter sobreposicao e perdas"): `78dd79e5` (PR #20,

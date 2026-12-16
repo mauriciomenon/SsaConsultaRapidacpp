@@ -9,6 +9,7 @@ de `docs/backlog/historico/backlog-ate-2026-12-15.md`. Linhas de origem e SHA-25
 
 | ID | Prazo | Item | Tipo | Status | Evidencia/onde |
 |---|---|---|---|---|---|
+| P168 | curto | Inconsistencias visuais nas capturas do pacote 0.9.112 em janela real (2026-12-14 14h00, dono fora da tela: "rode testes de captura e ver ... | tela | PARCIAL: (4) e (5) abertos; (1)(2)(3)(6)(7) feitos por P173/P174 FEITO 2026-12-16 11h (dono: "p168 resolvido"). | texto inteiro: `docs/backlog/historico/linhas-completas-2026-12-15.md`, secao P168 |
 | P31 | curto | Log de linha descartada sem numero e sem descricao so sai em aba que nao captura eventos (o Python loga sempre; banco igual) | produto | FEITO | [P31] 2026-11-03: log em toda aba; Catch2 com captura de eventos; suite import 424/424 |
 | P46 | curto | Importacao avisa (sem erro) setor fora do cadastro SAM, ex. IEE5/IEE6 novos; divisao ja segue pelo prefixo | produto | FEITO | [P46] 2026-11-03: aviso por setor no relatorio (canal Warning existente); Catch2 IEE5 avisa uma vez, MEL0 nao; suite import 424/424 |
 | P47 | curto | Mouse over na sigla de situacao (STE, SAS...) mostra o significado, como no Python | produto | FEITO | [P47] 2026-11-03: 26 descricoes do Python em `ColumnCatalog` (`statusDescription`); tooltip nos botoes rapidos e na celula `situacao` da tabela |

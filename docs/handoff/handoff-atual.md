@@ -4,6 +4,13 @@ Nota 2026-12-15: o titulo acima e de 2026-12-03 e fica como registro; o ramo atu
 ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVERY_BACKLOG.md` e o detalhe da rodada em
 `ROUND_STATUS.md`.
 
+## ESTADO 2026-12-16 11h10 (acrescentado; vale esta secao)
+- Publicado `e1d0871f`. Proximas acoes da proxima conversa: `RECOVERY_BACKLOG.md` P179 (pedidos do dono das 11h: PR #19,
+  portatil para o teste do almoco, larguras padronizadas em Preferencias, P177 (3)-(5), nomes de coluna longos nas
+  Preferencias, botao compacto/normal nos detalhes). P168 resolvido (dono) e movido para `docs/backlog/concluidos.md`.
+- Pacote do `e1d0871f` iniciado as 11h05 (log no scratchpad da sessao, `package_almoco.txt`); ao terminar, copiar o
+  portatil para `Downloads\Temp\binarios_recentes` para o dono testar depois das 11h30.
+
 ## ESTADO 2026-12-16 10h50 (acrescentado; vale esta secao)
 - `v0.9.112-dev` publicado em `510e4256` (GitLab = GitHub) com as PRs #20 e #21 mescladas (complexidade de
   `rescanInternal` e passos de baixo risco de `importDiscoveredFiles`, P175); suite completa 599/599 depois da fusao.
