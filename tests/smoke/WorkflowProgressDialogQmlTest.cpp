@@ -38,11 +38,13 @@ import QtQuick
 import QtQuick.Controls
 import SsaConsultaRapida
 ApplicationWindow {
+    id: mainWindow
     width: testWindowWidth
     height: testWindowHeight
     visible: true
     WorkflowProgressDialog {
         objectName: "workflowProgressDialog"
+        centerWindow: mainWindow
         workflowViewModel: fakeWorkflow
     }
 }
@@ -442,7 +444,10 @@ ApplicationWindow {
             owner->setPosition(80, 100);
             workflow.start();
             QTRY_VERIFY(harness.window->isExposed());
-            QCOMPARE(harness.window->transientParent(), owner);
+            // Owner 2026-12-16 ("deveria permitir o uso normal"): no transient parent, so the main
+            // window can come in front during an import; it still opens centered on it. Until
+            // then this line pinned transientParent() == owner.
+            QCOMPARE(harness.window->transientParent(), nullptr);
             const auto expected = owner->geometry().center();
             QTRY_VERIFY(qAbs(harness.window->geometry().center().x() - expected.x()) <= 1);
             QTRY_VERIFY(qAbs(harness.window->geometry().center().y() - expected.y()) <= 1);

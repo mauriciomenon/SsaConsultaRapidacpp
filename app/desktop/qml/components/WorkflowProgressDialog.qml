@@ -159,6 +159,11 @@ ApplicationWindow {
         return String(value).replace(/\|/g, " ");
     }
     modality: Qt.NonModal
+    // Not a transient of the main window: a transient stays above its owner, and during an import
+    // the main window could not come in front (owner 2026-12-16: "deveria permitir o uso normal").
+    // It opens centered on centerWindow instead, as AnalyticsWindow does without an owner.
+    transientParent: null
+    property Window centerWindow: null
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
     minimumWidth: Math.min(640, availableGeometry.width)
     minimumHeight: Math.min(480, availableGeometry.height)
@@ -177,7 +182,7 @@ ApplicationWindow {
             return false;
         const targetWidth = Math.min(root.geometryInitialized ? root.width : 1120, available.width);
         const targetHeight = Math.min(root.geometryInitialized ? root.height : 700, available.height);
-        const owner = root.transientParent;
+        const owner = root.centerWindow;
         const centerX = owner ? owner.x + owner.width / 2 : available.x + available.width / 2;
         const centerY = owner ? owner.y + owner.height / 2 : available.y + available.height / 2;
         const targetX = root.geometryInitialized ? root.x : centerX - targetWidth / 2;

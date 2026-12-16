@@ -1171,6 +1171,7 @@ ApplicationWindow {
     WorkflowProgressDialog {
         id: workflowProgressDialog
         objectName: "workflowProgressDialog"
+        centerWindow: root
         workflowViewModel: root.vm.actions.workflows
         logFileUrl: root.logFileUrl
         onCopyTextRequested: text => root.vm.copyTextToClipboard(text)

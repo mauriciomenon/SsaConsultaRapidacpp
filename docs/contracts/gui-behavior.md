@@ -509,6 +509,14 @@ differ this list says what changed.
 - If applying filter state B fails, the controls keep B for retry or undo while
   the table continues showing the last successful result with an explicit
   failure message.
+- Note 2026-12-16 (P180 (1), owner: "deveria permitir o uso normal"): the import and
+  rescan progress window has no transient parent. A click on the main window brings it in
+  front during the run; the progress window opens centered on the main window
+  (`WorkflowProgressDialog.centerWindow`) and stays non-modal. Test:
+  `WorkflowProgressDialogQmlTest.cpp`, `window_opens_centered_on_its_owner`.
+  Open point (P180 (2)): while the import writes the database (69 s in the 37-file run of
+  2026-12-16), a table or details query of the main window waits 3 s and then shows
+  "Falha ao acessar o banco de dados"; the rollback journal blocks readers during the write.
 
 ## Preserved Behavior
 
