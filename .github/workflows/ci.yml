@@ -306,6 +306,9 @@ jobs:
     timeout-minutes: 75
     env:
       QT_QPA_PLATFORM: offscreen
+      # Without a console window QtTest sends its log to OutputDebugString, so a failed QML test printed nothing
+      # through ctest --output-on-failure (run 49847112085, 2026-12-16). This sends it to stdout.
+      QT_FORCE_STDERR_LOGGING: "1"
     steps:
       # Clazy is intentionally centralized in the macOS job. The Windows job
       # remains the MSVC compile/runtime contract for platform-specific code.
@@ -390,6 +393,8 @@ jobs:
         run: ./scripts/lazy_scripts/test-windows.ps1 -BuildDir build/Windows/native/dev -CtestExtraArgs @('-T', 'Test')
       # Failed QML tests on this runner printed nothing through ctest and passed on rerun.
       # Show the exit code ctest saw, then rerun each one with a QtTest file log.
+      # Since 2026-12-16 QT_FORCE_STDERR_LOGGING (job env) prints the log of the failed run itself in the Test step;
+      # this rerun adds QT_QPA_FONTDIR, which ctest gives to only some tests, so it can pass where ctest failed.
       - name: Diagnose failed tests
         if: failure()
         env:
