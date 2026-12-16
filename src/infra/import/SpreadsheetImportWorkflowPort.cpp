@@ -442,6 +442,35 @@ namespace ssa::infra::importing {
                                       " ssa_unchanged=" + std::to_string(changes.unchanged));
         }
 
+        // The workbooks a rescan consolidates, each with its manifest entry at the same index:
+        // derivadas sheets and rejected or ignored workbooks stay where they are.
+        struct RescanConsolidation {
+            std::vector<ImportManifestEntry> manifest;
+            std::vector<const StagedImportFile*> files;
+        };
+
+        RescanConsolidation rescanConsolidation(const ImportStagingResult& staging,
+                                                const ports::ImportSummary& summary) {
+            RescanConsolidation consolidation;
+            consolidation.manifest.reserve(staging.files.size());
+            consolidation.files.reserve(staging.files.size());
+            for (const auto& file : staging.files) {
+                const auto& fileResult = summary.files[file.summaryIndex];
+                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename) ||
+                    fileResult.status == ports::ImportFileStatus::Rejected ||
+                    fileResult.status == ports::ImportFileStatus::Ignored) {
+                    continue;
+                }
+                const bool hasValidRows = fileResult.status == ports::ImportFileStatus::Applied ||
+                                          fileResult.status == ports::ImportFileStatus::NoChanges;
+                consolidation.manifest.push_back({file.consolidationSources, hasValidRows,
+                                                  file.consolidationFilename,
+                                                  file.sourceSnapshots});
+                consolidation.files.push_back(&file);
+            }
+            return consolidation;
+        }
+
         void backupDatabaseSnapshot(const std::filesystem::path& source,
                                     const std::filesystem::path& destination,
                                     const std::stop_token& stopToken,
@@ -1666,23 +1695,8 @@ namespace ssa::infra::importing {
                 appendDiagnostic(result.diagnostic, "rescan summary unavailable");
                 return result;
             }
-            std::vector<ImportManifestEntry> manifest;
-            manifest.reserve(staging.files.size());
-            std::vector<const StagedImportFile*> consolidableFiles;
-            consolidableFiles.reserve(staging.files.size());
-            for (const auto& file : staging.files) {
-                const auto& fileResult = result.importSummary->files[file.summaryIndex];
-                if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename) ||
-                    fileResult.status == ports::ImportFileStatus::Rejected ||
-                    fileResult.status == ports::ImportFileStatus::Ignored) {
-                    continue;
-                }
-                const bool hasValidRows = fileResult.status == ports::ImportFileStatus::Applied ||
-                                          fileResult.status == ports::ImportFileStatus::NoChanges;
-                manifest.push_back({file.consolidationSources, hasValidRows,
-                                    file.consolidationFilename, file.sourceSnapshots});
-                consolidableFiles.push_back(&file);
-            }
+            const auto [manifest, consolidableFiles] =
+                rescanConsolidation(staging, *result.importSummary);
             const auto consolidationPlan = consolidator_.plan(manifest, stopToken);
             if (consolidationPlan.canceled || !consolidationPlan.error.empty()) {
                 const auto canceledPlan = consolidationPlan.canceled;
