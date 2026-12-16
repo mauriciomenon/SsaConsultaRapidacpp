@@ -3,6 +3,8 @@
 
 #include "application/SsaWorkflowService.h"
 #include "ports/OperationError.h"
+#include "presentation/ColumnSettingsModel.h"
+#include "presentation/DetailsFieldOrderModel.h"
 #include "presentation/FilterPanelAdvancedViewModel.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/SearchTabsViewModel.h"
@@ -566,6 +568,49 @@ class SearchTabsViewModelTests final : public QObject {
         const auto plain = labelsFound(QStringLiteral("descricao ssa"));
         QCOMPARE(plain.size(), 1);
         QCOMPARE(labelsFound(QString::fromUtf8("DESCRI\xC3\x87\xC3\x83O SSA")), plain);
+    }
+
+    // Owner 2026-12-16 (P179 (7)): the column and details field lists of Preferencias show the
+    // name used on screen and the whole name, never the database column name.
+    void column_and_details_field_lists_give_the_whole_name() {
+        using ssa::presentation::ColumnSettingsModel;
+        using ssa::presentation::DetailsFieldOrderModel;
+        const auto roleOf = [](const QAbstractItemModel& model, const int keyRole,
+                               const QString& key, const int role) {
+            for (int row = 0; row < model.rowCount(); ++row) {
+                const auto index = model.index(row, 0);
+                if (model.data(index, keyRole).toString() == key) {
+                    return model.data(index, role).toString();
+                }
+            }
+            return QStringLiteral("<no row %1>").arg(key);
+        };
+        const ColumnSettingsModel columns;
+        const auto column = [&](const QString& key, const int role) {
+            return roleOf(columns, ColumnSettingsModel::KeyRole, key, role);
+        };
+        QCOMPARE(column(QStringLiteral("situacao"), ColumnSettingsModel::LabelRole),
+                 QStringLiteral("Sit."));
+        QCOMPARE(column(QStringLiteral("situacao"), ColumnSettingsModel::WholeLabelRole),
+                 QString::fromUtf8("Situa\xC3\xA7\xC3\xA3o"));
+        // No whole name of its own: the label; a trailing colon is dropped.
+        QCOMPARE(column(QStringLiteral("solicitante"), ColumnSettingsModel::WholeLabelRole),
+                 QStringLiteral("Solicitante"));
+        QCOMPARE(column(QStringLiteral("derivada_de"), ColumnSettingsModel::WholeLabelRole),
+                 QStringLiteral("Derivada da SSA"));
+
+        const DetailsFieldOrderModel fields;
+        const auto field = [&](const QString& key, const int role) {
+            return roleOf(fields, DetailsFieldOrderModel::KeyRole, key, role);
+        };
+        QCOMPARE(field(QStringLiteral("servico_origem"), DetailsFieldOrderModel::LabelRole),
+                 QString::fromUtf8("Servi\xC3\xA7o"));
+        QCOMPARE(field(QStringLiteral("servico_origem"), DetailsFieldOrderModel::WholeLabelRole),
+                 QString::fromUtf8("Servi\xC3\xA7o Origem"));
+        QCOMPARE(columns.roleNames().value(ColumnSettingsModel::WholeLabelRole),
+                 QByteArray("columnWholeLabel"));
+        QCOMPARE(fields.roleNames().value(DetailsFieldOrderModel::WholeLabelRole),
+                 QByteArray("fieldWholeLabel"));
     }
 
     // Owner 2026-12-04 (P148 o7): the snapshot file of a closed tab is dropped on a worker, and

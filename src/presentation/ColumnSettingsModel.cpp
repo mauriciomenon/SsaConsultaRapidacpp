@@ -32,11 +32,12 @@ namespace ssa::presentation {
     } // namespace
 
     ColumnSettingsModel::ColumnSettingsModel(QObject* parent) : QAbstractListModel(parent) {
-        for (const auto& column : SsaColumnDisplayCatalog{}.all()) {
-            columns_.push_back(ColumnItem{column.key, column.label, searchText(column.key),
-                                          searchText(column.label), column.defaultVisible,
-                                          column.defaultVisible, column.defaultWidth,
-                                          column.defaultWidth});
+        const SsaColumnDisplayCatalog catalog;
+        for (const auto& column : catalog.all()) {
+            columns_.push_back(ColumnItem{column.key, column.label, catalog.wholeLabel(column.key),
+                                          searchText(column.key), searchText(column.label),
+                                          column.defaultVisible, column.defaultVisible,
+                                          column.defaultWidth, column.defaultWidth});
             if (column.defaultVisible) {
                 ++visibleCount_;
             }
@@ -62,6 +63,8 @@ namespace ssa::presentation {
             return QString::fromStdString(column.key);
         case LabelRole:
             return QString::fromStdString(column.label);
+        case WholeLabelRole:
+            return QString::fromStdString(column.wholeLabel);
         case VisibleRole:
             return column.visible;
         case WidthRole:
@@ -77,6 +80,7 @@ namespace ssa::presentation {
     QHash<int, QByteArray> ColumnSettingsModel::roleNames() const {
         return {{KeyRole, "columnKey"},
                 {LabelRole, "columnLabel"},
+                {WholeLabelRole, "columnWholeLabel"},
                 {VisibleRole, "columnVisible"},
                 {WidthRole, "columnWidth"},
                 {VisibilityChangeEnabledRole, "columnVisibilityChangeEnabled"}};
