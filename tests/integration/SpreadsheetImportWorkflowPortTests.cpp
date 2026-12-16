@@ -2289,6 +2289,48 @@ TEST_CASE("sqlite import fails closed for embedded-NUL identities and references
     }
 }
 
+// P175 (2026-12-16): the consolidation counters of the summary had no assert before the marking
+// moved out of rescanInternal (consolidateRescan) and importDiscoveredFiles
+// (markConsolidatedOutcomes). Pins today's behavior of both paths, including their one
+// difference: a workbook without rows is "consolidated" after a rescan, not after an import.
+TEST_CASE("the summary counts consolidated, no-survivor and preserved workbooks after a run") {
+    const auto mode = GENERATE(std::string_view{"external"}, std::string_view{"incremental"});
+    INFO(mode);
+    const Workspace workspace;
+    const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
+    const auto sourceDirectory = mode == "external" ? root / "external" : inputDirectory;
+    std::filesystem::create_directories(sourceDirectory);
+    const auto header =
+        row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+    const auto valid = sourceDirectory / "valid.xlsx";
+    const auto empty = sourceDirectory / "empty.xlsx";
+    writeWorkbook(
+        valid, header + row(2, {inlineCell("A2", "202600140"), inlineCell("B2", "ASE"),
+                                inlineCell("C2", "Linha valida"), inlineCell("D2", "2026-07-01")}));
+    writeWorkbook(empty, header);
+    Port port(inputDirectory, dbPath, importColumns());
+
+    const auto result = mode == "external" ? port.importExternalFiles({.files = {valid, empty}})
+                                           : port.rescan({ssa::ports::RescanMode::Incremental});
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary);
+    const auto& summary = *result.importSummary;
+    REQUIRE(summary.files.size() == 2);
+    CHECK(summary.consolidated == 1);
+    CHECK(summary.noSurvivor == 1);
+    CHECK(summary.preserved == 0);
+    for (const auto& file : summary.files) {
+        INFO(file.source);
+        const bool hasRows = file.source.ends_with("valid.xlsx");
+        CHECK(file.noSurvivor == !hasRows);
+        CHECK(file.consolidated == (hasRows || mode == "incremental"));
+    }
+}
+
 TEST_CASE("incremental rescan consolidates only committed input workbooks") {
     TempDir tempDir;
 
