@@ -1,5 +1,19 @@
 # Status Da Rodada
 
+## Branch `v0.9.112-dev` - 2026-12-16 09h50 (vale esta secao)
+
+- Ramos de complexidade (P175), no clone principal, sem worktree: `v0.9.112-dev-rescan-internal` (`2651d343`, suite
+  598/598, validacao externa sem diferenca de comportamento) com PR #20 para `v0.9.112-dev`, aberta para os revisores
+  automaticos (pedido do dono 09h3x); `v0.9.112-dev-import-discovered-files` (`43711955`, sai do primeiro): so os
+  passos de baixo risco aprovados (sinal de aviso calculado uma vez, avisos da planilha, guardas do staging, marcacao
+  da consolidacao) e 1 teste novo dos contadores; `importDiscoveredFiles` 823 -> 729 linhas, 65 -> 58 desvios,
+  cognitiva 225 -> 200 (clang-tidy); testes `import` 188/188. O resto (corpo do laco, escrita) espera o dono.
+- Filtros avancados (`7fb23f42`, agy): caixa sem "=" e "..." termina onde termina a caixa com "..."; regra 98 do
+  `docs/development/ui-rules-checklist.md` (geral para toda caixa assim, ordem do dono). Largura dos detalhes: o dono
+  achou bom o 532 px que ele mesmo ajustou as 08h33; nada a mudar.
+- Clawness: o dono aplicou a mudanca do `access_guard.py` (escrita nas pastas de `additionalDirectories` nao pede mais
+  confirmacao); copia do script em `Downloads\Temp\clawness_guard_2026-12-16\`.
+
 ## Branch `v0.9.112-dev` - 2026-12-16 07h15 (vale esta secao)
 
 - CI do `f960f73b` verde nos 3 sistemas (inclui o `a4b60d47`); vermelho so o DeepSource C++ (P175). Standby 02h08-06h08.
