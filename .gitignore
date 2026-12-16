@@ -23,6 +23,8 @@ docs_entrada/
 reports/
 docs/local/
 backups/
+# Owner backup rule: a copy beside the file as <file>.<ISO date>.bkp; never versioned, never blocks package -Release.
+*.bkp
 
 # Local tool dirs (never version)
 .vscode/
