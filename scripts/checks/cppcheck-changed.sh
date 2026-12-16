@@ -36,9 +36,9 @@ for file in "$@"; do
       continue
     fi
     # A header with no built .cpp of its own is analyzed through the first built .cpp that includes it (PR #19
-    # review, cubic: header-only changes passed unchecked).
+    # review, cubic: header-only changes passed unchecked). tools/ too, for a tools/ header (review of agy, 2026-12-16).
     name="$(basename "${file}")"
-    mapfile -t includers < <(grep -rlE --include='*.cpp' "#include [\"<]([^\"<>]*/)?${name//./\\.}[\">]" src app || true)
+    mapfile -t includers < <(grep -rlE --include='*.cpp' "#include [\"<]([^\"<>]*/)?${name//./\\.}[\">]" src app tools || true)
     includer=""
     for candidate in "${includers[@]}"; do
       if in_build "${candidate}"; then

@@ -244,6 +244,7 @@ Assert-SsaWindowsHost -RepoRoot $repoRoot -ExpectedRoot (Get-SsaWindowsRepoRoot)
 $commonHelpers = Join-Path $scriptDir "lib\package_common.ps1"
 . $commonHelpers
 . (Join-Path $scriptDir "lib\host_load.ps1")
+. (Join-Path $scriptDir "lib\real_data_tests.ps1")
 
 $preset = if ($Preset) { $Preset } else { "release" }
 $buildScript = Join-Path $repoRoot "scripts\build-windows.ps1"
@@ -342,6 +343,7 @@ if (-not $SkipTests) {
     $load = Get-HostLoad
     Write-HostLoadWarning -Load $load
     $ctestArgs = @('--test-dir', $buildDir, '--output-on-failure')
+    $realDataVariables = @()
     $noTestsConfigured = (Get-ConfiguredTestCount -BuildDir $buildDir) -eq 0
     if ($noTestsConfigured) {
         # Owner 2026-12-14: a build with no tests is not a failure (the build is already a test); a framed warning
@@ -355,11 +357,16 @@ if (-not $SkipTests) {
         $ctestArgs += '--no-tests=error'
     }
     try {
+        if (-not $noTestsConfigured) {
+            # The two real-data tests also run on the build that is published (they skipped here until 2026-12-16).
+            $realDataVariables = @(Set-RealDataTestCopies -BuildDir $buildDir)
+        }
         ctest @ctestArgs
     }
     finally {
         # The factor lives only for this ctest: a plain ctest later in the same shell uses the bases again.
         Remove-Item Env:SSA_TEST_SPEED_PERCENT -ErrorAction SilentlyContinue
+        foreach ($name in $realDataVariables) { Remove-Item "Env:$name" }
     }
     if ($LASTEXITCODE -ne 0) {
         throw "Windows tests failed with exit code $LASTEXITCODE."

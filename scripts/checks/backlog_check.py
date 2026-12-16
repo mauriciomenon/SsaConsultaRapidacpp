@@ -46,15 +46,27 @@ def cells(line: str) -> list[str]:
     return [cell.strip() for cell in CELL_SPLIT.split(line.strip().removeprefix("|").removesuffix("|"))]
 
 
-def tables(text: str) -> list[list[tuple[int, str]]]:
-    """Each Markdown table as its (line number, line) list: header, separator, rows. Lines inside a ``` code block are
-    not a table (review of MiniMax, 2026-12-15)."""
-    found: list[list[tuple[int, str]]] = []
-    current: list[tuple[int, str]] = []
+def is_separator(row: list[str]) -> bool:
+    return all(SEPARATOR_CELL.fullmatch(cell) for cell in row)
+
+
+def numbered_lines(text: str) -> list[tuple[int, str, bool]]:
+    """(line number, line, inside a ``` code block) of each line; a fence line counts as inside. A code block holds no
+    table and no heading (review of MiniMax, 2026-12-15; open_rows too, review of agy, MiniMax and DeepSeek, 2026-12-16)."""
+    lines: list[tuple[int, str, bool]] = []
     fenced = False
     for number, line in enumerate(text.splitlines(), 1):
-        if line.startswith("```"):
-            fenced = not fenced
+        fence = line.startswith("```")
+        lines.append((number, line, fenced or fence))
+        fenced ^= fence
+    return lines
+
+
+def tables(text: str) -> list[list[tuple[int, str]]]:
+    """Each Markdown table as its (line number, line) list: header, separator, rows."""
+    found: list[list[tuple[int, str]]] = []
+    current: list[tuple[int, str]] = []
+    for number, line, fenced in numbered_lines(text):
         if line.startswith("|") and not fenced:
             current.append((number, line))
         elif current:
@@ -71,14 +83,19 @@ def open_rows(text: str) -> list[tuple[int, list[str]]]:
     rows: list[tuple[int, list[str]]] = []
     open_level = OPEN_HEADING.index(" ")
     inside = False
-    for number, line in enumerate(text.splitlines(), 1):
+    for number, line, fenced in numbered_lines(text):
+        if fenced:
+            continue
         heading = HEADING.match(line)
         if heading and (not inside or len(heading.group(1)) <= open_level):
             if inside:
                 break
             inside = line.startswith(OPEN_HEADING)
-        elif inside and line.startswith("|") and not line.startswith("|---") and cells(line)[0] != "ID":
-            rows.append((number, cells(line)))
+        elif inside and line.startswith("|"):
+            # an aligned separator (|:---|) is no row either (review of agy, 2026-12-16)
+            row = cells(line)
+            if row[0] != "ID" and not is_separator(row):
+                rows.append((number, row))
     return rows
 
 
@@ -105,14 +122,22 @@ def current_index(text: str) -> str | None:
     return text[start : end + len(INDEX_END)] if 0 <= start < end else None
 
 
-def problems_of(backlog: str, done: str) -> list[str]:
+def problems_of(backlog: str, done: str | None) -> list[str]:
+    """The problems of both files; done is None when docs/backlog/concluidos.md does not exist."""
     problems: list[str] = []
+    if done is None:
+        # without it the "open and also finished" check passed on an empty text (review of agy, 2026-12-15)
+        problems.append(f"{DONE}: arquivo nao encontrado; os itens concluidos ficam nele")
+        done = ""
     for name, text in ((BACKLOG, backlog), (DONE, done)):
+        if sum(line.startswith("```") for line in text.splitlines()) % 2:
+            # an open fence hides every table after it (review of MiniMax M4, 2026-12-16)
+            problems.append(f"{name}: bloco de codigo ``` sem fechamento; as tabelas depois dele nao sao conferidas")
         for table in tables(text):
             width = len(cells(table[0][1]))
             # the separator line was never checked: a wrong one passed (review of Codex, 2026-12-15)
             separator = cells(table[1][1]) if len(table) > 1 else []
-            if len(separator) != width or not all(SEPARATOR_CELL.fullmatch(cell) for cell in separator):
+            if len(separator) != width or not is_separator(separator):
                 problems.append(f"{name}:{table[0][0] + 1}: a linha depois do cabecalho nao e o separador de {width} colunas")
             problems += [
                 f"{name}:{number}: {len(cells(line))} celulas, o cabecalho da tabela tem {width} (um '|' dentro da celula?)"
@@ -189,6 +214,14 @@ def self_test() -> None:
     assert any("separador de 6 colunas" in p for p in problems_of(short_separator, done)), problems_of(short_separator, done)
     fenced = good.replace("## Fim\n", "## Fim\n\n```\n| a | b |\n| c |\n```\n")
     assert problems_of(fenced, done) == [], problems_of(fenced, done)
+    # 2026-12-16 (validation of the 2026-12-15 fixes): a code block inside the open section, an open fence, an aligned
+    # separator and a missing concluidos.md
+    fenced_open = good.replace(rows, rows + "\n```\n| P7 | x |\n# comentario\n```\n")
+    assert problems_of(fenced_open, done) == [] and [r[0] for _, r in open_rows(fenced_open)] == ["P1", "P2"], problems_of(fenced_open, done)
+    assert any("sem fechamento" in p for p in problems_of(good + "```\n", done))
+    aligned = good.replace("|---|---|---|---|---|---|\n| P1", "|:---|---|---|---|---|---:|\n| P1")
+    assert problems_of(aligned, done) == [], problems_of(aligned, done)
+    assert any("nao encontrado" in p for p in problems_of(good, None))
     assert summary("x " * 80).endswith(" ...") and len(summary("x " * 80)) <= SUMMARY_CHARS + 4
     assert status_token("EM ANDAMENTO desde ontem") == "EM ANDAMENTO"
     print("backlog_check self-test: ok")
@@ -207,11 +240,8 @@ def main() -> int:
         Path(BACKLOG).write_text(write_index(backlog), encoding="utf-8", newline="\n")
         print(f"backlog_check: indice reescrito com {len(open_rows(backlog))} itens abertos")
         return 0
-    if not Path(DONE).is_file():
-        # without it the "open and also finished" check passed on an empty text (review of agy, 2026-12-15)
-        print(f"{DONE}: arquivo nao encontrado; os itens concluidos ficam nele")
-        return 1
-    problems = problems_of(backlog, Path(DONE).read_text(encoding="utf-8"))
+    done = Path(DONE).read_text(encoding="utf-8") if Path(DONE).is_file() else None
+    problems = problems_of(backlog, done)
     for problem in problems:
         print(problem)
     if problems:
