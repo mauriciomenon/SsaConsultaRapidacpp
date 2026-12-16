@@ -12,6 +12,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   escondida em "Campos" nao alarga mais a coluna dos nomes.
 - Painel de filtros, aba "Avancados": menos espaco entre as caixas dos filtros, o mesmo da aba
   "Por coluna".
+- Painel de filtros, aba "Avancados": as caixas de Derivacao, Macro e das semanas (Emissao,
+  Execucao) terminam na mesma linha das caixas que tem o botao "...", em vez de passar por baixo
+  dele; o inicio de cada caixa nao muda.
 - Lista do botao "Campos" do painel de filtros: 3 colunas na aba "Por coluna" e 2 na "Avancados",
   com no maximo metade da altura da janela (rola quando nao cabe); antes era uma coluna so que subia
   ate o topo da janela. Os nomes da lista "Por coluna" tambem passam a ser os completos.

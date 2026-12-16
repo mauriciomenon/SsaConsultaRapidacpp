@@ -61,6 +61,14 @@ FilterCard {
             Accessible.name: "Filtro de derivação"
         }
 
+        // Owner 2026-12-16: reserve the "..." column of AdvancedTextFilterCard so the box ends at
+        // the same x, while the clear button stays in the last column when active.
+        Item {
+            Layout.preferredWidth: Theme.iconBoxSmall
+            Layout.preferredHeight: Theme.iconBoxSmall
+            Accessible.ignored: true
+        }
+
         IconButton {
             objectName: "derivationClearButton"
             visible: root.filterActive

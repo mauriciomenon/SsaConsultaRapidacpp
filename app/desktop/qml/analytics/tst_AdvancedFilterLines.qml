@@ -600,5 +600,70 @@ Item {
             compare(scroll.rightPadding, 0);
             advancedModel.text = [];
         }
+
+        // Owner 2026-12-16: cards without the "..." button reserve its column so their control
+        // ends at the same x as a text card's value box in the same grid column, while keeping
+        // their left edge at the start of the card and the clear button in the last column.
+        function test_cards_without_more_button_align_right_edge_with_text_card() {
+            derivationModel.derivationMode = "all";
+            weekModel.issueWeekStartFilter = "";
+            weekModel.issueWeekEndFilter = "";
+            weekModel.executionWeekStartFilter = "";
+            weekModel.executionWeekEndFilter = "";
+            const rows = ["situacao", "status_prazo", "localizacao", "anomalia", "setor_emissor", "setor_executor"].map(key => ({
+                        "key": key,
+                        "label": key,
+                        "labelShort": "Campo",
+                        "textFilter": "",
+                        "includeValues": [],
+                        "excludeValues": [],
+                        "operatorIndex": 0,
+                        "operatorLabel": "="
+                    }));
+            rows.operatorModes = textCard.operatorModes;
+            const grid = createTemporaryObject(gridComponent, scene, {
+                "width": 1000,
+                "filterViewModel": filterModel,
+                "textFilters": rows,
+                "advanced": advancedModel,
+                "hiddenCards": []
+            });
+            verify(grid !== null);
+            tryVerify(() => grid.cardItems.length === rows.length + 5 && grid.columns >= 2 && grid.cardItems.every(card => card.width > 0), 5000, "grid cards laid out");
+
+            for (const [cardKey, boxName] of [["derivation", "derivationModeSelector"], ["macro", "macroSelector"], ["week_emission", "issueWeekEndField"], ["week_execution", "executionWeekEndField"]]) {
+                const cardIndex = grid.cardItems.findIndex(card => card.key === cardKey);
+                verify(cardIndex >= 0, cardKey + " card found");
+                const card = grid.cardItems[cardIndex];
+                const peerTextCard = grid.cardItems[cardIndex % grid.columns];
+                verify(peerTextCard !== null && peerTextCard.key !== cardKey, "peer text card in same column");
+                tryVerify(() => Math.abs(card.x - peerTextCard.x) <= 0.5 && card.y > peerTextCard.y, 5000, cardKey + " shares column with " + peerTextCard.key);
+
+                const box = findChild(card, boxName);
+                const peerTextBox = findChild(peerTextCard, "advancedValueSelector_" + peerTextCard.key);
+                verify(box !== null && peerTextBox !== null, boxName + " and peer text box");
+                tryVerify(() => Math.abs(box.mapToItem(grid, box.width, 0).x - peerTextBox.mapToItem(grid, peerTextBox.width, 0).x) <= 1, 5000, cardKey + " right edge matches " + peerTextCard.key);
+            }
+
+            const derivationGridCard = grid.cardItems.find(card => card.key === "derivation");
+            const derivationGridBox = findChild(derivationGridCard, "derivationModeSelector");
+            const derivationPeerCard = grid.cardItems[grid.cardItems.indexOf(derivationGridCard) % grid.columns];
+            const derivationPeerOperator = findChild(derivationPeerCard, "advancedOperator_" + derivationPeerCard.key);
+            verify(derivationGridBox !== null && derivationPeerOperator !== null);
+            tryVerify(() => Math.abs(derivationGridBox.mapToItem(derivationGridCard, 0, 0).x - derivationGridCard.padding) <= 1, 5000, "derivation box starts at the left edge of its card");
+            tryVerify(() => Math.abs(derivationGridBox.mapToItem(grid, 0, 0).x - derivationPeerOperator.mapToItem(grid, 0, 0).x) <= 1, 5000, "derivation box left edge aligns with text card operator");
+
+            // Active state: both boxes end before "..." and "x", and "x" stays in the last column.
+            textCard.textFilter = "=APV";
+            derivationModel.derivationMode = "root";
+            const activeTextBox = findChild(textCard, "advancedValueSelector_situacao");
+            const activeDerivationBox = findChild(derivationCard, "derivationModeSelector");
+            const activeTextClear = findChild(textCard, "advancedClearButton_situacao");
+            const activeDerivationClear = findChild(derivationCard, "derivationClearButton");
+            verify(activeTextBox !== null && activeDerivationBox !== null && activeTextClear !== null && activeDerivationClear !== null);
+            tryVerify(() => activeTextClear.visible && activeDerivationClear.visible, 5000, "clear buttons visible when active");
+            tryVerify(() => Math.abs(activeDerivationBox.mapToItem(scene, activeDerivationBox.width, 0).x - activeTextBox.mapToItem(scene, activeTextBox.width, 0).x) <= 1, 5000, "active derivation right edge matches active text card");
+            tryVerify(() => Math.abs(activeDerivationClear.mapToItem(scene, 0, 0).x - activeTextClear.mapToItem(scene, 0, 0).x) <= 1, 5000, "active derivation clear button stays in the last column");
+        }
     }
 }
