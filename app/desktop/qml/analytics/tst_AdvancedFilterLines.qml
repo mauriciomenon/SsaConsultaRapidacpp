@@ -588,18 +588,21 @@ Item {
             });
             verify(grid !== null);
             tryVerify(() => grid.cardItems.length === 5 && grid.cardWidth > 0, 5000, "cards laid out");
-            const textFloor = Math.ceil(grid.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall);
+            // The text floor of the cards on screen at the time it is read: a week name can be the
+            // widest one with some fonts (macOS CI 2026-12-16: 216 with the weeks shown, 214 without).
+            const textFloor = () => Math.ceil(grid.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall);
             const weekFloor = Math.ceil(Math.max(...grid.cardItems.map(card => card.minimumCardWidth ?? 0)));
-            verify(weekFloor > textFloor, "week floor " + weekFloor + ", text floor " + textFloor);
+            verify(weekFloor > textFloor(), "week floor " + weekFloor + ", text floor " + textFloor());
             compare(grid.cardFloor, weekFloor, "ranges applied: the week cards show and set the floor");
             weekModel.issueWeekStartFilter = "";
             weekModel.issueWeekEndFilter = "";
             weekModel.executionWeekStartFilter = "";
             weekModel.executionWeekEndFilter = "";
-            tryCompare(grid, "cardFloor", textFloor);
-            compare(grid.shownKeys.indexOf("week_emission"), -1);
+            tryVerify(() => grid.shownKeys.indexOf("week_emission") < 0 && grid.shownKeys.indexOf("week_execution") < 0, 5000, "weeks hidden");
+            tryVerify(() => grid.cardFloor === textFloor(), 5000, "floor " + grid.cardFloor + ", text floor " + textFloor());
             // Codex review 2026-12-16: the name room of a hidden card does not count either. Here the
-            // derivation card, the widest name of this harness, goes hidden once its filter is off.
+            // derivation card, the widest name of this harness on Windows, goes hidden once its filter
+            // is off.
             grid.hiddenCards = ["week_emission", "week_execution", "derivation"];
             derivationModel.derivationMode = "all";
             tryVerify(() => grid.shownKeys.indexOf("derivation") < 0, 5000, "derivation hidden");
