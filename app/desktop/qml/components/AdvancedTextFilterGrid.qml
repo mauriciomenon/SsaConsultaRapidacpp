@@ -34,7 +34,8 @@ Item {
     readonly property real nameWidth: Math.ceil(root.cardItems.reduce((widest, card) => Math.max(widest, card.nameImplicitWidth), 0))
     // The narrowest card: that name room plus the controls floor less the clear button, or more for
     // a card whose controls cannot shrink that far and say so in minimumCardWidth (the week cards).
-    readonly property real cardFloor: Math.ceil(root.cardItems.reduce((widest, card) => Math.max(widest, card.minimumCardWidth ?? 0), root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall))
+    // Only cards on screen count: a hidden week card does not narrow the columns (OpenCode, 2026-12-16).
+    readonly property real cardFloor: Math.ceil(root.cardItems.filter(card => card.shown).reduce((widest, card) => Math.max(widest, card.minimumCardWidth ?? 0), root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall))
     function columnsForWidth(availableWidth) {
         return Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((availableWidth + Theme.cardPadding) / (root.cardFloor + Theme.cardPadding))));
     }

@@ -576,6 +576,30 @@ Item {
             }
         }
 
+        // 2026-12-16 (OpenCode review): the week cards set the floor of every card only while they are
+        // on screen; hidden and without a range, the floor is the one of the text cards again.
+        function test_hidden_week_cards_leave_the_card_floor() {
+            const grid = createTemporaryObject(gridComponent, scene, {
+                "width": 800,
+                "filterViewModel": filterModel,
+                "textFilters": [],
+                "advanced": advancedModel,
+                "hiddenCards": ["week_emission", "week_execution"]
+            });
+            verify(grid !== null);
+            tryVerify(() => grid.cardItems.length === 5 && grid.cardWidth > 0, 5000, "cards laid out");
+            const textFloor = Math.ceil(grid.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall);
+            const weekFloor = Math.ceil(Math.max(...grid.cardItems.map(card => card.minimumCardWidth ?? 0)));
+            verify(weekFloor > textFloor, "week floor " + weekFloor + ", text floor " + textFloor);
+            compare(grid.cardFloor, weekFloor, "ranges applied: the week cards show and set the floor");
+            weekModel.issueWeekStartFilter = "";
+            weekModel.issueWeekEndFilter = "";
+            weekModel.executionWeekStartFilter = "";
+            weekModel.executionWeekEndFilter = "";
+            tryCompare(grid, "cardFloor", textFloor);
+            compare(grid.shownKeys.indexOf("week_emission"), -1);
+        }
+
         // P155 (2026-12-07): the whole name is shown only when it fits as drawn. TextMetrics can
         // measure a pixel or more short of the drawn Text, so a box sized at that measure showed
         // the whole name cut ("Exportar CSV" at 12 px Segoe UI: drawn 68 px, TextMetrics 67 px).
