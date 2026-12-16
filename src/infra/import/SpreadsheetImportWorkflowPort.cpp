@@ -414,6 +414,34 @@ namespace ssa::infra::importing {
             }
         }
 
+        // The counts a full rescan reports, run and per file, from the classification of the
+        // rebuilt table against the database it replaces; result.importSummary is set.
+        void applyRescanChanges(const sqlite::RescanChangeCounts& changes,
+                                ports::WorkflowResult& result) {
+            auto& summary = *result.importSummary;
+            summary.inserts = changes.inserted;
+            summary.updates = changes.updated;
+            summary.verified = changes.verified;
+            summary.unchangedRows = changes.unchanged;
+            for (std::size_t index = 0; index < summary.files.size(); ++index) {
+                auto& file = summary.files[index];
+                const auto found = changes.bySource.find(index);
+                const auto counts =
+                    found == changes.bySource.end() ? SsaImportRowCounts{} : found->second;
+                file.inserts = counts.rowsInserted;
+                file.updates = counts.rowsUpdated;
+                file.verified = counts.rowsVerified;
+                file.unchangedRows = counts.rowsUnchanged;
+            }
+            // Before the file classification, which stays the message suffix.
+            const auto suffix = result.message.rfind(" ignored=");
+            result.message.insert(suffix == std::string::npos ? result.message.size() : suffix,
+                                  " ssa_inserted=" + std::to_string(changes.inserted) +
+                                      " ssa_updated=" + std::to_string(changes.updated) +
+                                      " ssa_verified=" + std::to_string(changes.verified) +
+                                      " ssa_unchanged=" + std::to_string(changes.unchanged));
+        }
+
         void backupDatabaseSnapshot(const std::filesystem::path& source,
                                     const std::filesystem::path& destination,
                                     const std::stop_token& stopToken,
@@ -1672,29 +1700,7 @@ namespace ssa::infra::importing {
                 // Report what changed for the user, not that the rebuilt table was rewritten.
                 if (const auto changes = sqlite::classifyRescanChanges(
                         databasePath_, workingDatabase, "ssa_table", stopToken, winningSources)) {
-                    auto& summary = *result.importSummary;
-                    summary.inserts = changes->inserted;
-                    summary.updates = changes->updated;
-                    summary.verified = changes->verified;
-                    summary.unchangedRows = changes->unchanged;
-                    for (std::size_t index = 0; index < summary.files.size(); ++index) {
-                        auto& file = summary.files[index];
-                        const auto found = changes->bySource.find(index);
-                        const auto counts =
-                            found == changes->bySource.end() ? SsaImportRowCounts{} : found->second;
-                        file.inserts = counts.rowsInserted;
-                        file.updates = counts.rowsUpdated;
-                        file.verified = counts.rowsVerified;
-                        file.unchangedRows = counts.rowsUnchanged;
-                    }
-                    // Before the file classification, which stays the message suffix.
-                    const auto suffix = result.message.rfind(" ignored=");
-                    result.message.insert(
-                        suffix == std::string::npos ? result.message.size() : suffix,
-                        " ssa_inserted=" + std::to_string(changes->inserted) +
-                            " ssa_updated=" + std::to_string(changes->updated) +
-                            " ssa_verified=" + std::to_string(changes->verified) +
-                            " ssa_unchanged=" + std::to_string(changes->unchanged));
+                    applyRescanChanges(*changes, result);
                 }
             }
             reportProgress(progress, ports::WorkflowProgressStage::PublishingDatabase,
