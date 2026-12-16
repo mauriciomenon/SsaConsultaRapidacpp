@@ -1,6 +1,21 @@
 # Status Da Rodada
 
-## Branch `v0.9.112-dev` - 2026-12-16 13h35 (vale esta secao)
+## Branch `v0.9.112-dev` - 2026-12-16 14h55 (vale esta secao)
+
+- Commits sobre `9d4e66df`: `c1bd2795` telas do agy (menus, "Compactar banco", Serie a esquerda, larguras padrao das
+  Preferencias, nome inteiro nas listas, botao compacto/normal, popup dos cards de etapa) com 4 testes corrigidos pelo
+  Claude; `d457f826` leitura da janela principal espera a gravacao da importacao (P180 (b), `MainWindowRead`);
+  `1972d83b` barra anda 80 -> 88 na gravacao (P180 (d), subagente); `4e02068c` achados de Codex/pi/OpenCode (lista
+  do card no refresh, tela da janela de progresso, teste da ligacao no Main) e `upload.svg` sem uso removido; e docs.
+- Testes: C++ 517/517 (infra, domain, application, cli, etapas, apresentacao); QML: advanced_popup, analytics_charts,
+  help_about passaram depois das correcoes; teste novo da ligacao do Main visto falhando sem a linha. Suite completa:
+  rodando depois do push.
+- Revisores da rodada `73487e6a..9d4e66df`: Codex (4 achados), pi (7), OpenCode (5), omp estourou 30 min sem saida.
+- Aberto para o dono: Preferencias > Detalhes com 2 rotulos em duas linhas (o agy mediu: uma linha + metades iguais +
+  caixa "Campos" de 163-186 px nao cabem na janela de 800 px); achados baixos em P157 do backlog.
+- WAL: nao e opcao (contrato `docs/contracts/sqlite-schema.md:247-248`), corrigido no P180.
+
+## Branch `v0.9.112-dev` - 2026-12-16 13h35
 
 - Commits locais sobre `73487e6a` (push nesta rodada): `ad4ae5aa` cartoes de semana (piso da grade, os dois cartoes
   num arquivo so `AdvancedWeekRangeCard.qml`, teste novo visto falhando); `f4f02b59` constantes `kProgress*` da

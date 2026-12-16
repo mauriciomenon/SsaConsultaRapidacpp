@@ -47,6 +47,19 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Preferencias, aba Aparencia: as caixas de selecao tem a mesma altura em todos os tamanhos de
   fonte.
 - Botao "Importar XLSX": a seta volta a apontar para baixo.
+- Menus: "Exibir/Ocultar detalhes das SSAs" e "Exibir/Ocultar filtros" so com a primeira letra
+  maiuscula, como os outros; "Compactar DB" passa a "Compactar banco".
+- Analises, tabela de valores zerados: a coluna "Serie" (texto) fica alinhada a esquerda.
+- Preferencias: as caixas de selecao e de numero de todas as abas usam duas larguras padrao; em
+  Detalhes, "Campos" tem a largura das caixas Sim/Nao de cima.
+- Preferencias, abas Tabela e Detalhes: a coluna do meio das listas de campos mostra o nome inteiro
+  do campo, nao mais o nome da coluna do banco.
+- Painel de detalhes: botao ao lado do "exibir grafo" alterna entre detalhes compactos e normais.
+- Cards de etapa (Emissao, Planejamento, Programacao, Execucao): um clique abre, acima do card, a
+  lista das SSAs que ele conta (numero, localizacao e descricao, ate 500); um clique no numero abre a
+  janela de detalhes da SSA.
+- Durante a gravacao de uma importacao, a tabela e os detalhes esperam a gravacao terminar, em vez de
+  mostrar "Falha ao acessar o banco de dados" depois de 3 s.
 
 ### Corrigido
 
