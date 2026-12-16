@@ -14,9 +14,10 @@ namespace ssa::presentation {
 
     namespace {
         // Level and source of a status failure in the recent log; a canceled export is no failure.
-        const QString kLogErrorLevel = QStringLiteral("Error");
-        const QString kLogStatusSource = QStringLiteral("Status");
-        const QString kCanceledExportStatus = QStringLiteral("canceled");
+        // Literal views, not QString: a QString at namespace scope is a non-POD static (clazy).
+        constexpr auto kLogErrorLevel = QLatin1StringView("Error");
+        constexpr auto kLogStatusSource = QLatin1StringView("Status");
+        constexpr auto kCanceledExportStatus = QLatin1StringView("canceled");
     } // namespace
 
     MainViewModel::MainViewModel(
