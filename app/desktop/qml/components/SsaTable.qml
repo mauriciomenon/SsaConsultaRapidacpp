@@ -33,6 +33,10 @@ Rectangle {
     readonly property int rowHeight: Theme.densityValue(root.density, 25, 30, 35)
     readonly property int textSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int fallbackColumnWidth: 120
+    readonly property int cellHorizontalMargin: 8
+    readonly property real bestFitMaxShareOfTable: 0.5
+    readonly property string sortAscSuffix: "  ^"
+    readonly property string sortDescSuffix: "  v"
     readonly property var tableColumns: root.viewModel.tableHeaders
     // The exact width of all columns: TableView would estimate it (P188), and the scroll bar with it.
     readonly property real totalColumnsWidth: {
@@ -53,6 +57,82 @@ Rectangle {
     property string contextSsaNumber: ""
     property string contextColumnKey: ""
     readonly property bool contextCellFilterable: contextCellText.length > 0 && viewModel.filters.columns.canFilterByCell(contextColumnKey)
+
+    function headerLabelFromData(entry) {
+        if (entry === undefined || entry === null)
+            return "";
+        const shortLabel = entry.label !== undefined && entry.label !== null ? String(entry.label) : "";
+        const full = entry.labelFull !== undefined && entry.labelFull !== null ? String(entry.labelFull) : "";
+        return shortLabel.length > 0 ? shortLabel : full;
+    }
+
+    function bestFitWidth(column) {
+        if (root.columnSettings === null || !root.tableColumns || column < 0 || column >= root.tableColumns.length)
+            return root.fallbackColumnWidth;
+        const minWidth = root.columnSettings.minColumnWidth;
+        const halfTable = Math.floor(table.width * root.bestFitMaxShareOfTable);
+        const maxLimit = halfTable > 0 ? Math.min(root.columnSettings.maxColumnWidth, halfTable) : root.columnSettings.maxColumnWidth;
+        const maxWidth = Math.max(minWidth, maxLimit);
+        const headerLabel = root.headerLabelFromData(root.tableColumns[column]);
+        let widest = Math.max(Theme.measurePlainTextWidth(bestFitMeasure, headerLabel + root.sortAscSuffix), Theme.measurePlainTextWidth(bestFitMeasure, headerLabel + root.sortDescSuffix));
+        const maxTextWidth = maxWidth - 2 * root.cellHorizontalMargin;
+        const tableModel = root.viewModel ? root.viewModel.tableModel : null;
+        if (widest < maxTextWidth && tableModel !== null && tableModel !== undefined && typeof tableModel.columnTexts === "function") {
+            const texts = tableModel.columnTexts(column);
+            if (texts) {
+                for (let index = 0; index < texts.length; ++index) {
+                    widest = Math.max(widest, Theme.measurePlainTextWidth(bestFitMeasure, texts[index]));
+                    if (widest >= maxTextWidth)
+                        break;
+                }
+            }
+        }
+        const desired = Math.ceil(widest) + 2 * root.cellHorizontalMargin;
+        return Math.max(minWidth, Math.min(maxWidth, desired));
+    }
+
+    function fitColumn(column) {
+        if (root.columnSettings === null || root.columnFlow === null || !root.tableColumns || column < 0 || column >= root.tableColumns.length)
+            return false;
+        const entry = root.tableColumns[column];
+        const key = entry !== undefined && entry !== null && entry.key !== undefined && entry.key !== null ? String(entry.key) : "";
+        if (key.length === 0)
+            return false;
+        const widths = {};
+        widths[key] = root.bestFitWidth(column);
+        return root.columnFlow.setColumnWidthsAndApply(widths);
+    }
+
+    function fitVisibleColumns() {
+        if (root.columnSettings === null || root.columnFlow === null || !root.tableColumns)
+            return false;
+        const widths = {};
+        let count = 0;
+        for (let column = 0; column < root.tableColumns.length; ++column) {
+            const entry = root.tableColumns[column];
+            const key = entry !== undefined && entry !== null && entry.key !== undefined && entry.key !== null ? String(entry.key) : "";
+            if (key.length === 0)
+                continue;
+            widths[key] = root.bestFitWidth(column);
+            ++count;
+        }
+        if (count === 0)
+            return false;
+        return root.columnFlow.setColumnWidthsAndApply(widths);
+    }
+
+    function realignColumns() {
+        table.forceLayout();
+        header.forceLayout();
+        table.returnToBounds();
+    }
+
+    // The end of a live column resize, released or canceled.
+    function endColumnPreview() {
+        root.previewColumnIndex = -1;
+        root.previewColumnWidth = 0;
+        table.forceLayout();
+    }
 
     function columnWidthFor(column) {
         const columns = root.tableColumns;
@@ -89,6 +169,24 @@ Rectangle {
     activeFocusOnTab: true
     Accessible.role: Accessible.Table
     Accessible.name: "Tabela de SSAs"
+
+    Text {
+        id: bestFitMeasure
+        visible: false
+        textFormat: Text.PlainText
+        font.pixelSize: root.textSize
+        font.bold: false
+        font.weight: Font.Normal
+    }
+
+    Connections {
+        target: root.columnFlow
+        ignoreUnknownSignals: true
+
+        function onColumnSettingsApplied() {
+            root.realignColumns();
+        }
+    }
 
     Keys.onPressed: function (event) {
         if (event.key === Qt.Key_Down) {
@@ -223,11 +321,7 @@ Rectangle {
                 readonly property string columnKey: hasColumnKey ? columnData.key : ""
                 readonly property bool centerText: root.centeredColumnKeys.indexOf(columnKey) >= 0
                 readonly property int modelWidth: columnData.width !== undefined && columnData.width !== null ? columnData.width : root.fallbackColumnWidth
-                readonly property string effectiveLabel: {
-                    const shortLabel = columnData.label !== undefined ? columnData.label : "";
-                    const full = columnData.labelFull !== undefined ? columnData.labelFull : "";
-                    return shortLabel.length > 0 ? shortLabel : full;
-                }
+                readonly property string effectiveLabel: root.headerLabelFromData(columnData)
                 property int dragStartWidth: 0
                 property real dragStartX: 0
                 property int previewWidth: modelWidth
@@ -243,11 +337,11 @@ Rectangle {
 
                 Text {
                     anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
+                    anchors.leftMargin: root.cellHorizontalMargin
+                    anchors.rightMargin: root.cellHorizontalMargin
                     anchors.topMargin: 4
                     anchors.bottomMargin: 4
-                    text: headerCell.effectiveLabel + (headerCell.columnData.sorted ? (headerCell.columnData.sortAscending ? "  ^" : "  v") : "")
+                    text: headerCell.effectiveLabel + (headerCell.columnData.sorted ? (headerCell.columnData.sortAscending ? root.sortAscSuffix : root.sortDescSuffix) : "")
                     color: Theme.readableText(headerCell.color, Theme.accentStrong)
                     font.bold: false
                     font.pixelSize: root.textSize
@@ -359,6 +453,26 @@ Rectangle {
                         enabled: root.viewModel !== null && root.viewModel.sortColumnKey !== undefined && root.viewModel.sortColumnKey !== null && String(root.viewModel.sortColumnKey).length > 0
                         onTriggered: root.viewModel.resetSort()
                     }
+                    MenuItem {
+                        objectName: "fitColumnAction"
+                        property string actionId: "fit_column"
+                        text: "Ajustar largura"
+                        enabled: headerCell.hasColumnKey && root.columnSettings !== null && root.columnFlow !== null
+                        onTriggered: root.fitColumn(headerCell.column)
+                    }
+                    MenuItem {
+                        objectName: "fitVisibleColumnsAction"
+                        property string actionId: "fit_visible_columns"
+                        text: "Ajustar colunas visíveis"
+                        enabled: root.columnSettings !== null && root.columnFlow !== null && root.tableColumns !== undefined && root.tableColumns !== null && root.tableColumns.length > 0
+                        onTriggered: root.fitVisibleColumns()
+                    }
+                    MenuItem {
+                        objectName: "realignColumnsAction"
+                        property string actionId: "realign_columns"
+                        text: "Realinhar colunas"
+                        onTriggered: root.realignColumns()
+                    }
                     MenuSeparator {}
                     MenuItem {
                         id: headerConfigureColumnsAction
@@ -412,9 +526,13 @@ Rectangle {
                             } else {
                                 headerCell.previewWidth = headerCell.modelWidth;
                             }
-                            root.previewColumnIndex = -1;
-                            root.previewColumnWidth = 0;
-                            table.forceLayout();
+                            root.endColumnPreview();
+                        }
+                        // Review 2026-12-17 (pi): a drag another item or window took over ends
+                        // without a release; the preview width must not stay applied.
+                        onCanceled: {
+                            headerCell.previewWidth = headerCell.modelWidth;
+                            root.endColumnPreview();
                         }
                     }
                 }
@@ -440,8 +558,8 @@ Rectangle {
             }
             readonly property int cachedRowHeight: root.rowHeight
             readonly property int cachedTextSize: root.textSize
-            ScrollBar.horizontal: ScrollBar {}
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.horizontal: AppScrollBar {}
+            ScrollBar.vertical: AppScrollBar {}
 
             Timer {
                 id: relayoutTimer
@@ -487,7 +605,12 @@ Rectangle {
                     relayoutTimer.restart();
                 }
 
+                // Review 2026-12-17 (pi): a drag or a preview names a column of the old list.
                 function onTableColumnsChanged() {
+                    root.draggedColumnIndex = -1;
+                    root.reorderHoverIndex = -1;
+                    root.previewColumnIndex = -1;
+                    root.previewColumnWidth = 0;
                     relayoutTimer.restart();
                 }
             }
@@ -550,8 +673,8 @@ Rectangle {
 
                 Text {
                     anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
+                    anchors.leftMargin: root.cellHorizontalMargin
+                    anchors.rightMargin: root.cellHorizontalMargin
                     text: cellDelegate.cellText
                     textFormat: Text.PlainText
                     color: Theme.readableText(cellDelegate.color, Theme.text)

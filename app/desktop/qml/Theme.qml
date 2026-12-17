@@ -999,6 +999,12 @@ QtObject {
     readonly property int cardPadding: 12 // between the border of a card and what it holds
     readonly property int controlHeight: 30
     readonly property int detailsLabelWidth: 190
+    // Owner 2026-12-17 (P186): the short column name in ColumnConfigList keeps its 210 px (was a
+    // loose number there); the whole name beside it fills the rest.
+    readonly property int columnConfigLabelWidth: 210
+    // Owner 2026-12-17 (P188, a hard limit "ate de ataques"): the most characters a width
+    // measurement reads from one text (best fit, details field names).
+    readonly property int maxMeasuredLabelChars: 1000
     // Owner 2026-12-16 (P179 (2)): two standard box widths across every Preferencias tab
     // (regular for number, yes/no and compact choices; wide for Aparencia and Analises).
     readonly property int settingsBoxWidth: Math.round(186 * Math.max(1, fontScale))
@@ -1025,6 +1031,17 @@ QtObject {
     // the row, so no label is cut while there is room (a longer one wraps).
     function detailsLabelColumnWidth(metrics, labels, rowWidth) {
         return Math.min(detailsLabelFullWidth(metrics, labels), Math.floor(rowWidth * 0.4));
+    }
+
+    // Measures plain text width with a hidden Text/Label item, capping input length for safety.
+    function measurePlainTextWidth(probeItem, text) {
+        if (text === undefined || text === null)
+            return 0;
+        const value = String(text);
+        if (value.length === 0)
+            return 0;
+        probeItem.text = value.length > maxMeasuredLabelChars ? value.slice(0, maxMeasuredLabelChars) : value;
+        return probeItem.implicitWidth;
     }
     readonly property int relationNodeMinWidth: 92
     readonly property int relationNodeHeight: 40
@@ -1227,6 +1244,16 @@ QtObject {
     // that worst case (1148 / 0.82 = 1400 px, 1144 / 0.82 = 1395.1 px; 0.83 gives 1383.1 px).
     // 0.84 (first value) still cut "STE" with the retry button shown (popup-smoke-1180 capture).
     readonly property real pagerRowCompactScale: 0.82
+
+    // ---------------------------------------------------------------------------
+    // ScrollBarMetrics - owner 2026-12-17 (P187, "ambos"): keep the discreet 6 px
+    // Fusion handle at rest, widen the transparent grab padding around it, and grow
+    // the handle while hovered or pressed. The active handle thickness (10 px) and
+    // grab padding (5 px) are Claude choices, not asked to the owner.
+    // ---------------------------------------------------------------------------
+    readonly property int scrollBarHandleThickness: 6
+    readonly property int scrollBarHandleActiveThickness: 10
+    readonly property int scrollBarGrabPadding: 5
 
     readonly property var themeOptions: ["system", "ssa-dark", "classico", "mint-light", "paper", "solarized-light", "windows7", "catppuccin", "dark", "dracula", "grayscale", "gruvbox", "nord", "solarized-dark", "tokyo-night", "ayu-light", "ayu-mirage", "flexoki-dark", "flexoki-light", "kanagawa", "kanagawa-dragon", "rose-pine", "rose-pine-moon", "rose-pine-dawn", "primer-dark", "primer-light", "oxocarbon-light", "grayscalepy", "windows7py", "classicopy", "gruvboxpy", "darkpy", "draculapy", "solarized-darkpy", "solarized-lightpy", "mint-lightpy", "paperpy", "tokyo-nightpy", "catppuccinpy", "nordpy"]
 

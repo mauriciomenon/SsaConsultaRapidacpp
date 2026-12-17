@@ -19,6 +19,9 @@ Item {
     readonly property real alignmentTolerancePx: 1
     readonly property real scrollBarEndTolerance: 0.01
     readonly property int relayoutSettleMs: 50
+    readonly property int fakeMinColumnWidth: 80
+    readonly property int fakeMaxColumnWidth: 2400
+    readonly property int longTextLength: 2000
 
     function buildHeaders(columnCount) {
         const headers = [];
@@ -84,12 +87,24 @@ Item {
         id: tableModelComponent
 
         TableModel {
+            property var customColumnTexts: ({})
             signal columnsChanged
             function ssaNumberAt(row) {
                 return "202600001";
             }
             function rowText(row) {
                 return "row-" + row;
+            }
+            function columnTexts(column) {
+                if (customColumnTexts !== undefined && customColumnTexts !== null && customColumnTexts[column] !== undefined)
+                    return customColumnTexts[column];
+                const result = [];
+                const key = "c" + column;
+                for (let index = 0; index < rows.length; ++index) {
+                    const row = rows[index];
+                    result.push(row !== undefined && row[key] !== undefined ? String(row[key]) : "");
+                }
+                return result;
             }
         }
     }
@@ -137,11 +152,47 @@ Item {
         }
     }
 
+    QtObject {
+        id: columnFlowStub
+        property int minColumnWidth: scene.fakeMinColumnWidth
+        property int maxColumnWidth: scene.fakeMaxColumnWidth
+        property var appliedMaps: []
+        signal columnSettingsApplied
+
+        function canHideColumn(key) {
+            return true;
+        }
+        function setColumnVisibleAndApply(key, visible) {
+            return true;
+        }
+        function setColumnWidthAndApply(key, width) {
+            return true;
+        }
+        function moveVisibleColumnAndApply(from, to) {
+            return true;
+        }
+        function setColumnWidthsAndApply(widths) {
+            appliedMaps = appliedMaps.concat([widths]);
+            return true;
+        }
+    }
+
+    Text {
+        id: measureText
+        visible: false
+        textFormat: Text.PlainText
+        font.pixelSize: ssaTable.textSize
+        font.bold: false
+        font.weight: Font.Normal
+    }
+
     Components.SsaTable {
         id: ssaTable
         width: scene.width
         height: scene.height
         viewModel: viewModel
+        columnSettings: columnFlowStub
+        columnFlow: columnFlowStub
         density: "normal"
     }
 
@@ -277,6 +328,207 @@ Item {
             verifyVisibleColumnsAligned(header, body);
 
             verifyAlignmentAcrossScrollPositions(header, body, expandedCount);
+        }
+
+        function findMenuItem(menu, name) {
+            verify(menu !== null, "header menu for " + name);
+            for (let index = 0; index < menu.count; ++index) {
+                const item = menu.itemAt(index);
+                if (item !== null && item.objectName === name)
+                    return item;
+            }
+            return null;
+        }
+
+        function test_best_fit_short_column_fits_widest_text_and_header() {
+            const headerCell = ssaTable.headerCellForSmoke("c0");
+            verify(headerCell !== null);
+            const menu = headerCell.contextMenuForSmoke;
+            const fitAction = findMenuItem(menu, "fitColumnAction");
+            const fitAllAction = findMenuItem(menu, "fitVisibleColumnsAction");
+            verify(fitAction !== null && fitAllAction !== null);
+            verify(fitAction.enabled && fitAllAction.enabled);
+
+            const sampleText = "Texto intermediario de teste";
+            const wideHeaderLabel = "Cabecalho mais largo que celulas";
+            const originalHeaders = viewModel.tableHeaders;
+            columnFlowStub.appliedMaps = [];
+            try {
+                viewModel.tableModel.customColumnTexts = ({
+                        "0": ["Curto", sampleText, "Outro"]
+                    });
+                measureText.text = sampleText;
+                const expectedCellFit = Math.ceil(measureText.implicitWidth) + 2 * ssaTable.cellHorizontalMargin;
+                fitAction.triggered();
+                compare(columnFlowStub.appliedMaps.length, 1);
+                compare(Object.keys(columnFlowStub.appliedMaps[0]), ["c0"]);
+                verify(Math.abs(columnFlowStub.appliedMaps[0]["c0"] - expectedCellFit) <= scene.alignmentTolerancePx, "cell best fit " + columnFlowStub.appliedMaps[0]["c0"] + " vs expected " + expectedCellFit);
+
+                // When the header label (plus sort mark) is wider than every cell, it sets the width.
+                const updatedHeaders = originalHeaders.slice();
+                updatedHeaders[0] = Object.assign({}, originalHeaders[0], {
+                    "label": wideHeaderLabel
+                });
+                viewModel.tableHeaders = updatedHeaders;
+                let updatedHeaderCell = null;
+                tryVerify(() => (updatedHeaderCell = ssaTable.headerCellForSmoke("c0")) !== null);
+                const updatedFitAction = findMenuItem(updatedHeaderCell.contextMenuForSmoke, "fitColumnAction");
+                const updatedFitAllAction = findMenuItem(updatedHeaderCell.contextMenuForSmoke, "fitVisibleColumnsAction");
+                verify(updatedFitAction !== null && updatedFitAllAction !== null);
+                viewModel.tableModel.customColumnTexts = ({
+                        "0": ["a", "b"]
+                    });
+                measureText.text = wideHeaderLabel + ssaTable.sortAscSuffix;
+                const ascWidth = measureText.implicitWidth;
+                measureText.text = wideHeaderLabel + ssaTable.sortDescSuffix;
+                const expectedHeaderFit = Math.ceil(Math.max(ascWidth, measureText.implicitWidth)) + 2 * ssaTable.cellHorizontalMargin;
+                columnFlowStub.appliedMaps = [];
+                updatedFitAction.triggered();
+                compare(columnFlowStub.appliedMaps.length, 1);
+                verify(Math.abs(columnFlowStub.appliedMaps[0]["c0"] - expectedHeaderFit) <= scene.alignmentTolerancePx, "header best fit " + columnFlowStub.appliedMaps[0]["c0"] + " vs expected " + expectedHeaderFit);
+
+                // Without columnSettings or columnFlow the best-fit actions are disabled.
+                ssaTable.columnSettings = null;
+                verify(!updatedFitAction.enabled && !updatedFitAllAction.enabled);
+                ssaTable.columnSettings = columnFlowStub;
+                ssaTable.columnFlow = null;
+                verify(!updatedFitAction.enabled && !updatedFitAllAction.enabled);
+            } finally {
+                ssaTable.columnSettings = columnFlowStub;
+                ssaTable.columnFlow = columnFlowStub;
+                viewModel.tableHeaders = originalHeaders;
+                viewModel.tableModel.customColumnTexts = ({});
+                columnFlowStub.appliedMaps = [];
+                tryVerify(() => ssaTable.headerCellForSmoke("c0") !== null);
+            }
+        }
+
+        function test_best_fit_clamps_long_text_to_half_table_width() {
+            const body = bodyView();
+            const headerCell = ssaTable.headerCellForSmoke("c0");
+            verify(body !== null && headerCell !== null);
+            const fitAction = findMenuItem(headerCell.contextMenuForSmoke, "fitColumnAction");
+            verify(fitAction !== null);
+
+            columnFlowStub.appliedMaps = [];
+            try {
+                viewModel.tableModel.customColumnTexts = ({
+                        "0": ["A".repeat(scene.longTextLength)]
+                    });
+                const expectedLimit = Math.floor(body.width * ssaTable.bestFitMaxShareOfTable);
+                verify(expectedLimit > columnFlowStub.minColumnWidth && expectedLimit < columnFlowStub.maxColumnWidth);
+                fitAction.triggered();
+                compare(columnFlowStub.appliedMaps.length, 1);
+                compare(columnFlowStub.appliedMaps[0]["c0"], expectedLimit);
+            } finally {
+                viewModel.tableModel.customColumnTexts = ({});
+                columnFlowStub.appliedMaps = [];
+            }
+        }
+
+        function test_best_fit_raises_narrow_column_to_minimum_width() {
+            const originalHeaders = viewModel.tableHeaders;
+            columnFlowStub.appliedMaps = [];
+            try {
+                const updatedHeaders = originalHeaders.slice();
+                updatedHeaders[0] = Object.assign({}, originalHeaders[0], {
+                    "label": "X"
+                });
+                viewModel.tableHeaders = updatedHeaders;
+                let updatedHeaderCell = null;
+                tryVerify(() => (updatedHeaderCell = ssaTable.headerCellForSmoke("c0")) !== null);
+                const fitAction = findMenuItem(updatedHeaderCell.contextMenuForSmoke, "fitColumnAction");
+                verify(fitAction !== null);
+                viewModel.tableModel.customColumnTexts = ({
+                        "0": ["1"]
+                    });
+                measureText.text = "X" + ssaTable.sortAscSuffix;
+                verify(Math.ceil(measureText.implicitWidth) + 2 * ssaTable.cellHorizontalMargin < columnFlowStub.minColumnWidth);
+                fitAction.triggered();
+                compare(columnFlowStub.appliedMaps.length, 1);
+                compare(columnFlowStub.appliedMaps[0]["c0"], columnFlowStub.minColumnWidth);
+            } finally {
+                viewModel.tableHeaders = originalHeaders;
+                viewModel.tableModel.customColumnTexts = ({});
+                columnFlowStub.appliedMaps = [];
+                tryVerify(() => ssaTable.headerCellForSmoke("c0") !== null);
+            }
+        }
+
+        function test_fit_visible_columns_applies_once_with_every_key() {
+            const body = bodyView();
+            const headerCell = ssaTable.headerCellForSmoke("c0");
+            verify(body !== null && headerCell !== null);
+            const fitAllAction = findMenuItem(headerCell.contextMenuForSmoke, "fitVisibleColumnsAction");
+            verify(fitAllAction !== null && fitAllAction.enabled);
+
+            columnFlowStub.appliedMaps = [];
+            try {
+                fitAllAction.triggered();
+                compare(columnFlowStub.appliedMaps.length, 1);
+                const applied = columnFlowStub.appliedMaps[0];
+                const expectedLimit = Math.floor(body.width * ssaTable.bestFitMaxShareOfTable);
+                compare(Object.keys(applied).length, viewModel.tableHeaders.length);
+                for (let column = 0; column < viewModel.tableHeaders.length; ++column) {
+                    const key = viewModel.tableHeaders[column].key;
+                    verify(applied[key] !== undefined, "missing key " + key);
+                    verify(applied[key] >= columnFlowStub.minColumnWidth && applied[key] <= expectedLimit, key + " width " + applied[key]);
+                }
+            } finally {
+                columnFlowStub.appliedMaps = [];
+            }
+        }
+
+        function test_column_settings_applied_signal_keeps_header_aligned() {
+            const header = headerView();
+            const body = bodyView();
+            verify(header !== null && body !== null);
+
+            body.contentX = body.originX + Math.round(body.contentWidth / 2);
+            waitForViewport(header, body, scene.initialColumnCount, "middle");
+            verifyVisibleColumnsAligned(header, body);
+
+            columnFlowStub.columnSettingsApplied();
+            wait(scene.relayoutSettleMs);
+            waitForViewport(header, body, scene.initialColumnCount, "any");
+            verifyVisibleColumnsAligned(header, body);
+
+            const visibleKey = viewModel.tableHeaders[body.leftColumn].key;
+            const visibleHeaderCell = ssaTable.headerCellForSmoke(visibleKey);
+            verify(visibleHeaderCell !== null);
+            const realignAction = findMenuItem(visibleHeaderCell.contextMenuForSmoke, "realignColumnsAction");
+            verify(realignAction !== null && realignAction.enabled);
+            realignAction.triggered();
+            wait(scene.relayoutSettleMs);
+            waitForViewport(header, body, scene.initialColumnCount, "any");
+            verifyVisibleColumnsAligned(header, body);
+        }
+
+        // Review 2026-12-17 (omp): while a column is resized live, the header cells follow the
+        // preview width of the body, and the preview ends cleanly.
+        function test_live_resize_preview_keeps_header_aligned() {
+            const header = headerView();
+            const body = bodyView();
+            verify(header !== null && body !== null);
+            waitForViewport(header, body, scene.initialColumnCount, "start");
+            const column = body.leftColumn;
+            const previewWidth = viewModel.tableHeaders[column].width + 137;
+
+            ssaTable.previewColumnIndex = column;
+            ssaTable.previewColumnWidth = previewWidth;
+            body.forceLayout();
+            tryVerify(() => {
+                const cell = header.itemAtCell(Qt.point(column, 0));
+                return cell !== null && Math.abs(cell.width - previewWidth) <= scene.alignmentTolerancePx;
+            }, 5000, "header cell follows the preview width");
+            verifyVisibleColumnsAligned(header, body);
+
+            ssaTable.endColumnPreview();
+            tryVerify(() => {
+                const cell = header.itemAtCell(Qt.point(column, 0));
+                return cell !== null && Math.abs(cell.width - viewModel.tableHeaders[column].width) <= scene.alignmentTolerancePx;
+            }, 5000, "header cell back to its width");
+            verifyVisibleColumnsAligned(header, body);
         }
     }
 }
