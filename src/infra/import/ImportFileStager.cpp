@@ -15,6 +15,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
@@ -210,6 +211,56 @@ namespace ssa::infra::importing {
             } else {
                 result.rejectionReason = "canceled";
             }
+        }
+
+        // Failure texts of one directory scan: the rejection reasons and the diagnostic prefixes.
+        struct DirectoryScanTexts final {
+            std::string_view entryReason;
+            std::string_view symlinkStatusText;
+            std::string_view fileStatusText;
+            std::string_view scanReason;
+            std::string_view scanText;
+        };
+
+        using ScannedEntryVisitor = std::function<void(const std::filesystem::directory_entry&,
+                                                       bool isSymlink, bool isRegular)>;
+
+        // Visits every entry of the directory. False when the scan stopped: canceled, or an
+        // entry or the iteration failed, with the reason and diagnostic in `result`.
+        bool scanDirectory(const std::filesystem::directory_iterator& iterator,
+                           const std::stop_token& stopToken, const DirectoryScanTexts& texts,
+                           ImportStagingResult& result, const ScannedEntryVisitor& visit) {
+            const auto fail = [&result](const std::string_view reason, const std::string_view text,
+                                        const std::error_code& error) {
+                result.failedCopies = 1;
+                result.operationalFailure = true;
+                result.rejectionReason = reason;
+                appendDiagnostic(result.diagnostic, std::string{text} + error.message());
+                return false;
+            };
+            std::error_code error;
+            for (auto current = iterator, end = std::filesystem::directory_iterator{};
+                 current != end;) {
+                if (stopToken.stop_requested()) {
+                    result.rejectionReason = "canceled";
+                    return false;
+                }
+                const auto& entry = *current;
+                const bool entryIsSymlink = entry.is_symlink(error);
+                if (error) {
+                    return fail(texts.entryReason, texts.symlinkStatusText, error);
+                }
+                const bool entryIsRegular = entry.is_regular_file(error);
+                if (error) {
+                    return fail(texts.entryReason, texts.fileStatusText, error);
+                }
+                visit(entry, entryIsSymlink, entryIsRegular);
+                current.increment(error);
+                if (error) {
+                    return fail(texts.scanReason, texts.scanText, error);
+                }
+            }
+            return true;
         }
 
     } // namespace
@@ -487,50 +538,30 @@ namespace ssa::infra::importing {
             appendDiagnostic(result.diagnostic, "cannot scan input directory: " + error.message());
             return result;
         }
-        for (auto current = iterator, end = std::filesystem::directory_iterator{};
-             current != end;) {
-            if (stopToken.stop_requested()) {
-                result.rejectionReason = "canceled";
-                return result;
-            }
-            const auto& entry = *current;
-            const bool entryIsSymlink = entry.is_symlink(error);
-            if (error) {
-                result.failedCopies = 1;
-                result.operationalFailure = true;
-                result.rejectionReason = "input_entry_status_unavailable";
-                appendDiagnostic(result.diagnostic,
-                                 "cannot inspect input entry symlink status: " + error.message());
-                return result;
-            }
-            const bool entryIsRegular = entry.is_regular_file(error);
-            if (error) {
-                result.failedCopies = 1;
-                result.operationalFailure = true;
-                result.rejectionReason = "input_entry_status_unavailable";
-                appendDiagnostic(result.diagnostic,
-                                 "cannot inspect input entry file status: " + error.message());
-                return result;
-            }
-            if (entryIsSymlink) {
-                ++result.discovered;
-                ++result.unsupported;
-            } else if (entryIsRegular && !isOwnedStagingArtifact(entry.path())) {
-                // Staging copies left by the cleanup belong to another database's journal;
-                // importing them here would also move them away from it.
-                ++result.discovered;
-                candidates.push_back(entry.path());
-                recordDiscoveredFile(result, entry.path());
-            }
-            current.increment(error);
-            if (error) {
-                result.failedCopies = 1;
-                result.operationalFailure = true;
-                result.rejectionReason = "input_directory_scan_failed";
-                appendDiagnostic(result.diagnostic,
-                                 "cannot continue scanning input directory: " + error.message());
-                return result;
-            }
+        constexpr DirectoryScanTexts kInputScanTexts{
+            .entryReason = "input_entry_status_unavailable",
+            .symlinkStatusText = "cannot inspect input entry symlink status: ",
+            .fileStatusText = "cannot inspect input entry file status: ",
+            .scanReason = "input_directory_scan_failed",
+            .scanText = "cannot continue scanning input directory: ",
+        };
+        const bool inputScanned =
+            scanDirectory(iterator, stopToken, kInputScanTexts, result,
+                          [&](const std::filesystem::directory_entry& entry,
+                              const bool entryIsSymlink, const bool entryIsRegular) {
+                              if (entryIsSymlink) {
+                                  ++result.discovered;
+                                  ++result.unsupported;
+                              } else if (entryIsRegular && !isOwnedStagingArtifact(entry.path())) {
+                                  // Staging copies left by the cleanup belong to another database's
+                                  // journal; importing them here would also move them away from it.
+                                  ++result.discovered;
+                                  candidates.push_back(entry.path());
+                                  recordDiscoveredFile(result, entry.path());
+                              }
+                          });
+        if (!inputScanned) {
+            return result;
         }
         std::ranges::sort(candidates);
 
@@ -564,46 +595,25 @@ namespace ssa::infra::importing {
                                  "cannot scan processed directory: " + error.message());
                 return result;
             }
-            for (auto current = processedIterator, end = std::filesystem::directory_iterator{};
-                 current != end;) {
-                if (stopToken.stop_requested()) {
-                    result.rejectionReason = "canceled";
-                    return result;
-                }
-                const auto& entry = *current;
-                const bool entryIsSymlink = entry.is_symlink(error);
-                if (error) {
-                    result.failedCopies = 1;
-                    result.operationalFailure = true;
-                    result.rejectionReason = "processed_entry_status_unavailable";
-                    appendDiagnostic(result.diagnostic,
-                                     "cannot inspect processed entry: " + error.message());
-                    return result;
-                }
-                const bool entryIsRegular = entry.is_regular_file(error);
-                if (error) {
-                    result.failedCopies = 1;
-                    result.operationalFailure = true;
-                    result.rejectionReason = "processed_entry_status_unavailable";
-                    appendDiagnostic(result.diagnostic,
-                                     "cannot inspect processed entry: " + error.message());
-                    return result;
-                }
-                if (!entryIsSymlink && entryIsRegular && isXlsxFile(entry.path())) {
-                    ++result.discovered;
-                    processedWorkbooks.push_back(entry.path());
-                    recordDiscoveredFile(result, entry.path());
-                }
-                current.increment(error);
-                if (error) {
-                    result.failedCopies = 1;
-                    result.operationalFailure = true;
-                    result.rejectionReason = "processed_directory_scan_failed";
-                    appendDiagnostic(result.diagnostic,
-                                     "cannot continue scanning processed directory: " +
-                                         error.message());
-                    return result;
-                }
+            constexpr DirectoryScanTexts kProcessedScanTexts{
+                .entryReason = "processed_entry_status_unavailable",
+                .symlinkStatusText = "cannot inspect processed entry: ",
+                .fileStatusText = "cannot inspect processed entry: ",
+                .scanReason = "processed_directory_scan_failed",
+                .scanText = "cannot continue scanning processed directory: ",
+            };
+            const bool processedScanned = scanDirectory(
+                processedIterator, stopToken, kProcessedScanTexts, result,
+                [&](const std::filesystem::directory_entry& entry, const bool entryIsSymlink,
+                    const bool entryIsRegular) {
+                    if (!entryIsSymlink && entryIsRegular && isXlsxFile(entry.path())) {
+                        ++result.discovered;
+                        processedWorkbooks.push_back(entry.path());
+                        recordDiscoveredFile(result, entry.path());
+                    }
+                });
+            if (!processedScanned) {
+                return result;
             }
             std::ranges::sort(processedWorkbooks);
         }
