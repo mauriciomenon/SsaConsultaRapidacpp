@@ -14,12 +14,11 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #ifdef Q_OS_WIN
-#include <vector>
 #include <windows.h>
 #else
 #include <cerrno>
@@ -69,20 +68,49 @@ namespace ssa::platform {
             std::optional<std::chrono::steady_clock::time_point> emptySince;
         };
 
+        // The job object of a process tree.
+        using ProcessTreeHandle = HANDLE;
+
+        // None when the job is missing or cannot be duplicated.
+        std::shared_ptr<RegisteredTreeEntry> newTreeEntry(const HANDLE job) {
+            auto entry = std::make_shared<RegisteredTreeEntry>();
+            HANDLE duplicate = nullptr;
+            if (job == nullptr ||
+                DuplicateHandle(GetCurrentProcess(), job, GetCurrentProcess(), &duplicate, 0, FALSE,
+                                DUPLICATE_SAME_ACCESS) == 0) {
+                return nullptr;
+            }
+            entry->job = duplicate;
+            return entry;
+        }
+#else
+        struct RegisteredTreeEntry final {
+            qint64 processGroup = 0;
+        };
+
+        // The process group of a process tree.
+        using ProcessTreeHandle = qint64;
+
+        // None without a process group.
+        std::shared_ptr<RegisteredTreeEntry> newTreeEntry(const qint64 processGroup) {
+            if (processGroup <= 0) {
+                return nullptr;
+            }
+            auto entry = std::make_shared<RegisteredTreeEntry>();
+            entry->processGroup = processGroup;
+            return entry;
+        }
+#endif
+
         std::vector<std::shared_ptr<RegisteredTreeEntry>> processRegistry;
 
         class RegisteredProcessTree final {
           public:
-            explicit RegisteredProcessTree(const HANDLE job) {
-                const auto entry = std::make_shared<RegisteredTreeEntry>();
-                HANDLE duplicate = nullptr;
-                if (job == nullptr ||
-                    DuplicateHandle(GetCurrentProcess(), job, GetCurrentProcess(), &duplicate, 0,
-                                    FALSE, DUPLICATE_SAME_ACCESS) == 0) {
+            explicit RegisteredProcessTree(const ProcessTreeHandle tree)
+                : entry_(newTreeEntry(tree)) {
+                if (!entry_) {
                     return;
                 }
-                entry_ = entry;
-                entry_->job = duplicate;
                 const std::scoped_lock lock(processRegistryMutex);
                 processRegistry.push_back(entry_);
             }
@@ -115,70 +143,14 @@ namespace ssa::platform {
             bool retained_ = false;
         };
 
-        bool retainFailedProcessTree(const HANDLE job) {
-            RegisteredProcessTree failedTree{job};
+        bool retainFailedProcessTree(const ProcessTreeHandle tree) {
+            RegisteredProcessTree failedTree{tree};
             if (!failedTree.valid()) {
                 return false;
             }
             failedTree.retain();
             return true;
         }
-#else
-        struct RegisteredTreeEntry final {
-            qint64 processGroup = 0;
-        };
-
-        std::set<std::shared_ptr<RegisteredTreeEntry>> processRegistry;
-
-        class RegisteredProcessTree final {
-          public:
-            explicit RegisteredProcessTree(const qint64 processGroup) {
-                if (processGroup <= 0) {
-                    return;
-                }
-                entry_ = std::make_shared<RegisteredTreeEntry>();
-                entry_->processGroup = processGroup;
-                const std::scoped_lock lock(processRegistryMutex);
-                processRegistry.insert(entry_);
-            }
-
-            ~RegisteredProcessTree() {
-                if (!entry_ || retained_) {
-                    return;
-                }
-                const std::scoped_lock lock(processRegistryMutex);
-                processRegistry.erase(entry_);
-            }
-
-            RegisteredProcessTree(const RegisteredProcessTree&) = delete;
-            RegisteredProcessTree& operator=(const RegisteredProcessTree&) = delete;
-
-            [[nodiscard]] bool valid() const {
-                return entry_ != nullptr;
-            }
-
-            // Only a tree that did not stop is kept, so new starts stay closed until
-            // forceStopAll verifies that every kept tree drained.
-            void retain() {
-                retained_ = true;
-                const std::scoped_lock lock(processRegistryMutex);
-                forceStopFailed.store(true, std::memory_order_relaxed);
-            }
-
-          private:
-            std::shared_ptr<RegisteredTreeEntry> entry_;
-            bool retained_ = false;
-        };
-
-        bool retainFailedProcessTree(const qint64 processGroup) {
-            RegisteredProcessTree failedTree{processGroup};
-            if (!failedTree.valid()) {
-                return false;
-            }
-            failedTree.retain();
-            return true;
-        }
-#endif
 
         class ProcessStartRegistration final {
           public:
