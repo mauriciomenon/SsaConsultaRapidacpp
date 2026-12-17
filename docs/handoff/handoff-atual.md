@@ -12,6 +12,9 @@ de 2026-12-17).
   dono de 11h1x: P182 e P183 (com imagens das escolhas visuais: duas linhas da Descricao, icones do navegador), mais
   coisas baratas (P184 "5. b", P181 (1)), compilar, gerar o pacote, depois seguir o plano (P181, P157, P143 N8).
 - Telas: QML pelo agy, o Claude confere (regra do dono de 2026-12-09).
+- Nota 13h3x: P182 (2), (3) e a largura do (1), P157 "Sem dados", P183, P184 e P181 (1) e (6) commitados (lista em
+  `ROUND_STATUS.md`, nota da mesma hora); pacote, push e PR para o `master` com a sessao principal. Perguntas abertas
+  ao dono no questionario `Downloads\Temp\questionario_p182_p183_2026-12-17\questionario.html`.
 
 ## ESTADO 2026-12-17 08h46 (acrescentado)
 - Release 0.9.112 publicado: tag `v0.9.112`, merge da PR #19 = `1353d3b3`; resultado em `docs/release-notes-v0.9.112.md`.

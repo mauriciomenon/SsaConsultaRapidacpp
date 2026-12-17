@@ -8,6 +8,11 @@
 - Decisoes do dono hoje: P184 novo, "5. b" (aviso de SSA sem data de cadastro sai da lista de erros quando SCC, ASE ou
   ADI); P182 "de acordo" com a ordem do pior caso; ordem de trabalho: P182 e P183 com coisas baratas, compilar, pacote,
   depois o plano.
+- Nota 2026-12-17 13h3x (rodada P182/P183): commits locais, sem push: `de5633fc` (P182 (2), (3), largura do (1), e
+  P157 "Sem dados"), `41f90279` (P183), `483b301f` (P184), `6d93dc8f` (P181 (1) e (6)) e o de docs. Build Windows ok,
+  qmllint limpo, suite inteira 611/611 (2 pulados por plataforma: 219 e 316). Pacote, push e PR com a sessao principal.
+  Abertos para o dono: as duas linhas da Descricao e "atrasadas primeiro" (P182), as variantes de icone (P183), no
+  questionario `Downloads\Temp\questionario_p182_p183_2026-12-17\questionario.html`.
 
 ## Branch `v0.9.113-dev` - 2026-12-16 18h05
 

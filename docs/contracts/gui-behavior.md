@@ -421,6 +421,8 @@ differ this list says what changed.
   is red only with SSAs late or in deviation; "0 em desvio" and "sem dado" are muted. Light yellow
   and light orange between green and red wait for the owner's thresholds; most indicators follow
   the data, a few may keep a fixed color.
+  Note 2026-12-17 (owner, P157): the number of a card of a search without rows says "Sem dados" (was "sem dado"),
+  as the empty list of the card; muted as before.
 
 ### Details tabs, column filters, quick reports by period and SAM reports (owner 2026-12-03)
 

@@ -1262,7 +1262,9 @@ nothing), in one aggregate through the same query compilation as the browse:
   calls overdue. Rows of unknown class are not counted; when no SPG row has a known class the
   line says "atrasadas: sem dado". R09's own lateness formula is not in the repository.
 
-A search without rows shows "sem dado", never 0 (6.3). The trend is the stored apl/apg/spg stock
+A search without rows shows "sem dado", never 0 (6.3). Note 2026-12-17 (owner, P157): the card and the list of a card
+then say "Sem dados" (the list said "Nenhuma SSA nesta etapa."); the late line keeps "atrasadas: sem dado" (no known
+class, not a search without rows). The trend is the stored apl/apg/spg stock
 (executor role) of the last six consecutive complete ISO weeks, oldest first, shown only for a
 search of the whole base with the current projection schema; any missing week gives no trend.
 The trend counts distinct SSA numbers, the card counts rows; they match while numero_ssa is the

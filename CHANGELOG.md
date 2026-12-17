@@ -4,6 +4,25 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Alterado
+
+- Lista que abre ao clicar num card de etapa: um pequeno quadrado vermelho a esquerda marca as SSAs
+  atrasadas da Execucao (a mesma regra do numero "atrasadas" do card); a lista abre pelo pior caso
+  (Execucao pela data limite mais antiga, as outras etapas pela data de cadastro mais antiga, sem
+  data no fim); clicar em "SSA" ou "Localizacao" ordena de A a Z e de novo de Z a A, com uma seta
+  pequena no titulo da coluna; clicar no nome da etapa volta ao pior caso. A coluna Localizacao
+  fica da largura do codigo de localizacao (8 caracteres) mais uma margem, mais estreita que antes.
+- Cards de etapa e a lista de um card numa busca sem linhas: "Sem dados" (o card dizia "sem dado" e
+  a lista "Nenhuma SSA nesta etapa.").
+- Grafo de derivadas da janela de detalhes: o menu do botao direito de um no mostra o texto inteiro
+  com o numero da SSA (antes cortava); dois botoes novos ao lado de "Copiar SVG" e "Salvar PNG"
+  abrem a SSA da janela no SAM do programa e no navegador externo (sem o navegador interno, so o
+  segundo).
+- Importacao: SSA sem data de cadastro em SCC, ASE ou ADI continua contada no Resumo, mas nao entra
+  mais em "Erros e avisos" nem no detalhe do arquivo; as outras sem data seguem como aviso.
+- Preferencias, aba Detalhes: "Largura detalhes (px)" e "Proporcao detalhes (%)", com a unidade no
+  nome e sem o texto depois da caixa; o espaco entre as duas metades da aba nao encolhe mais.
+
 ## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
 
 ### Alterado
