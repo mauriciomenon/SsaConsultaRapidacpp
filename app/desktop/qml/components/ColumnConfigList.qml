@@ -166,7 +166,8 @@ Item {
                             }
                             Label {
                                 objectName: "columnDisplayLabel"
-                                Layout.preferredWidth: 210
+                                Layout.preferredWidth: Theme.columnConfigLabelWidth
+                                Layout.maximumWidth: Theme.columnConfigLabelWidth
                                 text: columnDelegate.columnLabel
                                 color: Theme.text
                                 elide: Text.ElideRight
@@ -174,6 +175,7 @@ Item {
                             Label {
                                 objectName: "columnWholeLabel"
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
                                 text: columnDelegate.columnWholeLabel
                                 color: Theme.mutedText

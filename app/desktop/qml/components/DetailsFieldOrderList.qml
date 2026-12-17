@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 
+import QtQml
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -18,6 +19,34 @@ ColumnLayout {
     readonly property var order: root.compact ? root.ui.detailsCompactFieldOrder : root.ui.detailsFieldOrder
     // Keys of the fields unchecked in this list.
     readonly property var hiddenKeys: root.compact ? root.ui.detailsCompactHiddenFields : root.ui.detailsHiddenFields
+    readonly property real maxLabelWidthShare: 0.5
+    property real widestLabelWidth: 0
+    readonly property int labelColumnMaxWidth: fieldList.width > 0 ? Math.max(Theme.detailsLabelWidth, Math.floor(fieldList.width * root.maxLabelWidthShare)) : Theme.detailsLabelWidth
+    readonly property int labelColumnWidth: Math.max(Theme.detailsLabelWidth, Math.min(root.labelColumnMaxWidth, Math.ceil(root.widestLabelWidth)))
+
+    component FieldLabelProbe: QtObject {
+        required property string fieldLabel
+        property bool ready: false
+        signal textUpdated
+        Component.onCompleted: ready = true
+        onFieldLabelChanged: {
+            if (ready)
+                textUpdated();
+        }
+    }
+
+    function recomputeWidestLabelWidth() {
+        let widest = 0;
+        for (let index = 0; index < labelWidthProbe.count; ++index) {
+            const probe = labelWidthProbe.objectAt(index) as FieldLabelProbe;
+            if (probe !== null)
+                widest = Math.max(widest, Theme.measurePlainTextWidth(labelMeasure, probe.fieldLabel));
+        }
+        root.widestLabelWidth = widest;
+    }
+
+    onOrderChanged: root.recomputeWidestLabelWidth()
+    Component.onCompleted: root.recomputeWidestLabelWidth()
 
     function setFieldShown(key, shown) {
         if (root.compact)
@@ -81,6 +110,35 @@ ColumnLayout {
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
+
+        Label {
+            id: labelMeasure
+            visible: false
+            textFormat: Text.PlainText
+            onFontChanged: root.recomputeWidestLabelWidth()
+        }
+
+        Instantiator {
+            id: labelWidthProbe
+            model: root.order
+            delegate: FieldLabelProbe {
+                onTextUpdated: root.recomputeWidestLabelWidth()
+            }
+            onObjectAdded: function (index, object) {
+                const probe = object as FieldLabelProbe;
+                if (probe !== null)
+                    root.widestLabelWidth = Math.max(root.widestLabelWidth, Theme.measurePlainTextWidth(labelMeasure, probe.fieldLabel));
+            }
+            onObjectRemoved: root.recomputeWidestLabelWidth()
+        }
+
+        Connections {
+            target: Theme
+
+            function onFontSizeChanged() {
+                root.recomputeWidestLabelWidth();
+            }
+        }
 
         Rectangle {
             objectName: "detailsFieldOrderFrame"
@@ -148,7 +206,9 @@ ColumnLayout {
                         }
                         Label {
                             objectName: "detailsFieldName"
-                            Layout.preferredWidth: Theme.detailsLabelWidth
+                            Layout.preferredWidth: root.labelColumnWidth
+                            Layout.minimumWidth: root.labelColumnWidth
+                            Layout.maximumWidth: root.labelColumnWidth
                             text: fieldDelegate.fieldLabel
                             color: fieldDelegate.fieldOrdered ? Theme.text : Theme.mutedText
                             elide: Text.ElideRight
@@ -163,6 +223,7 @@ ColumnLayout {
                         Label {
                             objectName: "detailsFieldWholeLabel"
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
                             text: fieldDelegate.fieldWholeLabel
                             color: Theme.mutedText

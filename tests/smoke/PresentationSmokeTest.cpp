@@ -933,11 +933,13 @@ namespace {
             QCOMPARE(
                 fields->data(fields->index(8, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Resp. Programa\xC3\xA7\xC3\xA3o"));
+                // Owner 2026-12-17 (P186): the whole name; was "Resp. Programacao".
+                QString("Respons\xC3\xA1vel Programa\xC3\xA7\xC3\xA3o"));
             QCOMPARE(
                 fields->data(fields->index(9, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Resp. Execu\xC3\xA7\xC3\xA3o"));
+                // Owner 2026-12-17 (P186): the whole name; was "Resp. Execucao".
+                QString("Respons\xC3\xA1vel Execu\xC3\xA7\xC3\xA3o"));
             for (int row = 0; row < fields->rowCount(); ++row) {
                 QVERIFY(fields
                             ->data(fields->index(row, 0),
@@ -968,7 +970,8 @@ namespace {
                                         "descricao_execucao", "anomalia", "data_planilha",
                                         "arquivo_origem"}));
             QCOMPARE(fields->labels(),
-                     QStringList({"No SSA", "Derivada da SSA", "Resp. Execu\xC3\xA7\xC3\xA3o",
+                     QStringList({"No SSA", "Derivada da SSA",
+                                  "Respons\xC3\xA1vel Execu\xC3\xA7\xC3\xA3o",
                                   "Descri\xC3\xA7\xC3\xA3o Execu\xC3\xA7\xC3\xA3o", "Anomalia",
                                   "Data Planilha", "Arquivo"}));
             QSignalSpy labelsSpy(fields, &ssa::presentation::DetailsFieldsModel::labelsChanged);
@@ -2875,7 +2878,9 @@ namespace {
             const auto every = DetailsFieldsModel::allLabels();
             QCOMPARE(every.size(),
                      static_cast<qsizetype>(ssa::domain::ColumnCatalog::all().size()) - 1);
-            QVERIFY(every.contains(QString::fromUtf8("Resp. Programa\xC3\xA7\xC3\xA3o")));
+            // Owner 2026-12-17 (P186): the whole name; was "Resp. Programacao".
+            QVERIFY(
+                every.contains(QString::fromUtf8("Respons\xC3\xA1vel Programa\xC3\xA7\xC3\xA3o")));
             QVERIFY(every.contains(QStringLiteral("Derivada da SSA")));
             QVERIFY(!every.contains(QStringLiteral("ID")));
         }

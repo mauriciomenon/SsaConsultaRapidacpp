@@ -183,6 +183,25 @@ TEST_CASE("column label catalog covers every canonical schema column") {
     REQUIRE(ssa::application::SsaColumnLabelCatalog::find("missing_column") == nullptr);
 }
 
+// Owner 2026-12-17 (P186): an abbreviated column name has a whole name for the column window,
+// the details, the filters and the header tooltip.
+TEST_CASE("column label catalog gives every abbreviated label a whole name") {
+    for (const auto& label : ssa::application::SsaColumnLabelCatalog::all()) {
+        CAPTURE(label.key, label.label);
+        if (label.label.find('.') != std::string_view::npos) {
+            CHECK_FALSE(label.labelFull.empty());
+            CHECK(label.labelFull.find('.') == std::string_view::npos);
+        }
+    }
+    const auto* week = ssa::application::SsaColumnLabelCatalog::find("semana_cadastro");
+    REQUIRE(week != nullptr);
+    CHECK(week->labelFull == "Semana de Cadastro");
+    const auto* total = ssa::application::SsaColumnLabelCatalog::find("total_de_reprogramacoes");
+    REQUIRE(total != nullptr);
+    CHECK(total->labelFull == "Total de Reprograma\xC3\xA7\xC3\xB5"
+                              "es");
+}
+
 TEST_CASE("browse service validates requested sort column") {
     const auto browsePort = std::make_shared<FakeBrowsePort>();
     const ssa::application::SsaBrowseService service(browsePort);

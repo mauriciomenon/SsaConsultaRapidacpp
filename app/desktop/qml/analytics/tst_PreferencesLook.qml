@@ -16,6 +16,11 @@ Item {
     width: 200
     height: 120
 
+    readonly property int longNameLength: 300
+    readonly property int labelProbeMarginPx: 20
+    readonly property int columnProbeMarginPx: 2
+    readonly property real detailsLabelMaxShare: 0.5
+
     // Measures a choice of a box in the letter of the box.
     TextMetrics {
         id: choiceText
@@ -1180,6 +1185,108 @@ Item {
             const grid = named("detailsOptionsGrid");
             tryVerify(() => grid.visible && grid.implicitWidth <= grid.parent.width, 5000, "details grid " + grid.implicitWidth + " > " + grid.parent.width);
             showTab(0);
+        }
+
+        // Owner 2026-12-17 (P186): DetailsFieldOrderList grows its label column to the widest
+        // field name up to half the list width, keeping Theme.detailsLabelWidth as minimum.
+        function test_details_field_order_label_width_grows_to_fit_and_caps_at_half_list() {
+            showTab(1);
+            const view = named("detailsFieldOrderList");
+            tryVerify(() => view.visible && view.width > 0 && view.count === 20 && rowsOnScreen(view).length > 0, 5000);
+            const limit = Math.floor(view.width * scene.detailsLabelMaxShare);
+            verify(limit > Theme.detailsLabelWidth + 2 * scene.labelProbeMarginPx, "limit " + limit);
+
+            const firstRow = rowsOnScreen(view)[0];
+            verify(firstRow !== undefined);
+            const firstLabel = findChild(firstRow, "detailsFieldName");
+            verify(firstLabel !== null);
+
+            choiceText.font = firstLabel.font;
+            let mediumName = "Grau de Prioridade Planejamento";
+            choiceText.text = mediumName;
+            while (choiceText.advanceWidth <= Theme.detailsLabelWidth + scene.labelProbeMarginPx) {
+                mediumName += "x";
+                choiceText.text = mediumName;
+            }
+            verify(choiceText.advanceWidth < limit - scene.labelProbeMarginPx, "mediumName width " + choiceText.advanceWidth + " >= limit " + limit);
+
+            fieldOrderStub.insert(0, {
+                "fieldKey": "probe_long_field",
+                "fieldLabel": mediumName,
+                "fieldWholeLabel": mediumName,
+                "fieldOrdered": true
+            });
+            try {
+                view.positionViewAtBeginning();
+                waitForItemPolished(view);
+                tryVerify(() => {
+                    const row = rowsOnScreen(view)[0];
+                    const label = row ? findChild(row, "detailsFieldName") : null;
+                    return label !== null && label.text === mediumName && !label.truncated && label.width > Theme.detailsLabelWidth && label.width <= limit;
+                }, 5000, "medium field name must fit unelided below half list width");
+
+                fieldOrderStub.setProperty(0, "fieldLabel", "W".repeat(scene.longNameLength));
+                tryVerify(() => {
+                    const row = rowsOnScreen(view)[0];
+                    const label = row ? findChild(row, "detailsFieldName") : null;
+                    return label !== null && label.width === limit && label.truncated;
+                }, 5000, "300-character field name must be cut at half list width");
+            } finally {
+                fieldOrderStub.remove(0);
+                showTab(0);
+            }
+        }
+
+        // Owner 2026-12-17 (P186): ColumnConfigList fits names wider than 190 px within its
+        // hard limit (Theme.columnConfigLabelWidth) and cuts a 300-character name at that limit.
+        function test_column_config_label_width_stays_within_limit_and_cuts_long_names() {
+            showTab(2);
+            const view = named("columnConfigRows");
+            tryVerify(() => view.visible && view.width > 0 && view.count === 20 && rowsOnScreen(view).length > 0, 5000);
+            const limit = Theme.columnConfigLabelWidth;
+            verify(limit > Theme.detailsLabelWidth);
+
+            const firstRow = rowsOnScreen(view)[0];
+            verify(firstRow !== undefined);
+            const firstLabel = findChild(firstRow, "columnDisplayLabel");
+            verify(firstLabel !== null);
+
+            choiceText.font = firstLabel.font;
+            let mediumName = "Coluna extensa";
+            choiceText.text = mediumName;
+            while (choiceText.advanceWidth <= Theme.detailsLabelWidth + scene.columnProbeMarginPx) {
+                mediumName += "a";
+                choiceText.text = mediumName;
+            }
+            verify(choiceText.advanceWidth > Theme.detailsLabelWidth && choiceText.advanceWidth < limit, "mediumName width " + choiceText.advanceWidth + " not in (190, " + limit + ")");
+
+            columnsStub.insert(0, {
+                "columnKey": "probe_long_col",
+                "columnLabel": mediumName,
+                "columnWholeLabel": mediumName,
+                "columnVisible": true,
+                "columnVisibilityChangeEnabled": true,
+                "columnWidth": 100
+            });
+            try {
+                view.positionViewAtBeginning();
+                waitForItemPolished(view);
+                tryVerify(() => {
+                    const row = rowsOnScreen(view)[0];
+                    const label = row ? findChild(row, "columnDisplayLabel") : null;
+                    return label !== null && label.text === mediumName && !label.truncated && label.width <= limit;
+                }, 5000, "medium column name must fit unelided within limit");
+
+                columnsStub.setProperty(0, "columnLabel", "W".repeat(scene.longNameLength));
+                tryVerify(() => {
+                    const row = rowsOnScreen(view)[0];
+                    const label = row ? findChild(row, "columnDisplayLabel") : null;
+                    return label !== null && label.width === limit && label.truncated;
+                }, 5000, "300-character column name must be cut at limit");
+            } finally {
+                columnsStub.remove(0);
+                showTab(0);
+            }
         }
     }
 }
