@@ -1099,6 +1099,7 @@ QtObject {
     readonly property real withoutDataOpacity: 0.55 // checked item the lists do not have
     readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
     readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
+    readonly property int toolTipDelayMs: 400 // hover delay before showing a standard tooltip
 
     // ---------------------------------------------------------------------------
     // PopupMetrics - widths/heights/margins for value popups.
@@ -1137,7 +1138,14 @@ QtObject {
     readonly property int stageSsaListPopupMinWidth: 320
     readonly property int stageSsaListPopupMaxWidth: 680
     readonly property int stageSsaListNumberWidth: 96
-    readonly property int stageSsaListLocationWidth: 112
+    // Owner 2026-12-17 (P182): overdue square column, sort chevron and fixed-length location column.
+    // The sizes below and the sample are Claude choices, not asked to the owner (shown to him in
+    // the questionnaire of 2026-12-17).
+    readonly property int stageSsaListStatusWidth: 14 // fixed first column for the stage SSA status square
+    readonly property int stageSsaListStatusSquareSize: 8 // side of the small status square inside the status column
+    readonly property int stageSsaListSortArrowSize: 12 // small chevron icon after a sorted column header
+    readonly property string stageSsaListLocationSample: "M000M000" // fixed 8-char location code sample (widest format letters)
+    readonly property int stageSsaListLocationPadding: gap // breathing room after the fixed-width location column
 
     // ---------------------------------------------------------------------------
     // FilterMetrics - geometry of the advanced filter cards. Replaces literals

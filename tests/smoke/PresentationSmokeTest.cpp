@@ -774,6 +774,7 @@ namespace {
                 }
                 [[nodiscard]] ssa::domain::StageSsaList
                 stageSsas(const ssa::domain::SsaPageRequest&, ssa::domain::SsaStage, std::size_t,
+                          ssa::domain::StageSsaOrder, const std::string&,
                           std::stop_token) const override {
                     return {};
                 }

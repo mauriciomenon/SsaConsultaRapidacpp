@@ -411,3 +411,62 @@ TEST_CASE("stage list stops at the row limit and still counts every SSA of the c
     CHECK(whole.rows.size() == 4);
     CHECK(whole.total == 4);
 }
+
+// Owner 2026-12-17 (P182 (2)): the list marks the SSAs the "atrasadas" line counts.
+TEST_CASE("stage list marks the overdue SSAs of the execution card only", "[infra][stages]") {
+    const StageFixture fixture;
+    addListColumns(fixture);
+    const ssa::infra::sqlite::SqliteStageIndicatorPort port{fixture.path()};
+    using Order = ssa::domain::StageSsaOrder;
+
+    const auto execution =
+        port.stageSsas({}, SsaStage::Execution, 10, Order::NumberAscending, "2026-02-01");
+    REQUIRE(numbersOf(execution) == std::vector<std::string>{"007", "008", "009", "010"});
+    // 007 by its past data_limite, 008 by "Fora de Prazo"; 009 on time, 010 not applicable:
+    // the two the card counts (first TEST_CASE of this file).
+    CHECK(execution.rows[0].overdue);
+    CHECK(execution.rows[1].overdue);
+    CHECK_FALSE(execution.rows[2].overdue);
+    CHECK_FALSE(execution.rows[3].overdue);
+    // Measured to the observed day: on 2026-01-05 the date of 007 is still ahead.
+    const auto earlier =
+        port.stageSsas({}, SsaStage::Execution, 10, Order::NumberAscending, "2026-01-05");
+    CHECK_FALSE(earlier.rows[0].overdue);
+    CHECK(earlier.rows[1].overdue);
+    // A stage without the deadline rule marks nothing.
+    const auto programming =
+        port.stageSsas({}, SsaStage::Programming, 10, Order::NumberAscending, "2026-02-01");
+    REQUIRE(programming.rows.size() == 1);
+    CHECK_FALSE(programming.rows[0].overdue);
+}
+
+// Owner 2026-12-17 (P182 (3), "de acordo"): worst case first, then the headers sort A-Z/Z-A.
+TEST_CASE("stage list opens worst case first and sorts by SSA and by location", "[infra][stages]") {
+    const StageFixture fixture;
+    addListColumns(fixture);
+    fixture.executeSql("ALTER TABLE ssa_table ADD COLUMN data_cadastro TEXT");
+    fixture.executeSql("UPDATE ssa_table SET data_cadastro = '2026-01-05 10:00:00' "
+                       "WHERE numero_ssa = '001'");
+    fixture.executeSql("INSERT INTO ssa_table(numero_ssa, situacao, data_cadastro) "
+                       "VALUES('012', 'ASE', '2026-01-01 08:00:00')");
+    fixture.executeSql("UPDATE ssa_table SET localizacao_codigo = 'A1' WHERE numero_ssa = '009'");
+    const ssa::infra::sqlite::SqliteStageIndicatorPort port{fixture.path()};
+    using Order = ssa::domain::StageSsaOrder;
+    using Numbers = std::vector<std::string>;
+    const auto listOf = [&port](const SsaStage stage, const Order order) {
+        return numbersOf(port.stageSsas({}, stage, 10, order, "2026-02-01"));
+    };
+
+    // Execucao: the oldest data_limite first (007 and 010 tie: SSA number), 008 has none.
+    CHECK(listOf(SsaStage::Execution, Order::WorstCase) == Numbers{"007", "010", "009", "008"});
+    // Other stages: the oldest data_cadastro first, 002 has none.
+    CHECK(listOf(SsaStage::Emission, Order::WorstCase) == Numbers{"012", "001", "002"});
+    CHECK(listOf(SsaStage::Execution, Order::NumberAscending) ==
+          Numbers{"007", "008", "009", "010"});
+    CHECK(listOf(SsaStage::Execution, Order::NumberDescending) ==
+          Numbers{"010", "009", "008", "007"});
+    CHECK(listOf(SsaStage::Execution, Order::LocationAscending) ==
+          Numbers{"009", "007", "008", "010"});
+    CHECK(listOf(SsaStage::Execution, Order::LocationDescending) ==
+          Numbers{"010", "008", "007", "009"});
+}

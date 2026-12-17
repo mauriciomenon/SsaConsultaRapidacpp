@@ -8,6 +8,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+// IconImage: draws tinted SVG chevrons for the sorted column header.
+import QtQuick.Controls.impl
 import QtQuick.Layouts
 import SsaConsultaRapida
 
@@ -24,8 +26,65 @@ GridLayout {
     property Item activeCardItem: null
     property string activeCardTitle: ""
     property bool showSlowLoading: false
+    // Owner 2026-12-17 (P182 (1), P157): named text constants for the stage cards and popup.
+    readonly property string locationHeaderText: "Localização"
+    readonly property string noDataText: "Sem dados"
 
     signal openSsaDetailsRequested(string ssaNumber)
+
+    component SortableHeaderCell: Item {
+        id: headerCell
+        required property string labelText
+        required property string columnKey
+        required property int columnWidth
+        required property string activeSortColumn
+        required property bool sortAscending
+        readonly property bool isSorted: headerCell.activeSortColumn === headerCell.columnKey
+
+        signal activated
+
+        Layout.preferredWidth: headerCell.columnWidth
+        Layout.minimumWidth: headerCell.columnWidth
+        Layout.maximumWidth: headerCell.columnWidth
+        Layout.fillHeight: true
+
+        RowLayout {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Theme.spacingSm
+
+            Label {
+                Layout.maximumWidth: Math.max(0, headerCell.width - (sortArrow.visible ? Theme.stageSsaListSortArrowSize + Theme.spacingSm : 0))
+                text: headerCell.labelText
+                color: Theme.text
+                font.family: Theme.fontFamily
+                font.pixelSize: Theme.fontSizeCaption
+                font.bold: true
+                elide: Text.ElideRight
+            }
+            IconImage {
+                id: sortArrow
+                objectName: headerCell.isSorted ? "stageSsaListSortArrow" : ""
+                visible: headerCell.isSorted
+                Layout.alignment: Qt.AlignVCenter
+                Layout.preferredWidth: Theme.stageSsaListSortArrowSize
+                Layout.preferredHeight: Theme.stageSsaListSortArrowSize
+                source: Qt.resolvedUrl(headerCell.sortAscending ? "../icons/chevron-up.svg" : "../icons/chevron-down.svg")
+                sourceSize: Qt.size(Theme.stageSsaListSortArrowSize, Theme.stageSsaListSortArrowSize)
+                color: Theme.text
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: headerCell.activated()
+        }
+    }
 
     function openCardPopup(cardItem, cardIndex, family) {
         if (root.viewModel === null)
@@ -68,7 +127,7 @@ GridLayout {
             id: card
             required property int index
             required property var modelData
-            readonly property bool known: modelData.value !== "sem dado"
+            readonly property bool known: modelData.value !== root.noDataText
             readonly property real trendMax: Math.max(0, ...modelData.trend)
             // Owner 2026-12-04: the color tells the state of the data, the level of the late line
             // the view model gives (item 8: green, yellow up to 5%, orange up to 15%, red above);
@@ -197,6 +256,21 @@ GridLayout {
         }
     }
 
+    TextMetrics {
+        id: locationSampleMetrics
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeBody
+        text: Theme.stageSsaListLocationSample
+    }
+
+    TextMetrics {
+        id: locationHeaderMetrics
+        font.family: Theme.fontFamily
+        font.pixelSize: Theme.fontSizeCaption
+        font.bold: true
+        text: root.locationHeaderText
+    }
+
     Connections {
         target: root.viewModel
         function onChanged() {
@@ -226,6 +300,15 @@ GridLayout {
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         padding: Theme.cardPadding
+        readonly property string sortColumn: root.viewModel !== null ? String(root.viewModel.ssaListSortColumn ?? "") : ""
+        readonly property bool sortAscending: root.viewModel !== null && root.viewModel.ssaListSortAscending === true
+        // Owner 2026-12-17 (P182 (1)): fixed-length 8-char location sample plus Theme padding, or
+        // the Localizacao header with its sort arrow, whichever is wider.
+        readonly property int locationColumnWidth: {
+            const sampleWidth = Math.ceil(Math.max(locationSampleMetrics.advanceWidth, locationSampleMetrics.width)) + Theme.stageSsaListLocationPadding;
+            const headerWidth = Math.ceil(Math.max(locationHeaderMetrics.advanceWidth, locationHeaderMetrics.width)) + Theme.spacingSm + Theme.stageSsaListSortArrowSize + Theme.stageSsaListLocationPadding;
+            return Math.max(sampleWidth, headerWidth);
+        }
 
         function resolvePopupGeometry() {
             const overlayRoot = Overlay.overlay;
@@ -327,6 +410,20 @@ GridLayout {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeLabel
                     font.bold: true
+                    ToolTip.visible: titleMouse.containsMouse
+                    ToolTip.text: "Ordenar pelo pior caso"
+                    ToolTip.delay: Theme.toolTipDelayMs
+
+                    MouseArea {
+                        id: titleMouse
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (root.viewModel !== null)
+                                root.viewModel.sortSsaListByWorstCase();
+                        }
+                    }
                 }
                 Label {
                     objectName: "stageSsaListCount"
@@ -386,7 +483,7 @@ GridLayout {
                 objectName: "stageSsaListEmpty"
                 Layout.fillWidth: true
                 visible: root.viewModel !== null && !root.viewModel.ssaListLoading && root.viewModel.ssaListError.length === 0 && root.viewModel.ssaList.length === 0
-                text: "Nenhuma SSA nesta etapa."
+                text: root.noDataText
                 color: Theme.mutedText
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeBody
@@ -407,25 +504,35 @@ GridLayout {
                     anchors.rightMargin: Theme.gap
                     spacing: Theme.gap
 
-                    Label {
-                        Layout.preferredWidth: Theme.stageSsaListNumberWidth
-                        Layout.minimumWidth: Theme.stageSsaListNumberWidth
-                        text: "SSA"
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeCaption
-                        font.bold: true
-                        elide: Text.ElideRight
+                    Item {
+                        objectName: "stageSsaListHeaderStatus"
+                        Layout.preferredWidth: Theme.stageSsaListStatusWidth
+                        Layout.minimumWidth: Theme.stageSsaListStatusWidth
+                        Layout.maximumWidth: Theme.stageSsaListStatusWidth
                     }
-                    Label {
-                        Layout.preferredWidth: Theme.stageSsaListLocationWidth
-                        Layout.minimumWidth: Theme.stageSsaListLocationWidth
-                        text: "Localização"
-                        color: Theme.text
-                        font.family: Theme.fontFamily
-                        font.pixelSize: Theme.fontSizeCaption
-                        font.bold: true
-                        elide: Text.ElideRight
+                    SortableHeaderCell {
+                        objectName: "stageSsaListHeaderNumber"
+                        labelText: "SSA"
+                        columnKey: "number"
+                        columnWidth: Theme.stageSsaListNumberWidth
+                        activeSortColumn: stageSsaPopup.sortColumn
+                        sortAscending: stageSsaPopup.sortAscending
+                        onActivated: {
+                            if (root.viewModel !== null)
+                                root.viewModel.sortSsaList("number");
+                        }
+                    }
+                    SortableHeaderCell {
+                        objectName: "stageSsaListHeaderLocation"
+                        labelText: root.locationHeaderText
+                        columnKey: "location"
+                        columnWidth: stageSsaPopup.locationColumnWidth
+                        activeSortColumn: stageSsaPopup.sortColumn
+                        sortAscending: stageSsaPopup.sortAscending
+                        onActivated: {
+                            if (root.viewModel !== null)
+                                root.viewModel.sortSsaList("location");
+                        }
                     }
                     Label {
                         Layout.fillWidth: true
@@ -468,6 +575,7 @@ GridLayout {
                         readonly property string ssaNumber: String(ssaRow.modelData.number ?? "")
                         readonly property string ssaLocation: String(ssaRow.modelData.location ?? "")
                         readonly property string ssaDescription: String(ssaRow.modelData.description ?? "")
+                        readonly property bool ssaOverdue: ssaRow.modelData.overdue === true
 
                         width: ssaListView.width
                         height: Theme.listRowHeight
@@ -486,10 +594,36 @@ GridLayout {
                             anchors.rightMargin: Theme.gap + (ssaListScrollBar.visible ? ssaListScrollBar.width : 0)
                             spacing: Theme.gap
 
+                            Item {
+                                objectName: "stageSsaStatusCell-" + ssaRow.index
+                                Layout.preferredWidth: Theme.stageSsaListStatusWidth
+                                Layout.minimumWidth: Theme.stageSsaListStatusWidth
+                                Layout.maximumWidth: Theme.stageSsaListStatusWidth
+                                Layout.fillHeight: true
+
+                                Rectangle {
+                                    id: overdueSquare
+                                    objectName: "stageSsaOverdue-" + ssaRow.index
+                                    anchors.centerIn: parent
+                                    width: Theme.stageSsaListStatusSquareSize
+                                    height: Theme.stageSsaListStatusSquareSize
+                                    visible: ssaRow.ssaOverdue
+                                    color: Theme.danger
+                                    ToolTip.visible: overdueHover.hovered && visible
+                                    ToolTip.text: "Atrasada"
+                                    ToolTip.delay: Theme.toolTipDelayMs
+
+                                    HoverHandler {
+                                        id: overdueHover
+                                    }
+                                }
+                            }
+
                             Label {
                                 objectName: "stageSsaNumber-" + ssaRow.index
                                 Layout.preferredWidth: Theme.stageSsaListNumberWidth
                                 Layout.minimumWidth: Theme.stageSsaListNumberWidth
+                                Layout.maximumWidth: Theme.stageSsaListNumberWidth
                                 Layout.fillHeight: true
                                 verticalAlignment: Text.AlignVCenter
                                 text: ssaRow.ssaNumber
@@ -518,8 +652,9 @@ GridLayout {
 
                             Label {
                                 objectName: "stageSsaLocation-" + ssaRow.index
-                                Layout.preferredWidth: Theme.stageSsaListLocationWidth
-                                Layout.minimumWidth: Theme.stageSsaListLocationWidth
+                                Layout.preferredWidth: stageSsaPopup.locationColumnWidth
+                                Layout.minimumWidth: stageSsaPopup.locationColumnWidth
+                                Layout.maximumWidth: stageSsaPopup.locationColumnWidth
                                 Layout.fillHeight: true
                                 verticalAlignment: Text.AlignVCenter
                                 text: ssaRow.ssaLocation
@@ -530,7 +665,7 @@ GridLayout {
                                 elide: Text.ElideRight
                                 ToolTip.visible: locationHover.hovered && truncated
                                 ToolTip.text: text
-                                ToolTip.delay: 400
+                                ToolTip.delay: Theme.toolTipDelayMs
 
                                 HoverHandler {
                                     id: locationHover
@@ -550,7 +685,7 @@ GridLayout {
                                 elide: Text.ElideRight
                                 ToolTip.visible: descriptionHover.hovered && text.length > 0
                                 ToolTip.text: text
-                                ToolTip.delay: 400
+                                ToolTip.delay: Theme.toolTipDelayMs
 
                                 HoverHandler {
                                     id: descriptionHover

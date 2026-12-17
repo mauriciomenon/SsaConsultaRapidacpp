@@ -1,7 +1,8 @@
-// Qt Quick Test of StageIndicatorStrip (owner 2026-12-03): one card per stage in order, "sem dado"
+// Qt Quick Test of StageIndicatorStrip (owner 2026-12-03): one card per stage in order, "Sem dados"
 // in muted text, the late line in the danger color and trend bars scaled to the number's height.
 // Owner 2026-12-04: the stripe and the late line take the state of the data.
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 import QtTest
 import SsaConsultaRapida
@@ -38,13 +39,19 @@ Item {
         property int ssaListTotal: 0
         property bool ssaListTruncated: false
         property string ssaListError: ""
+        property string ssaListSortColumn: ""
+        property bool ssaListSortAscending: true
         property var loadedCards: []
+        property var sortedColumns: []
+        property int worstCaseSortCalls: 0
         signal changed
 
         function loadSsaList(cardIndex) {
             loadedCards = loadedCards.concat([cardIndex]);
             ssaListLoading = false;
             ssaListError = "";
+            ssaListSortColumn = "";
+            ssaListSortAscending = true;
             if (cardIndex === 1) {
                 ssaListTotal = 540;
                 ssaListTruncated = true;
@@ -52,12 +59,14 @@ Item {
                     {
                         "number": "202600101",
                         "location": "UHE-01",
-                        "description": "Inspecao detalhada do painel de protecao da unidade geradora 1"
+                        "description": "Inspecao detalhada do painel de protecao da unidade geradora 1",
+                        "overdue": true
                     },
                     {
                         "number": "202600102",
                         "location": "UHE-02",
-                        "description": "Troca de rele auxiliar"
+                        "description": "Troca de rele auxiliar",
+                        "overdue": false
                     }
                 ];
             } else {
@@ -65,6 +74,22 @@ Item {
                 ssaListTruncated = false;
                 ssaList = [];
             }
+        }
+
+        function sortSsaList(column) {
+            sortedColumns = sortedColumns.concat([column]);
+            if (ssaListSortColumn === column) {
+                ssaListSortAscending = !ssaListSortAscending;
+            } else {
+                ssaListSortColumn = column;
+                ssaListSortAscending = true;
+            }
+        }
+
+        function sortSsaListByWorstCase() {
+            worstCaseSortCalls += 1;
+            ssaListSortColumn = "";
+            ssaListSortAscending = true;
         }
     }
 
@@ -84,7 +109,7 @@ Item {
         indicators: [
             {
                 "family": "Emissao",
-                "value": "sem dado",
+                "value": "Sem dados",
                 "caption": "",
                 "late": "",
                 "trend": []
@@ -204,7 +229,7 @@ Item {
         }
 
         function test_unknown_value_is_muted_and_a_count_is_not() {
-            compare(findChild(card(0), "stageIndicatorValue").text, "sem dado");
+            compare(findChild(card(0), "stageIndicatorValue").text, "Sem dados");
             compare(findChild(card(0), "stageIndicatorValue").color, Theme.mutedText);
             compare(findChild(card(1), "stageIndicatorValue").color, Theme.text);
             // Owner 2026-12-04: the late line is red only with SSAs late or in deviation; its
@@ -347,6 +372,116 @@ Item {
             tryVerify(() => popup.opened, 5000);
             stageVmStub.changed();
             tryVerify(() => !popup.visible, 5000);
+        }
+
+        // Clicks the card of the stage at index and gives back its open SSA list.
+        function openStageList(index) {
+            const cards = namedChildren(interactiveStrip, "stageIndicatorCard");
+            tryVerify(() => cards[index].width > 0 && cards[index].height > 0, 5000);
+            mouseClick(cards[index]);
+            const popup = findChild(interactiveStrip, "stageSsaListPopup");
+            tryVerify(() => popup.opened, 5000);
+            return popup;
+        }
+
+        function closeStageList(popup) {
+            popup.close();
+            tryVerify(() => !popup.visible, 5000);
+        }
+
+        // Owner 2026-12-17 (P182 (2)): overdue rows show a small red square in a uniform left
+        // status column; non-overdue rows leave the column empty with the same width.
+        function test_stage_ssa_popup_overdue_square_and_uniform_status_column() {
+            const popup = openStageList(1);
+            try {
+                tryVerify(() => findChild(popup.contentItem, "stageSsaOverdue-0") !== null && findChild(popup.contentItem, "stageSsaOverdue-1") !== null, 5000);
+                const overdue0 = findChild(popup.contentItem, "stageSsaOverdue-0");
+                const overdue1 = findChild(popup.contentItem, "stageSsaOverdue-1");
+                const headerStatus = findChild(popup.contentItem, "stageSsaListHeaderStatus");
+                verify(overdue0.visible);
+                verify(!overdue1.visible);
+                verify(Qt.colorEqual(overdue0.color, Theme.danger));
+                compare(overdue0.width, Theme.stageSsaListStatusSquareSize);
+                compare(overdue0.height, Theme.stageSsaListStatusSquareSize);
+                compare(overdue0.ToolTip.text, "Atrasada");
+                tryVerify(() => overdue0.parent.width === Theme.stageSsaListStatusWidth && overdue1.parent.width === Theme.stageSsaListStatusWidth, 5000);
+                compare(overdue0.parent.width, overdue1.parent.width);
+                compare(headerStatus.width, Theme.stageSsaListStatusWidth);
+            } finally {
+                closeStageList(popup);
+            }
+        }
+
+        // Owner 2026-12-17 (P182 (3)): clicking SSA/Localizacao headers sorts A-Z/Z-A with a
+        // chevron next to the sorted header; clicking the stage title returns to worst-case order.
+        function test_stage_ssa_popup_header_and_title_sorting() {
+            stageVmStub.sortedColumns = [];
+            stageVmStub.worstCaseSortCalls = 0;
+            const popup = openStageList(1);
+            try {
+                const headerNumber = findChild(popup.contentItem, "stageSsaListHeaderNumber");
+                const headerLocation = findChild(popup.contentItem, "stageSsaListHeaderLocation");
+                const title = findChild(popup.contentItem, "stageSsaListTitle");
+                verify(headerNumber !== null && headerLocation !== null && title !== null);
+                tryVerify(() => headerNumber.width === Theme.stageSsaListNumberWidth && headerNumber.height > 0 && title.width > 0 && title.height > 0, 5000);
+                compare(findChild(popup.contentItem, "stageSsaListSortArrow"), null);
+
+                mouseClick(headerNumber);
+                compare(stageVmStub.sortedColumns, ["number"]);
+                const ascArrow = findChild(headerNumber, "stageSsaListSortArrow");
+                verify(ascArrow !== null && ascArrow.visible);
+                verify(ascArrow.source.toString().indexOf("chevron-up.svg") >= 0);
+                compare(findChild(headerLocation, "stageSsaListSortArrow"), null);
+
+                mouseClick(headerNumber);
+                compare(stageVmStub.sortedColumns, ["number", "number"]);
+                verify(ascArrow.source.toString().indexOf("chevron-down.svg") >= 0);
+
+                mouseClick(headerLocation);
+                compare(stageVmStub.sortedColumns, ["number", "number", "location"]);
+                const locArrow = findChild(headerLocation, "stageSsaListSortArrow");
+                verify(locArrow !== null && locArrow.visible);
+                verify(locArrow.source.toString().indexOf("chevron-up.svg") >= 0);
+                compare(findChild(headerNumber, "stageSsaListSortArrow"), null);
+
+                compare(title.ToolTip.text, "Ordenar pelo pior caso");
+                mouseClick(title);
+                compare(stageVmStub.worstCaseSortCalls, 1);
+                compare(findChild(popup.contentItem, "stageSsaListSortArrow"), null);
+            } finally {
+                closeStageList(popup);
+            }
+        }
+
+        // Owner 2026-12-17 (P182 (1)): the Localizacao column is narrower than the 112 px it had
+        // before, and the header and every row share one width.
+        function test_stage_ssa_popup_location_column_shrinks_for_short_locations() {
+            const formerLocationWidth = 112;
+            const popup = openStageList(1);
+            try {
+                tryVerify(() => findChild(popup.contentItem, "stageSsaLocation-0") !== null && findChild(popup.contentItem, "stageSsaLocation-1") !== null, 5000);
+                const headerLocation = findChild(popup.contentItem, "stageSsaListHeaderLocation");
+                const loc0 = findChild(popup.contentItem, "stageSsaLocation-0");
+                const loc1 = findChild(popup.contentItem, "stageSsaLocation-1");
+                tryVerify(() => headerLocation.width > 0 && loc0.width === headerLocation.width && loc1.width === headerLocation.width, 5000);
+                verify(headerLocation.width < formerLocationWidth, "location column " + headerLocation.width + " should be < " + formerLocationWidth);
+                compare(loc0.width, headerLocation.width);
+                compare(loc1.width, headerLocation.width);
+            } finally {
+                closeStageList(popup);
+            }
+        }
+
+        // Owner 2026-12-17 (P157): a card with an empty SSA list shows "Sem dados".
+        function test_stage_ssa_popup_empty_list_shows_no_data_label() {
+            const popup = openStageList(0);
+            try {
+                const emptyLabel = findChild(popup.contentItem, "stageSsaListEmpty");
+                verify(emptyLabel !== null && emptyLabel.visible);
+                compare(emptyLabel.text, "Sem dados");
+            } finally {
+                closeStageList(popup);
+            }
         }
     }
 }

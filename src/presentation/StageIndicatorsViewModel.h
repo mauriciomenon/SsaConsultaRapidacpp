@@ -25,7 +25,7 @@ namespace ssa::presentation {
     // The latest count wins: an earlier one never publishes over it.
     class StageIndicatorsViewModel final : public QObject {
         Q_OBJECT
-        // One map per stage card: family, value ("sem dado" when unknown), caption, late (empty
+        // One map per stage card: family, value ("Sem dados" when unknown), caption, late (empty
         // when the stage has none) and trend (weekly counts, oldest first; empty when none).
         Q_PROPERTY(QVariantList indicators READ indicators NOTIFY changed)
         Q_PROPERTY(bool loading READ loading NOTIFY changed)
@@ -34,8 +34,13 @@ namespace ssa::presentation {
         // every filtered row); showing them again counts the search in front.
         Q_PROPERTY(bool shown READ shown WRITE setShown NOTIFY shownChanged)
         // Owner 2026-12-16: the SSAs of the card loadSsaList asked for, one map each: number,
-        // location and description; newest number first, at most domain::kStageSsaListLimit.
+        // location, description and overdue (P182 (2)); in the order of ssaListSortColumn, at
+        // most domain::kStageSsaListLimit.
         Q_PROPERTY(QVariantList ssaList READ ssaList NOTIFY ssaListChanged)
+        // Owner 2026-12-17 (P182 (3)): the header the list is sorted by, "number" or "location",
+        // and its direction; empty: the worst case first.
+        Q_PROPERTY(QString ssaListSortColumn READ ssaListSortColumn NOTIFY ssaListChanged)
+        Q_PROPERTY(bool ssaListSortAscending READ ssaListSortAscending NOTIFY ssaListChanged)
         Q_PROPERTY(bool ssaListLoading READ ssaListLoading NOTIFY ssaListChanged)
         // Every SSA the card counts; above the length of ssaList when the list was cut.
         Q_PROPERTY(qlonglong ssaListTotal READ ssaListTotal NOTIFY ssaListChanged)
@@ -60,11 +65,18 @@ namespace ssa::presentation {
         [[nodiscard]] qlonglong ssaListTotal() const;
         [[nodiscard]] bool ssaListTruncated() const;
         [[nodiscard]] const QString& ssaListError() const;
+        [[nodiscard]] QString ssaListSortColumn() const;
+        [[nodiscard]] bool ssaListSortAscending() const;
 
         // Lists the SSAs that the card `card` (an index of domain::kStageDefinitions) counts in
-        // the search in front. The latest list wins: an earlier one is stopped and never
-        // published.
+        // the search in front, worst case first. The latest list wins: an earlier one is stopped
+        // and never published.
         Q_INVOKABLE void loadSsaList(int card);
+        // The list of the last card again, sorted by `column` ("number" or "location"): A-Z,
+        // then Z-A on the next click of the same header.
+        Q_INVOKABLE void sortSsaList(const QString& column);
+        // The list of the last card again, worst case first.
+        Q_INVOKABLE void sortSsaListByWorstCase();
 
         // Counts the search in front again (after an import the same filters count other rows).
         Q_INVOKABLE void refresh();
@@ -110,6 +122,8 @@ namespace ssa::presentation {
         // A worker replaced by a newer one runs on until it sees its stop: running() and the
         // destructor wait for it too, and its end emits runningChanged (pi review 2026-12-16).
         void keepWaitingFor(const QFuture<void>& replaced);
+        // Lists the SSAs of ssaListCard_ in ssaListOrder_.
+        void querySsaList();
 
         std::shared_ptr<const ports::IStageIndicatorPort> port_;
         RequestSource requestSource_;
@@ -132,6 +146,9 @@ namespace ssa::presentation {
         qint64 ssaListTotal_ = 0;
         QString ssaListError_;
         bool ssaListLoading_ = false;
+        // The card of the last loadSsaList; -1 before the first one.
+        int ssaListCard_ = -1;
+        domain::StageSsaOrder ssaListOrder_ = domain::StageSsaOrder::WorstCase;
     };
 
 } // namespace ssa::presentation

@@ -73,12 +73,15 @@ namespace {
         // One SSA per stage, numbered by the stage; the execution card counts 7 of them.
         [[nodiscard]] ssa::domain::StageSsaList
         stageSsas(const SsaPageRequest& request, const SsaStage stage, const std::size_t rowLimit,
+                  const ssa::domain::StageSsaOrder order, const std::string& observedDate,
                   const std::stop_token stopToken) const override {
             {
                 const std::scoped_lock lock(mutex_);
                 lastRequest_ = request;
                 listStages_.push_back(stage);
                 lastLimit_ = rowLimit;
+                listOrders_.push_back(order);
+                lastListDate_ = observedDate;
             }
             if (stage == blockListOf) {
                 while (!stopToken.stop_requested()) {
@@ -94,7 +97,8 @@ namespace {
             }
             const auto number = std::to_string(static_cast<int>(stage));
             ssa::domain::StageSsaList list;
-            list.rows.push_back({"S" + number, "LOC" + number, "Desc " + number});
+            list.rows.push_back(
+                {"S" + number, "LOC" + number, "Desc " + number, stage == SsaStage::Execution});
             list.total = stage == SsaStage::Execution ? 7 : 1;
             return list;
         }
@@ -107,6 +111,16 @@ namespace {
         [[nodiscard]] std::size_t lastLimit() const {
             const std::scoped_lock lock(mutex_);
             return lastLimit_;
+        }
+
+        [[nodiscard]] std::vector<ssa::domain::StageSsaOrder> listOrders() const {
+            const std::scoped_lock lock(mutex_);
+            return listOrders_;
+        }
+
+        [[nodiscard]] std::string lastListDate() const {
+            const std::scoped_lock lock(mutex_);
+            return lastListDate_;
         }
 
         [[nodiscard]] int stoppedLists() const {
@@ -146,6 +160,8 @@ namespace {
         mutable std::vector<SsaStage> listStages_;
         mutable std::size_t lastLimit_ = 0;
         mutable int stoppedLists_ = 0;
+        mutable std::vector<ssa::domain::StageSsaOrder> listOrders_;
+        mutable std::string lastListDate_;
     };
 
     QVariantMap row(const QVariantList& rows, const int index) {
@@ -188,8 +204,9 @@ namespace {
             QCOMPARE(row(rows, 2).value("late").toString(), QString("1 atrasada"));
             // SSAs in the stage, none with a known deadline class.
             QCOMPARE(row(rows, 3).value("late").toString(), QString("atrasadas: sem dado"));
-            // A search without rows: no number, no caption, no late line.
-            QCOMPARE(row(rows, 4).value("value").toString(), QString("sem dado"));
+            // A search without rows: no number, no caption, no late line. Owner 2026-12-17 (P157):
+            // "Sem dados" (was "sem dado").
+            QCOMPARE(row(rows, 4).value("value").toString(), QString("Sem dados"));
             QCOMPARE(row(rows, 4).value("caption").toString(), QString());
             QCOMPARE(row(rows, 4).value("late").toString(), QString());
             // Zero is a count.
@@ -471,6 +488,54 @@ namespace {
             QCOMPARE(running.count(), 1);
             // The replaced list published nothing.
             QCOMPARE(row(model.ssaList(), 0).value("number").toString(), QString("S1"));
+        }
+
+        // Owner 2026-12-17 (P182 (2) and (3)): the list opens worst case first, a header sorts
+        // A-Z then Z-A, the stage title goes back to the worst case; the overdue mark of each
+        // row is measured to the day the cards counted.
+        void ssa_list_opens_worst_case_first_and_sorts_by_header() {
+            using Order = ssa::domain::StageSsaOrder;
+            const auto port = std::make_shared<FakeStagePort>();
+            StageIndicatorsViewModel model(port, [] { return SsaPageRequest{}; });
+            model.refresh();
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 3000);
+            const auto waitList = [&model] {
+                QTRY_VERIFY_WITH_TIMEOUT(!model.ssaListLoading(), 3000);
+            };
+
+            model.loadSsaList(3);
+            waitList();
+            QCOMPARE(model.ssaListSortColumn(), QString());
+            QCOMPARE(port->lastListDate(),
+                     QDate::currentDate().toString(Qt::ISODate).toStdString());
+            QCOMPARE(row(model.ssaList(), 0).value("overdue").toBool(), true);
+
+            model.sortSsaList("number");
+            waitList();
+            QCOMPARE(model.ssaListSortColumn(), QString("number"));
+            QVERIFY(model.ssaListSortAscending());
+            model.sortSsaList("number");
+            waitList();
+            QVERIFY(!model.ssaListSortAscending());
+            model.sortSsaList("location");
+            waitList();
+            QCOMPARE(model.ssaListSortColumn(), QString("location"));
+            QVERIFY(model.ssaListSortAscending());
+            model.sortSsaListByWorstCase();
+            waitList();
+            QCOMPARE(model.ssaListSortColumn(), QString());
+            // Another card opens worst case first again.
+            model.sortSsaList("number");
+            waitList();
+            model.loadSsaList(0);
+            waitList();
+            QCOMPARE(row(model.ssaList(), 0).value("overdue").toBool(), false);
+
+            QCOMPARE(
+                port->listOrders(),
+                (std::vector<Order>{Order::WorstCase, Order::NumberAscending,
+                                    Order::NumberDescending, Order::LocationAscending,
+                                    Order::WorstCase, Order::NumberAscending, Order::WorstCase}));
         }
     };
 
