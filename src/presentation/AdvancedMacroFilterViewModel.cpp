@@ -189,7 +189,7 @@ namespace ssa::presentation {
         return options_;
     }
 
-    QString AdvancedMacroFilterViewModel::selectedMacro() const {
+    const QString& AdvancedMacroFilterViewModel::selectedMacro() const {
         return selectedMacro_;
     }
 
@@ -231,7 +231,7 @@ namespace ssa::presentation {
         }
     }
 
-    QString AdvancedMacroFilterViewModel::reportTitle() const {
+    const QString& AdvancedMacroFilterViewModel::reportTitle() const {
         return reportTitle_;
     }
 
@@ -302,7 +302,7 @@ namespace ssa::presentation {
         return reportLoading_;
     }
 
-    QString AdvancedMacroFilterViewModel::reportError() const {
+    const QString& AdvancedMacroFilterViewModel::reportError() const {
         return reportError_;
     }
 
@@ -311,7 +311,7 @@ namespace ssa::presentation {
                                    [](const auto& operation) { return !operation->completed; });
     }
 
-    void AdvancedMacroFilterViewModel::cancel() {
+    void AdvancedMacroFilterViewModel::cancel() const {
         stopReportOperations();
     }
 
@@ -396,18 +396,15 @@ namespace ssa::presentation {
                     std::scoped_lock lock(state->mutex);
                     state->result = std::move(result);
                     state->canceled = stopToken.stop_requested();
-                } catch (const std::system_error& error) {
+                } catch (...) {
+                    const auto error = std::current_exception();
                     std::scoped_lock lock(state->mutex);
-                    if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
+                    if (isCancellation(error)) {
                         state->canceled = true;
                     } else {
-                        state->error = std::current_exception();
-                        logAsyncOperationError("Macro report failed:", std::current_exception());
+                        state->error = error;
+                        logAsyncOperationError("Macro report failed:", error);
                     }
-                } catch (...) {
-                    std::scoped_lock lock(state->mutex);
-                    state->error = std::current_exception();
-                    logAsyncOperationError("Macro report failed:", std::current_exception());
                 }
             }));
     } catch (const std::exception& error) {
@@ -484,7 +481,7 @@ namespace ssa::presentation {
         QMetaObject::invokeMethod(this, [this] { pruneCompletedReports(); }, Qt::QueuedConnection);
     }
 
-    void AdvancedMacroFilterViewModel::stopReportOperations() {
+    void AdvancedMacroFilterViewModel::stopReportOperations() const {
         for (const auto& operation : reportOperations_) {
             if (!operation->completed) {
                 operation->stopSource.request_stop();

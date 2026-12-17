@@ -1200,20 +1200,15 @@ namespace ssa::presentation {
                     const std::scoped_lock lock(state->mutex);
                     state->result = std::move(result);
                     state->canceled = stopToken.stop_requested();
-                } catch (const std::system_error& error) {
+                } catch (...) {
+                    const auto error = std::current_exception();
                     const std::scoped_lock lock(state->mutex);
-                    if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
+                    if (isCancellation(error)) {
                         state->canceled = true;
                     } else {
-                        state->error = std::current_exception();
-                        logAsyncOperationError("Activity analytics query failed:",
-                                               std::current_exception());
+                        state->error = error;
+                        logAsyncOperationError("Activity analytics query failed:", error);
                     }
-                } catch (...) {
-                    const std::scoped_lock lock(state->mutex);
-                    state->error = std::current_exception();
-                    logAsyncOperationError("Activity analytics query failed:",
-                                           std::current_exception());
                 }
             }));
     }
