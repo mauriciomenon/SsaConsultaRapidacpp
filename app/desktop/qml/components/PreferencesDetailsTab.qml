@@ -23,15 +23,12 @@ Rectangle {
     readonly property var compactColumnOptions: [0, 2, 3]
     // Owner 2026-12-16 (P179 (2)): all seven controls use Theme.settingsBoxWidth. Owner
     // 2026-12-16 15h4x chose short labels on one line (questionnaire option (b)); they wrap
-    // only when a wider font leaves no room.
+    // only when a wider font leaves no room. Owner 2026-12-16 (P181 (1)/(6)): units sit in the
+    // labels and the theme gap between halves never shrinks.
     readonly property int rightLabelsWidth: Math.ceil(Math.max(widthModeLabel.implicitWidth, widthLabel.implicitWidth, widthShareLabel.implicitWidth))
-    readonly property int rightUnitsWidth: Math.ceil(Math.max(widthUnitLabel.implicitWidth, widthShareUnitLabel.implicitWidth))
-    readonly property int otherColumnsWidth: 2 * Theme.settingsBoxWidth + root.rightLabelsWidth + root.rightUnitsWidth + 4 * Theme.gap
+    readonly property int partsGap: 2 * Theme.cardPadding - Theme.gap
+    readonly property int otherColumnsWidth: 2 * Theme.settingsBoxWidth + root.rightLabelsWidth + root.partsGap + 3 * Theme.gap
     readonly property int leftLabelRoom: Math.max(0, Math.floor(optionsContent.width - root.otherColumnsWidth))
-    // Room between the left and right halves; shrinks only when a wider OS font needs it.
-    readonly property int fullPartsGap: 2 * Theme.cardPadding - Theme.gap
-    readonly property int gridBaseWidth: Math.ceil(Math.max(showDetailsLabel.implicitWidth, diagramOpenLabel.implicitWidth, diagramBelowLabel.implicitWidth, fieldsLabel.implicitWidth)) + root.otherColumnsWidth
-    readonly property int partsGap: Math.max(0, Math.min(root.fullPartsGap, Math.floor(optionsContent.width - root.gridBaseWidth)))
 
     color: Theme.surface
     border.color: Theme.border
@@ -54,11 +51,11 @@ Rectangle {
         // grid, so the lines of both sides share their heights; "Campos" reaching under the width
         // part, which has no fourth line, so its long texts keep the window as wide as before; the
         // Nao/Sim boxes as wide as the number boxes; two cards' padding between the parts; "px"
-        // after the width.
+        // after the width (until 2026-12-17, when the owner put the units in the labels, P181 (1)).
         GridLayout {
             id: optionsGrid
             objectName: "detailsOptionsGrid"
-            columns: 5
+            columns: 4
             columnSpacing: Theme.gap
             rowSpacing: Theme.gap
 
@@ -84,7 +81,6 @@ Rectangle {
             AppComboBox {
                 id: widthModeCombo
                 objectName: "detailsWidthModeCombo"
-                Layout.columnSpan: 2
                 Layout.preferredWidth: Theme.settingsBoxWidth
                 model: ["Fixa em px", "Proporção da janela"]
                 currentIndex: root.viewModel.ui.detailsWidthFollowsWindow ? 1 : 0
@@ -113,7 +109,7 @@ Rectangle {
                 id: widthLabel
                 objectName: "detailsWidthLabel"
                 Layout.leftMargin: root.partsGap
-                text: "Largura detalhes"
+                text: "Largura detalhes (px)"
                 ToolTip.visible: detailsWidthLabelHover.hovered
                 ToolTip.text: root.detailsWidthHelp
                 ToolTip.delay: 500
@@ -135,11 +131,6 @@ Rectangle {
                 ToolTip.delay: 500
                 onValueModified: root.viewModel.ui.detailsPanelWidth = value
             }
-            SettingsLabel {
-                id: widthUnitLabel
-                text: "px"
-                color: Theme.mutedText
-            }
 
             SettingsLabel {
                 id: diagramBelowLabel
@@ -160,7 +151,7 @@ Rectangle {
                 id: widthShareLabel
                 objectName: "detailsWidthShareLabel"
                 Layout.leftMargin: root.partsGap
-                text: "Proporção detalhes"
+                text: "Proporção detalhes (%)"
             }
             // Shows the share the details take now, also with the width fixed in pixels; a
             // share typed there is a share of the window (details_panel_width_percent above 0).
@@ -171,11 +162,6 @@ Rectangle {
                 modelValue: root.viewModel.ui.detailsWidthShare
                 Layout.preferredWidth: Theme.settingsNumberWidth
                 onValueModified: root.viewModel.ui.detailsPanelWidthPercent = value
-            }
-            SettingsLabel {
-                id: widthShareUnitLabel
-                text: "% da janela"
-                color: Theme.mutedText
             }
 
             // Owner 2026-12-08 (questionnaire 11): the columns of the compact grid; they change

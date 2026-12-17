@@ -490,7 +490,7 @@ Item {
             // checked too.
             // "Divisão da tela" with its accent since 2026-12-09 (owner: accents in every text on
             // screen).
-            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporção detalhes"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (%)", "Pasta do coletor SAM", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes (px)", "Proporção detalhes (%)"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (%)", "Pasta do coletor SAM", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
             for (const [page, names] of pages) {
                 showTab(page);
                 wait(50);
@@ -536,6 +536,20 @@ Item {
             }
             verify(xOf(labels[0]) > xOf(leftBoxes[1]) + leftBoxes[1].width);
             compare(leftBoxes[0].mapToItem(null, 0, 0).y, rightBoxes[0].mapToItem(null, 0, 0).y);
+            showTab(0);
+        }
+
+        // Owner 2026-12-16 (P181 (6)): the room between the two halves of the Detalhes options is
+        // two cards' padding and never shrinks, also at the narrowest window (the dialog opens at
+        // its minimum width).
+        function test_details_halves_keep_two_cards_padding_between_them() {
+            showTab(1);
+            const grid = named("detailsOptionsGrid");
+            const leftBox = named("detailsRelationsShownCheck");
+            const rightLabel = named("detailsWidthLabel");
+            tryVerify(() => rightLabel.visible && leftBox.width > 0 && !isPolishScheduled(grid), 5000);
+            const room = rightLabel.mapToItem(null, 0, 0).x - leftBox.mapToItem(null, leftBox.width, 0).x;
+            compare(room, 2 * Theme.cardPadding, "room between the halves at window width " + dialog.width);
             showTab(0);
         }
 
