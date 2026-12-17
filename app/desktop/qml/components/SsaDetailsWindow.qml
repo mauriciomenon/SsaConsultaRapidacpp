@@ -128,6 +128,24 @@ ApplicationWindow {
                             enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0 && !derivadasGraph.exporting
                             onClicked: graphExportMenu.openUnder(graphPngButton)
                         }
+
+                        // Owner 2026-12-17 (P183): open the current SSA in the SAM (in-app and browser).
+                        IconButton {
+                            objectName: "graphOpenSamButton"
+                            symbol: "globe"
+                            hint: "Abrir SSA " + root.currentSsaNumber() + " no programa"
+                            visible: root.internalBrowserAvailable
+                            enabled: root.currentSsaNumber().length > 0
+                            onClicked: root.openSsaRequested(root.currentSsaNumber())
+                        }
+
+                        IconButton {
+                            objectName: "graphOpenExternalButton"
+                            symbol: "external"
+                            hint: root.internalBrowserAvailable ? "Abrir SSA " + root.currentSsaNumber() + " no navegador externo" : "Abrir SSA " + root.currentSsaNumber() + " no SAM"
+                            enabled: root.currentSsaNumber().length > 0
+                            onClicked: root.openSsaExternalRequested(root.currentSsaNumber())
+                        }
                     }
 
                     Label {
@@ -158,10 +176,22 @@ ApplicationWindow {
                     }
 
                     // Owner 2026-12-09: the open menu of a node of the graph, as the table one.
+                    // Owner 2026-12-17 (P183): follow the widest item with its SSA number plus
+                    // padding, never below the style background minimum width.
                     Menu {
                         id: nodeMenu
                         objectName: "detailsGraphNodeMenu"
                         property string ssaNumber: ""
+                        readonly property real itemsWidth: {
+                            let widest = 0;
+                            for (let index = 0; index < nodeMenu.count; ++index) {
+                                const item = nodeMenu.itemAt(index);
+                                if (item !== null)
+                                    widest = Math.max(widest, item.implicitWidth);
+                            }
+                            return Math.ceil(widest + nodeMenu.leftPadding + nodeMenu.rightPadding);
+                        }
+                        implicitWidth: Math.max(nodeMenu.implicitBackgroundWidth + nodeMenu.leftInset + nodeMenu.rightInset, nodeMenu.itemsWidth)
 
                         Component.onCompleted: {
                             if (!root.internalBrowserAvailable)

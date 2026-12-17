@@ -800,6 +800,100 @@ namespace {
             qInfo() << "graph pane with 40 children" << pane->height() << "split" << splitHeight();
         }
 
+        // Owner 2026-12-17 (P183): the node menu shows its whole texts with the SSA number, and
+        // the graph header opens the SSA of the window in the SAM (program and browser).
+        void details_window_graph_opens_the_ssa_and_the_node_menu_is_not_cut() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::MainViewModel viewModel(
+                service, std::make_shared<ssa::tests::presentation_smoke::FakeCommands>(),
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
+            auto* detailsWindow = qobject_cast<QQuickWindow*>(
+                waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
+            QVERIFY(detailsWindow != nullptr);
+            const auto closeWindow =
+                qScopeGuard([detailsWindow] { QMetaObject::invokeMethod(detailsWindow, "close"); });
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(!windowDetails->relationLoading(), 1000);
+            // The window opened without a row; show one SSA, as a double click does.
+            windowDetails->setRecord(ssa::domain::SsaRecord{
+                {{"numero_ssa", "202617866"}, {"situacao", "SPG"}, {"descricao_ssa", "Teste"}}});
+            QTRY_COMPARE_WITH_TIMEOUT(windowDetails->selectedSsaNumber(),
+                                      QStringLiteral("202617866"), 1000);
+            const auto number = windowDetails->selectedSsaNumber();
+
+            auto* openSam =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("graphOpenSamButton"));
+            auto* openExternal =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("graphOpenExternalButton"));
+            auto* pngButton =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("graphPngButton"));
+            QVERIFY(openSam != nullptr && openExternal != nullptr && pngButton != nullptr);
+            QCOMPARE(openSam->property("symbol").toString(), QStringLiteral("globe"));
+            QCOMPARE(openExternal->property("symbol").toString(), QStringLiteral("external"));
+            QCOMPARE(openExternal->width(), pngButton->width());
+            QSignalSpy samRequests(detailsWindow, SIGNAL(openSsaRequested(QString)));
+            QSignalSpy externalRequests(detailsWindow, SIGNAL(openSsaExternalRequested(QString)));
+            // The node menu drops its browser item when the window opens without the internal
+            // browser; the menu check below counts its items from this.
+            const bool browserAtCreation =
+                detailsWindow->property("internalBrowserAvailable").toBool();
+
+            // With the internal browser both open, each in its place.
+            QVERIFY(detailsWindow->setProperty("internalBrowserAvailable", true));
+            QTRY_VERIFY_WITH_TIMEOUT(openSam->isVisible() && openSam->isEnabled(), 1000);
+            QCOMPARE(openSam->property("hint").toString(),
+                     QStringLiteral("Abrir SSA %1 no programa").arg(number));
+            QCOMPARE(openExternal->property("hint").toString(),
+                     QStringLiteral("Abrir SSA %1 no navegador externo").arg(number));
+            QVERIFY(QMetaObject::invokeMethod(openSam, "clicked"));
+            QVERIFY(QMetaObject::invokeMethod(openExternal, "clicked"));
+            QCOMPARE(samRequests.count(), 1);
+            QCOMPARE(samRequests.front().front().toString(), number);
+            QCOMPARE(externalRequests.count(), 1);
+            QCOMPARE(externalRequests.front().front().toString(), number);
+            // Without it only the browser one shows, named as the node menu names it.
+            QVERIFY(detailsWindow->setProperty("internalBrowserAvailable", false));
+            QTRY_VERIFY_WITH_TIMEOUT(!openSam->isVisible(), 1000);
+            QVERIFY(openExternal->isVisible());
+            QCOMPARE(openExternal->property("hint").toString(),
+                     QStringLiteral("Abrir SSA %1 no SAM").arg(number));
+
+            // The node menu is as wide as its longest text with the SSA number in it. With the
+            // internal browser on, its first item carries the longer "no programa" text.
+            QVERIFY(detailsWindow->setProperty("internalBrowserAvailable", true));
+            auto* nodeMenu =
+                detailsWindow->findChild<QObject*>(QStringLiteral("detailsGraphNodeMenu"));
+            QVERIFY(nodeMenu != nullptr);
+            QCOMPARE(nodeMenu->property("count").toInt(), browserAtCreation ? 2 : 1);
+            QVERIFY(nodeMenu->setProperty("ssaNumber", QStringLiteral("202617866")));
+            QVERIFY(QMetaObject::invokeMethod(nodeMenu, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(nodeMenu->property("opened").toBool(), 1000);
+            const auto menuWidth = nodeMenu->property("width").toReal();
+            const auto padding = nodeMenu->property("leftPadding").toReal() +
+                                 nodeMenu->property("rightPadding").toReal();
+            const int count = nodeMenu->property("count").toInt();
+            for (int index = 0; index < count; ++index) {
+                QQuickItem* item = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(
+                    nodeMenu, "itemAt", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, index)));
+                QVERIFY(item != nullptr);
+                QVERIFY2(menuWidth >= item->implicitWidth() + padding,
+                         qPrintable(item->property("text").toString() + " " +
+                                    QString::number(item->implicitWidth()) + " > " +
+                                    QString::number(menuWidth)));
+            }
+            QVERIFY(QMetaObject::invokeMethod(nodeMenu, "close"));
+        }
+
         void database_switch_menus_wait_for_a_running_workflow() {
             // A rescan that runs until the test releases it.
             class HeldRescanPort final : public ssa::ports::IImportWorkflowPort {
