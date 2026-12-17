@@ -246,6 +246,9 @@ Aplicar a TODO popup/dropdown do projeto:
   rodar `$env:PATH = "C:\Program Files\Git\bin;$env:PATH"` na mesma sessao. Sem isso os hooks cppcheck e qmllint
   falham com o aviso de `scripts/dev-build-dir.sh` (antes passavam sem checar nada); dentro do `git commit` o Git ja
   poe o bash dele na frente.
+- Nota 2026-12-17: o hook `qmlformat` chama o `qmlformat` do PATH, e o PATH padrao do PowerShell do dono nao tem a
+  pasta do Qt (`Get-Command qmlformat` vazio, conferido 2026-12-17 13h5x). Antes de um `git commit` com `.qml`, rodar
+  tambem `$env:PATH = "C:\Qt\6.12.1\msvc2022_64\bin;$env:PATH"` na mesma sessao.
 - `semgrep --config=p/c --config=p/security-audit`
 - `gitleaks dir . --redact --exit-code 1`
 - `detect-secrets-hook --baseline .secrets.baseline <arquivos alterados>`
