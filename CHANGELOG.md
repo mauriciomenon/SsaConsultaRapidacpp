@@ -23,6 +23,15 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Preferencias, aba Detalhes: "Largura detalhes (px)" e "Proporcao detalhes (%)", com a unidade no
   nome e sem o texto depois da caixa; o espaco entre as duas metades da aba nao encolhe mais.
 
+### Corrigido
+
+- Travas de gravacao: importacao, importacao do SAM, reescaneamento, Atualizar derivadas e a
+  manutencao do banco esperam ate 5 s por outra gravacao do proprio programa (o preparo das Analises
+  ao abrir) em vez de falhar na hora; Cancelar encerra a espera. Quando a trava de uma importacao ou
+  de um reescaneamento continua presa, o relatorio diz o que fazer ("Outra importacao ou
+  reescaneamento ja esta em andamento" ou "O banco esta em uso por outra gravacao"), e o log diz
+  qual programa e qual processo seguram a trava.
+
 ## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
 
 ### Alterado

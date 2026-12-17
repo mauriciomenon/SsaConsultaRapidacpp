@@ -4,12 +4,12 @@
 #pragma once
 
 #include <QByteArray>
-#include <QDeadlineTimer>
 #include <QFile>
 #include <QJsonObject>
 #include <QLockFile>
 #include <QSaveFile>
 
+#include "infra/LockFileWait.h"
 #include "qt/FilesystemPath.h"
 
 #include <algorithm>
@@ -20,7 +20,6 @@
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <thread>
 
 namespace ssa::infra::preferences::json_persistence {
 
@@ -28,27 +27,16 @@ namespace ssa::infra::preferences::json_persistence {
     inline constexpr qint64 kJsonIoBlockBytes = 64LL * 1024LL;
     // Wait for the <file>.lock another window (another process) holds while it writes.
     inline constexpr int kFileLockTimeoutMs = 3000;
-    // Pause between two tries of a lock file in use.
-    inline constexpr std::chrono::milliseconds kLockRetry{10};
 
     // Takes the <file>.lock within kFileLockTimeoutMs. P132: on Windows QLockFile reports
     // PermissionError, and gives up at once, while the lock file another writer just removed is
     // still pending deletion (measured 2026-12-15: 3 of 25 runs of two writers under load). That
     // lock is in use, so it is tried again up to the same deadline; a real permission error
-    // fails at the deadline. 2026-12-16: every try is short and 10 ms apart. QLockFile's own wait
-    // sleeps 100, 200, 400 ms... between tries, so a writer that relocked at once kept the other
-    // out for the whole 3 s (CI Linux of 2894a5cb: 1 of 100 appends failed).
+    // fails at the deadline. 2026-12-16: every try is short and 10 ms apart (CI Linux of
+    // 2894a5cb: 1 of 100 appends failed with QLockFile's own growing waits). 2026-12-17: the loop
+    // moved to infra/LockFileWait.h, shared with the import and database write locks.
     [[nodiscard]] inline bool tryLockFile(QLockFile& lock) {
-        const QDeadlineTimer deadline{kFileLockTimeoutMs};
-        while (!lock.tryLock(0)) {
-            const auto error = lock.error();
-            if ((error != QLockFile::LockFailedError && error != QLockFile::PermissionError) ||
-                deadline.hasExpired()) {
-                return false;
-            }
-            std::this_thread::sleep_for(kLockRetry);
-        }
-        return true;
+        return tryLockWithin(lock, std::chrono::milliseconds{kFileLockTimeoutMs});
     }
 
     inline void throwIfCanceled(const std::stop_token& stopToken) {

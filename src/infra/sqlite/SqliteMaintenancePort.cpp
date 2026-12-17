@@ -107,7 +107,7 @@ namespace ssa::infra::sqlite {
         const MutationSql& mutationSql, const std::stop_token& stopToken,
         const char* successMessage, const SqliteWriteBegin begin) {
         try {
-            const SqliteDatabaseWriteLock writeLock(databasePath_);
+            const SqliteDatabaseWriteLock writeLock(databasePath_, kWriterLockWait, stopToken);
             if (!writeLock.acquired()) {
                 return stopToken.stop_requested() ? canceled()
                                                   : failed(std::string{writeLock.diagnostic()});

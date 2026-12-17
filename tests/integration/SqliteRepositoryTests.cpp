@@ -18,6 +18,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <QDir>
+#include <QFile>
+#include <QLockFile>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 
@@ -897,6 +899,68 @@ TEST_CASE("sqlite maintenance stops promptly while locked and remains reusable")
     REQUIRE(repository.count({}) == 4);
     REQUIRE(maintenance.resetDatabase().status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(repository.count({}) == 0);
+}
+
+// Lock review 2026-12-17 (P2-1): a writer the user started waits for another writer of the
+// program (the analytics preparation at start) instead of failing at once.
+TEST_CASE("sqlite maintenance waits for a database write lock released in a moment") {
+    const SqliteFixture fixture;
+    auto heldLock = std::make_unique<ssa::infra::sqlite::SqliteDatabaseWriteLock>(fixture.path);
+    REQUIRE(heldLock->acquired());
+    std::thread holder([&heldLock] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{300});
+        heldLock.reset();
+    });
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+
+    const auto result = maintenance.resetDatabase();
+    holder.join();
+
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 0);
+}
+
+TEST_CASE("sqlite maintenance cancel ends the wait for a held database write lock") {
+    const SqliteFixture fixture;
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.path);
+    REQUIRE(heldLock.acquired());
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+    std::stop_source stopSource;
+    auto operation = std::async(std::launch::async,
+                                [&] { return maintenance.resetDatabase(stopSource.get_token()); });
+
+    REQUIRE(operation.wait_for(std::chrono::milliseconds{50}) == std::future_status::timeout);
+    stopSource.request_stop();
+    REQUIRE(operation.wait_for(std::chrono::milliseconds{500}) == std::future_status::ready);
+    REQUIRE(operation.get().status == ssa::ports::WorkflowStatus::Canceled);
+    REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
+}
+
+// Lock review 2026-12-17 (P3-1): a crash leaves the lock file behind; the next writer takes it
+// over because its owner process is gone (stale lock time 0: Qt checks the process id).
+TEST_CASE("database write lock takes over the lock of a process that died") {
+    const SqliteFixture fixture;
+    const auto lockPath = ssa::qt::toQString(
+        ssa::infra::sqlite::SqliteDatabaseWriteLock::pathForDatabase(fixture.path));
+    QByteArray content;
+    {
+        QLockFile genuine(lockPath);
+        REQUIRE(genuine.tryLock());
+        QFile written(lockPath);
+        REQUIRE(written.open(QIODevice::ReadOnly));
+        content = written.readAll();
+    }
+    // A genuine record of this host and boot whose owner process id does not exist.
+    content.replace(0, content.indexOf('\n'), "2147483644");
+    {
+        QFile crashed(lockPath);
+        REQUIRE(crashed.open(QIODevice::WriteOnly));
+        REQUIRE(crashed.write(content) == content.size());
+    }
+
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock lock(fixture.path);
+
+    REQUIRE(lock.acquired());
 }
 
 TEST_CASE("sqlite reset clears every SSA table and keeps the history only when asked") {

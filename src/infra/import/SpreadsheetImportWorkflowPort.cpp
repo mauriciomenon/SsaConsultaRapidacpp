@@ -5,6 +5,7 @@
 
 #include "domain/SsaTypes.h"
 #include "domain/WhitespaceTrim.h"
+#include "infra/LockFileWait.h"
 #include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/ImportPathValidation.h"
 #include "infra/import/SourceFileCapture.h"
@@ -64,6 +65,10 @@ namespace ssa::infra::importing {
 
         constexpr std::size_t kMaxImportFilesPerBatch = 64;
         constexpr std::size_t kFileComparisonBlockBytes = std::size_t{64} * 1024;
+        // Lock review 2026-12-17 (P2-2): the import lock file Windows is still deleting after the
+        // previous batch of the same run released it is tried again for a moment; another import
+        // holds it for minutes, so the wait stays short.
+        constexpr std::chrono::milliseconds kImportLockWait{1000};
 
         // Percent of the progress bar at each step of an import or a rescan. The files of a run
         // share kProgressFilesStart .. kProgressFilesStart + kProgressFilesSpan, one part per
@@ -690,15 +695,20 @@ namespace ssa::infra::importing {
             }
         }
 
+        // A lock left by a process that died is taken over (stale lock time 0: Qt checks the
+        // owner's process id). `holder` names who keeps a lock in use.
         std::unique_ptr<QLockFile> acquireImportLock(const std::filesystem::path& path,
-                                                     QLockFile::LockError& error) {
+                                                     QLockFile::LockError& error,
+                                                     std::string& holder,
+                                                     const std::stop_token& stopToken) {
             auto lock = std::make_unique<QLockFile>(qt::toQString(path));
             lock->setStaleLockTime(0);
-            if (lock->tryLock(0)) {
+            if (tryLockWithin(*lock, kImportLockWait, stopToken)) {
                 error = QLockFile::NoError;
                 return lock;
             }
             error = lock->error();
+            holder = lockHolderText(*lock);
             return {};
         }
 
@@ -881,14 +891,26 @@ namespace ssa::infra::importing {
                                summary);
         }
 
+        ports::WorkflowResult canceled(const char* operation) {
+            return {ports::WorkflowStatus::Canceled, std::string{operation} + " canceled"};
+        }
+
         // The corpus and database write locks of an import. Without them, `failure` is the
-        // result to return, the selected files (none for a rescan) reported as failed.
+        // result to return, the selected files (none for a rescan) reported as failed, or as
+        // canceled when a stop ended the wait. Lock review 2026-12-17 (P2-1): the database lock
+        // waits kWriterLockWait for another writer of the program (the analytics preparation at
+        // start); the diagnostic names who holds a lock in use.
         ImportLocks acquireImportLocks(const std::filesystem::path& corpusPath,
                                        const std::string& corpusPathDiagnostic,
                                        const std::filesystem::path& databasePath,
-                                       const std::vector<std::filesystem::path>& files) {
+                                       const std::vector<std::filesystem::path>& files,
+                                       const char* operation, const std::stop_token& stopToken) {
             const auto failedFiles = [&files] {
                 return selectedFilesSummary(files, ports::ImportFileStatus::Failed);
+            };
+            const auto canceledFiles = [&files, operation] {
+                return withSummary(canceled(operation),
+                                   selectedFilesSummary(files, ports::ImportFileStatus::Canceled));
             };
             ImportLocks locks;
             if (!corpusPathDiagnostic.empty()) {
@@ -897,13 +919,18 @@ namespace ssa::infra::importing {
                 return locks;
             }
             QLockFile::LockError error = QLockFile::NoError;
-            locks.corpus = acquireImportLock(corpusPath, error);
+            std::string holder;
+            locks.corpus = acquireImportLock(corpusPath, error, holder, stopToken);
             if (!locks.corpus) {
                 locks.failure =
-                    importLockFailure(error, failedFiles(), importLockDiagnostic(error));
+                    stopToken.stop_requested()
+                        ? canceledFiles()
+                        : importLockFailure(error, failedFiles(),
+                                            std::string{importLockDiagnostic(error)} + holder);
                 return locks;
             }
-            auto database = std::make_unique<sqlite::SqliteDatabaseWriteLock>(databasePath);
+            auto database = std::make_unique<sqlite::SqliteDatabaseWriteLock>(
+                databasePath, sqlite::kWriterLockWait, stopToken);
             if (database->acquired()) {
                 locks.database = std::move(database);
                 return locks;
@@ -911,11 +938,14 @@ namespace ssa::infra::importing {
             // Released in the old order (the database lock, then the corpus lock) before the
             // failure result is built.
             const auto databaseError = database->error();
-            const std::string databaseDiagnostic{database->diagnostic()};
+            const auto databaseDiagnostic = database->diagnosticWithHolder();
             database.reset();
             locks.corpus.reset();
-            locks.failure = importLockFailure(databaseError, failedFiles(), databaseDiagnostic,
-                                              ImportLockFailureOrigin::Database);
+            locks.failure =
+                stopToken.stop_requested()
+                    ? canceledFiles()
+                    : importLockFailure(databaseError, failedFiles(), databaseDiagnostic,
+                                        ImportLockFailureOrigin::Database);
             return locks;
         }
 
@@ -1125,10 +1155,6 @@ namespace ssa::infra::importing {
             } catch (const std::exception& error) {
                 return {false, "derivadas_sync_failed " + std::string{error.what()}};
             }
-        }
-
-        ports::WorkflowResult canceled(const char* operation) {
-            return {ports::WorkflowStatus::Canceled, std::string{operation} + " canceled"};
         }
 
         // A staging that ends the run before its write session: nothing staged after an
@@ -1578,8 +1604,9 @@ namespace ssa::infra::importing {
             return withSummary(
                 {ports::WorkflowStatus::Rejected, "import_external_files no_files_selected"}, {});
         }
-        auto importLock = acquireImportLocks(importLockPath_, importLockPathDiagnostic_,
-                                             databasePath_, request.files);
+        auto importLock =
+            acquireImportLocks(importLockPath_, importLockPathDiagnostic_, databasePath_,
+                               request.files, "import_external_files", stopToken);
         if (!importLock) {
             return std::move(importLock.failure);
         }
@@ -1660,8 +1687,8 @@ namespace ssa::infra::importing {
         if (request.artifacts.empty()) {
             return withSummary({ports::WorkflowStatus::Rejected, "sam_import no_artifacts"}, {});
         }
-        auto importLock =
-            acquireImportLocks(importLockPath_, importLockPathDiagnostic_, databasePath_, files);
+        auto importLock = acquireImportLocks(importLockPath_, importLockPathDiagnostic_,
+                                             databasePath_, files, "sam_import", stopToken);
         if (!importLock) {
             return std::move(importLock.failure);
         }
@@ -1729,8 +1756,8 @@ namespace ssa::infra::importing {
         if (!directoryStatus.rejectionReason.empty()) {
             return importDiscoveredFiles(directoryStatus, replaceAll, stopToken, request.execution);
         }
-        auto importLock =
-            acquireImportLocks(importLockPath_, importLockPathDiagnostic_, databasePath_, {});
+        auto importLock = acquireImportLocks(importLockPath_, importLockPathDiagnostic_,
+                                             databasePath_, {}, "rescan", stopToken);
         if (!importLock) {
             return std::move(importLock.failure);
         }

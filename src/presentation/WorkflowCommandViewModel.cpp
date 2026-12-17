@@ -63,6 +63,28 @@ namespace ssa::presentation {
             return QString::fromStdString(detail);
         }
 
+        // Lock review 2026-12-17 (P1-3, owner: "fail safe para o usuario"): what the user can do
+        // when an import, SAM import or rescan cannot take its locks; who holds them stays in the
+        // technical diagnostic and the log. Empty for any other result.
+        QString lockFailureText(const std::string& message) {
+            if (message.starts_with("import_already_running")) {
+                return QStringLiteral(
+                    "Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
+                    "em andamento. Espere terminar e tente de novo.");
+            }
+            if (message.starts_with("database_write_lock_failed")) {
+                return QStringLiteral(
+                    "O banco est\u00E1 em uso por outra grava\u00E7\u00E3o (este programa ou outra "
+                    "c\u00F3pia aberta). Espere terminar e tente de novo.");
+            }
+            if (message.starts_with("import_lock_failed")) {
+                return QStringLiteral(
+                    "N\u00E3o foi poss\u00EDvel criar a trava da "
+                    "importa\u00E7\u00E3o (permiss\u00E3o ou disco); veja o log.");
+            }
+            return {};
+        }
+
         QString importResultMessage(const ports::WorkflowResult& result, QString prefix,
                                     const bool hideTechnicalWithoutSummary) {
             if (!result.importSummary.has_value()) {
@@ -893,6 +915,11 @@ namespace ssa::presentation {
                 }
             }
             fileReportText_ = exportLines.join(QLatin1Char('\n'));
+        }
+        if (const auto lockText = lockFailureText(result.message);
+            !lockText.isEmpty() && !reportIssues_.contains(lockText)) {
+            reportIssues_.prepend(lockText);
+            emit progressErrorLine(lockText);
         }
         // With a per-file report the technical diagnostic goes to the log and export only.
         const auto diagnostic = QString::fromStdString(result.diagnostic);

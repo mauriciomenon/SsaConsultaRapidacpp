@@ -1,8 +1,9 @@
 // SqliteDatabaseWriteLock: cross-process lock file in the temp folder, keyed by the database
-// path, that a writer tries to take (without waiting) before it changes the database.
+// path, that a writer takes before it changes the database, at once or within a short wait.
 
 #pragma once
 
+#include "infra/LockFileWait.h"
 #include "qt/FilesystemPath.h"
 
 #include <QCryptographicHash>
@@ -10,17 +11,30 @@
 #include <QDir>
 #include <QLockFile>
 
+#include <chrono>
 #include <filesystem>
+#include <stop_token>
+#include <string>
 #include <string_view>
 
 namespace ssa::infra::sqlite {
 
+    // How long a writer the user started waits for another writer of the program (the analytics
+    // preparation at start, the derived count summary) before it reports the database in use.
+    // 2026-12-17 (lock review P2-1, asked by the owner): those hold the lock for seconds; failing
+    // at once made an import fail behind the program's own work.
+    inline constexpr std::chrono::milliseconds kWriterLockWait{5000};
+
     class SqliteDatabaseWriteLock final {
       public:
-        explicit SqliteDatabaseWriteLock(const std::filesystem::path& databasePath)
+        // A zero wait tries once. A lock left by a process that died is taken over (stale lock
+        // time 0: Qt checks the owner's process id).
+        explicit SqliteDatabaseWriteLock(const std::filesystem::path& databasePath,
+                                         const std::chrono::milliseconds wait = {},
+                                         const std::stop_token& stopToken = {})
             : lock_(qt::toQString(pathForDatabase(databasePath))) {
             lock_.setStaleLockTime(0);
-            acquired_ = lock_.tryLock(0);
+            acquired_ = tryLockWithin(lock_, wait, stopToken);
         }
 
         SqliteDatabaseWriteLock(const SqliteDatabaseWriteLock&) = delete;
@@ -32,6 +46,11 @@ namespace ssa::infra::sqlite {
 
         [[nodiscard]] QLockFile::LockError error() const noexcept {
             return lock_.error();
+        }
+
+        // diagnostic() with the holder of the lock when the lock file names one.
+        [[nodiscard]] std::string diagnosticWithHolder() const {
+            return std::string{diagnostic()} + lockHolderText(lock_);
         }
 
         [[nodiscard]] std::string_view diagnostic() const noexcept {

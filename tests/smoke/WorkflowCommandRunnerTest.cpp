@@ -315,6 +315,31 @@ namespace {
         }
     };
 
+    // The results SpreadsheetImportWorkflowPort gives when its locks are in use.
+    class LockedImportPort final : public ssa::ports::IImportWorkflowPort {
+      public:
+        ssa::ports::WorkflowResult
+        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
+                            std::stop_token = {}) override {
+            ssa::ports::ImportSummary summary;
+            summary.discovered = 1;
+            summary.failed = 1;
+            summary.files.push_back(
+                {.source = "import.xlsx", .status = ssa::ports::ImportFileStatus::Failed});
+            return {
+                ssa::ports::WorkflowStatus::Failed,
+                "import_already_running ignored=0 rejected=0 failed_files=1", false,
+                "QLockFile is held by another process (held by ssa_consulta_rapida, process 42)",
+                summary};
+        }
+        ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
+                                          std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Failed,
+                    "database_write_lock_failed ignored=0 rejected=0 failed_files=0", false,
+                    "sqlite database write lock is held by another process"};
+        }
+    };
+
     class WorkflowCommandRunnerTest final : public QObject {
         Q_OBJECT
 
@@ -746,6 +771,35 @@ namespace {
             QCOMPARE(errors.count(), 4);
             QCOMPARE(finished.at(1).at(0).toBool(), true);
             QCOMPARE(finished.at(1).at(1).toBool(), false);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Lock review 2026-12-17 (P1-3): a lock in use tells the user what to do, first in the
+        // list; the technical diagnostic stays in the log (import) or after it (rescan).
+        void view_model_tells_what_to_do_when_the_import_locks_are_in_use() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                std::make_shared<LockedImportPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            QCOMPARE(
+                model.reportIssues().front(),
+                QStringLiteral("Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
+                               "em andamento. Espere terminar e tente de novo."));
+            QCOMPARE(finished.at(0).at(0).toBool(), false);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            model.rescanFull();
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 1000);
+            QCOMPARE(model.reportIssues().front(),
+                     QStringLiteral("O banco est\u00E1 em uso por outra grava\u00E7\u00E3o (este "
+                                    "programa ou outra c\u00F3pia aberta). Espere terminar e tente "
+                                    "de novo."));
+            QVERIFY(model.reportIssues().contains(
+                QStringLiteral("sqlite database write lock is held by another process")));
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
         }
 

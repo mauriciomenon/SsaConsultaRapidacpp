@@ -250,7 +250,7 @@ namespace ssa::infra::sqlite {
                 return importCanceled();
             }
 
-            const SqliteDatabaseWriteLock writeLock(databasePath_);
+            const SqliteDatabaseWriteLock writeLock(databasePath_, kWriterLockWait, stopToken);
             if (!writeLock.acquired()) {
                 return stopToken.stop_requested()
                            ? importCanceled()
