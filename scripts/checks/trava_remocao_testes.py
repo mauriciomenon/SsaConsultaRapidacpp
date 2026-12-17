@@ -322,13 +322,30 @@ def find_removals(
     received = {
         new: {(language(new), name) for name in after - before} for (_old, new), (before, after) in names.items() if new
     }
+    # 2026-12-16 (mdb2sql PR 35): files joined by moves share one pool. In a chain A -> B -> C the net gain of B hid
+    # what it received from A (it also sent tests to C), and A's moved asserts counted as lost
+    group: dict[str, str] = {}
+
+    def root(path: str) -> str:
+        while group.get(path, path) != path:
+            path = group[path]
+        return path
+
+    for (old, new), (before, after) in names.items():
+        if old and new:
+            group[root(new)] = root(old)  # a renamed file is one file
+        if old:
+            gone = {(language(old), name) for name in before - after}
+            for receiver, got in received.items():
+                if got & gone:
+                    group[root(receiver)] = root(old)
     gained: dict[str, int] = {}
     for old, new in names:
         if new and received[new] & moved_out:
             delta = assert_count(new, head_files.get(new, "")) - (
                 assert_count(old, base_files.get(old, "")) if old else 0
             )
-            gained[new] = max(0, delta)
+            gained[root(new)] = gained.get(root(new), 0) + max(0, delta)
     problems = []
     for old, new in pairs:
         if only is not None and only not in (old, new):
@@ -342,11 +359,9 @@ def find_removals(
             continue
         lost = assert_count(old, base_files.get(old, "")) - (assert_count(new, head_files.get(new, "")) if new else 0)
         if lost > 0 and removed and all((language(old), name) in moved_in for name in removed):
-            gone = {(language(old), name) for name in removed}
-            for receiver in (path for path, got in received.items() if got & gone):
-                paid = min(lost, gained.get(receiver, 0))
-                gained[receiver] = gained.get(receiver, 0) - paid
-                lost -= paid
+            paid = min(lost, gained.get(root(old), 0))
+            gained[root(old)] = gained.get(root(old), 0) - paid
+            lost -= paid
         if lost > 0 and not is_approved(old, approvals) and not is_approved(new or old, approvals):
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
@@ -588,6 +603,14 @@ def self_test() -> None:
         "",
     )
     assert two_moves == ["1 assert(s) a menos em tests/e.cpp"], two_moves
+    # 2026-12-16: a chain A -> B -> C moves every assert; B received t and sent v, so its net change is negative
+    chain = find_removals(
+        {"tests/a.cpp": case_t, "tests/b.cpp": case_v},
+        {"tests/a.cpp": "", "tests/b.cpp": case_t, "tests/c.cpp": case_v},
+        [("tests/a.cpp", "tests/a.cpp"), ("tests/b.cpp", "tests/b.cpp"), ("", "tests/c.cpp")],
+        "",
+    )
+    assert chain == [], chain
     # a lambda "};" inside a slot body does not end the slots section
     lambda_slots = (
         "class T : public QObject {\n  private slots:\n    void a() {\n        auto f = [] {\n"
