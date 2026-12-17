@@ -722,6 +722,8 @@ namespace ssa::infra::importing {
         struct ImportLocks final {
             std::unique_ptr<QLockFile> corpus;
             std::unique_ptr<sqlite::SqliteDatabaseWriteLock> database;
+            // The result to return when a lock is missing.
+            ports::WorkflowResult failure;
 
             explicit operator bool() const noexcept {
                 return corpus != nullptr && database != nullptr;
@@ -742,28 +744,6 @@ namespace ssa::infra::importing {
                 return "QLockFile reported an unknown filesystem error";
             }
             return "QLockFile reported an invalid error code";
-        }
-
-        ImportLocks acquireImportLocks(const std::filesystem::path& corpusPath,
-                                       const std::filesystem::path& databasePath,
-                                       QLockFile::LockError& error, std::string& diagnostic,
-                                       ImportLockFailureOrigin& failureOrigin) {
-            failureOrigin = ImportLockFailureOrigin::Corpus;
-            auto corpus = acquireImportLock(corpusPath, error);
-            if (!corpus) {
-                diagnostic = importLockDiagnostic(error);
-                return {};
-            }
-            auto database = std::make_unique<sqlite::SqliteDatabaseWriteLock>(databasePath);
-            if (!database->acquired()) {
-                failureOrigin = ImportLockFailureOrigin::Database;
-                error = database->error();
-                diagnostic = database->diagnostic();
-                return {};
-            }
-            error = QLockFile::NoError;
-            diagnostic.clear();
-            return {std::move(corpus), std::move(database)};
         }
 
         ports::ImportSummary makeImportSummary(const ImportStagingResult& files) {
@@ -898,6 +878,40 @@ namespace ssa::infra::importing {
                                 diagnostic.empty() ? std::string{importLockDiagnostic(error)}
                                                    : std::string{diagnostic}},
                                summary);
+        }
+
+        // The corpus and database write locks of an import. Without them, `failure` is the
+        // result to return, the selected files (none for a rescan) reported as failed.
+        ImportLocks acquireImportLocks(const std::filesystem::path& corpusPath,
+                                       const std::string& corpusPathDiagnostic,
+                                       const std::filesystem::path& databasePath,
+                                       const std::vector<std::filesystem::path>& files) {
+            const auto failedFiles = [&files] {
+                return selectedFilesSummary(files, ports::ImportFileStatus::Failed);
+            };
+            ImportLocks locks;
+            if (!corpusPathDiagnostic.empty()) {
+                locks.failure =
+                    importLockFailure(QLockFile::UnknownError, failedFiles(), corpusPathDiagnostic);
+                return locks;
+            }
+            QLockFile::LockError error = QLockFile::NoError;
+            locks.corpus = acquireImportLock(corpusPath, error);
+            if (!locks.corpus) {
+                locks.failure =
+                    importLockFailure(error, failedFiles(), importLockDiagnostic(error));
+                return locks;
+            }
+            auto database = std::make_unique<sqlite::SqliteDatabaseWriteLock>(databasePath);
+            if (!database->acquired()) {
+                locks.corpus.reset();
+                locks.failure =
+                    importLockFailure(database->error(), failedFiles(), database->diagnostic(),
+                                      ImportLockFailureOrigin::Database);
+                return locks;
+            }
+            locks.database = std::move(database);
+            return locks;
         }
 
         // A notice shows as a warning but, with nothing else wrong, does not block an initial
@@ -1559,21 +1573,10 @@ namespace ssa::infra::importing {
             return withSummary(
                 {ports::WorkflowStatus::Rejected, "import_external_files no_files_selected"}, {});
         }
-        if (!importLockPathDiagnostic_.empty()) {
-            return importLockFailure(
-                QLockFile::UnknownError,
-                selectedFilesSummary(request.files, ports::ImportFileStatus::Failed),
-                importLockPathDiagnostic_);
-        }
-        QLockFile::LockError lockError = QLockFile::NoError;
-        std::string lockDiagnostic;
-        auto lockFailureOrigin = ImportLockFailureOrigin::Corpus;
-        const auto importLock = acquireImportLocks(importLockPath_, databasePath_, lockError,
-                                                   lockDiagnostic, lockFailureOrigin);
+        auto importLock = acquireImportLocks(importLockPath_, importLockPathDiagnostic_,
+                                             databasePath_, request.files);
         if (!importLock) {
-            return importLockFailure(
-                lockError, selectedFilesSummary(request.files, ports::ImportFileStatus::Failed),
-                lockDiagnostic, lockFailureOrigin);
+            return std::move(importLock.failure);
         }
         auto staging = stager_.stageExternalFiles(request.files, stopToken);
         if (progress.batchIndex == 1) {
@@ -1652,20 +1655,10 @@ namespace ssa::infra::importing {
         if (request.artifacts.empty()) {
             return withSummary({ports::WorkflowStatus::Rejected, "sam_import no_artifacts"}, {});
         }
-        if (!importLockPathDiagnostic_.empty()) {
-            return importLockFailure(QLockFile::UnknownError,
-                                     selectedFilesSummary(files, ports::ImportFileStatus::Failed),
-                                     importLockPathDiagnostic_);
-        }
-        QLockFile::LockError lockError = QLockFile::NoError;
-        std::string lockDiagnostic;
-        auto lockFailureOrigin = ImportLockFailureOrigin::Corpus;
-        const auto importLock = acquireImportLocks(importLockPath_, databasePath_, lockError,
-                                                   lockDiagnostic, lockFailureOrigin);
+        auto importLock =
+            acquireImportLocks(importLockPath_, importLockPathDiagnostic_, databasePath_, files);
         if (!importLock) {
-            return importLockFailure(lockError,
-                                     selectedFilesSummary(files, ports::ImportFileStatus::Failed),
-                                     lockDiagnostic, lockFailureOrigin);
+            return std::move(importLock.failure);
         }
         if (auto resumed = resumePendingConsolidation(stopToken, execution.sqliteBusyWait)) {
             if (!resumed->ok()) {
@@ -1731,16 +1724,10 @@ namespace ssa::infra::importing {
         if (!directoryStatus.rejectionReason.empty()) {
             return importDiscoveredFiles(directoryStatus, replaceAll, stopToken, request.execution);
         }
-        if (!importLockPathDiagnostic_.empty()) {
-            return importLockFailure(QLockFile::UnknownError, {}, importLockPathDiagnostic_);
-        }
-        QLockFile::LockError lockError = QLockFile::NoError;
-        std::string lockDiagnostic;
-        auto lockFailureOrigin = ImportLockFailureOrigin::Corpus;
-        const auto importLock = acquireImportLocks(importLockPath_, databasePath_, lockError,
-                                                   lockDiagnostic, lockFailureOrigin);
+        auto importLock =
+            acquireImportLocks(importLockPath_, importLockPathDiagnostic_, databasePath_, {});
         if (!importLock) {
-            return importLockFailure(lockError, {}, lockDiagnostic, lockFailureOrigin);
+            return std::move(importLock.failure);
         }
         reportProgress(progress, ports::WorkflowProgressStage::Preparing,
                        ports::WorkflowProgressLevel::Information, 0, kProgressCheckingConsolidation,
