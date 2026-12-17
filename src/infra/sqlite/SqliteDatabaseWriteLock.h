@@ -48,9 +48,14 @@ namespace ssa::infra::sqlite {
             return lock_.error();
         }
 
+        // Who holds the lock when it was not acquired (process id 0 when the file names none).
+        [[nodiscard]] LockHolder holder() const {
+            return lockHolder(lock_);
+        }
+
         // diagnostic() with the holder of the lock when the lock file names one.
         [[nodiscard]] std::string diagnosticWithHolder() const {
-            return std::string{diagnostic()} + lockHolderText(lock_);
+            return std::string{diagnostic()} + lockHolderText(holder());
         }
 
         [[nodiscard]] std::string_view diagnostic() const noexcept {

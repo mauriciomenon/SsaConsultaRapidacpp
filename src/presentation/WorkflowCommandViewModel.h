@@ -160,6 +160,9 @@ namespace ssa::presentation {
         [[nodiscard]] ports::SamRefreshRequest samRefreshRequest() const;
         [[nodiscard]] ports::ImportExecutionOptions importExecutionOptions() const;
         [[nodiscard]] OperationMessages messagesForCurrentOperation() const;
+        // The count of the orphan check or the sizes of a compaction (owner 2026-12-17, P189 c
+        // and e); empty for any other result.
+        [[nodiscard]] static QString resultSuccessText(const ports::WorkflowResult& result);
 
         enum class Operation {
             Rescan,
@@ -172,6 +175,8 @@ namespace ssa::presentation {
 
         WorkflowCommandRunner runner_;
         QString lastMessage_;
+        // resultSuccessText of the last result; cleared when the next operation starts.
+        QString resultSuccessMessage_;
         Operation operation_{Operation::Rescan};
         bool lastSucceeded_{false};
         bool lastWarning_{false};

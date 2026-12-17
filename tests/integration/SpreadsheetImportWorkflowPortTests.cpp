@@ -30,6 +30,7 @@
 #include "query/SqlQueryBuilder.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -2494,6 +2495,26 @@ TEST_CASE("spreadsheet import workflow rejects a second instance before discover
     requireClassificationMessage(result);
     REQUIRE(std::filesystem::exists(workbook));
     REQUIRE_FALSE(std::filesystem::exists(dbPath));
+}
+
+// Owner 2026-12-17 (P185, "chave por dentro"): the result names the process that holds the
+// import lock, for the screen to say which one to close.
+TEST_CASE("spreadsheet import workflow names the process that holds the import lock") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    QLockFile heldLock(ssa::qt::toQString(root / ".ssa_import.lock"));
+    heldLock.setStaleLockTime(0);
+    REQUIRE(heldLock.tryLock(0));
+    std::filesystem::create_directories(inputDirectory);
+    createSparseFile(inputDirectory / "pending.xlsx", 0);
+    Port port(inputDirectory, root / "data" / "ssas.db", importColumns());
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    CAPTURE(result.message);
+    REQUIRE(result.message.starts_with("import_already_running holder_pid=" +
+                                       std::to_string(QCoreApplication::applicationPid()) + " "));
 }
 
 #ifdef _WIN32

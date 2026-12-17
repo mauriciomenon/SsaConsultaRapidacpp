@@ -699,7 +699,7 @@ namespace ssa::infra::importing {
         // owner's process id). `holder` names who keeps a lock in use.
         std::unique_ptr<QLockFile> acquireImportLock(const std::filesystem::path& path,
                                                      QLockFile::LockError& error,
-                                                     std::string& holder,
+                                                     LockHolder& holder,
                                                      const std::stop_token& stopToken) {
             auto lock = std::make_unique<QLockFile>(qt::toQString(path));
             lock->setStaleLockTime(0);
@@ -708,7 +708,7 @@ namespace ssa::infra::importing {
                 return lock;
             }
             error = lock->error();
-            holder = lockHolderText(*lock);
+            holder = lockHolder(*lock);
             return {};
         }
 
@@ -876,16 +876,22 @@ namespace ssa::infra::importing {
             return summary;
         }
 
+        // Owner 2026-12-17 (P185, "chave por dentro"): the message names the process that holds a
+        // lock in use (holder_pid=<pid>), so the screen can say which one to close.
         ports::WorkflowResult
         importLockFailure(const QLockFile::LockError error,
                           const ports::ImportSummary& summary = {},
                           const std::string_view diagnostic = {},
-                          const ImportLockFailureOrigin origin = ImportLockFailureOrigin::Corpus) {
-            const auto message = origin == ImportLockFailureOrigin::Database
-                                     ? "database_write_lock_failed"
-                                 : error == QLockFile::LockFailedError ? "import_already_running"
-                                                                       : "import_lock_failed";
-            return withSummary({ports::WorkflowStatus::Failed, message, false,
+                          const ImportLockFailureOrigin origin = ImportLockFailureOrigin::Corpus,
+                          const qint64 holderPid = 0) {
+            std::string message = origin == ImportLockFailureOrigin::Database
+                                      ? "database_write_lock_failed"
+                                  : error == QLockFile::LockFailedError ? "import_already_running"
+                                                                        : "import_lock_failed";
+            if (holderPid > 0) {
+                message += " holder_pid=" + std::to_string(holderPid);
+            }
+            return withSummary({ports::WorkflowStatus::Failed, std::move(message), false,
                                 diagnostic.empty() ? std::string{importLockDiagnostic(error)}
                                                    : std::string{diagnostic}},
                                summary);
@@ -919,14 +925,16 @@ namespace ssa::infra::importing {
                 return locks;
             }
             QLockFile::LockError error = QLockFile::NoError;
-            std::string holder;
+            LockHolder holder;
             locks.corpus = acquireImportLock(corpusPath, error, holder, stopToken);
             if (!locks.corpus) {
                 locks.failure =
                     stopToken.stop_requested()
                         ? canceledFiles()
                         : importLockFailure(error, failedFiles(),
-                                            std::string{importLockDiagnostic(error)} + holder);
+                                            std::string{importLockDiagnostic(error)} +
+                                                lockHolderText(holder),
+                                            ImportLockFailureOrigin::Corpus, holder.pid);
                 return locks;
             }
             auto database = std::make_unique<sqlite::SqliteDatabaseWriteLock>(
@@ -939,13 +947,14 @@ namespace ssa::infra::importing {
             // failure result is built.
             const auto databaseError = database->error();
             const auto databaseDiagnostic = database->diagnosticWithHolder();
+            const auto databaseHolder = database->holder();
             database.reset();
             locks.corpus.reset();
             locks.failure =
                 stopToken.stop_requested()
                     ? canceledFiles()
                     : importLockFailure(databaseError, failedFiles(), databaseDiagnostic,
-                                        ImportLockFailureOrigin::Database);
+                                        ImportLockFailureOrigin::Database, databaseHolder.pid);
             return locks;
         }
 

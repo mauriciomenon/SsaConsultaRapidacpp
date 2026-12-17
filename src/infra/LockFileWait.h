@@ -41,17 +41,31 @@ namespace ssa::infra {
         return false;
     }
 
-    // Who holds `lock`, for the log and the technical diagnostic: " (held by <app>, process
-    // <pid>)", or empty when the lock file says nothing. No host name: the report can be shared.
-    [[nodiscard]] inline std::string lockHolderText(const QLockFile& lock) {
+    // Who holds a lock, as its lock file says; process id 0 when it says nothing. No host name:
+    // the report can be shared.
+    struct LockHolder final {
+        qint64 pid = 0;
+        std::string application;
+    };
+
+    [[nodiscard]] inline LockHolder lockHolder(const QLockFile& lock) {
         qint64 pid = 0;
         QString host;
-        QString app;
-        if (!lock.getLockInfo(&pid, &host, &app)) {
+        QString application;
+        if (!lock.getLockInfo(&pid, &host, &application)) {
             return {};
         }
-        return " (held by " + (app.isEmpty() ? std::string{"unknown program"} : app.toStdString()) +
-               ", process " + std::to_string(pid) + ")";
+        return {pid, application.toStdString()};
+    }
+
+    // For the log and the technical diagnostic: " (held by <app>, process <pid>)", or empty.
+    [[nodiscard]] inline std::string lockHolderText(const LockHolder& holder) {
+        if (holder.pid == 0) {
+            return {};
+        }
+        return " (held by " +
+               (holder.application.empty() ? std::string{"unknown program"} : holder.application) +
+               ", process " + std::to_string(holder.pid) + ")";
     }
 
 } // namespace ssa::infra

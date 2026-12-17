@@ -340,6 +340,67 @@ namespace {
         }
     };
 
+    // Locks in use with the holder named: another process on the import, this program on the
+    // rescan (owner 2026-12-17, P185).
+    class HolderLockedImportPort final : public ssa::ports::IImportWorkflowPort {
+      public:
+        ssa::ports::WorkflowResult
+        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
+                            std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Failed,
+                    "import_already_running holder_pid=4242 ignored=0 rejected=0 failed_files=1",
+                    false, "QLockFile is held by another process"};
+        }
+        ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
+                                          std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Failed,
+                    "database_write_lock_failed holder_pid=" +
+                        std::to_string(QCoreApplication::applicationPid()) +
+                        " ignored=0 rejected=0 failed_files=0",
+                    false, "sqlite database write lock is held by another process"};
+        }
+    };
+
+    // An orphan check with 3 orphan references (owner 2026-12-17, P189 c).
+    class CountingDerivadasPort final : public ssa::ports::IDerivadasPort {
+      public:
+        [[nodiscard]] bool legacySpreadsheetConverterAvailable() const override {
+            return false;
+        }
+        ssa::ports::WorkflowResult importDerivations(const ssa::ports::ImportDerivationsRequest&,
+                                                     std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+        ssa::ports::WorkflowResult cleanOrphanDerivations(std::stop_token = {}) override {
+            ssa::ports::WorkflowResult result{ssa::ports::WorkflowStatus::NoChanges,
+                                              "orphan derivation check completed"};
+            result.orphanReferences = 3;
+            return result;
+        }
+    };
+
+    // A compaction from 3 MB to 1.5 MB (owner 2026-12-17, P189 e).
+    class SizingMaintenancePort final : public ssa::ports::IDatabaseMaintenancePort {
+      public:
+        ssa::ports::WorkflowResult resetDatabase(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+        ssa::ports::WorkflowResult resetDatabaseKeepingHistory(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+        ssa::ports::WorkflowResult cleanData(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+        ssa::ports::WorkflowResult vacuumAnalyze(std::stop_token = {}) override {
+            constexpr std::uintmax_t kMegabyte = 1024U * 1024U;
+            ssa::ports::WorkflowResult result{ssa::ports::WorkflowStatus::Succeeded,
+                                              "vacuum/analyze completed"};
+            result.compaction =
+                ssa::ports::WorkflowResult::CompactionBytes{3 * kMegabyte, 3 * kMegabyte / 2};
+            return result;
+        }
+    };
+
     class WorkflowCommandRunnerTest final : public QObject {
         Q_OBJECT
 
@@ -800,6 +861,58 @@ namespace {
                                     "de novo."));
             QVERIFY(model.reportIssues().contains(
                 QStringLiteral("sqlite database write lock is held by another process")));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Owner 2026-12-17 (P189 c, e): the status bar says how many orphan references there are
+        // and how big the database files were before and after the compaction.
+        void view_model_success_text_tells_the_orphan_count_and_the_compaction_sizes() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, nullptr, std::make_shared<SizingMaintenancePort>(),
+                std::make_shared<CountingDerivadasPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy results(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
+
+            model.cleanOrphanDerivations();
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 1000);
+            QCOMPARE(model.successMessage(),
+                     QStringLiteral("Contagem conclu\u00EDda: 3 refer\u00EAncias \u00F3rf\u00E3s"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            model.compactDatabase();
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 2, 1000);
+            QCOMPARE(model.successMessage(),
+                     QStringLiteral("Banco compactado: 3,0 MB para 1,5 MB"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Owner 2026-12-17 (P185, "chave por dentro"): the text names the process to close, and
+        // never sends the user to close this program itself.
+        void view_model_names_the_process_that_holds_a_lock() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                std::make_shared<HolderLockedImportPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            QCOMPARE(
+                model.reportIssues().front(),
+                QStringLiteral("Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
+                               "em andamento. Espere terminar e tente de novo. Quem segura a "
+                               "trava \u00E9 o processo 4242; se ele n\u00E3o responder, "
+                               "feche-o no Gerenciador de Tarefas."));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            model.rescanFull();
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 1000);
+            const auto own = model.reportIssues().front();
+            QVERIFY2(own.endsWith(QStringLiteral(" Quem segura a trava \u00E9 este programa "
+                                                 "(outra tarefa dele).")),
+                     qPrintable(own));
+            QVERIFY(!own.contains(QStringLiteral("Gerenciador de Tarefas")));
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
         }
 

@@ -4,6 +4,7 @@
 #include "presentation/BackgroundTask.h"
 #include "qt/FilesystemPath.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -63,19 +64,50 @@ namespace ssa::presentation {
             return QString::fromStdString(detail);
         }
 
+        // The process the port named as the holder of a lock in use ("holder_pid=<pid>"), 0 when
+        // none.
+        qint64 lockHolderPid(const std::string& message) {
+            constexpr std::string_view kHolderKey = "holder_pid=";
+            const auto key = message.find(kHolderKey);
+            if (key == std::string::npos) {
+                return 0;
+            }
+            const auto digits = message.substr(key + kHolderKey.size());
+            return QString::fromStdString(digits.substr(0, digits.find(' '))).toLongLong();
+        }
+
+        // Owner 2026-12-17 (P185, "chave por dentro"): who holds the lock. This program itself
+        // (another task of it) must never be sent to the Task Manager.
+        QString lockHolderNote(const std::string& message) {
+            const auto pid = lockHolderPid(message);
+            if (pid <= 0) {
+                return {};
+            }
+            if (pid == QCoreApplication::applicationPid()) {
+                return QStringLiteral(" Quem segura a trava \u00E9 este programa (outra tarefa "
+                                      "dele).");
+            }
+            return QStringLiteral(" Quem segura a trava \u00E9 o processo %1; se ele n\u00E3o "
+                                  "responder, feche-o no Gerenciador de Tarefas.")
+                .arg(pid);
+        }
+
         // Lock review 2026-12-17 (P1-3, owner: "fail safe para o usuario"): what the user can do
-        // when an import, SAM import or rescan cannot take its locks; who holds them stays in the
-        // technical diagnostic and the log. Empty for any other result.
+        // when an import, SAM import or rescan cannot take its locks, and who holds them. Empty for
+        // any other result.
         QString lockFailureText(const std::string& message) {
             if (message.starts_with("import_already_running")) {
                 return QStringLiteral(
-                    "Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
-                    "em andamento. Espere terminar e tente de novo.");
+                           "Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
+                           "em andamento. Espere terminar e tente de novo.") +
+                       lockHolderNote(message);
             }
             if (message.starts_with("database_write_lock_failed")) {
                 return QStringLiteral(
-                    "O banco est\u00E1 em uso por outra grava\u00E7\u00E3o (este programa ou outra "
-                    "c\u00F3pia aberta). Espere terminar e tente de novo.");
+                           "O banco est\u00E1 em uso por outra grava\u00E7\u00E3o (este programa "
+                           "ou "
+                           "outra c\u00F3pia aberta). Espere terminar e tente de novo.") +
+                       lockHolderNote(message);
             }
             if (message.starts_with("import_lock_failed")) {
                 return QStringLiteral(
@@ -483,7 +515,31 @@ namespace ssa::presentation {
     }
 
     QString WorkflowCommandViewModel::successMessage() const {
-        return messagesForCurrentOperation().success;
+        return resultSuccessMessage_.isEmpty() ? messagesForCurrentOperation().success
+                                               : resultSuccessMessage_;
+    }
+
+    QString WorkflowCommandViewModel::resultSuccessText(const ports::WorkflowResult& result) {
+        constexpr double kBytesPerMegabyte = 1024.0 * 1024.0;
+        if (result.orphanReferences.has_value()) {
+            const auto orphans = static_cast<std::size_t>(*result.orphanReferences);
+            return orphans == 0
+                       ? QStringLiteral(
+                             "Contagem conclu\u00EDda: nenhuma refer\u00EAncia \u00F3rf\u00E3")
+                       : QStringLiteral("Contagem conclu\u00EDda: ") +
+                             counted(orphans, QStringLiteral("refer\u00EAncia \u00F3rf\u00E3"),
+                                     QStringLiteral("refer\u00EAncias \u00F3rf\u00E3s"));
+        }
+        if (result.compaction.has_value()) {
+            static const QLocale locale{QLocale::Portuguese, QLocale::Brazil};
+            const auto megabytes = [](const std::uintmax_t bytes) {
+                return locale.toString(static_cast<double>(bytes) / kBytesPerMegabyte, 'f', 1) +
+                       QStringLiteral(" MB");
+            };
+            return QStringLiteral("Banco compactado: %1 para %2")
+                .arg(megabytes(result.compaction->before), megabytes(result.compaction->after));
+        }
+        return {};
     }
 
     QString WorkflowCommandViewModel::failureMessage() const {
@@ -976,6 +1032,7 @@ namespace ssa::presentation {
             return;
         }
         if (result.ok()) {
+            resultSuccessMessage_ = resultSuccessText(result);
             const auto message =
                 importResultMessage(result, successMessage(), progressSessionActive_);
             finishProgressSession(result, message, false);
@@ -999,6 +1056,9 @@ namespace ssa::presentation {
         const bool nowRunning = state != WorkflowCommandRunner::State::Idle;
         const bool nowCanceling = state == WorkflowCommandRunner::State::Canceling;
         if (running_ != nowRunning) {
+            if (nowRunning) {
+                resultSuccessMessage_.clear();
+            }
             running_ = nowRunning;
             emit runningChanged();
         }

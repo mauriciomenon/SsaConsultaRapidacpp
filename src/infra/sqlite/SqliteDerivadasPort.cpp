@@ -310,9 +310,13 @@ namespace ssa::infra::sqlite {
             if (!count.step()) {
                 return failed("orphan derivation count returned no row");
             }
-            return {ports::WorkflowStatus::NoChanges,
-                    "orphan derivation check completed; " + std::to_string(count.columnInt64(0)) +
-                        " records reference an SSA outside the database; database unchanged"};
+            const auto orphans = count.columnInt64(0);
+            ports::WorkflowResult result{
+                ports::WorkflowStatus::NoChanges,
+                "orphan derivation check completed; " + std::to_string(orphans) +
+                    " records reference an SSA outside the database; database unchanged"};
+            result.orphanReferences = orphans;
+            return result;
         } catch (const std::exception& error) {
             return workflowResultForError(error, canceled(), failed);
         }

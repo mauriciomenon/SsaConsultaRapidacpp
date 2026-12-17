@@ -108,6 +108,15 @@ namespace ssa::ports {
         std::optional<ImportSummary> importSummary;
         // Opt in only when every warning is informational; unknown warnings still block setup.
         bool informationalWarningOnly = false;
+        // Owner 2026-12-17 (P189 c): the SSAs whose derivada_de names an SSA outside the
+        // database; set by the orphan check only, for the status bar.
+        std::optional<std::int64_t> orphanReferences;
+        // Owner 2026-12-17 (P189 e): bytes of the database files before and after a compaction.
+        struct CompactionBytes {
+            std::uintmax_t before = 0;
+            std::uintmax_t after = 0;
+        };
+        std::optional<CompactionBytes> compaction;
 
         [[nodiscard]] bool ok() const {
             return status == WorkflowStatus::Succeeded || status == WorkflowStatus::NoChanges;

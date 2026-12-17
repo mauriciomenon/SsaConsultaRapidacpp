@@ -1136,6 +1136,41 @@ TEST_CASE("sqlite derivadas port counts orphan derivadas and keeps the SAM colum
     REQUIRE(after->valueOf("derivada_de") == "202400001");
 }
 
+// Owner 2026-12-17 (P189 c): the count reaches the status bar as a number, not only in the text.
+TEST_CASE("sqlite orphan check gives the count of orphan references as a number") {
+    const SqliteFixture fixture;
+    ssa::infra::sqlite::SqliteDerivadasPort derivadasPort(fixture.path,
+                                                          unavailableLegacyConverter());
+
+    const auto result = derivadasPort.cleanOrphanDerivations();
+
+    REQUIRE(result.orphanReferences == std::optional<std::int64_t>{1});
+    REQUIRE_FALSE(result.compaction.has_value());
+}
+
+// Owner 2026-12-17 (P189 e): "Compactar banco" shows the size of the database files before and
+// after; a database with free pages gets smaller.
+TEST_CASE("sqlite vacuum reports the database bytes before and after") {
+    const SqliteFixture fixture;
+    executeSql(fixture.path, R"SQL(
+        CREATE TABLE filler(payload BLOB);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+        INSERT INTO filler SELECT randomblob(1000) FROM n;
+        DROP TABLE filler;
+    )SQL");
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+
+    const auto result = maintenance.vacuumAnalyze();
+
+    INFO(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(result.compaction.has_value());
+    CAPTURE(result.compaction->before, result.compaction->after);
+    REQUIRE(result.compaction->before > result.compaction->after);
+    REQUIRE(result.compaction->after > 0);
+    REQUIRE_FALSE(result.orphanReferences.has_value());
+}
+
 TEST_CASE("sqlite database without derivada_de lists SSAs and fails the derivation reads cleanly") {
     // P72-F3, owner 2026-11-29: no real database lacks the column; it only must not crash. The
     // GUI callers catch these errors (DetailsViewModel relation query, import derivadas sync).

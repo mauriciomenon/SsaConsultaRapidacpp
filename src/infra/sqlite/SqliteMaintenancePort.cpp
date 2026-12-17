@@ -13,8 +13,10 @@
 
 #include <sqlite3.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
+#include <system_error>
 #include <utility>
 
 namespace ssa::infra::sqlite {
@@ -33,6 +35,20 @@ namespace ssa::infra::sqlite {
         ports::WorkflowResult failed(std::string diagnostic) {
             return {ports::WorkflowStatus::Failed, "sqlite maintenance failed", false,
                     std::move(diagnostic)};
+        }
+
+        // Bytes of the files a compaction rewrites: the database, the analytics file and the
+        // import database (P189 e); a file that does not exist counts 0.
+        std::uintmax_t databaseFilesBytes(const std::filesystem::path& databasePath) {
+            std::uintmax_t total = 0;
+            for (const auto& file :
+                 {databasePath, SqliteActivityAnalyticsProjection::sidecarPath(databasePath),
+                  SqliteImportRegistry::sidecarPath(databasePath)}) {
+                std::error_code error;
+                const auto size = std::filesystem::file_size(file, error);
+                total += error ? 0 : size;
+            }
+            return total;
         }
 
     } // namespace
@@ -99,8 +115,14 @@ namespace ssa::infra::sqlite {
     }
 
     ports::WorkflowResult SqliteMaintenancePort::vacuumAnalyze(const std::stop_token stopToken) {
-        return runCommittedMaintenance({}, stopToken, "vacuum/analyze completed",
-                                       SqliteWriteBegin::Deferred);
+        const auto before = databaseFilesBytes(databasePath_);
+        auto result = runCommittedMaintenance({}, stopToken, "vacuum/analyze completed",
+                                              SqliteWriteBegin::Deferred);
+        if (result.ok()) {
+            result.compaction =
+                ports::WorkflowResult::CompactionBytes{before, databaseFilesBytes(databasePath_)};
+        }
+        return result;
     }
 
     ports::WorkflowResult SqliteMaintenancePort::runCommittedMaintenance(
