@@ -203,6 +203,9 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   height and the font of the state buttons, centered on the tabs line. A click on a handle beside
   the details, with no drag, saves no width; "Ocultar Filtros" also hides the filters of the right
   column in split "b2".
+  Owner 2026-12-17: the accent colors were too strong; hovered or dragged, the bar takes the
+  discreet tone of the scroll bar handle when the mouse is over it (palette.mid at 0.75), with no
+  change of size.
 - Owner 2026-12-04, advanced filter cards (added; the one-line card lines above stay as written):
   no label column. The first box of a card (`FilterNameBox.qml`) shows the field name in the muted
   placeholder color: whole when it fits unelided, else its short form (`labelShort` of the column
