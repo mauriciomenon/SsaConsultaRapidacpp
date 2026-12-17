@@ -22,9 +22,27 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   mais em "Erros e avisos" nem no detalhe do arquivo; as outras sem data seguem como aviso.
 - Preferencias, aba Detalhes: "Largura detalhes (px)" e "Proporcao detalhes (%)", com a unidade no
   nome e sem o texto depois da caixa; o espaco entre as duas metades da aba nao encolhe mais.
+- Nomes das colunas: as 25 colunas de nome abreviado ("Sem. Cad.", "Resp. Execucao", "Total
+  Reprog."...) ganharam o nome inteiro ("Semana de Cadastro", "Responsavel Execucao", "Total de
+  Reprogramacoes"...), que aparece na coluna de descricao de "Alterar colunas visiveis" e das
+  Preferencias, nos detalhes, nos filtros por coluna e na dica do titulo; o titulo da lista e o CSV
+  seguem com o nome curto. A lista de campos das Preferencias > Detalhes fica da largura do maior
+  nome, ate metade da lista.
+- Menu do botao direito no titulo de uma coluna da lista: "Ajustar largura" (a coluna fica da
+  largura do maior texto da pagina e do titulo), "Ajustar colunas visiveis" e "Realinhar colunas";
+  a largura ajustada fica entre 80 px e metade da largura da tabela. "Aplicar" na janela de colunas
+  tambem realinha, mesmo sem mudar a lista.
+- Barras de rolagem da lista: area de pegar maior e barra mais grossa com o mouse em cima ou ao
+  arrastar; em repouso ficam como antes.
+- "Contar referencias orfas" mostra o numero na barra de status; "Compactar banco" mostra o tamanho
+  dos arquivos do banco antes e depois.
 
 ### Corrigido
 
+- Relacoes de SSA: uma carga de relatorio de relacoes (planilha "SSAs Derivadas e Relacionadas" ou
+  "Importar derivadas") nao desliga mais as relacoes que ela nao trouxe; um relatorio pode ser
+  parcial. Antes, o "Atualizar dados" seguinte apagava as relacoes importadas por "Importar
+  derivadas" de um arquivo fora de docs_entrada.
 - Lista de SSAs: os titulos das colunas ficam sobre as suas colunas tambem com muitas colunas, depois
   de rolar ate o fim e depois de incluir colunas (antes se separavam centenas de pixels ate reabrir
   o programa); a barra de rolagem horizontal tem o tamanho e a posicao exatos.
@@ -35,7 +53,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   ao abrir) em vez de falhar na hora; Cancelar encerra a espera. Quando a trava de uma importacao ou
   de um reescaneamento continua presa, o relatorio diz o que fazer ("Outra importacao ou
   reescaneamento ja esta em andamento" ou "O banco esta em uso por outra gravacao"), e o log diz
-  qual programa e qual processo seguram a trava.
+  qual programa e qual processo seguram a trava. A mensagem na tela tambem diz o processo que segura
+  a trava e, se for outro programa, que pode ser fechado no Gerenciador de Tarefas quando nao
+  responde; se for o proprio programa, diz que e outra tarefa dele.
 
 ## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
 
