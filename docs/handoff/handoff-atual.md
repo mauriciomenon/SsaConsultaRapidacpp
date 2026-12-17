@@ -7,6 +7,20 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-17 17h35 (acrescentado; vale junto com a secao de 17h20 logo abaixo)
+- O dono respondeu o questionario de 17h0x e reprovou os dois itens. Texto inteiro dele e as decisoes:
+  `RECOVERY_BACKLOG.md` P193 (filtro aplicado) e a nota de 17h2x do P191 (parte "Resolucao de problemas"). Ordem dele
+  as 17h3x: "nao e para resolver e para colocar no handoff". Nada foi mudado no codigo por causa dessas respostas.
+- Filtro aplicado (P193): decisao do dono, so a borda de destaque. Antes de mostrar de novo: imagem no tema dele
+  (`kanagawa-dragon`, nao o `ssa-dark` padrao), letra de cada opcao dentro do quadro, contraste medido em todos os
+  temas, e o foco diferente do aplicado (no `kanagawa-dragon` `accent` = `accentStrong` = `#8ba4b0`).
+- Parte de Preferencias > Outros (P191): o nome e "Resolucao de problemas"; "Contar referencias orfas" fica so no
+  menu; botoes de acao do programa com rotulo curto; frase de ajuda so como dica de mouse; sem paragrafo embaixo do
+  titulo; pasta pelo nome do disco (`docs_entrada`). O mock reprovado fica em
+  `Downloads\Temp\mock_ultimo_recurso_2026-12-17\ultimo_recurso.png` so como exemplo do que nao fazer.
+- Proxima acao continua a da secao de 17h20 (testes do lote 2 dos menus); depois, mock novo do P191 e do P193
+  seguindo as decisoes acima, num questionario com imagem do programa de verdade no tema do dono.
+
 ## ESTADO 2026-12-17 17h20 (acrescentado; vale esta secao, as de 11h25 e 08h46 ficam como registro)
 - Publicado ate `9a3b27c9` (GitLab = GitHub; PR #22 `v0.9.113-dev` -> `master` aberta, sem merge). Pacote de
   `abd7698f` gerado e copiado para `Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.113-abd7698ff6e0-
