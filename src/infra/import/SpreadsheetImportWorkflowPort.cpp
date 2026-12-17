@@ -1980,6 +1980,11 @@ namespace ssa::infra::importing {
         } catch (const std::exception& exc) {
             return discardBeforeCommit(failed(operation, files, totalSummary, 1, exc.what()));
         }
+        // Ends the run before its commit: rolls the write session back, then discards the
+        // staged copies.
+        const auto abortRun = [&discardBeforeCommit, &writeSession](ports::WorkflowResult result) {
+            return discardBeforeCommit(rollbackSession(*writeSession, std::move(result)));
+        };
         std::size_t failedFiles = 0;
         std::vector<PendingImportOutcome> pendingOutcomes;
         pendingOutcomes.reserve(files.files.size());
@@ -2078,7 +2083,7 @@ namespace ssa::infra::importing {
                                "Processando: " + file.originalFilename, file.originalFilename);
             }
             if (stopToken.stop_requested()) {
-                return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
+                return abortRun(canceled(operation));
             }
             // Dedicated sync after the SSA commit; these sheets never enter its mapper or manifest.
             if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
@@ -2129,16 +2134,15 @@ namespace ssa::infra::importing {
             } catch (const SourceReadDeferred& error) {
                 isolateFileFailure(file, error.reason(), error.what());
                 if (atomicBatch) {
-                    return discardBeforeCommit(rollbackSession(
-                        *writeSession, {ports::WorkflowStatus::Rejected,
-                                        std::string{operation} + " " + batchRejectionError, true,
-                                        perFileDiagnostic}));
+                    return abortRun({ports::WorkflowStatus::Rejected,
+                                     std::string{operation} + " " + batchRejectionError, true,
+                                     perFileDiagnostic});
                 }
                 continue;
             } catch (const std::system_error& error) {
                 applyChunkedWorkbookResult();
                 if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                    return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
+                    return abortRun(canceled(operation));
                 }
                 if (!atomicBatch) {
                     isolateFileFailure(file, "operation_failed", error.what());
@@ -2147,9 +2151,8 @@ namespace ssa::infra::importing {
                 fileResult.reason = "operation_failed";
                 fileResult.detail = error.what();
                 ++failedFiles;
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession, failed(operation, files, totalSummary, failedFiles,
-                                          "file=" + file.originalFilename + "; " + error.what())));
+                return abortRun(failed(operation, files, totalSummary, failedFiles,
+                                       "file=" + file.originalFilename + "; " + error.what()));
             } catch (const ports::OperationError& error) {
                 applyChunkedWorkbookResult();
                 if (!atomicBatch) {
@@ -2162,10 +2165,9 @@ namespace ssa::infra::importing {
                 fileResult.reason = "operation_failed";
                 fileResult.detail = error.diagnostic();
                 ++failedFiles;
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession,
+                return abortRun(
                     failed(operation, files, totalSummary, failedFiles,
-                           "file=" + file.originalFilename + "; " + error.diagnostic())));
+                           "file=" + file.originalFilename + "; " + error.diagnostic()));
             } catch (const std::exception& exc) {
                 applyChunkedWorkbookResult();
                 // Owner decision P99: in a rescan a workbook whose content is not usable is set
@@ -2194,12 +2196,11 @@ namespace ssa::infra::importing {
                 fileResult.reason = "operation_failed";
                 fileResult.detail = exc.what();
                 ++failedFiles;
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession, failed(operation, files, totalSummary, failedFiles,
-                                          "file=" + file.originalFilename + "; " + exc.what())));
+                return abortRun(failed(operation, files, totalSummary, failedFiles,
+                                       "file=" + file.originalFilename + "; " + exc.what()));
             }
             if (stopToken.stop_requested()) {
-                return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
+                return abortRun(canceled(operation));
             }
             fileResult.validRows = validRows;
             reportWorkbookWarnings(file.originalFilename, fileIndex, batch, progress,
@@ -2222,9 +2223,8 @@ namespace ssa::infra::importing {
             if (!samRejectionReason.empty()) {
                 fileResult.reason = "sam_rejected";
                 const auto cause = samRejectionReason + " file=" + file.originalFilename;
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession, {ports::WorkflowStatus::Rejected,
-                                    workflowMessage(operation, files, totalSummary, {0, cause})}));
+                return abortRun({ports::WorkflowStatus::Rejected,
+                                 workflowMessage(operation, files, totalSummary, {0, cause})});
             }
             if (batch.mappingStatus == SpreadsheetMappingStatus::HeaderNotRecognized &&
                 validRows > 0) {
@@ -2235,10 +2235,9 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 fileResult.reason = "header_not_recognized";
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession, {ports::WorkflowStatus::Rejected,
-                                    std::string{operation} +
-                                        " header_not_recognized file=" + file.originalFilename}));
+                return abortRun({ports::WorkflowStatus::Rejected,
+                                 std::string{operation} +
+                                     " header_not_recognized file=" + file.originalFilename});
             }
             if (batch.mappingStatus == SpreadsheetMappingStatus::HeaderNotRecognized) {
                 commitFile();
@@ -2256,10 +2255,9 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 fileResult.reason = "required_columns_missing";
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession, {ports::WorkflowStatus::Rejected,
-                                    std::string{operation} + " required_columns_missing file=" +
-                                        file.originalFilename}));
+                return abortRun({ports::WorkflowStatus::Rejected,
+                                 std::string{operation} +
+                                     " required_columns_missing file=" + file.originalFilename});
             }
             if (batch.mappingStatus == SpreadsheetMappingStatus::AmbiguousHeaders) {
                 if (!atomicBatch) {
@@ -2267,17 +2265,15 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 fileResult.reason = "ambiguous_headers";
-                return discardBeforeCommit(rollbackSession(
-                    *writeSession,
+                return abortRun(
                     {ports::WorkflowStatus::Rejected,
-                     std::string{operation} + " ambiguous_headers file=" + file.originalFilename}));
+                     std::string{operation} + " ambiguous_headers file=" + file.originalFilename});
             }
             if (validRows == 0 && replaceAll) {
                 fileResult.status = ports::ImportFileStatus::NoValidRows;
                 fileResult.reason = "no_valid_rows";
-                return discardBeforeCommit(
-                    rollbackSession(*writeSession, {ports::WorkflowStatus::Rejected,
-                                                    std::string{operation} + " no_valid_rows"}));
+                return abortRun(
+                    {ports::WorkflowStatus::Rejected, std::string{operation} + " no_valid_rows"});
             }
             if (validRows > 0) {
                 batch.sourcePath =
@@ -2296,15 +2292,12 @@ namespace ssa::infra::importing {
                     }
                 } catch (const std::system_error& error) {
                     if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                        return discardBeforeCommit(
-                            rollbackSession(*writeSession, canceled(operation)));
+                        return abortRun(canceled(operation));
                     }
                     fileResult.reason = "operation_failed";
                     ++failedFiles;
-                    return discardBeforeCommit(rollbackSession(
-                        *writeSession,
-                        failed(operation, files, totalSummary, failedFiles,
-                               "file=" + file.originalFilename + "; " + error.what())));
+                    return abortRun(failed(operation, files, totalSummary, failedFiles,
+                                           "file=" + file.originalFilename + "; " + error.what()));
                 } catch (const ports::OperationError& error) {
                     // An invalid row rejects its own file before it joins the run.
                     if (!atomicBatch) {
@@ -2313,10 +2306,9 @@ namespace ssa::infra::importing {
                     }
                     fileResult.reason = "operation_failed";
                     ++failedFiles;
-                    return discardBeforeCommit(rollbackSession(
-                        *writeSession,
+                    return abortRun(
                         failed(operation, files, totalSummary, failedFiles,
-                               "file=" + file.originalFilename + "; " + error.diagnostic())));
+                               "file=" + file.originalFilename + "; " + error.diagnostic()));
                 }
             }
             commitFile();
@@ -2338,12 +2330,9 @@ namespace ssa::infra::importing {
                 try {
                     writeSession->rollback();
                 } catch (const ports::OperationError& error) {
-                    return discardBeforeCommit(
-                        rollbackSession(*writeSession, failed(operation, files, totalSummary, 1,
-                                                              error.diagnostic())));
+                    return abortRun(failed(operation, files, totalSummary, 1, error.diagnostic()));
                 } catch (const std::exception& error) {
-                    return discardBeforeCommit(rollbackSession(
-                        *writeSession, failed(operation, files, totalSummary, 1, error.what())));
+                    return abortRun(failed(operation, files, totalSummary, 1, error.what()));
                 }
                 auto diagnostic = files.diagnostic;
                 appendDiagnostic(diagnostic, perFileDiagnostic);
@@ -2359,11 +2348,9 @@ namespace ssa::infra::importing {
                                     true, std::move(diagnostic)},
                                    importSummary);
             }
-            return discardBeforeCommit(rollbackSession(
-                *writeSession,
-                {ports::WorkflowStatus::Rejected,
-                 workflowMessage(operation, files, totalSummary, {0, emptyBatchError}), false,
-                 perFileDiagnostic}));
+            return abortRun({ports::WorkflowStatus::Rejected,
+                             workflowMessage(operation, files, totalSummary, {0, emptyBatchError}),
+                             false, perFileDiagnostic});
         }
         std::vector<ImportManifestEntry> manifest;
         manifest.reserve(pendingOutcomes.size());
@@ -2374,11 +2361,10 @@ namespace ssa::infra::importing {
         }
         const auto consolidationPlan = consolidator_.plan(manifest, stopToken);
         if (consolidationPlan.canceled) {
-            return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
+            return abortRun(canceled(operation));
         }
         if (!consolidationPlan.error.empty()) {
-            return discardBeforeCommit(rollbackSession(
-                *writeSession, failed(operation, files, totalSummary, 1, consolidationPlan.error)));
+            return abortRun(failed(operation, files, totalSummary, 1, consolidationPlan.error));
         }
         try {
             sqlite::SqliteSsaImportWriter::WriteProgress writeProgress;
@@ -2502,16 +2488,13 @@ namespace ssa::infra::importing {
             }
         } catch (const std::system_error& error) {
             if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                return discardBeforeCommit(rollbackSession(*writeSession, canceled(operation)));
+                return abortRun(canceled(operation));
             }
-            return discardBeforeCommit(rollbackSession(
-                *writeSession, failed(operation, files, totalSummary, 1, error.what())));
+            return abortRun(failed(operation, files, totalSummary, 1, error.what()));
         } catch (const ports::OperationError& error) {
-            return discardBeforeCommit(rollbackSession(
-                *writeSession, failed(operation, files, totalSummary, 1, error.diagnostic())));
+            return abortRun(failed(operation, files, totalSummary, 1, error.diagnostic()));
         } catch (const std::exception& error) {
-            return discardBeforeCommit(rollbackSession(
-                *writeSession, failed(operation, files, totalSummary, 1, error.what())));
+            return abortRun(failed(operation, files, totalSummary, 1, error.what()));
         }
 
         const auto derivadas = synchronizeDerivadas(
