@@ -102,7 +102,12 @@ namespace ssa::platform {
         }
 #endif
 
-        std::vector<std::shared_ptr<RegisteredTreeEntry>> processRegistry;
+        // A function-local static: no non-POD object built before main (clazy
+        // non-pod-global-static).
+        std::vector<std::shared_ptr<RegisteredTreeEntry>>& processRegistry() {
+            static std::vector<std::shared_ptr<RegisteredTreeEntry>> registry;
+            return registry;
+        }
 
         class RegisteredProcessTree final {
           public:
@@ -112,7 +117,7 @@ namespace ssa::platform {
                     return;
                 }
                 const std::scoped_lock lock(processRegistryMutex);
-                processRegistry.push_back(entry_);
+                processRegistry().push_back(entry_);
             }
 
             ~RegisteredProcessTree() {
@@ -120,7 +125,7 @@ namespace ssa::platform {
                     return;
                 }
                 const std::scoped_lock lock(processRegistryMutex);
-                std::erase(processRegistry, entry_);
+                std::erase(processRegistry(), entry_);
             }
 
             RegisteredProcessTree(const RegisteredProcessTree&) = delete;
@@ -622,7 +627,7 @@ namespace ssa::platform {
         bool stopped = true;
 #ifdef Q_OS_WIN
         const auto observationTime = std::chrono::steady_clock::now();
-        for (auto entry = processRegistry.begin(); entry != processRegistry.end();) {
+        for (auto entry = processRegistry().begin(); entry != processRegistry().end();) {
 #ifdef SSA_SUPERVISED_PROCESS_TESTING
             const auto signaled = !stopFailureForTesting.load(std::memory_order_relaxed) &&
                                   TerminateJobObject((*entry)->job, 1) != 0;
@@ -644,11 +649,11 @@ namespace ssa::platform {
             } else if (observationTime - *(*entry)->emptySince < kPollInterval) {
                 ++entry;
             } else {
-                entry = processRegistry.erase(entry);
+                entry = processRegistry().erase(entry);
             }
         }
 #else
-        for (auto entry = processRegistry.begin(); entry != processRegistry.end();) {
+        for (auto entry = processRegistry().begin(); entry != processRegistry().end();) {
             const auto processGroup = (*entry)->processGroup;
 #ifdef SSA_SUPERVISED_PROCESS_TESTING
             const auto injectedFailure = stopFailureForTesting.load(std::memory_order_relaxed);
@@ -662,14 +667,14 @@ namespace ssa::platform {
             if (treeActive(processGroup)) {
                 ++entry;
             } else {
-                entry = processRegistry.erase(entry);
+                entry = processRegistry().erase(entry);
             }
         }
 #endif
         if (!stopped) {
             forceStopFailed.store(true, std::memory_order_relaxed);
         }
-        const bool drained = processStartsInFlight == 0 && processRegistry.empty() &&
+        const bool drained = processStartsInFlight == 0 && processRegistry().empty() &&
                              !untrackedStopFailure.load(std::memory_order_relaxed);
         if (drained) {
             return ForceStopRequestStatus::Drained;
@@ -685,7 +690,7 @@ namespace ssa::platform {
         while (true) {
             if (requestForceStopAll() == ForceStopRequestStatus::Drained) {
                 const std::scoped_lock lock(processRegistryMutex);
-                if (processStartsInFlight != 0 || !processRegistry.empty()) {
+                if (processStartsInFlight != 0 || !processRegistry().empty()) {
                     continue;
                 }
                 forceStopRequested.store(false, std::memory_order_relaxed);
@@ -716,7 +721,7 @@ namespace ssa::platform {
 
         std::size_t registeredTreeCount() {
             const std::scoped_lock lock(processRegistryMutex);
-            return processRegistry.size();
+            return processRegistry().size();
         }
 
         void setUntrackedStopFailure(const bool enabled) {
