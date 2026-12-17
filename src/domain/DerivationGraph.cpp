@@ -1,9 +1,9 @@
 // Implementation of the derivation graph computations over an indexed adjacency of the edges.
 #include "domain/DerivationGraph.h"
 
+#include "domain/JsonString.h"
+
 #include <algorithm>
-#include <array>
-#include <cstdio>
 #include <deque>
 #include <map>
 #include <ranges>
@@ -145,47 +145,6 @@ namespace ssa::domain::derivation {
                 }
             }
             return componentSize;
-        }
-
-        // json.dumps(value, ensure_ascii=False) for a string: escapes quote, backslash and
-        // control characters; every other byte (UTF-8 included) is copied as is.
-        void appendJsonString(std::string& out, const std::string_view text) {
-            out.push_back('"');
-            for (const char raw : text) {
-                const auto ch = static_cast<unsigned char>(raw);
-                switch (ch) {
-                case '"':
-                    out += "\\\"";
-                    break;
-                case '\\':
-                    out += "\\\\";
-                    break;
-                case '\n':
-                    out += "\\n";
-                    break;
-                case '\r':
-                    out += "\\r";
-                    break;
-                case '\t':
-                    out += "\\t";
-                    break;
-                case '\b':
-                    out += "\\b";
-                    break;
-                case '\f':
-                    out += "\\f";
-                    break;
-                default:
-                    if (ch < 0x20) {
-                        std::array<char, 7> escaped{};
-                        std::snprintf(escaped.data(), escaped.size(), "\\u%04x", ch);
-                        out += escaped.data();
-                    } else {
-                        out.push_back(raw);
-                    }
-                }
-            }
-            out.push_back('"');
         }
 
     } // namespace
@@ -449,7 +408,8 @@ namespace ssa::domain::derivation {
             payload += std::to_string(edge->relationType);
             payload += ", ";
             if (edge->label.has_value()) {
-                appendJsonString(payload, *edge->label);
+                // json.dumps(value, ensure_ascii=False).
+                appendJsonString(payload, *edge->label, false);
             } else {
                 payload += "null";
             }

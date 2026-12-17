@@ -2,6 +2,7 @@
 #include "domain/SsaEventRecords.h"
 
 #include "domain/AsciiText.h"
+#include "domain/JsonString.h"
 #include "domain/SsaImportPolicy.h"
 
 #include <algorithm>
@@ -55,14 +56,6 @@ namespace ssa::domain {
                                             std::string{text});
             }
             return std::to_string(static_cast<long long>(value));
-        }
-
-        void appendUnicodeEscape(std::string& out, const unsigned int unit) {
-            static constexpr std::string_view hex = "0123456789abcdef";
-            out += "\\u";
-            for (int shift = 12; shift >= 0; shift -= 4) {
-                out += hex[(unit >> static_cast<unsigned int>(shift)) & 0xFU];
-            }
         }
 
         long long snapshotDigits(const std::string_view value) {
@@ -260,66 +253,16 @@ namespace ssa::domain {
         return records;
     }
 
-    void appendPythonJsonString(std::string& out, const std::string_view text) {
-        out += '"';
-        for (std::size_t index = 0; index < text.size();) {
-            const auto lead = static_cast<unsigned char>(text[index]);
-            const std::size_t length = lead < 0x80U ? 1 : lead < 0xE0U ? 2 : lead < 0xF0U ? 3 : 4;
-            unsigned int point = length == 1   ? lead
-                                 : length == 2 ? lead & 0x1FU
-                                 : length == 3 ? lead & 0x0FU
-                                               : lead & 0x07U;
-            for (std::size_t next = 1; next < length && index + next < text.size(); ++next) {
-                point = (point << 6U) | (static_cast<unsigned char>(text[index + next]) & 0x3FU);
-            }
-            index += length;
-            switch (point) {
-            case '"':
-                out += "\\\"";
-                break;
-            case '\\':
-                out += "\\\\";
-                break;
-            case '\n':
-                out += "\\n";
-                break;
-            case '\r':
-                out += "\\r";
-                break;
-            case '\t':
-                out += "\\t";
-                break;
-            case '\b':
-                out += "\\b";
-                break;
-            case '\f':
-                out += "\\f";
-                break;
-            default:
-                if (point >= 0x20U && point < 0x7FU) {
-                    out += static_cast<char>(point);
-                } else if (point > 0xFFFFU) {
-                    point -= 0x10000U;
-                    appendUnicodeEscape(out, 0xD800U | (point >> 10U));
-                    appendUnicodeEscape(out, 0xDC00U | (point & 0x3FFU));
-                } else {
-                    appendUnicodeEscape(out, point);
-                }
-            }
-        }
-        out += '"';
-    }
-
     std::string pythonJsonObject(const std::map<std::string, std::optional<std::string>>& entries) {
         std::string json = "{";
         for (const auto& [key, value] : entries) {
             if (json.size() > 1) {
                 json += ',';
             }
-            appendPythonJsonString(json, key);
+            appendJsonString(json, key, true);
             json += ':';
             if (value) {
-                appendPythonJsonString(json, *value);
+                appendJsonString(json, *value, true);
             } else {
                 json += "null";
             }
