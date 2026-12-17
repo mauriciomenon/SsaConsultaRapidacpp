@@ -212,6 +212,10 @@ Aplicar a TODO popup/dropdown do projeto:
   entre 1 e 3; na bateria, no minimo 2,5. Sem o runner (CI de Linux e macOS, ctest direto) vale a base. O teste
   `ssa_slow_gui_timeouts_applied` falha se algum dos 7 ficar sem `TIMEOUT` (nome trocado ou include fora de ordem).
   Conferir o limite aplicado: `ctest --test-dir <build> --show-only=json-v1`, campo `TIMEOUT`.
+- (Dono 2026-12-17, niveis de teste, "de acordo") Rapido: `scripts\lazy_scripts\test-windows.ps1 -Quick` (sem os 7
+  lentos de tela, o resto em paralelo; medido 2026-12-17: 611 testes em 151 s contra 1014 s da suite inteira) a cada
+  mudanca; da area:
+  `-Regex`/`-Label`; completo: sem parametro, uma vez antes do push e do pacote.
 - (Dono 2026-12-14) Teste ou assert removido falha no CI (job `trava-remocao-testes`,
   `scripts/checks/trava_remocao_testes.py`) e no hook `trava-remocao-testes` do pre-commit, a menos que a ordem do dono
   esteja em `docs/development/approved-test-removals.md` (nome antigo `test_guard`: `docs/development/rules-history.md`).
