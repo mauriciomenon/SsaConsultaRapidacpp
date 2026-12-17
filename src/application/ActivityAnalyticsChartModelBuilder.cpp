@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <map>
 #include <optional>
@@ -456,24 +457,42 @@ namespace ssa::application {
             throw std::invalid_argument("excluded deadline class has no chart series");
         }
 
+        // The chart categories (known) and the ones with captured data (observed).
+        struct ChartAxis final {
+            std::set<std::string> known;
+            std::set<std::string> observed;
+
+            // Axis key of a point, marked as observed; a key outside the categories throws.
+            std::string observe(const domain::AnalyticsRequest& request,
+                                const domain::AnalyticsPoint& point) {
+                auto key = axisKey(request, point);
+                requireKnownCategory(known, key);
+                observed.insert(key);
+                return key;
+            }
+        };
+
+        ChartAxis chartAxis(const domain::AnalyticsRequest& request,
+                            const domain::AnalyticsSeriesResult& result,
+                            const std::vector<std::string>& categoryKeys) {
+            ChartAxis axis{.known = {categoryKeys.begin(), categoryKeys.end()}, .observed = {}};
+            addObservedBuckets(request, result, axis.known, axis.observed);
+            return axis;
+        }
+
         AnalyticsChartModel buildSingleSeries(const domain::AnalyticsRequest& request,
                                               const domain::AnalyticsSeriesResult& result,
                                               const bool includeTrend, const Seeds& seeds) {
             AnalyticsChartModel model;
             model.categories = categories(request, result, seeds);
-            const std::set<std::string> knownCategories(model.categories.begin(),
-                                                        model.categories.end());
-            std::set<std::string> observedCategories;
-            addObservedBuckets(request, result, knownCategories, observedCategories);
+            auto axis = chartAxis(request, result, model.categories);
             CountByCategory counts;
             std::int64_t total = 0;
             for (const auto& point : result.points) {
                 if (!includedInChart(request, point)) {
                     continue;
                 }
-                const auto key = axisKey(request, point);
-                requireKnownCategory(knownCategories, key);
-                observedCategories.insert(key);
+                const auto key = axis.observe(request, point);
                 checkedAdd(counts[key], point.count);
                 checkedAdd(total, point.count);
             }
@@ -481,7 +500,7 @@ namespace ssa::application {
             AnalyticsChartSeries series{
                 .name = "total",
                 .tag = taggedSeriesName("total"),
-                .values = valuesFor(request, model.categories, counts, observedCategories),
+                .values = valuesFor(request, model.categories, counts, axis.observed),
                 .total = optionalTotal(totalIsKnown(request, result), total),
             };
             if (includeTrend) {
@@ -492,76 +511,69 @@ namespace ssa::application {
             return model;
         }
 
-        AnalyticsChartModel buildCohortStack(const domain::AnalyticsRequest& request,
-                                             const domain::AnalyticsSeriesResult& result,
-                                             const Seeds& seeds) {
+        using SeriesOfPoint =
+            std::function<std::optional<std::size_t>(const domain::AnalyticsPoint&)>;
+
+        // A stacked chart, one series per name. Every point marks its category as observed;
+        // `seriesOf` gives the series that counts it, none for a point the chart leaves out.
+        // on_time_status (deadline stack only) is hidden when it has no SSA.
+        AnalyticsChartModel buildStack(const domain::AnalyticsRequest& request,
+                                       const domain::AnalyticsSeriesResult& result,
+                                       const Seeds& seeds,
+                                       const std::span<const std::string_view> names,
+                                       const SeriesOfPoint& seriesOf) {
             AnalyticsChartModel model;
             model.categories = categories(request, result, seeds);
-            const std::set<std::string> knownCategories(model.categories.begin(),
-                                                        model.categories.end());
-            std::set<std::string> observedCategories;
-            addObservedBuckets(request, result, knownCategories, observedCategories);
-            std::array<CountByCategory, 3> counts;
-            std::array<std::int64_t, 3> totals{};
+            auto axis = chartAxis(request, result, model.categories);
+            std::vector<CountByCategory> counts(names.size());
+            std::vector<std::int64_t> totals(names.size(), 0);
             std::int64_t total = 0;
             for (const auto& point : result.points) {
-                const auto key = axisKey(request, point);
-                requireKnownCategory(knownCategories, key);
-                observedCategories.insert(key);
-                const auto index = cohortIndex(point.cohort);
-                checkedAdd(counts[index][key], point.count);
-                checkedAdd(totals[index], point.count);
+                const auto key = axis.observe(request, point);
+                const auto index = seriesOf(point);
+                if (!index.has_value()) {
+                    continue;
+                }
+                checkedAdd(counts[*index][key], point.count);
+                checkedAdd(totals[*index], point.count);
                 checkedAdd(total, point.count);
             }
 
             const bool known = totalIsKnown(request, result);
-            for (std::size_t index = 0; index < counts.size(); ++index) {
-                model.series.push_back(makeSeries(
-                    kCohortNames[index],
-                    valuesFor(request, model.categories, counts[index], observedCategories),
-                    optionalTotal(known, totals[index])));
+            for (std::size_t index = 0; index < names.size(); ++index) {
+                if (names[index] == "on_time_status" && counts[index].empty()) {
+                    continue;
+                }
+                model.series.push_back(
+                    makeSeries(names[index],
+                               valuesFor(request, model.categories, counts[index], axis.observed),
+                               optionalTotal(known, totals[index])));
             }
             model.total = optionalTotal(known, total);
             return model;
         }
 
+        AnalyticsChartModel buildCohortStack(const domain::AnalyticsRequest& request,
+                                             const domain::AnalyticsSeriesResult& result,
+                                             const Seeds& seeds) {
+            return buildStack(
+                request, result, seeds, kCohortNames,
+                [](const domain::AnalyticsPoint& point) -> std::optional<std::size_t> {
+                    return cohortIndex(point.cohort);
+                });
+        }
+
         AnalyticsChartModel buildDeadlineStack(const domain::AnalyticsRequest& request,
                                                const domain::AnalyticsSeriesResult& result,
                                                const Seeds& seeds) {
-            AnalyticsChartModel model;
-            model.categories = categories(request, result, seeds);
-            const std::set<std::string> knownCategories(model.categories.begin(),
-                                                        model.categories.end());
-            std::set<std::string> observedCategories;
-            addObservedBuckets(request, result, knownCategories, observedCategories);
-            std::array<CountByCategory, kDeadlineNames.size()> counts;
-            std::array<std::int64_t, kDeadlineNames.size()> totals{};
-            std::int64_t total = 0;
-            for (const auto& point : result.points) {
-                const auto key = axisKey(request, point);
-                requireKnownCategory(knownCategories, key);
-                observedCategories.insert(key);
-                if (!includedInChart(request, point)) {
-                    continue;
-                }
-                const auto index = deadlineIndex(point.deadlineClass);
-                checkedAdd(counts[index][key], point.count);
-                checkedAdd(totals[index], point.count);
-                checkedAdd(total, point.count);
-            }
-
-            const bool known = totalIsKnown(request, result);
-            for (std::size_t index = 0; index < counts.size(); ++index) {
-                if (kDeadlineNames[index] == "on_time_status" && counts[index].empty()) {
-                    continue;
-                }
-                model.series.push_back(makeSeries(
-                    kDeadlineNames[index],
-                    valuesFor(request, model.categories, counts[index], observedCategories),
-                    optionalTotal(known, totals[index])));
-            }
-            model.total = optionalTotal(known, total);
-            return model;
+            return buildStack(
+                request, result, seeds, kDeadlineNames,
+                [&request](const domain::AnalyticsPoint& point) -> std::optional<std::size_t> {
+                    if (!includedInChart(request, point)) {
+                        return std::nullopt;
+                    }
+                    return deadlineIndex(point.deadlineClass);
+                });
         }
 
         void normalizeDeadlinePercentages(AnalyticsChartModel& model) {
@@ -620,19 +632,16 @@ namespace ssa::application {
                     }
                     model.categories.assign(categorySet.begin(), categorySet.end());
 
-                    const std::set<std::string> knownCategories(model.categories.begin(),
-                                                                model.categories.end());
-                    std::set<std::string> observedCategories;
-                    addObservedBuckets(request, result, knownCategories, observedCategories);
+                    auto axis = chartAxis(request, result, model.categories);
                     std::int64_t total = 0;
                     for (const auto& point : result.points) {
                         if (!includedInChart(request, point)) {
                             continue;
                         }
                         const auto categoryKey = areaKey(request.breakdown, point);
-                        requireKnownCategory(knownCategories, categoryKey);
+                        requireKnownCategory(axis.known, categoryKey);
                         const auto person = dimensionValue(point.person);
-                        observedCategories.insert(categoryKey);
+                        axis.observed.insert(categoryKey);
                         checkedAdd(counts[person][categoryKey], point.count);
                         checkedAdd(totals[person], point.count);
                         checkedAdd(total, point.count);
@@ -641,7 +650,7 @@ namespace ssa::application {
                     const bool known = totalIsKnown(request, result);
                     for (const auto& [person, personCounts] : counts) {
                         auto values =
-                            valuesFor(request, model.categories, personCounts, observedCategories);
+                            valuesFor(request, model.categories, personCounts, axis.observed);
                         // A person without rows in a sector, and not in it by the real areas, is
                         // not in it: a gap, not a zero. A person key is the area key and the
                         // person (dimensionKey).
@@ -666,11 +675,8 @@ namespace ssa::application {
 
             AnalyticsChartModel model;
             model.categories = temporalCategories(request);
-            const std::set<std::string> knownCategories(model.categories.begin(),
-                                                        model.categories.end());
+            auto axis = chartAxis(request, result, model.categories);
             std::map<std::string, CountByCategory> counts;
-            std::set<std::string> observedCategories;
-            addObservedBuckets(request, result, knownCategories, observedCategories);
             std::map<std::string, std::int64_t> totals;
             std::int64_t total = 0;
             for (const auto& seriesName : selectedDimensionKeys(request, seeds)) {
@@ -681,9 +687,9 @@ namespace ssa::application {
                 if (!includedInChart(request, point)) {
                     continue;
                 }
-                requireKnownCategory(knownCategories, point.bucketKey);
+                requireKnownCategory(axis.known, point.bucketKey);
                 const auto seriesName = dimensionKey(request, point);
-                observedCategories.insert(point.bucketKey);
+                axis.observed.insert(point.bucketKey);
                 checkedAdd(counts[seriesName][point.bucketKey], point.count);
                 checkedAdd(totals[seriesName], point.count);
                 checkedAdd(total, point.count);
@@ -692,8 +698,7 @@ namespace ssa::application {
             const bool known = totalIsKnown(request, result);
             for (const auto& [seriesName, seriesCounts] : counts) {
                 AnalyticsChartSeries series = makeSeries(
-                    seriesName,
-                    valuesFor(request, model.categories, seriesCounts, observedCategories),
+                    seriesName, valuesFor(request, model.categories, seriesCounts, axis.observed),
                     optionalTotal(known, totals.at(seriesName)));
                 if (request.grain == domain::TimeGrain::IsoReferenceMonth) {
                     series.trendValues = trendFor(series.values);
