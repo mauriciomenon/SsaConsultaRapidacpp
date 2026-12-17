@@ -1,5 +1,17 @@
 # Status Da Rodada
 
+## Branch `v0.9.113-dev` - 2026-12-17 17h20 (vale esta secao; as de baixo ficam como registro)
+
+- Publicado (GitLab = GitHub = `9a3b27c9`), PR #22 aberta para o `master` (sem merge). Commits da tarde: `34fe0846`
+  copia 40; `10027873` travas (espera de 5 s cancelavel, texto do que fazer); `c63ba8de` docs; `c6c13fb5` cabecalho
+  da lista `HorizontalHeaderView` ligado a tabela (P188); `601bc51e` separadores no tom da barra (P187); `51ebb571`
+  atrasadas primeiro (P182); `155b3deb` clazy; `e6b86053` docs; `1aca6779` best fit, realinhar, `AppScrollBar`;
+  `8a7c4240` nomes inteiros das colunas (P186); `74726b76` processo da trava, orfas e tamanhos na barra; `66407591`
+  relacoes de planilha so somam (P189 d, risco confirmado por teste antes); `abd7698f` docs; `9a3b27c9` `-Quick`.
+- Testes: suite completa 618/618 no codigo do pacote `abd7698f`; `-Quick` 611/611 em 151 s. CI do PR: linux e macos
+  verdes em `e6b86053` (clazy corrigido); o CI de `9a3b27c9` nao foi lido. DeepSource C++ marca falha (nao lido).
+- Sem commit no working tree: lote 2 dos menus (estado e proxima acao em `docs/handoff/handoff-atual.md`, 17h20).
+
 ## Branch `v0.9.113-dev` - 2026-12-17 11h25 (vale esta secao; a de 2026-12-16 abaixo fica como registro)
 
 - Copias do jscpd (P166 (d)) feitas e publicadas: 16 commits `714ccd58` a `8e30717e`, GitLab = GitHub = `8e30717e`.

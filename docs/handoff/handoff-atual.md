@@ -7,6 +7,32 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-17 17h20 (acrescentado; vale esta secao, as de 11h25 e 08h46 ficam como registro)
+- Publicado ate `9a3b27c9` (GitLab = GitHub; PR #22 `v0.9.113-dev` -> `master` aberta, sem merge). Pacote de
+  `abd7698f` gerado e copiado para `Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.113-abd7698ff6e0-
+  windows-amd64-msvc.exe`. Suite completa no codigo do pacote: 618/618; `test-windows.ps1 -Quick`: 611/611 em 151 s.
+- NO WORKING TREE, SEM BUILD E SEM COMMIT: o lote 2 das telas (menus do P189: `AppMenu.qml` com a largura do maior
+  item ate metade da janela em todos os menus; Importacao "Importar planilhas novas" e "Reimportar tudo (recria o
+  banco)" com confirmacao; Manutencao sem as copias de Importacao, "Compactar banco" com confirmacao, "Cancelar tudo";
+  SAM sem a caixa de "Atualizacao automatica" e "Atualizar agora (desligado em Preferencias > SAM)"; Filtros e botao
+  Filtros sem "Salvar preferencias"; `tst_AppMenu.qml` e um slot novo no `HelpAboutQmlTest.cpp`). O
+  `FilterNameBox.qml` (filtro aplicado) ficou como no HEAD: espera a resposta do dono no questionario.
+- Proxima acao: terminar os testes existentes que o lote 2 quebra (ordem do dono, escopo aprovado): em
+  `tests/smoke/HelpAboutQmlTest.cpp` o slot `check_menu_entry_box_sits_inside_the_row_after_the_text` (usa
+  `samAutoRefreshMenuItem`, que saiu: trocar para `mainLayoutTodayItem` e medir o texto relativo ao proprio item) e o
+  menu SAM esperado (`samEntry` -> `findChild("samMenu")`, textos sem "Atualizacao automatica", "Atualizar agora" com o
+  aviso quando desligado); em `tests/smoke/FrozenSearchQmlTest.cpp` linhas 176-180, 661 e 694-704
+  (`savePreferencesMenuItem` e `samAutoRefreshMenuItem` sairam; as 3 entradas da Manutencao sairam). Ja feitos no
+  HelpAbout: rescanFull e compactar via dialogo de confirmacao, `savePreferences == nullptr`. Depois: build,
+  `test-windows.ps1 -Quick`, os testes lentos de tela da area, commit, pacote, push.
+- Perguntas abertas ao dono (questionario aberto no navegador dele:
+  `Downloads\Temp\mock_ultimo_recurso_2026-12-17\questionario.html`): (1) filtro aplicado (a) como hoje, (b) so borda,
+  (c) tinta clara + borda + texto claro (recomendacao (c)); (2) o mock da parte "Ultimo recurso" em Preferencias >
+  Outros (Verificar travas, Substituir relacoes, Reimportar tudo, Compactar, Contar orfas).
+- Depois: P191 (relacoes: copia de "Importar derivadas" para `docs_entrada\relacoes`, acao "Substituir relacoes",
+  a parte "Ultimo recurso" com "Verificar travas"), P192 (dica de texto longo ocupando a janela inteira), P190
+  (achados da revisao externa).
+
 ## ESTADO 2026-12-17 11h25 (acrescentado; vale esta secao junto com a de 08h46)
 - Copias do jscpd feitas e publicadas (`714ccd58` a `8e30717e`); a 40 fica (motivo no plano). Proxima acao, ordem do
   dono de 11h1x: P182 e P183 (com imagens das escolhas visuais: duas linhas da Descricao, icones do navegador), mais
