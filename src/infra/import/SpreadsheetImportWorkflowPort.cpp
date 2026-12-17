@@ -903,14 +903,18 @@ namespace ssa::infra::importing {
                 return locks;
             }
             auto database = std::make_unique<sqlite::SqliteDatabaseWriteLock>(databasePath);
-            if (!database->acquired()) {
-                locks.corpus.reset();
-                locks.failure =
-                    importLockFailure(database->error(), failedFiles(), database->diagnostic(),
-                                      ImportLockFailureOrigin::Database);
+            if (database->acquired()) {
+                locks.database = std::move(database);
                 return locks;
             }
-            locks.database = std::move(database);
+            // Released in the old order (the database lock, then the corpus lock) before the
+            // failure result is built.
+            const auto databaseError = database->error();
+            const std::string databaseDiagnostic{database->diagnostic()};
+            database.reset();
+            locks.corpus.reset();
+            locks.failure = importLockFailure(databaseError, failedFiles(), databaseDiagnostic,
+                                              ImportLockFailureOrigin::Database);
             return locks;
         }
 

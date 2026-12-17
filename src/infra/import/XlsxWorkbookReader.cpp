@@ -734,10 +734,13 @@ namespace ssa::infra::importing {
     } // namespace
 
     // The package of one workbook and the parts every sheet reads: the sheet list, the
-    // relationships, the shared strings, the styles and the 1904 date flag.
+    // relationships, the shared strings, the styles and the 1904 date flag. Each reader loads
+    // them in its own order (readRelationships, readSharedParts), so a workbook with two faults,
+    // or a cancel between two parts, ends with the same error as before they shared this.
     struct XlsxWorkbookReader::OpenedWorkbook {
         std::filesystem::path filePath;
         XlsxPackage package;
+        std::string workbookXml;
         std::vector<WorkbookSheet> sheets;
         std::string relationships;
         std::vector<std::string> sharedStrings;
@@ -747,16 +750,20 @@ namespace ssa::infra::importing {
 
         OpenedWorkbook(const std::filesystem::path& path, const std::stop_token& stopToken,
                        const std::function<void()>& afterFirstChunkRead)
-            : filePath(path), package(path, stopToken, afterFirstChunkRead) {
-            const auto workbook = package.textEntry("xl/workbook.xml", true, stopToken);
-            sheets = workbookSheets(workbook, stopToken);
-            throwIfImportCanceled(stopToken);
+            : filePath(path), package(path, stopToken, afterFirstChunkRead),
+              workbookXml(package.textEntry("xl/workbook.xml", true, stopToken)),
+              sheets(workbookSheets(workbookXml, stopToken)) {}
+
+        void readRelationships(const std::stop_token& stopToken) {
             relationships = package.textEntry("xl/_rels/workbook.xml.rels", true, stopToken);
+        }
+
+        void readSharedParts(const std::stop_token& stopToken) {
             sharedStrings = parseSharedStrings(
                 package.textEntry("xl/sharedStrings.xml", false, stopToken), stopToken);
             dateStyles = parseDateStyles(package.textEntry("xl/styles.xml", false, stopToken),
                                          stopToken, durationStyles);
-            date1904 = usesDate1904(workbook, stopToken);
+            date1904 = usesDate1904(workbookXml, stopToken);
         }
 
         [[nodiscard]] std::string worksheetEntry(const WorkbookSheet& sheet,
@@ -776,9 +783,8 @@ namespace ssa::infra::importing {
         }
 
         [[nodiscard]] SpreadsheetTable readTable(const WorkbookSheet& sheet,
+                                                 const std::string& entry,
                                                  const std::stop_token& stopToken) {
-            throwIfImportCanceled(stopToken);
-            const auto entry = worksheetEntry(sheet, stopToken);
             const auto sheetXml = package.textEntry(entry, true, stopToken);
             auto table = sheetMetadata(sheet);
             parseSheetRowChunks(
@@ -795,7 +801,13 @@ namespace ssa::infra::importing {
                                        const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
         OpenedWorkbook workbook(filePath, stopToken, afterFirstChunkRead);
-        return workbook.readTable(workbook.sheets.front(), stopToken);
+        throwIfImportCanceled(stopToken);
+        workbook.readRelationships(stopToken);
+        const auto& sheet = workbook.sheets.front();
+        const auto entry = workbook.worksheetEntry(sheet, stopToken);
+        workbook.readSharedParts(stopToken);
+        throwIfImportCanceled(stopToken);
+        return workbook.readTable(sheet, entry, stopToken);
     }
 
     std::vector<SpreadsheetTable>
@@ -804,10 +816,14 @@ namespace ssa::infra::importing {
                                    const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
         OpenedWorkbook workbook(filePath, stopToken, afterFirstChunkRead);
+        workbook.readRelationships(stopToken);
+        workbook.readSharedParts(stopToken);
         std::vector<SpreadsheetTable> tables;
         tables.reserve(workbook.sheets.size());
         for (const auto& sheet : workbook.sheets) {
-            tables.push_back(workbook.readTable(sheet, stopToken));
+            throwIfImportCanceled(stopToken);
+            tables.push_back(
+                workbook.readTable(sheet, workbook.worksheetEntry(sheet, stopToken), stopToken));
         }
         return tables;
     }
@@ -819,6 +835,8 @@ namespace ssa::infra::importing {
                                              const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
         OpenedWorkbook workbook(filePath, stopToken, afterFirstChunkRead);
+        workbook.readRelationships(stopToken);
+        workbook.readSharedParts(stopToken);
         for (const auto& sheet : workbook.sheets) {
             throwIfImportCanceled(stopToken);
             const auto worksheetEntry = workbook.worksheetEntry(sheet, stopToken);
