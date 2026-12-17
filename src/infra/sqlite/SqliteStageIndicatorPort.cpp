@@ -116,6 +116,8 @@ namespace ssa::infra::sqlite {
 
         // ORDER BY of a card's list (domain::StageSsaOrder). The worst case of an overdue stage
         // is the oldest deadline; of the others, the oldest registration. Ties: SSA number.
+        // Owner 2026-12-17 (questionnaire P182 item 2, "Atrasadas primeiro"): stageSsas then moves
+        // the overdue rows of that order to the top, as only classifyDeadline tells them apart.
         std::string listOrderBy(const domain::StageSsaOrder order, const bool overdueStage) {
             switch (order) {
             case domain::StageSsaOrder::WorstCase: {
@@ -302,6 +304,9 @@ namespace ssa::infra::sqlite {
         }
         // Only the stage with the "Status prazo" rule marks overdue rows (P182 (2)).
         const bool overdueStage = definition->lateRule == domain::StageLateRule::Overdue;
+        // Its worst case puts the overdue rows first (owner 2026-12-17), so the limit is applied
+        // after reading the stage's rows, not in the SQL.
+        const bool overdueFirst = overdueStage && order == domain::StageSsaOrder::WorstCase;
         // The rows stageIndicators counts, narrowed by the same predicate as the stage's count.
         // COUNT(*) OVER () is taken before LIMIT: every SSA of the card, also past the limit.
         std::string columns = "numero_ssa, localizacao_codigo, descricao_ssa, situacao";
@@ -321,15 +326,17 @@ namespace ssa::infra::sqlite {
             "SELECT numero_ssa, localizacao_codigo, descricao_ssa, " +
                 (overdueStage ? std::string{kDeadlineInputsSql} : std::string{"'', NULL"}) +
                 ", COUNT(*) OVER () FROM (" + rows.sql + ") WHERE " + stateIn(definition->codes) +
-                " ORDER BY " + listOrderBy(order, overdueStage) + " LIMIT ?",
+                " ORDER BY " + listOrderBy(order, overdueStage) + (overdueFirst ? "" : " LIMIT ?"),
             busy.cancellationObserved());
         int parameter = 1;
         if (overdueStage) {
             statement.bindTextOneBased(parameter++, observedDate);
         }
         bindFrom(statement, parameter, rows.bindings);
-        statement.bindInt64OneBased(parameter + static_cast<int>(rows.bindings.size()),
-                                    static_cast<long long>(rowLimit));
+        if (!overdueFirst) {
+            statement.bindInt64OneBased(parameter + static_cast<int>(rows.bindings.size()),
+                                        static_cast<long long>(rowLimit));
+        }
         // Columns of the SELECT above: number, location, description, the two deadline inputs
         // (status at kDeadlineColumn, offset after it) and the total.
         constexpr int kNumberColumn = 0;
@@ -346,6 +353,10 @@ namespace ssa::infra::sqlite {
                                  overdueStage && deadlineClassAt(statement, kDeadlineColumn) ==
                                                      domain::DeadlineClass::Overdue});
             list.total = statement.columnInt64(kTotalColumn);
+        }
+        if (overdueFirst) {
+            std::ranges::stable_partition(list.rows, &domain::StageSsa::overdue);
+            list.rows.resize(std::min(list.rows.size(), rowLimit));
         }
         return list;
     }

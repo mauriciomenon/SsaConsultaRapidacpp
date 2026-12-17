@@ -1271,6 +1271,11 @@ The trend counts distinct SSA numbers, the card counts rows; they match while nu
 logical key. Open: the 11 "em desvio" codes include the R07 partial-execution waits, and the
 ALE/ASL vs AIP/ASI conflict of R02 is still open.
 
+Owner 2026-12-17 (P182 (3) "de acordo", questionnaire item 2 "Atrasadas primeiro"): the list of a card opens in
+the worst case. Execucao: the SSAs the "atrasadas" line counts (classifyDeadline, 9.7) first, each part by the oldest
+data_limite, no date last; the other stages by the oldest data_cadastro, no date last; ties by SSA number. A short
+list (row limit) still starts with the overdue ones; the total counts every SSA of the card.
+
 Owner 2026-12-04 (P148 o5): the newest of those weeks must be the ISO week of the observed day
 (local date, 5.1) or the one before it; an older newest week gives no trend, so weeks without an
 import never show an old trend as the current one.

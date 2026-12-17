@@ -458,7 +458,10 @@ TEST_CASE("stage list opens worst case first and sorts by SSA and by location", 
     };
 
     // Execucao: the oldest data_limite first (007 and 010 tie: SSA number), 008 has none.
-    CHECK(listOf(SsaStage::Execution, Order::WorstCase) == Numbers{"007", "010", "009", "008"});
+    // Owner 2026-12-17 (questionnaire P182 item 2, "Atrasadas primeiro"): the overdue ones (007 by
+    // its date, 008 by "Fora de Prazo") come first, each part by the oldest data_limite; was
+    // {"007", "010", "009", "008"}.
+    CHECK(listOf(SsaStage::Execution, Order::WorstCase) == Numbers{"007", "008", "010", "009"});
     // Other stages: the oldest data_cadastro first, 002 has none.
     CHECK(listOf(SsaStage::Emission, Order::WorstCase) == Numbers{"012", "001", "002"});
     CHECK(listOf(SsaStage::Execution, Order::NumberAscending) ==
@@ -469,4 +472,20 @@ TEST_CASE("stage list opens worst case first and sorts by SSA and by location", 
           Numbers{"009", "007", "008", "010"});
     CHECK(listOf(SsaStage::Execution, Order::LocationDescending) ==
           Numbers{"010", "008", "007", "009"});
+}
+
+// Owner 2026-12-17 (questionnaire P182 item 2): the limit cuts after the overdue rows moved up,
+// so a short list still starts with every overdue SSA, and the total counts the whole card.
+TEST_CASE("stage list limit keeps the overdue SSAs of the worst case first", "[infra][stages]") {
+    const StageFixture fixture;
+    addListColumns(fixture);
+    const ssa::infra::sqlite::SqliteStageIndicatorPort port{fixture.path()};
+
+    const auto cut = port.stageSsas({}, SsaStage::Execution, 2,
+                                    ssa::domain::StageSsaOrder::WorstCase, "2026-02-01");
+
+    CHECK(numbersOf(cut) == std::vector<std::string>{"007", "008"});
+    CHECK(cut.rows[0].overdue);
+    CHECK(cut.rows[1].overdue);
+    CHECK(cut.total == 4);
 }

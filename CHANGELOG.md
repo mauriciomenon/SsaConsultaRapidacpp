@@ -8,8 +8,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 - Lista que abre ao clicar num card de etapa: um pequeno quadrado vermelho a esquerda marca as SSAs
   atrasadas da Execucao (a mesma regra do numero "atrasadas" do card); a lista abre pelo pior caso
-  (Execucao pela data limite mais antiga, as outras etapas pela data de cadastro mais antiga, sem
-  data no fim); clicar em "SSA" ou "Localizacao" ordena de A a Z e de novo de Z a A, com uma seta
+  (Execucao: as atrasadas primeiro, cada parte pela data limite mais antiga; as outras etapas pela
+  data de cadastro mais antiga; sem data no fim); clicar em "SSA" ou "Localizacao" ordena de A a Z e de novo de Z a A, com uma seta
   pequena no titulo da coluna; clicar no nome da etapa volta ao pior caso. A coluna Localizacao
   fica da largura do codigo de localizacao (8 caracteres) mais uma margem, mais estreita que antes.
 - Cards de etapa e a lista de um card numa busca sem linhas: "Sem dados" (o card dizia "sem dado" e
