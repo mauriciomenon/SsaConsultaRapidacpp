@@ -1,6 +1,15 @@
 # Status Da Rodada
 
-## Branch `v0.9.113-dev` - 2026-12-16 18h05 (vale esta secao)
+## Branch `v0.9.113-dev` - 2026-12-17 11h25 (vale esta secao; a de 2026-12-16 abaixo fica como registro)
+
+- Copias do jscpd (P166 (d)) feitas e publicadas: 16 commits `714ccd58` a `8e30717e`, GitLab = GitHub = `8e30717e`.
+  Detalhe por item no fim de `docs/plans/2026-12-15-p166d-copias.md`. Build Windows ok; suite inteira 605/605 (2
+  pulados por plataforma). CI do push ainda nao lido (le no proximo push). Sem PR aberta.
+- Decisoes do dono hoje: P184 novo, "5. b" (aviso de SSA sem data de cadastro sai da lista de erros quando SCC, ASE ou
+  ADI); P182 "de acordo" com a ordem do pior caso; ordem de trabalho: P182 e P183 com coisas baratas, compilar, pacote,
+  depois o plano.
+
+## Branch `v0.9.113-dev` - 2026-12-16 18h05
 
 - Release 0.9.112 publicado: tag `v0.9.112` (-> `b0e15d5d`), merge da PR #19 `1353d3b3` no `master` (GitLab = GitHub),
   `gh release` Latest so Windows 11; resultado inteiro em `docs/release-notes-v0.9.112.md`, secao "Resultado do release

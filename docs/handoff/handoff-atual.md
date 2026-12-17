@@ -7,7 +7,13 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
-## ESTADO 2026-12-17 08h46 (acrescentado; vale esta secao)
+## ESTADO 2026-12-17 11h25 (acrescentado; vale esta secao junto com a de 08h46)
+- Copias do jscpd feitas e publicadas (`714ccd58` a `8e30717e`); a 40 fica (motivo no plano). Proxima acao, ordem do
+  dono de 11h1x: P182 e P183 (com imagens das escolhas visuais: duas linhas da Descricao, icones do navegador), mais
+  coisas baratas (P184 "5. b", P181 (1)), compilar, gerar o pacote, depois seguir o plano (P181, P157, P143 N8).
+- Telas: QML pelo agy, o Claude confere (regra do dono de 2026-12-09).
+
+## ESTADO 2026-12-17 08h46 (acrescentado)
 - Release 0.9.112 publicado: tag `v0.9.112`, merge da PR #19 = `1353d3b3`; resultado em `docs/release-notes-v0.9.112.md`.
   Ramos: so `master` e `v0.9.113-dev` (versao 0.9.113), iguais no GitLab e no GitHub. Nenhuma worktree.
 - Proxima acao: as copias do jscpd pelo plano `docs/plans/2026-12-15-p166d-copias.md` (ordem do dono de 2026-12-14:
