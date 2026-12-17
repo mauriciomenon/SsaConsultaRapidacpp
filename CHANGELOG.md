@@ -25,6 +25,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Lista de SSAs: os titulos das colunas ficam sobre as suas colunas tambem com muitas colunas, depois
+  de rolar ate o fim e depois de incluir colunas (antes se separavam centenas de pixels ate reabrir
+  o programa); a barra de rolagem horizontal tem o tamanho e a posicao exatos.
+- Separadores das areas: com o mouse em cima ou ao arrastar, ficam no tom discreto da barra de
+  rolagem em vez das cores de destaque; o tamanho nao muda.
 - Travas de gravacao: importacao, importacao do SAM, reescaneamento, Atualizar derivadas e a
   manutencao do banco esperam ate 5 s por outra gravacao do proprio programa (o preparo das Analises
   ao abrir) em vez de falhar na hora; Cancelar encerra a espera. Quando a trava de uma importacao ou
