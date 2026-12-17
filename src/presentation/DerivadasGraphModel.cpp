@@ -59,13 +59,13 @@ namespace ssa::presentation {
         }
     }
 
-    void DerivadasGraphModel::buildFromRelations(const QString& target,
+    void DerivadasGraphModel::buildFromRelations(const QString& targetSsa,
                                                  const QVariantList& relations) {
         nodes_.clear();
         edges_.clear();
         ancestorSsa_.clear();
         childSsa_.clear();
-        target_ = target.trimmed();
+        target_ = targetSsa.trimmed();
 
         if (target_.isEmpty()) {
             graphWidth_ = 0;
@@ -311,7 +311,7 @@ namespace ssa::presentation {
         return static_cast<int>(nodes_.size());
     }
 
-    QString DerivadasGraphModel::target() const {
+    const QString& DerivadasGraphModel::target() const {
         return target_;
     }
 
@@ -331,36 +331,23 @@ namespace ssa::presentation {
                 .arg(width)
                 .arg(height);
 
-        std::unordered_map<std::string, QPointF> centerBySsa;
-        centerBySsa.reserve(nodes_.size());
-        for (const auto& node : nodes_) {
-            centerBySsa.emplace(node.ssa.toStdString(),
-                                QPointF(node.position.x() + kNodeWidth / 2.0,
-                                        node.position.y() + kNodeHeight / 2.0));
-        }
-
-        for (const auto& edge : edges_) {
-            const auto fromIt = centerBySsa.find(edge.from.toStdString());
-            const auto toIt = centerBySsa.find(edge.to.toStdString());
-            if (fromIt == centerBySsa.end() || toIt == centerBySsa.end()) {
-                continue;
-            }
-            const auto dash = edge.dashed ? QStringLiteral(" stroke-dasharray=\"6 4\"") : QString{};
+        for (const auto& route : edgeRoutes()) {
+            const auto dash =
+                route.dashed ? QStringLiteral(" stroke-dasharray=\"6 4\"") : QString{};
+            const qreal fromX = route.start.x();
+            const qreal fromY = route.start.y();
+            const qreal toX = route.end.x();
+            const qreal toY = route.end.y();
+            const qreal direction = route.forward ? 1.0 : -1.0;
             QString path;
             QString arrow;
             if (verticalLayout_) {
-                const qreal fromX = fromIt->second.x();
-                const qreal fromY = fromIt->second.y() + kNodeHeight / 2.0;
-                const qreal toX = toIt->second.x();
-                const qreal toY = toIt->second.y() - kNodeHeight / 2.0;
-                const qreal routeY = verticalRouteY(fromY, toY, edge.to);
                 path = QStringLiteral("M %1 %2 V %3 H %4 V %5")
                            .arg(fromX)
                            .arg(fromY)
-                           .arg(routeY)
+                           .arg(route.bend)
                            .arg(toX)
                            .arg(toY);
-                const qreal direction = fromY <= toY ? 1.0 : -1.0;
                 arrow = QStringLiteral("M %1 %2 L %3 %4 M %1 %2 L %5 %4")
                             .arg(toX)
                             .arg(toY)
@@ -368,25 +355,18 @@ namespace ssa::presentation {
                             .arg(toY - direction * 5.0)
                             .arg(toX + 4.0);
             } else {
-                const bool leftToRight = fromIt->second.x() <= toIt->second.x();
-                const qreal fromX =
-                    fromIt->second.x() + (leftToRight ? kNodeWidth / 2.0 : -kNodeWidth / 2.0);
-                const qreal toX =
-                    toIt->second.x() + (leftToRight ? -kNodeWidth / 2.0 : kNodeWidth / 2.0);
-                const qreal routeX = routeXBetween(fromX, toX);
                 path = QStringLiteral("M %1 %2 H %3 V %4 H %5")
                            .arg(fromX)
-                           .arg(fromIt->second.y())
-                           .arg(routeX)
-                           .arg(toIt->second.y())
+                           .arg(fromY)
+                           .arg(route.bend)
+                           .arg(toY)
                            .arg(toX);
-                const qreal direction = leftToRight ? 1.0 : -1.0;
                 arrow = QStringLiteral("M %1 %2 L %3 %4 M %1 %2 L %3 %5")
                             .arg(toX)
-                            .arg(toIt->second.y())
+                            .arg(toY)
                             .arg(toX - direction * 5.0)
-                            .arg(toIt->second.y() - 4.0)
-                            .arg(toIt->second.y() + 4.0);
+                            .arg(toY - 4.0)
+                            .arg(toY + 4.0);
             }
             result += QStringLiteral("  <path d=\"%1\" fill=\"none\" stroke=\"#8a8179\" "
                                      "stroke-width=\"1.5\"%2/>\n")
@@ -464,47 +444,55 @@ namespace ssa::presentation {
         return url.isLocalFile() ? url.toLocalFile() : QString{};
     }
 
-    QVariantList DerivadasGraphModel::edges() const {
-        QVariantList result;
-        result.reserve(static_cast<qsizetype>(edges_.size()));
+    std::vector<DerivadasGraphModel::EdgeRoute> DerivadasGraphModel::edgeRoutes() const {
         std::unordered_map<std::string, QPointF> centerBySsa;
-        for (const auto& node : nodes_) {
-            centerBySsa.emplace(node.ssa.toStdString(),
-                                QPointF(node.position.x() + kNodeWidth / 2.0,
-                                        node.position.y() + kNodeHeight / 2.0));
+        centerBySsa.reserve(nodes_.size());
+        for (int index = 0; index < static_cast<int>(nodes_.size()); ++index) {
+            centerBySsa.emplace(nodes_[index].ssa.toStdString(), nodeCenter(index));
         }
+        std::vector<EdgeRoute> routes;
+        routes.reserve(edges_.size());
         for (const auto& edge : edges_) {
             const auto fromIt = centerBySsa.find(edge.from.toStdString());
             const auto toIt = centerBySsa.find(edge.to.toStdString());
             if (fromIt == centerBySsa.end() || toIt == centerBySsa.end()) {
                 continue;
             }
-            QVariantMap entry;
-            entry.insert(QStringLiteral("from"), edge.from);
-            entry.insert(QStringLiteral("to"), edge.to);
+            const QPointF from = fromIt->second;
+            const QPointF to = toIt->second;
+            EdgeRoute route{.from = edge.from, .to = edge.to, .dashed = edge.dashed};
             if (verticalLayout_) {
-                entry.insert(QStringLiteral("fromX"), fromIt->second.x());
-                entry.insert(QStringLiteral("fromY"), fromIt->second.y() + kNodeHeight / 2.0);
-                entry.insert(QStringLiteral("toX"), toIt->second.x());
-                entry.insert(QStringLiteral("toY"), toIt->second.y() - kNodeHeight / 2.0);
-                const qreal fromY = entry.value(QStringLiteral("fromY")).toReal();
-                const qreal toY = entry.value(QStringLiteral("toY")).toReal();
-                entry.insert(QStringLiteral("routeY"), verticalRouteY(fromY, toY, edge.to));
+                route.start = {from.x(), from.y() + kNodeHeight / 2.0};
+                route.end = {to.x(), to.y() - kNodeHeight / 2.0};
+                route.bend = verticalRouteY(route.start.y(), route.end.y(), edge.to);
+                route.forward = route.start.y() <= route.end.y();
             } else {
-                const bool leftToRight = fromIt->second.x() <= toIt->second.x();
-                entry.insert(QStringLiteral("fromX"),
-                             fromIt->second.x() +
-                                 (leftToRight ? kNodeWidth / 2.0 : -kNodeWidth / 2.0));
-                entry.insert(QStringLiteral("fromY"), fromIt->second.y());
-                entry.insert(QStringLiteral("toX"),
-                             toIt->second.x() +
-                                 (leftToRight ? -kNodeWidth / 2.0 : kNodeWidth / 2.0));
-                entry.insert(QStringLiteral("toY"), toIt->second.y());
-                const qreal fromX = entry.value(QStringLiteral("fromX")).toReal();
-                const qreal toX = entry.value(QStringLiteral("toX")).toReal();
-                entry.insert(QStringLiteral("routeX"), routeXBetween(fromX, toX));
+                route.forward = from.x() <= to.x();
+                const qreal halfWidth = route.forward ? kNodeWidth / 2.0 : -kNodeWidth / 2.0;
+                route.start = {from.x() + halfWidth, from.y()};
+                route.end = {to.x() - halfWidth, to.y()};
+                route.bend = routeXBetween(route.start.x(), route.end.x());
             }
-            entry.insert(QStringLiteral("dashed"), edge.dashed);
+            routes.push_back(std::move(route));
+        }
+        return routes;
+    }
+
+    QVariantList DerivadasGraphModel::edges() const {
+        const auto routes = edgeRoutes();
+        QVariantList result;
+        result.reserve(static_cast<qsizetype>(routes.size()));
+        for (const auto& route : routes) {
+            QVariantMap entry;
+            entry.insert(QStringLiteral("from"), route.from);
+            entry.insert(QStringLiteral("to"), route.to);
+            entry.insert(QStringLiteral("fromX"), route.start.x());
+            entry.insert(QStringLiteral("fromY"), route.start.y());
+            entry.insert(QStringLiteral("toX"), route.end.x());
+            entry.insert(QStringLiteral("toY"), route.end.y());
+            entry.insert(verticalLayout_ ? QStringLiteral("routeY") : QStringLiteral("routeX"),
+                         route.bend);
+            entry.insert(QStringLiteral("dashed"), route.dashed);
             result.push_back(entry);
         }
         return result;
@@ -512,12 +500,9 @@ namespace ssa::presentation {
 
     QVariantList DerivadasGraphModel::junctions() const {
         std::map<std::pair<qreal, qreal>, int> branchCounts;
-        for (const auto& edgeValue : edges()) {
-            const auto edge = edgeValue.toMap();
-            const qreal x = verticalLayout_ ? edge.value(QStringLiteral("fromX")).toReal()
-                                            : edge.value(QStringLiteral("routeX")).toReal();
-            const qreal y = verticalLayout_ ? edge.value(QStringLiteral("routeY")).toReal()
-                                            : edge.value(QStringLiteral("fromY")).toReal();
+        for (const auto& route : edgeRoutes()) {
+            const qreal x = verticalLayout_ ? route.start.x() : route.bend;
+            const qreal y = verticalLayout_ ? route.bend : route.start.y();
             ++branchCounts[{x, y}];
         }
 

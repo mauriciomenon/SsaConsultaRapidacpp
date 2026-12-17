@@ -34,12 +34,12 @@ namespace ssa::presentation {
         explicit DerivadasGraphModel(QObject* parent = nullptr);
 
         // Target stays fixed; edges are derived from the relation list passed in.
-        void buildFromRelations(const QString& target, const QVariantList& relations);
+        void buildFromRelations(const QString& targetSsa, const QVariantList& relations);
         Q_INVOKABLE void setViewportSize(qreal width, qreal height);
 
         Q_INVOKABLE [[nodiscard]] int rowCount() const;
 
-        [[nodiscard]] QString target() const;
+        [[nodiscard]] const QString& target() const;
         [[nodiscard]] QString summary() const;
         [[nodiscard]] QString svg() const;
         [[nodiscard]] qreal graphWidth() const;
@@ -66,6 +66,20 @@ namespace ssa::presentation {
         void placeNodes();
         [[nodiscard]] qreal verticalRouteY(qreal fromY, qreal toY,
                                            const QString& destination) const;
+
+        // The drawn line of an edge, the same for the QML Canvas, the junctions and the SVG.
+        struct EdgeRoute {
+            QString from;
+            QString to;
+            bool dashed = false;
+            QPointF start;
+            QPointF end;
+            // routeY in the vertical layout, routeX in the horizontal one.
+            qreal bend = 0;
+            // Downward (vertical) or left to right (horizontal): the arrow side.
+            bool forward = true;
+        };
+        [[nodiscard]] std::vector<EdgeRoute> edgeRoutes() const;
 
         struct GraphNode {
             QString ssa;
