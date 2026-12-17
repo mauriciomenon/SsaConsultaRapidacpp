@@ -42,6 +42,26 @@ namespace ssa::presentation {
             return toX + (fromX <= toX ? -offset : offset);
         }
 
+        struct Relation {
+            QString kind;
+            QString role;
+            QString ssa;
+            bool isParent = false;
+        };
+
+        // One relation of the record: the role wins; the kind is the fallback of rows without it.
+        Relation readRelation(const QVariant& entry) {
+            const auto map = entry.toMap();
+            Relation relation{map.value(QStringLiteral("kind")).toString(),
+                              map.value(QStringLiteral("role")).toString(),
+                              map.value(QStringLiteral("ssa")).toString()};
+            relation.isParent =
+                relation.role == QStringLiteral("parent") ||
+                (relation.role.isEmpty() && (relation.kind == QStringLiteral("Origem") ||
+                                             relation.kind == QStringLiteral("Derivada de")));
+            return relation;
+        }
+
     } // namespace
 
     DerivadasGraphModel::DerivadasGraphModel(QObject* parent) : QObject(parent) {}
@@ -112,13 +132,7 @@ namespace ssa::presentation {
         std::vector<QString> ancestors;
         std::unordered_set<std::string> seenAncestors;
         for (const auto& entry : relations) {
-            const auto map = entry.toMap();
-            const auto kind = map.value(QStringLiteral("kind")).toString();
-            const auto role = map.value(QStringLiteral("role")).toString();
-            const auto ssa = map.value(QStringLiteral("ssa")).toString();
-            const bool isParent = role == QStringLiteral("parent") ||
-                                  (role.isEmpty() && (kind == QStringLiteral("Origem") ||
-                                                      kind == QStringLiteral("Derivada de")));
+            const auto [kind, role, ssa, isParent] = readRelation(entry);
             if (ssa.isEmpty() || ssa == target_ || !isParent) {
                 continue;
             }
@@ -135,15 +149,9 @@ namespace ssa::presentation {
         std::vector<std::pair<QString, bool>> children;
         std::unordered_set<std::string> seenChildren;
         for (const auto& entry : relations) {
-            const auto map = entry.toMap();
-            const auto kind = map.value(QStringLiteral("kind")).toString();
-            const auto role = map.value(QStringLiteral("role")).toString();
-            const auto ssa = map.value(QStringLiteral("ssa")).toString();
+            const auto [kind, role, ssa, isParent] = readRelation(entry);
             const bool isCurrent = role == QStringLiteral("current") ||
                                    (role.isEmpty() && kind == QStringLiteral("Atual"));
-            const bool isParent = role == QStringLiteral("parent") ||
-                                  (role.isEmpty() && (kind == QStringLiteral("Origem") ||
-                                                      kind == QStringLiteral("Derivada de")));
             if (ssa.isEmpty() || ssa == target_ || isCurrent || isParent) {
                 continue;
             }
