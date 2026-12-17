@@ -376,6 +376,49 @@ namespace {
                      QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
             QVERIFY(!model.running());
         }
+        // Owner 2026-12-17 (P184 "b"): undated SSAs in SCC, ASE or ADI stay in the summary count
+        // and leave the file detail and "Erros e avisos"; the other undated ones still warn.
+        void undated_ssas_in_scc_ase_adi_are_counted_but_no_warning() {
+            auto importPort = std::make_shared<ReportImportPort>();
+            ssa::ports::ImportFileResult pending;
+            pending.source = "pendentes.xlsx";
+            pending.status = ssa::ports::ImportFileStatus::Applied;
+            pending.invalidDateRows = 41;
+            pending.expectedNoDateRows = 41;
+            ssa::ports::ImportFileResult query;
+            query.source = "consulta.xlsx";
+            query.status = ssa::ports::ImportFileStatus::Applied;
+            query.invalidDateRows = 10;
+            query.expectedNoDateRows = 6;
+            importPort->summary.files = {pending, query};
+            importPort->summary.invalidDateRows = 51;
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+
+            const auto rows = model.fileReportRows();
+            QCOMPARE(rows.size(), 2);
+            QCOMPARE(rows[0].toMap().value("detail").toString(), QString());
+            QCOMPARE(rows[1].toMap().value("detail").toString(),
+                     QStringLiteral("4 SSAs sem data de cadastro"));
+            // The port also sends a warning of another sheet; only these two files matter here.
+            const auto issues = model.reportIssues().join(QLatin1Char('\n'));
+            QVERIFY2(issues.contains(QStringLiteral("consulta.xlsx: 4 SSAs sem data de cadastro")),
+                     qPrintable(issues));
+            QVERIFY2(!issues.contains(QStringLiteral("pendentes.xlsx")), qPrintable(issues));
+            const auto summaryRows = model.importSummaryRows();
+            const auto undated =
+                std::find_if(summaryRows.cbegin(), summaryRows.cend(), [](const QVariant& item) {
+                    return item.toMap().value("label").toString() ==
+                           QStringLiteral("SSAs sem data de cadastro");
+                });
+            QVERIFY(undated != summaryRows.cend());
+            QCOMPARE(undated->toMap().value("value").toString(), QStringLiteral("51"));
+        }
+
         void report_status_counters_derivadas_errors_and_half_up_size_rounding() {
             auto importPort = std::make_shared<ReportImportPort>();
             const std::array statuses{

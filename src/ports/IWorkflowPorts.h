@@ -47,6 +47,9 @@ namespace ssa::ports {
         std::size_t invalidNumberRows = 0;
         std::size_t invalidDescriptionRows = 0;
         std::size_t invalidDateRows = 0;
+        // Of invalidDateRows, the SSAs in SCC, ASE or ADI (owner 2026-12-17, P184 "b"): they
+        // stay in the summary count and are no warning of the file.
+        std::size_t expectedNoDateRows = 0;
         std::size_t inserts = 0;
         std::size_t updates = 0;
         std::size_t verified = 0;

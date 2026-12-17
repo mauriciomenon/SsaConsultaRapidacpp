@@ -306,6 +306,25 @@ TEST_CASE("SSA spreadsheet mapper keeps numbered incomplete legacy summary rows"
     REQUIRE(batch.skippedRows == 0);
 }
 
+// Owner 2026-12-17 (P184 "b"): SCC, ASE and ADI without data_cadastro are counted apart.
+TEST_CASE("SSA spreadsheet mapper counts apart the undated SSAs in SCC, ASE or ADI") {
+    ssa::infra::importing::SpreadsheetTable table;
+    table.sourcePath = "Consulta SSA.xlsx";
+    table.rows = {{"Numero da SSA", "Situacao", "Descricao da SSA", "Emitida Em"},
+                  {"202600001", "SCC", "Cancelada", ""},
+                  {"202600002", " ase ", "Aguardando setor", ""},
+                  {"202600003", "ADI", "Aguardando divisao", ""},
+                  {"202600004", "SPG", "Sem data por erro", ""},
+                  {"202600005", "ASE", "Com data", "2026-07-14"}};
+
+    const auto batch = ssa::infra::importing::SsaSpreadsheetMapper::map(table);
+
+    REQUIRE(batch.rows.size() == 5);
+    REQUIRE(batch.invalidDateRows == 4);
+    // Trimmed and without case, as the stage counts read situacao.
+    REQUIRE(batch.expectedNoDateRows == 3);
+}
+
 TEST_CASE("SSA spreadsheet mapper rejects duplicate non-positional header aliases") {
     ssa::infra::importing::SpreadsheetTable table;
     table.rows = {

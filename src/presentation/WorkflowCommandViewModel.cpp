@@ -180,6 +180,12 @@ namespace ssa::presentation {
                    QStringLiteral(" s");
         }
 
+        // Owner 2026-12-17 (P184 "b"): an SSA in SCC, ASE or ADI without data_cadastro stays in
+        // the summary count but is no warning of its file.
+        std::size_t warnedNoDateRows(const ports::ImportFileResult& file) {
+            return file.invalidDateRows - (std::min)(file.expectedNoDateRows, file.invalidDateRows);
+        }
+
         QVariantMap fileReportRow(const ports::ImportFileResult& file) {
             const bool applied = file.status == ports::ImportFileStatus::Applied ||
                                  file.status == ports::ImportFileStatus::NoChanges;
@@ -212,8 +218,8 @@ namespace ssa::presentation {
                                           QStringLiteral("SSA sem descri\u00E7\u00E3o"),
                                           QStringLiteral("SSAs sem descri\u00E7\u00E3o")));
             }
-            if (file.invalidDateRows > 0) {
-                details.push_back(counted(file.invalidDateRows,
+            if (warnedNoDateRows(file) > 0) {
+                details.push_back(counted(warnedNoDateRows(file),
                                           QStringLiteral("SSA sem data de cadastro"),
                                           QStringLiteral("SSAs sem data de cadastro")));
             }
@@ -875,7 +881,7 @@ namespace ssa::presentation {
                     hadWarning ||
                     row.value(QStringLiteral("status")).toString() == QStringLiteral("Erro") ||
                     !file.reason.empty() || file.invalidRows > 0 ||
-                    file.invalidDescriptionRows > 0 || file.invalidDateRows > 0 ||
+                    file.invalidDescriptionRows > 0 || warnedNoDateRows(file) > 0 ||
                     file.conflicts > 0 ||
                     (file.derivadas.value_or(ports::ImportDerivadasResult{}).droppedEdges > 0);
                 if (issue) {

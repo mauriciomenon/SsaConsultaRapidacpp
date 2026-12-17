@@ -338,6 +338,7 @@ namespace ssa::infra::importing {
                     result.batch.invalidNumberRows += worksheetBatch.invalidNumberRows;
                     result.batch.invalidDescriptionRows += worksheetBatch.invalidDescriptionRows;
                     result.batch.invalidDateRows += worksheetBatch.invalidDateRows;
+                    result.batch.expectedNoDateRows += worksheetBatch.expectedNoDateRows;
                     result.validRows += worksheetBatch.rows.size();
                     for (auto warnings :
                          {&SsaImportBatch::skippedPayloadWarnings,
@@ -2213,6 +2214,7 @@ namespace ssa::infra::importing {
             fileResult.invalidNumberRows = batch.invalidNumberRows;
             fileResult.invalidDescriptionRows = batch.invalidDescriptionRows;
             fileResult.invalidDateRows = batch.invalidDateRows;
+            fileResult.expectedNoDateRows = batch.expectedNoDateRows;
             importSummary.validRows += validRows;
             importSummary.invalidRows += batch.invalidRows;
             importSummary.invalidNumberRows += batch.invalidNumberRows;
