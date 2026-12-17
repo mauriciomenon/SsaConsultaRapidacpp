@@ -4,52 +4,59 @@ Nota 2026-12-15: o titulo acima e de 2026-12-03 e fica como registro; o ramo atu
 ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVERY_BACKLOG.md` e o detalhe da rodada em
 `ROUND_STATUS.md`.
 
-## ESTADO 2026-12-16 11h10 (acrescentado; vale esta secao)
-- Publicado `e1d0871f`. Proximas acoes da proxima conversa: `RECOVERY_BACKLOG.md` P179 (pedidos do dono das 11h: PR #19,
-  portatil para o teste do almoco, larguras padronizadas em Preferencias, P177 (3)-(5), nomes de coluna longos nas
-  Preferencias, botao compacto/normal nos detalhes). P168 resolvido (dono) e movido para `docs/backlog/concluidos.md`.
-- Pacote do `e1d0871f` iniciado as 11h05 (log no scratchpad da sessao, `package_almoco.txt`); ao terminar, copiar o
-  portatil para `Downloads\Temp\binarios_recentes` para o dono testar depois das 11h30.
+Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
+de 2026-12-17).
 
-## ESTADO 2026-12-16 10h50 (acrescentado; vale esta secao)
-- `v0.9.112-dev` publicado em `510e4256` (GitLab = GitHub) com as PRs #20 e #21 mescladas (complexidade de
-  `rescanInternal` e passos de baixo risco de `importDiscoveredFiles`, P175); suite completa 599/599 depois da fusao.
-  Os dois ramos foram apagados (ordem do dono); nenhuma worktree. PR #19 (`v0.9.112-dev` -> `master`) segue aberta.
-- Proximo, a tarde (dono): proxima versao com os passos de risco medio de `importDiscoveredFiles` e o P166 (d).
-  Detalhe: `ROUND_STATUS.md`, secao de 2026-12-16 10h50.
+## ESTADO 2026-12-17 08h46 (acrescentado; vale esta secao)
+- Release 0.9.112 publicado: tag `v0.9.112`, merge da PR #19 = `1353d3b3`; resultado em `docs/release-notes-v0.9.112.md`.
+  Ramos: so `master` e `v0.9.113-dev` (versao 0.9.113), iguais no GitLab e no GitHub. Nenhuma worktree.
+- Proxima acao: as copias do jscpd pelo plano `docs/plans/2026-12-15-p166d-copias.md` (ordem do dono de 2026-12-14:
+  primeira tarefa da 0.9.113), um commit por linha do plano, build e testes da area em cada um. Depois P182 (lista que
+  abre ao clicar num card de etapa) e P183 (abrir a SSA no SAM pelo grafo de derivadas), pedidos do dono de
+  2026-12-17, e P181 (Preferencias e ordem dos filtros); P157 e P143 N8 seguem na fila.
+- Perguntas ao dono no comeco da sessao (regra: perguntas juntas no comeco): o "pior caso" das etapas sem regra de
+  atraso escrita (P182 (3)); as duas linhas da Descricao na lista dos cards (P182 (1)) e as duas variantes do icone de
+  navegador do grafo (P183), as duas em questionario com imagem; o texto do popup quando a busca nao tem linhas (P157).
+- Antes de cada tag, pacote, merge ou push: `git status --short`; arquivo fora do Git bloqueia ate ser resolvido.
 
-## ESTADO 2026-12-15 23h (acrescentado; vale esta secao)
-- Portatil aberto na copia do banco sem erro; revisao externa do dia feita e corrigida; P167 (2) feito; plano do P166 (d)
-  em `docs/plans/2026-12-15-p166d-copias.md`. Detalhe: `ROUND_STATUS.md`, secao de 2026-12-15 23h.
+## Onde ler (o que cada arquivo guarda)
 
-## ESTADO 2026-12-15 19h45 (acrescentado; vale esta secao)
-- Publicado `376aec60` (GitLab = GitHub); portatil de `d17921f7` em `Downloads\Temp\binarios_recentes`. Estado, provas e
-  proximos passos: `ROUND_STATUS.md`, secao de 2026-12-15 19h45; fila: indice do `RECOVERY_BACKLOG.md`.
+No comeco da sessao:
+- `docs/handoff/handoff-atual.md` (este arquivo, versionado; Codex, agy e outros): estado corrente, proxima acao,
+  perguntas abertas e este mapa. O Claude tem o mesmo em `.clawness/handoff.md` (fora do Git).
+- `ROUND_STATUS.md`: estado do ramo, do release e do CI; o que a ultima versao trouxe e por que (para nao regredir).
+- `RECOVERY_BACKLOG.md`: fila aberta. Ler o indice do topo (ID, status, inicio do texto) e a linha inteira so do item
+  da vez; depois de mudar a tabela, `uv run --script scripts/checks/backlog_check.py --write-index`.
+- `AGENTS.md` e `docs/development/agent-review-rules.md`: regras do projeto; o segundo tem as regras de revisao e o
+  bloco `Review Summary`, obrigatorias.
 
-## ESTADO 2026-12-15 16h45 (acrescentado; vale esta secao)
-- Foco so no Windows nesta versao (dono 16h0x: "ignore build debian").
-- Hooks dos lotes 1-3 resolvidos (shellcheck, cppcheck, jscpd), P132 (f) instavel corrigido (trava no Windows) e testes
-  do SAM 42/42. Estado e motivos em `ROUND_STATUS.md`, secao de 2026-12-15 16h45, e no `RECOVERY_BACKLOG.md` (P71, P132,
-  P140, notas de 16h45). Proximo: commits, push, reorganizacao dos controles (decidida pelo dono).
+So quando a tarefa pede:
+- `docs/plans/2026-12-15-p166d-copias.md`: plano das copias do jscpd (proxima tarefa).
+- `docs/plans/2026-12-16-complexidade-import.md`: plano da complexidade de `rescanInternal` e `importDiscoveredFiles`
+  (P175).
+- `docs/development/ui-rules-checklist.md`: regras de tela do dono, com data; ler antes de mudar QML e rodar a secao 3.
+- `docs/contracts/sam-ssa-analytics.md`: regras de negocio do SAM (o que cada card de etapa conta, prazos, R01-R12,
+  classes de prazo 9.7).
+- `docs/contracts/sqlite-schema.md`: esquema e contrato do banco; `docs/contracts/functional-coverage.md`: paridade
+  com a GUI Python.
+- `docs/development/windows-vm.md`: rotina do host Windows (pre-requisitos, dados, artefatos, limpeza).
+- `docs/development/approved-test-removals.md`: remocoes de teste aprovadas pelo dono (a trava do CI le este arquivo);
+  `docs/development/rules-history.md`: texto antigo de regras trocadas.
+- `CHANGELOG.md` (152 KB: ler so a secao da versao) e `docs/release-notes-v0.9.112.md`: o que cada versao entregou e o
+  resultado do ultimo release.
+- `%USERPROFILE%\FERRAMENTAS.md`: ferramentas instaladas, versao e caminho;
+  `%USERPROFILE%\git\.clawness\tools\trava_remocao_testes\TESTES.md`: regras de teste e de teste visual.
 
-## ESTADO 2026-12-15 15h55 (acrescentado; vale esta secao)
-- Historico publicado reescrito (P176): GitLab = GitHub = `892e3ce2`; clones de outros hosts precisam de fetch e
-  realinhamento. 0.9.112 nao publicada; PR #19 aberta.
-- Lotes 1-3 da fila sem commit (hooks shellcheck, cppcheck e jscpd falharam); estado e ordem em `ROUND_STATUS.md`,
-  secao de 2026-12-15 15h55, e no `RECOVERY_BACKLOG.md` (notas de 2026-12-15).
+Historico (ninguem le no comeco; procurar ali um ID ou uma decisao antiga):
+- `docs/backlog/concluidos.md`: itens concluidos, cada um com a nota do que entregou.
+- `docs/backlog/historico/`: o backlog ate 2026-12-15 palavra por palavra (`backlog-ate-2026-12-15.md`), as linhas
+  inteiras dos itens encurtados (`linhas-completas-2026-12-15.md`) e o manifesto da reorganizacao.
+- `docs/handoff/historico/`: secoes antigas deste arquivo e do `ROUND_STATUS.md`, palavra por palavra.
+- `docs/plans/`: planos antigos; `2026-11-04-control-list.md` (secoes B e D) e
+  `2026-08-06-sam-ssa-analytics-alignment.md` (decisoes D-01 a D-16) foram varridos para o backlog em 2026-12-04
+  (P151).
 
-## ESTADO 2026-12-15 11h20 (acrescentado; vale esta secao)
-- Ramo `v0.9.112-dev` (0.9.112), PR #19 aberta para o `master`; publicado ate `18f8e92f` (GitLab = GitHub).
-- Estado e proximas acoes: `ROUND_STATUS.md`, secao de 2026-12-15 11h20; fila aberta: `RECOVERY_BACKLOG.md` P173 a P177.
-
-## ESTADO 2026-12-14 16h05 (acrescentado; vale esta secao)
-- Ramo `v0.9.112-dev` (0.9.112), aberto do `master` depois do merge da PR #18 (`201136a9`). Release 0.9.111 publicada
-  (tag `v0.9.111` em `492fad11`).
-- Estado do git, o que falta e a ordem das proximas acoes: `ROUND_STATUS.md`, secao de 2026-12-14 16h05.
-- Ferramentas novas: `scripts/checks/trava_remocao_testes.py` (teste ou assert removido sem aprovacao falha; aprovacoes em
-  `docs/development/approved-test-removals.md`); limite dos testes lentos em `tests/slow_gui_timeouts/` com o runner
-  `scripts/lazy_scripts/test-windows.ps1`; pre-commit instalado neste clone (cppcheck e jscpd em todo commit; nota 2026-12-15: so nos commits que alteram
-  arquivos C/C++, QML ou JS, pelos filtros `files:` do `.pre-commit-config.yaml`). Regras em
-  `AGENTS.md`, secao "Testes".
+Secoes de 2026-12-14 16h05 a 2026-12-16 11h10, palavra por palavra:
+`docs/handoff/historico/handoff-atual-2026-12-14-a-2026-12-16.md`.
 
 Secoes anteriores (ate 2026-12-14), palavra por palavra: `docs/handoff/historico/handoff-atual-ate-2026-12-14.md`.
