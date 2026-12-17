@@ -1202,6 +1202,17 @@ namespace ssa::infra::importing {
             }
         }
 
+        // Level of the Completed progress line: a canceled run warns, a failed one is an error.
+        ports::WorkflowProgressLevel completionLevel(const ports::WorkflowResult& result) {
+            if (result.ok()) {
+                return result.warning ? ports::WorkflowProgressLevel::Warning
+                                      : ports::WorkflowProgressLevel::Information;
+            }
+            return result.status == ports::WorkflowStatus::Canceled
+                       ? ports::WorkflowProgressLevel::Warning
+                       : ports::WorkflowProgressLevel::Error;
+        }
+
     } // namespace
 
     std::string stagingOwnerFor(const std::filesystem::path& databasePath) {
@@ -1396,15 +1407,9 @@ namespace ssa::infra::importing {
                                                          result.importSummary->updates > 0))) {
                 searchIndex_.requestRebuild();
             }
-            const auto level = result.ok() ? result.warning
-                                                 ? ports::WorkflowProgressLevel::Warning
-                                                 : ports::WorkflowProgressLevel::Information
-                               : result.status == ports::WorkflowStatus::Canceled
-                                   ? ports::WorkflowProgressLevel::Warning
-                                   : ports::WorkflowProgressLevel::Error;
-            reportProgress(globalProgress, ports::WorkflowProgressStage::Completed, level,
-                           request.files.size(), kProgressCompleted, result.message,
-                           result.diagnostic);
+            reportProgress(globalProgress, ports::WorkflowProgressStage::Completed,
+                           completionLevel(result), request.files.size(), kProgressCompleted,
+                           result.message, result.diagnostic);
             return std::move(result);
         };
         // An exception that ends a batch (a transaction the database aborted, as on a full
@@ -1701,12 +1706,7 @@ namespace ssa::infra::importing {
         if (result.ok()) {
             searchIndex_.requestRebuild();
         }
-        const auto level = result.ok() ? result.warning ? ports::WorkflowProgressLevel::Warning
-                                                        : ports::WorkflowProgressLevel::Information
-                           : result.status == ports::WorkflowStatus::Canceled
-                               ? ports::WorkflowProgressLevel::Warning
-                               : ports::WorkflowProgressLevel::Error;
-        reportProgress(progress, ports::WorkflowProgressStage::Completed, level,
+        reportProgress(progress, ports::WorkflowProgressStage::Completed, completionLevel(result),
                        progress.totalFiles, kProgressCompleted, result.message, result.diagnostic);
         return result;
     }
