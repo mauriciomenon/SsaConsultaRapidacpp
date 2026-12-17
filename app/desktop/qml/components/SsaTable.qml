@@ -206,7 +206,7 @@ Rectangle {
         }
     }
 
-    Menu {
+    AppMenu {
         id: cellContextMenu
         objectName: "cellContextMenu"
         parent: root
@@ -428,7 +428,7 @@ Rectangle {
                     }
                 }
 
-                Menu {
+                AppMenu {
                     id: headerMenu
                     objectName: "headerContextMenu_" + headerCell.columnKey
 

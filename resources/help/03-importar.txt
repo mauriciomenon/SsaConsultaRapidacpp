@@ -2,7 +2,7 @@ COMO IMPORTAR
 
 1. Exporte do SAM os relatorios de SSA em Excel (.xlsx).
 2. Coloque os arquivos na pasta de entrada (Arquivo > Abrir pasta de entrada).
-3. Use Importacao > Atualizar dados. O programa le so os arquivos novos.
+3. Use Importacao > Importar planilhas novas. O programa le so os arquivos novos.
 4. Acompanhe em Importacao > Relatorio da importacao: arquivos lidos, SSAs novas, atualizadas e
    avisos.
 
@@ -14,8 +14,8 @@ Depois da importacao
 
 Outras formas
 - Importacao > Importar XLSX externo: escolhe planilhas em qualquer pasta.
-- Importacao > Reescaneamento completo: le de novo a pasta de entrada e a de processados inteiras.
-  Demora mais; use quando quiser reconstruir os dados a partir de todas as planilhas.
+- Importacao > Reimportar tudo (recria o banco): recria o banco com todas as planilhas de
+  docs_entrada e de docs_entrada\processadas. Pede confirmacao e demora mais.
 - Importacao > Importar derivadas: importa a relacao entre SSAs e suas derivadas.
 
 Observacoes

@@ -36,6 +36,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   arrastar; em repouso ficam como antes.
 - "Contar referencias orfas" mostra o numero na barra de status; "Compactar banco" mostra o tamanho
   dos arquivos do banco antes e depois.
+- Menus: "Atualizar dados" virou "Importar planilhas novas" e "Reescaneamento completo" virou
+  "Reimportar tudo (recria o banco)", que pede confirmacao antes de comecar; as entradas de
+  importacao ficam so no menu Importacao (sairam da Manutencao); "Compactar banco" pede
+  confirmacao; "Cancelar consulta" virou "Cancelar tudo". Menu SAM: sem a caixa "Atualizacao
+  automatica" (fica em Preferencias > SAM e no dialogo da atualizacao); com a atualizacao
+  desligada, a entrada diz "Atualizar agora (desligado em Preferencias > SAM)". Menu e botao
+  Filtros: sem "Salvar preferencias" (as preferencias ja se salvam sozinhas). Todo menu fica da
+  largura do maior item, ate metade da janela, sem cortar o texto.
 
 ### Corrigido
 

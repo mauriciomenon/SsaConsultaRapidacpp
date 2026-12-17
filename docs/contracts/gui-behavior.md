@@ -130,6 +130,20 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   "Exibir/Ocultar detalhes das SSAs" and "Exibir/Ocultar filtros" (only the first letter in capitals,
   as the other menu texts), and "Compactar DB" of Manutencao reads "Compactar banco". "Filtrar coluna" with a SAM tab in front closes the
   SAM column and shows the filters.
+  [2026-12-17, owner items a, b, e, f, g, h, i] Every menu of the application uses `AppMenu.qml`:
+  its width is the larger of the style background width and the widest item plus menu paddings,
+  capped at half the window width (items past the cap elide). Importacao: "Atualizar dados" reads
+  "Importar planilhas novas"; "Reescaneamento completo" reads "Reimportar tudo (recria o banco)"
+  and opens a confirmation dialog ("Reimportar tudo" / "Cancelar") before running `rescanFull()`.
+  Manutencao: its copies of "Atualizar dados", "Reescaneamento completo" and "Contar referencias
+  orfas" are removed (they stay in Importacao only); "Compactar banco" opens a confirmation dialog
+  ("Compactar" / "Cancelar") before running `compactDatabase()`; "Cancelar consulta" reads
+  "Cancelar tudo". SAM: while `samRefreshEnabled` is false, "Atualizar agora" reads "Atualizar
+  agora (desligado em Preferencias > SAM)" and stays disabled; the "Atualizacao automatica" check
+  item is removed from the SAM menu (the switch stays in Preferencias > SAM and in the "Atualizacao
+  SAM" window). Filtros (menu bar and `SavedFilterControls.qml` menu): "Salvar preferencias" is
+  removed because preferences save automatically. (Confirmation dialog width 500 px follows
+  `forceShutdownDialog`: Claude choice, not asked to the owner.)
 - Search tabs (A12-A14): browser-style tabs with the close mark inside each tab (hint "Fechar
   aba", like the SAM tabs, same spacing); "Pesquisa atual" has none. What works on a search tab
   and what stays off is listed in `docs/contracts/frozen-search.md`; exporting a tab writes its
@@ -217,6 +231,11 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   [2026-12-09] The filter name box shows the whole name when it fits between its paddings, else
   the short form, and asks for the width of its short form (the paddings are no longer counted
   twice: owner 2026-12-08 (item 7), "vale para todas").
+  [2026-12-17] Owner decision (questionnaire answer, 17h2x): an applied `FilterNameBox` is marked by
+  the accent border only, with the background and text of the free boxes. Not implemented yet
+  (`RECOVERY_BACKLOG.md` P193): the box keeps the accent fill described above until then, and the
+  change must measure the border contrast in every theme and keep focus and applied apart (in
+  `kanagawa-dragon` `accent` and `accentStrong` are the same color).
 
 ### Preferences window in seven tabs (owner 2026-12-03, A22-A34)
 
@@ -623,6 +642,10 @@ differ this list says what changed.
   worker to finish.
 - Refresh success reloads the GUI only after the spreadsheet import commits.
   Stale or canceled operations cannot publish a terminal result.
+- [2026-12-17, owner items f, h] In the SAM menu, while `samRefreshEnabled` is false, "Atualizar
+  agora" reads "Atualizar agora (desligado em Preferencias > SAM)" and stays disabled; the
+  "Atualizacao automatica" check item was removed from the SAM menu (it stays in Preferencias >
+  SAM and the "Atualizacao SAM" window).
 
 ## SAM dentro do programa (P126, first slice 2026-11-29)
 
@@ -791,6 +814,8 @@ slice and no longer apply.
 - 2026-11-11 (owner decision A1): the orphan menu item reads "Contar referencias
   orfas" and only reports the count. The database is unchanged. The `derivada_de`
   link still opens the parent SSA in SAM.
+  [2026-12-17, owner item b] The duplicate entry in Manutencao was removed; "Contar referencias
+  orfas" stays in Importacao only.
 - Explicit import accepts CSV, TXT, TSV, XLSX, and XLSM. Legacy XLS requires an
   explicit selection and visible LibreOffice availability preflight.
 - The workflow rejects self-loops, conflicting multiple parents, and missing

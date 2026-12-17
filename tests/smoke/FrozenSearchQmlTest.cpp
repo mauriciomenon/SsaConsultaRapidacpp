@@ -173,7 +173,9 @@ namespace {
             QCOMPARE(frozenButton->property("text").toString(), QStringLiteral("Pesquisa 1"));
             QVERIFY(frozenButton->property("checked").toBool());
             QVERIFY(!liveButton->property("checked").toBool());
-            for (const auto* name : {"mainImportXlsxButton", "savePreferencesMenuItem"}) {
+            // "Salvar preferencias" left the Filtros menu (owner 2026-12-17, P189 i): the import of
+            // new spreadsheets is the second live-only action checked here.
+            for (const auto* name : {"mainImportXlsxButton", "rescanIncrementalMenuItem"}) {
                 auto* action = window->findChild<QObject*>(name);
                 QVERIFY(action != nullptr);
                 QVERIFY2(!action->property("enabled").toBool(), name);
@@ -658,7 +660,7 @@ namespace {
                 return static_cast<QObject*>(nullptr);
             };
             auto* fileMenu = menuOf("exportResultsMenuItem");
-            auto* samMenu = menuOf("samAutoRefreshMenuItem");
+            auto* samMenu = window->findChild<QObject*>("samMenu");
             auto* filtersMenu = menuOf("exportFiltersMenuItem");
             auto* importMenu = menuOf("openImportDataMenuItem");
             auto* maintenanceMenu = window->findChild<QObject*>("maintenanceMenu");
@@ -690,18 +692,20 @@ namespace {
                          qPrintable(action->objectName() + action->property("text").toString()));
             }
             QVERIFY(!importMenu->property("enabled").toBool());
+            // Owner 2026-12-17 (P189 b, f, h, i): the import entries live only in Importacao; the
+            // SAM menu has no auto-refresh entry and its refresh entry says when refresh is off;
+            // "Salvar preferencias" left the Filtros menu.
+            const QString refreshNowText =
+                viewModel.actions()->workflows()->samRefreshEnabled()
+                    ? QStringLiteral("Atualizar agora")
+                    : QStringLiteral("Atualizar agora (desligado em Prefer\u00EAncias > SAM)");
             for (auto* action :
-                 {entryOf(maintenanceMenu, QStringLiteral("Atualizar dados")),
-                  entryOf(maintenanceMenu, QStringLiteral("Reescaneamento completo")),
-                  entryOf(maintenanceMenu,
-                          QStringLiteral("Contar refer\u00EAncias \u00F3rf\u00E3s")),
-                  named("compactDatabaseMenuItem"), named("cancelAllMenuItem"),
-                  entryOf(samMenu, QStringLiteral("Atualizar agora")),
-                  named("samAutoRefreshMenuItem"),
+                 {named("rescanIncrementalMenuItem"), named("rescanFullMenuItem"),
+                  named("cleanOrphanDerivationsMenuItem"), named("compactDatabaseMenuItem"),
+                  named("cancelAllMenuItem"), entryOf(samMenu, refreshNowText),
                   entryOf(samMenu, QStringLiteral("Configurar atualiza\u00E7\u00E3o")),
                   named("exportFiltersMenuItem"), named("importFiltersMenuItem"),
-                  named("savePreferencesMenuItem"), named("mainFiltersButton"),
-                  named("mainImportXlsxButton")}) {
+                  named("mainFiltersButton"), named("mainImportXlsxButton")}) {
                 QVERIFY(action != nullptr);
                 QVERIFY2(!action->property("enabled").toBool(),
                          qPrintable(action->objectName() + action->property("text").toString()));

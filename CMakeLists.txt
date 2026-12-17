@@ -497,6 +497,7 @@ qt_add_qml_module(
   app/desktop/qml/components/AboutDialog.qml
   app/desktop/qml/components/AppCheckBox.qml
   app/desktop/qml/components/AppComboBox.qml
+  app/desktop/qml/components/AppMenu.qml
   app/desktop/qml/components/AppScrollBar.qml
   app/desktop/qml/components/AppSpinBox.qml
   app/desktop/qml/components/AppTextField.qml

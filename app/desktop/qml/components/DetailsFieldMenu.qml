@@ -5,7 +5,7 @@ import SsaConsultaRapida
 // Right-click menu of an SSA details field (panel and details window): one instance per list,
 // pointed at the clicked row when it opens. Every copy goes through copyTextRequested, so the
 // user gets the same feedback as the table copy, plus a "Copiado" tip on the field.
-Menu {
+AppMenu {
     id: root
     objectName: "detailsFieldMenu"
     // Text of all the fields as "Label: value" lines.

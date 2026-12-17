@@ -16,7 +16,6 @@ Item {
     property real savedFiltersMaximumWidth: 0
     property bool inlineSavedFilters: true
     signal exportRequested
-    signal saveFiltersRequested
     signal exportFiltersRequested
     signal importFiltersRequested
 
@@ -81,7 +80,7 @@ Item {
             // Open in Overlay.overlay and clamp to window bounds below the button.
             onClicked: Theme.openPopupAt(filterMenu, Overlay.overlay, filterMenuButton, 0, filterMenuButton.height)
 
-            Menu {
+            AppMenu {
                 id: filterMenu
                 objectName: "mainFiltersMenu"
 
@@ -123,10 +122,6 @@ Item {
                     onTriggered: root.exportRequested()
                 }
                 MenuSeparator {}
-                MenuItem {
-                    text: "Salvar Preferências"
-                    onTriggered: root.saveFiltersRequested()
-                }
                 MenuItem {
                     text: "Exportar Filtros"
                     onTriggered: root.exportFiltersRequested()
@@ -259,7 +254,7 @@ Item {
                         radius: Theme.radius
                     }
 
-                    Menu {
+                    AppMenu {
                         id: savedFilterOverflowMenu
                         objectName: "savedFilterOverflowMenu"
 

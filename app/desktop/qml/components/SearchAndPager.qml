@@ -29,7 +29,6 @@ Rectangle {
     signal preferencesRequested
     signal themeDialogRequested
     signal exportRequested
-    signal saveFiltersRequested
     signal exportFiltersRequested
     signal importFiltersRequested
     focus: true
@@ -295,7 +294,6 @@ Rectangle {
                     density: root.density
                     inlineSavedFilters: false
                     onExportRequested: root.exportRequested()
-                    onSaveFiltersRequested: root.saveFiltersRequested()
                     onExportFiltersRequested: root.exportFiltersRequested()
                     onImportFiltersRequested: root.importFiltersRequested()
                 }

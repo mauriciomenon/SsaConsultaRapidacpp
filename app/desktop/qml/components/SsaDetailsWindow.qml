@@ -176,22 +176,11 @@ ApplicationWindow {
                     }
 
                     // Owner 2026-12-09: the open menu of a node of the graph, as the table one.
-                    // Owner 2026-12-17 (P183): follow the widest item with its SSA number plus
-                    // padding, never below the style background minimum width.
-                    Menu {
+                    // Owner 2026-12-17 (item g): AppMenu widens to fit its items up to half the window.
+                    AppMenu {
                         id: nodeMenu
                         objectName: "detailsGraphNodeMenu"
                         property string ssaNumber: ""
-                        readonly property real itemsWidth: {
-                            let widest = 0;
-                            for (let index = 0; index < nodeMenu.count; ++index) {
-                                const item = nodeMenu.itemAt(index);
-                                if (item !== null)
-                                    widest = Math.max(widest, item.implicitWidth);
-                            }
-                            return Math.ceil(widest + nodeMenu.leftPadding + nodeMenu.rightPadding);
-                        }
-                        implicitWidth: Math.max(nodeMenu.implicitBackgroundWidth + nodeMenu.leftInset + nodeMenu.rightInset, nodeMenu.itemsWidth)
 
                         Component.onCompleted: {
                             if (!root.internalBrowserAvailable)

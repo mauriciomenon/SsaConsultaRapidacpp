@@ -370,6 +370,8 @@ namespace {
                                     "SsaConsultaRapida", 1, 0, "AppCheckBox") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("AppComboBox.qml")),
                                     "SsaConsultaRapida", 1, 0, "AppComboBox") >= 0);
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("AppMenu.qml")),
+                                    "SsaConsultaRapida", 1, 0, "AppMenu") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("AppScrollBar.qml")),
                                     "SsaConsultaRapida", 1, 0, "AppScrollBar") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(components.filePath("AppSpinBox.qml")),
