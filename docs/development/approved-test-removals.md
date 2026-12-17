@@ -28,3 +28,10 @@ Nota 2026-12-15 (revisao da PR #19): a frase acima era de antes da primeira remo
   como arquivo de teste do Python. Ordem do dono: as 13h56 escolheu a opcao "trava_remocao_testes" na pergunta "Nome"
   (descricao: pasta, arquivo, job do CI, hook e AGENTS.md mudam de nome; a sessao do SSA renomeia no SSA), e as 14h58
   escreveu "faca o commit imediatamente" (cedilha tirada: doc em ASCII). Logo depois, por volta das 15h, confirmou: "aprovo renomear test_guard para trava_remocao_testes".
+- 2026-12-17 16h0x: o TEST_CASE `derivadas import deactivates sheet edges absent from the next import`
+  (`tests/integration/DerivadasImportTests.cpp`) e os seus 4 asserts. Ele fixava que uma carga de relacoes desliga as
+  relacoes de planilha que nao vieram nela, o defeito confirmado do P189 (d). Ordem do dono, 2026-12-17 ~16h, sobre
+  esse comportamento: "evidentemente e uma falha ... alguns reports nao possuem dados completo relatorios parciais de
+  relacoes (simples) nao incluem varios tipos de relacao e isso pode levar a condicoes que acha que nao existe mas
+  somente nao esta no report! resolver rapidamente o minimo para defesa da confiabilidade" (acentos tirados: doc em
+  ASCII). Fica no lugar o TEST_CASE `derivadas import keeps sheet edges absent from a later import`.

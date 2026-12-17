@@ -342,3 +342,17 @@ Equal snapshots and repeated rows:
   counts it in `multiparent_count` (test "derivadas import keeps every parent of
   a child as Python"). Self-loops are still skipped (test "derivadas import
   skips invalid rows and self loops as Python").
+- Correction (2026-12-17, owner, P189 d; differs from Python on purpose): the
+  edges of relation reports (source `sheet_derivadas`, from "Importar
+  derivadas" and from the "SSAs Derivadas e Relacionadas" sheets a rescan reads)
+  only add up. A report can be partial ("relatorios parciais de relacoes ... nao
+  incluem varios tipos de relacao"), so an edge it lacks is no longer
+  deactivated; before, every load deactivated the sheet edges it did not bring,
+  and the next "Atualizar dados" dropped the edges of an "Importar derivadas"
+  from a file outside docs_entrada. Only the `db_field` source (derivada_de of
+  every SSA row, a complete source) still deactivates what it no longer has.
+  Replacing the relation report edges becomes a separate, explicit action
+  (P191, not built yet). Tests: "derivadas import keeps sheet edges absent from
+  a later import", "derivadas imported from a file outside docs_entrada survive
+  the next incremental rescan", "relations of the SSA reports and of the
+  relation report stay together after a rescan".

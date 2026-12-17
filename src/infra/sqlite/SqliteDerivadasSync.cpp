@@ -145,28 +145,44 @@ namespace ssa::infra::sqlite {
                 return false;
             }
             const auto lastFingerprint = latest.columnText(1);
+            // Managed sources must equal the inputs; the others (P189 d: only added to) must
+            // already be active with the same values.
             std::map<SourceKey, SourceValue> expected;
+            std::map<SourceKey, SourceValue> added;
             for (const auto& edge : sources) {
-                auto& value = expected[{edge.parent, edge.child, edge.sourceName}];
+                auto& value = (managed.contains(edge.sourceName)
+                                   ? expected
+                                   : added)[{edge.parent, edge.child, edge.sourceName}];
                 // A repeated edge without label keeps the earlier label, as the upsert.
                 auto label = hasText(edge.label) ? edge.label : std::get<2>(value);
                 value = {edge.sourceFlag, edge.relationType, std::move(label)};
             }
             const auto allActive = readStoredSources(db, busy);
             std::map<SourceKey, SourceValue> stored;
+            std::map<SourceKey, SourceValue> storedOthers;
             for (const auto& edge : allActive) {
-                if (managed.contains(edge.sourceName)) {
-                    stored[{edge.parent, edge.child, edge.sourceName}] = {
-                        edge.sourceFlag, edge.relationType, edge.label};
-                }
+                (managed.contains(edge.sourceName)
+                     ? stored
+                     : storedOthers)[{edge.parent, edge.child, edge.sourceName}] = {
+                    edge.sourceFlag, edge.relationType, edge.label};
             }
-            if (!std::ranges::equal(expected, stored, [](const auto& left, const auto& right) {
-                    const auto& [flag, type, label] = left.second;
-                    const auto& [storedFlag, storedType, storedLabel] = right.second;
-                    return left.first == right.first && flag == storedFlag && type == storedType &&
-                           (!hasText(label) || label == storedLabel);
-                })) {
+            const auto sameValue = [](const SourceValue& input, const SourceValue& storedValue) {
+                const auto& [flag, type, label] = input;
+                const auto& [storedFlag, storedType, storedLabel] = storedValue;
+                return flag == storedFlag && type == storedType &&
+                       (!hasText(label) || label == storedLabel);
+            };
+            if (!std::ranges::equal(
+                    expected, stored, [&sameValue](const auto& left, const auto& right) {
+                        return left.first == right.first && sameValue(left.second, right.second);
+                    })) {
                 return false;
+            }
+            for (const auto& [key, value] : added) {
+                const auto found = storedOthers.find(key);
+                if (found == storedOthers.end() || !sameValue(value, found->second)) {
+                    return false;
+                }
             }
             const auto matrix = readStoredMatrix(db, busy);
             const auto fingerprint = derivationGraphFingerprint(matrix);
@@ -344,7 +360,8 @@ namespace ssa::infra::sqlite {
 
     } // namespace
 
-    bool derivadasNeedDbOnlySync(sqlite3* db, const std::atomic_bool* busy) {
+    bool derivadasNeedDbOnlySync(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
+        const auto* busy = busyCancellationObserved;
         const auto count = [&](const std::string& sql) {
             SqliteStatement statement(db, sql, busy);
             return statement.step() ? statement.columnInt64(0) : 0;
@@ -419,10 +436,12 @@ namespace ssa::infra::sqlite {
         sources.insert(sources.end(), input.sheetEdges.begin(), input.sheetEdges.end());
         const auto knownSsas = readKnownSsas(db, busy);
         const auto merged = derivation::mergeSources(sources);
-        std::set<std::string> managed{std::string{derivation::kSourceDbField}};
-        if (input.sheetFilesPassed) {
-            managed.emplace(derivation::kSourceSheet);
-        }
+        // Only the db_field source is complete (read from every SSA row): an edge missing from it
+        // is gone. Owner 2026-12-17 (P189 d): a relation report can be partial ("relatorios
+        // parciais de relacoes ... nao incluem varios tipos de relacao"), so its edges are only
+        // added or refreshed, never deactivated because one report lacks them; replacing them is
+        // a separate action.
+        const std::set<std::string> managed{std::string{derivation::kSourceDbField}};
         DerivadasSyncReport report{false, dbEdges, input.sheetEdges.size(), 0};
         if (syncTablesExist(db, busy) &&
             materializationUnchanged(db, sources, managed, busy, stopToken)) {
@@ -442,9 +461,14 @@ namespace ssa::infra::sqlite {
                 busy);
             interrupted.bindTextOneBased(1, timestamp);
             interrupted.executeAndReset();
+            // The sources this run read, as Python records them; since 2026-12-17 (P189 d) only
+            // db_field of them deactivates what it lacks.
             std::string managedText;
             for (const auto& source : managed) {
                 managedText += (managedText.empty() ? "" : ",") + source;
+            }
+            if (input.sheetFilesPassed) {
+                managedText += "," + std::string{derivation::kSourceSheet};
             }
             SqliteStatement start(
                 db,

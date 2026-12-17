@@ -889,6 +889,7 @@ if(SSA_BUILD_TESTS)
     ssa_integration_tests
     tests/integration/ExportPortTests.cpp
     tests/integration/DerivadasImportTests.cpp
+    tests/integration/DerivadasExternalSurvivalTests.cpp
     tests/integration/DerivationGraphReaderTests.cpp
     tests/integration/ActivityAnalyticsInitializerTests.cpp
     tests/integration/ActivityAnalyticsProjectionTests.cpp
@@ -957,6 +958,7 @@ if(SSA_BUILD_TESTS)
           "infra|import|SsaSpreadsheetHeaderCatalogTests"
           "infra|import|XlsxWorkbookReaderTests"
           "infra|derivadas|DerivadasImportTests"
+          "infra|derivadas|DerivadasExternalSurvivalTests"
           "infra|derivadas|DerivationGraphReaderTests"
           "infra|analytics|ActivityAnalyticsInitializerTests"
           "infra|analytics|ActivityAnalyticsProjectionTests"

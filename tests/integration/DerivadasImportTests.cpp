@@ -328,7 +328,10 @@ TEST_CASE("derivadas import keeps every parent of a child as Python") {
     REQUIRE(fixture.rows("SELECT multiparent_count FROM ssa_derivada_sync_run") == Rows{"1"});
 }
 
-TEST_CASE("derivadas import deactivates sheet edges absent from the next import") {
+// Owner 2026-12-17 (P189 d): a relation report can be partial, so an edge it lacks is not taken
+// as removed; the edges of every load add up. Replaces "derivadas import deactivates sheet edges
+// absent from the next import" (docs/development/approved-test-removals.md, 2026-12-17).
+TEST_CASE("derivadas import keeps sheet edges absent from a later import") {
     const Fixture fixture;
     const auto first = fixture.path("first.csv");
     const auto second = fixture.path("second.csv");
@@ -341,9 +344,10 @@ TEST_CASE("derivadas import deactivates sheet edges absent from the next import"
     const auto result = port.importDerivations(requestFor(second));
 
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
-    REQUIRE(fixture.sheetEdges() == Rows{"202600003|202600004|<null>"});
+    REQUIRE(fixture.sheetEdges() ==
+            Rows{"202600001|202600002|<null>", "202600003|202600004|<null>"});
     REQUIRE(fixture.rows("SELECT parent_ssa, active, source_flags FROM ssa_derivada_matrix "
-                         "ORDER BY parent_ssa") == Rows{"202600001|0|0", "202600003|1|2"});
+                         "ORDER BY parent_ssa") == Rows{"202600001|1|2", "202600003|1|2"});
     REQUIRE(fixture.rows("SELECT sync_run_id, status FROM ssa_derivada_sync_run") ==
             Rows{"1|ok", "2|ok"});
 }
