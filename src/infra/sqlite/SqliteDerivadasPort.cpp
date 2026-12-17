@@ -10,7 +10,6 @@
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteDerivadasSync.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
-#include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
 #include <QTemporaryDir>
@@ -21,7 +20,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -290,15 +288,8 @@ namespace ssa::infra::sqlite {
                                : std::to_string(report.activeEdges) + " deriva\xC3\xA7\xC3\xB5"
                                                                       "es ativas");
             return result;
-        } catch (const std::system_error& error) {
-            if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                return importCanceled();
-            }
-            return importFailed(error.what());
-        } catch (const ports::OperationError& error) {
-            return importFailed(error.diagnostic());
         } catch (const std::exception& error) {
-            return importFailed(error.what());
+            return workflowResultForError(error, importCanceled(), importFailed);
         }
     }
 
@@ -322,15 +313,8 @@ namespace ssa::infra::sqlite {
             return {ports::WorkflowStatus::NoChanges,
                     "orphan derivation check completed; " + std::to_string(count.columnInt64(0)) +
                         " records reference an SSA outside the database; database unchanged"};
-        } catch (const std::system_error& error) {
-            if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                return canceled();
-            }
-            return failed(error.what());
-        } catch (const ports::OperationError& error) {
-            return failed(error.diagnostic());
         } catch (const std::exception& error) {
-            return failed(error.what());
+            return workflowResultForError(error, canceled(), failed);
         }
     }
 

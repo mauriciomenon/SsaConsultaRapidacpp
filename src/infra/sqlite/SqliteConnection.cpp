@@ -4,6 +4,7 @@
 #include "infra/sqlite/SqliteConnection.h"
 
 #include "infra/sqlite/SqliteProgressHandler.h"
+#include "ports/IWorkflowPorts.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
@@ -445,6 +446,21 @@ namespace ssa::infra::sqlite {
 
     bool isDatabaseLocked(const ports::OperationError& error) noexcept {
         return (error.nativeCode() & 0xFF) == SQLITE_BUSY;
+    }
+
+    ports::WorkflowResult workflowResultForError(const std::exception& error,
+                                                 const ports::WorkflowResult& canceled,
+                                                 ports::WorkflowResult (*failed)(std::string)) {
+        if (const auto* systemError = dynamic_cast<const std::system_error*>(&error)) {
+            if (systemError->code() == std::make_error_code(std::errc::operation_canceled)) {
+                return canceled;
+            }
+            return failed(error.what());
+        }
+        if (const auto* operationError = dynamic_cast<const ports::OperationError*>(&error)) {
+            return failed(operationError->diagnostic());
+        }
+        return failed(error.what());
     }
 
     bool tableExists(sqlite3* db, const std::string& name,

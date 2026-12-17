@@ -185,15 +185,8 @@ namespace ssa::infra::sqlite {
                                  std::move(result->diagnostic));
             }
             return succeeded(successMessage);
-        } catch (const std::system_error& error) {
-            if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                return canceled();
-            }
-            return failed(error.what());
-        } catch (const ports::OperationError& error) {
-            return failed(error.diagnostic());
         } catch (const std::exception& error) {
-            return failed(error.what());
+            return workflowResultForError(error, canceled(), failed);
         }
     }
 
