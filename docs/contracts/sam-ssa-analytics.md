@@ -1270,6 +1270,28 @@ search of the whole base with the current projection schema; any missing week gi
 The trend counts distinct SSA numbers, the card counts rows; they match while numero_ssa is the
 logical key. Open: the 11 "em desvio" codes include the R07 partial-execution waits, and the
 ALE/ASL vs AIP/ASI conflict of R02 is still open.
+Owner 2026-12-17 (P196, "sim"; the first open point above is closed): "em desvio" counts only the
+rows in those 11 codes with `situacao_de_desvio` filled (SAM's programming deviation mark, R02).
+The rows in those codes without that mark and with `situacao_da_parcial` filled (waiting after a
+partial execution, R07) get a line of their own on the Programacao card, "N com execucao
+parcial". A row with neither mark counts in neither line. Measured on the owner's base the same
+day: 3977 rows in the 11 codes, 1774 with only the deviation mark, 2020 with only the partial mark,
+143 with both (counted in deviation), 40 with neither. The timeline (`SsaTimeline.cpp`) still marks
+every period in those codes: the state history has no deviation mark.
+
+### 10.8 Pending action column (owner 2026-12-17, P195 "1. b")
+
+Column `acao_pendente` ("Acao pendente"), read from the row and never stored
+(`domain/PendingAction.h`, SQL in `query::columnValueExpression`). The first category that holds,
+in this order: "Aprovacao da emissao" (ASE, ADI; R06), "Planejamento" (APL; R05), "Programacao"
+(APG; R01), "Desvio de programacao" (a waiting code of 4.2 with `situacao_de_desvio`; R02, 10.7),
+"Execucao parcial" (a waiting code without that mark and with `situacao_da_parcial`; R07),
+"Reprogramacao" (SRP; R04), "Execucao atrasada" (SPG that the 9.7 rule calls overdue, no warning
+window, to today in local time, as the Execucao card), "Aprovacao da execucao" (SAS, SAD; 4.3) and
+"Cancelamento" (SCS, SCD; R12). Any other row is empty. The macro "Precisa de acao" of the advanced
+filters writes every category in the "Acao pendente" card. Counts on the owner's base (2026-12-17,
+whole base): 2020, 1917, 625, 335, 278, 89, 48, 13 and 1 (Execucao atrasada counts "Fora de Prazo"
+too: 275 of the 335).
 
 Owner 2026-12-17 (P182 (3) "de acordo", questionnaire item 2 "Atrasadas primeiro"): the list of a card opens in
 the worst case. Execucao: the SSAs the "atrasadas" line counts (classifyDeadline, 9.7) first, each part by the oldest

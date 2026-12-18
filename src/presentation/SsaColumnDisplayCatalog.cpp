@@ -17,7 +17,7 @@ namespace ssa::presentation {
             std::string_view shortLabel;
         };
 
-        constexpr std::array<AdvancedFilterDisplay, 11> kAdvancedFilterDisplay{{
+        constexpr std::array<AdvancedFilterDisplay, 12> kAdvancedFilterDisplay{{
             {"setor_emissor", "Setor emissor", "Emis."},
             {"setor_executor", "Setor executor", "Exec."},
             {"situacao", "Situa\xC3\xA7\xC3\xA3o", "Sit."},
@@ -30,6 +30,9 @@ namespace ssa::presentation {
             {"anomalia", "Anomalia", "Anom."},
             {"situacao_espera", "Situa\xC3\xA7\xC3\xA3o espera", "Sit. Esp."},
             {"situacao_da_parcial", "Situa\xC3\xA7\xC3\xA3o parcial", "Sit. Parc."},
+            // Owner 2026-12-17 (P195): what each SSA needs; the "Precisa de a\xC3\xA7\xC3\xA3o"
+            // macro fills this card.
+            {"acao_pendente", "A\xC3\xA7\xC3\xA3o pendente", "A\xC3\xA7\xC3\xA3o pend."},
         }};
 
         struct DefaultWidth final {
@@ -37,7 +40,7 @@ namespace ssa::presentation {
             int width{0};
         };
 
-        constexpr std::array<DefaultWidth, 85> kDefaultWidths{{
+        constexpr std::array<DefaultWidth, 86> kDefaultWidths{{
             {"id", 80},
             {"numero_ssa", 98},
             {"situacao", 60},
@@ -123,6 +126,8 @@ namespace ssa::presentation {
             {"situacao_relacionada_2", 160},
             {"relacao", 160},
             {"data_arquivo_origem", 160},
+            // The longest category, "Aprovacao da execucao", as the 160 px columns of this table.
+            {"acao_pendente", 160},
         }};
 
         const AdvancedFilterDisplay* advancedDisplay(const std::string_view key) {

@@ -29,6 +29,7 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <climits>
@@ -484,6 +485,50 @@ namespace {
             QCOMPARE(derivation->derivationMode(), QStringLiteral("all"));
             QCOMPARE(text->textFilter("setor_executor"), QStringLiteral("=IEE3"));
             QVERIFY(!filters.advancedFilters().textFilters.contains("situacao"));
+        }
+
+        // Owner 2026-12-17 (P195, "1. b"): "Precisa de acao" fills the "Acao pendente" card with
+        // every category; it stays selected while the card holds them all, and its "x" removes
+        // only that card's filter.
+        void pending_action_macro_fills_its_card_and_its_clear_button_removes_it() {
+            auto repository = std::make_shared<FilterPanelRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* text =
+                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
+            auto* macro =
+                qobject_cast<ssa::presentation::AdvancedMacroFilterViewModel*>(advanced->macro());
+            QVERIFY(text != nullptr && macro != nullptr);
+            const QString pendingAction = QStringLiteral("precisa_de_acao");
+            const bool offered = std::ranges::any_of(macro->options(), [&](const QVariant& option) {
+                return option.toMap().value("value").toString() == pendingAction &&
+                       option.toMap().value("label").toString() ==
+                           QStringLiteral("Precisa de a\u00E7\u00E3o");
+            });
+            QVERIFY(offered);
+
+            text->setTextFilter("setor_executor", "=IEE3");
+            macro->setSelectedMacro(pendingAction);
+            QCOMPARE(macro->selectedMacro(), pendingAction);
+            const auto written = text->textFilter("acao_pendente");
+            QVERIFY(written.startsWith(QStringLiteral("=Aprova\u00E7\u00E3o da emiss\u00E3o,")));
+            QCOMPARE(written.count(QLatin1Char('=')), 9);
+            QVERIFY(written.contains(QStringLiteral("=Execu\u00E7\u00E3o atrasada")));
+
+            // Taking one category out of the card is no longer the macro (read back from the
+            // filters, as Baixar is).
+            text->setTextFilter("acao_pendente", QStringLiteral("=Planejamento"));
+            advanced->refreshFromState();
+            QCOMPARE(macro->selectedMacro(), QString());
+            macro->setSelectedMacro(pendingAction);
+            QCOMPARE(text->textFilter("acao_pendente"), written);
+
+            macro->setSelectedMacro(QString());
+            QCOMPARE(text->textFilter("acao_pendente"), QString());
+            QCOMPARE(text->textFilter("setor_executor"), QStringLiteral("=IEE3"));
         }
 
         void baixar_macro_dec02_data() {

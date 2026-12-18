@@ -466,22 +466,21 @@ namespace ssa::domain {
                                    const std::optional<int>& deadlineOffsetDays,
                                    const int warningWindowDays) noexcept {
         const auto normalizedState = normalizedDeadlineState(sourceState);
-        const auto stateIs = [normalizedState](std::initializer_list<std::string_view> names) {
+        const auto stateIs = [normalizedState](const std::span<const std::string_view> names) {
             return std::ranges::any_of(names, [normalizedState](const std::string_view name) {
                 return equalsIgnoreAsciiCase(normalizedState, name);
             });
         };
         // SAM writes the state in Portuguese or English; "Nao Aplica" also comes with the accent.
-        if (stateIs({"FORA DE PRAZO", "EXCEED TIME"})) {
+        if (stateIs(kOverdueDeadlineStates)) {
             return DeadlineClass::Overdue;
         }
-        if (stateIs({"NAO SE APLICA", "NAO APLICA", "N\xC3\xA3O APLICA", "N\xC3\x83O APLICA"}) ||
-            !isValidWarningWindowDays(warningWindowDays)) {
+        if (stateIs(kNotApplicableDeadlineStates) || !isValidWarningWindowDays(warningWindowDays)) {
             return DeadlineClass::NotApplicableOrUnknown;
         }
         if (!deadlineOffsetDays.has_value()) {
-            return stateIs({"DENTRO DO PRAZO", "IN TIME"}) ? DeadlineClass::OnTimeByStatus
-                                                           : DeadlineClass::NotApplicableOrUnknown;
+            return stateIs(kOnTimeDeadlineStates) ? DeadlineClass::OnTimeByStatus
+                                                  : DeadlineClass::NotApplicableOrUnknown;
         }
         if (*deadlineOffsetDays < 0) {
             return DeadlineClass::Overdue;

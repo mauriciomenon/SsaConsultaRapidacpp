@@ -3,6 +3,7 @@
 
 #include "domain/ColumnCatalog.h"
 #include "domain/ColumnValuePriorityPolicy.h"
+#include "domain/PendingAction.h"
 #include "domain/SsaRelationGraph.h"
 #include "query/ActivityAnalyticsSqlBuilder.h"
 #include "query/SqlQueryText.h"
@@ -90,6 +91,9 @@ namespace ssa::query {
         std::string selectExpressionForColumn(const std::string& columnKey) {
             if (domain::ColumnCatalog::isDerivedCountColumn(columnKey)) {
                 return derivedCountProjection() + " AS " + quoteColumnIdentifier(columnKey);
+            }
+            if (domain::ColumnCatalog::isComputedColumn(columnKey)) {
+                return columnValueExpression(columnKey) + " AS " + quoteColumnIdentifier(columnKey);
             }
             return quoteColumnIdentifier(columnKey);
         }
@@ -216,7 +220,10 @@ namespace ssa::query {
             if (domain::ColumnCatalog::isDerivedCountColumn(sortKey)) {
                 return derivedCountProjection();
             }
-            const auto column = quoteColumnIdentifier(sortKey);
+            const auto column = columnValueExpression(sortKey);
+            if (domain::ColumnCatalog::isDurationTextColumn(sortKey)) {
+                return "ssa_duration_minutes(" + column + ")";
+            }
             return domain::ColumnCatalog::isNumericTextColumn(sortKey)
                        ? "CAST(" + column + " AS REAL)"
                        : column;
@@ -406,7 +413,11 @@ namespace ssa::query {
     }
 
     SqlRecordQuery SqlQueryBuilder::buildRecordBySsaNumber(const domain::SsaNumber& number) const {
-        return {SqlQuery{"SELECT * FROM " + quoteTableIdentifier(tableName_) + " WHERE " +
+        // The details read the pending action too (P195): it is not a column of the table.
+        const auto pendingAction = std::string{domain::kPendingActionColumnKey};
+        return {SqlQuery{"SELECT *, " + columnValueExpression(pendingAction) + " AS " +
+                             quoteColumnIdentifier(pendingAction) + " FROM " +
+                             quoteTableIdentifier(tableName_) + " WHERE " +
                              quoteColumnIdentifier(std::string{domain::kSsaNumberColumnKey}) +
                              " = ? ORDER BY " + quoteColumnIdentifier("id") + " ASC LIMIT 1",
                          {std::string{number.value()}}}};
@@ -427,7 +438,7 @@ namespace ssa::query {
         if (domain::ColumnCatalog::isDerivedCountColumn(request.columnKey)) {
             throw std::invalid_argument("distinct values are not supported for derived count");
         }
-        const std::string column = quoteColumnIdentifier(request.columnKey);
+        const std::string column = columnValueExpression(request.columnKey);
         // Project TRIM(COALESCE(column,'')) so the result is already normalized and
         // the C++ fetcher does not need a second trim/empty-check pass. Grouping and
         // ordering use the same expression so whitespace variants collapse together.
@@ -457,7 +468,7 @@ namespace ssa::query {
             throw std::invalid_argument("maximum value length is not supported for column: " +
                                         std::string{columnKey});
         }
-        const auto identifier = quoteColumnIdentifier(std::string{columnKey});
+        const auto identifier = columnValueExpression(std::string{columnKey});
         return {"SELECT MAX(LENGTH(TRIM(COALESCE(" + identifier + ", '')))) FROM " +
                     quoteTableIdentifier(tableName_),
                 {}};

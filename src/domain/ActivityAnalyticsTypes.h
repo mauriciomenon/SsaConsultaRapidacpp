@@ -253,6 +253,17 @@ namespace ssa::domain {
     validateAnalyticsRequest(const AnalyticsRequest& request);
     [[nodiscard]] RegistrationCohort registrationCohort(std::optional<int> registrationIsoYearWeek,
                                                         const AnalyticsPeriod& period) noexcept;
+    // The "Status prazo" texts SAM writes (contract 9.7), compared trimmed and without ASCII case;
+    // "Nao Aplica" also comes with the accented A, small or capital. classifyDeadline and the
+    // SQL that repeats its rule (ActivityAnalyticsSqlBuilder, the pending action column) read
+    // these lists.
+    inline constexpr std::array<std::string_view, 2> kOverdueDeadlineStates{"FORA DE PRAZO",
+                                                                            "EXCEED TIME"};
+    inline constexpr std::array<std::string_view, 4> kNotApplicableDeadlineStates{
+        "NAO SE APLICA", "NAO APLICA", "N\xC3\xA3O APLICA", "N\xC3\x83O APLICA"};
+    inline constexpr std::array<std::string_view, 2> kOnTimeDeadlineStates{"DENTRO DO PRAZO",
+                                                                           "IN TIME"};
+
     [[nodiscard]] DeadlineClass classifyDeadline(std::string_view sourceState,
                                                  const std::optional<int>& deadlineOffsetDays,
                                                  int warningWindowDays) noexcept;

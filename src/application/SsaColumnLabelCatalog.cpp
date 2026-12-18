@@ -18,7 +18,7 @@ namespace ssa::application {
         // "N\xC2\xBA Reprog.", "Sit. Parc." and "Tot. Reprog." come from the Python program
         // (display_mappings.json, gui_config.py "short"); the other nine follow the
         // abbreviations of this table ("Sit.", "Prog.", "Reprog.") and are Claude's choice.
-        constexpr std::array<SsaColumnLabel, 85> kLabels{{
+        constexpr std::array<SsaColumnLabel, 86> kLabels{{
             {"id", "ID", ""},
             {"numero_ssa", "No SSA", ""},
             {"situacao", "Sit.", "Situa\xC3\xA7\xC3\xA3o"},
@@ -131,6 +131,8 @@ namespace ssa::application {
              "Situa\xC3\xA7\xC3\xA3o Relacionada 2"},
             {"relacao", "Rela\xC3\xA7\xC3\xA3o", ""},
             {"data_arquivo_origem", "Data Arq. Origem", "Data do Arquivo de Origem"},
+            // Owner 2026-12-17 (P195, "1. b"): what each SSA needs (domain/PendingAction.h).
+            {"acao_pendente", "A\xC3\xA7\xC3\xA3o Pend.", "A\xC3\xA7\xC3\xA3o pendente"},
         }};
 
     } // namespace

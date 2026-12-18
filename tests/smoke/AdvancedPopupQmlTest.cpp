@@ -644,7 +644,19 @@ namespace {
                                             .arg(card->height())
                                             .arg(row)
                                             .arg(macroRow)));
-                    QCOMPARE(card->x(), static_cast<qreal>(cell % columns) * (cardWidth + spacing));
+                    const auto expectedX =
+                        static_cast<qreal>(cell % columns) * (cardWidth + spacing);
+                    // Waited for: hiding one card may keep the row count and the grid height (the
+                    // height wait above returns at once), and the Grid moves its cards at its next
+                    // polish. The key in the message names the card that left its cell.
+                    QTRY_VERIFY2_WITH_TIMEOUT(
+                        qFuzzyCompare(card->x() + 1, expectedX + 1),
+                        qPrintable(QStringLiteral("%1 x %2, expected %3 (cell %4)")
+                                       .arg(keys.at(index))
+                                       .arg(card->x())
+                                       .arg(expectedX)
+                                       .arg(cell)),
+                        1000);
                     QCOMPARE(card->y(), rowTop(row));
                 }
                 qInfo() << "advanced grid hidden" << hidden.size() << "columns" << columns << "rows"

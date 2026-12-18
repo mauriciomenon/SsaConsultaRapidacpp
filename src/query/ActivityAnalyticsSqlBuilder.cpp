@@ -266,22 +266,19 @@ namespace ssa::query {
             if (metric != domain::AnalyticsMetric::PendingDeadline) {
                 return "'not_applicable_or_unknown'";
             }
-            // Same rule as domain::classifyDeadline; char(227) and char(195) are the accented A of
-            // "Nao Aplica" (UPPER only folds ASCII).
+            // Same rule and state lists as domain::classifyDeadline. The accented "Nao Aplica"
+            // stays in its two forms: UPPER only folds ASCII.
             const std::string state = "UPPER(TRIM(COALESCE(\"deadline_source_state\", '')))";
-            return "CASE WHEN " + state +
-                   " IN ('FORA DE PRAZO', 'EXCEED TIME') THEN 'overdue' "
-                   "WHEN " +
-                   state +
-                   " IN ('NAO SE APLICA', 'NAO APLICA', 'N' || char(227) || 'O APLICA', "
-                   "'N' || char(195) || 'O APLICA') THEN 'not_applicable_or_unknown' "
+            return "CASE WHEN " + state + " IN (" + quotedSqlList(domain::kOverdueDeadlineStates) +
+                   ") THEN 'overdue' WHEN " + state + " IN (" +
+                   quotedSqlList(domain::kNotApplicableDeadlineStates) +
+                   ") THEN 'not_applicable_or_unknown' "
                    "WHEN \"deadline_offset_days\" < 0 THEN 'overdue' "
                    "WHEN \"deadline_offset_days\" BETWEEN 0 AND ? THEN 'warning' "
                    "WHEN \"deadline_offset_days\" > ? THEN 'on_time' "
                    "WHEN \"deadline_offset_days\" IS NULL AND " +
-                   state +
-                   " IN ('DENTRO DO PRAZO', 'IN TIME') THEN 'on_time_status' "
-                   "ELSE 'not_applicable_or_unknown' END";
+                   state + " IN (" + quotedSqlList(domain::kOnTimeDeadlineStates) +
+                   ") THEN 'on_time_status' ELSE 'not_applicable_or_unknown' END";
         }
 
         void appendPeriodBindings(const domain::AnalyticsRequest& request,

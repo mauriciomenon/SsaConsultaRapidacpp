@@ -2,6 +2,7 @@
 #include "domain/ColumnCatalog.h"
 
 #include "domain/AsciiText.h"
+#include "domain/PendingAction.h"
 
 #include "domain/TextFilterToken.h"
 
@@ -72,6 +73,10 @@ namespace ssa::domain {
             "total_horas_programadas",   "execucao_parcial",          "total_tempo_tpe_planejado",
             "total_tempo_tex_planejado", "total_tempo_tpo_planejado", "total_tempo_tpe_executada",
             "total_tempo_tex_executada", "total_tempo_tpo_executada"};
+        // Durations the import keeps as the SAM text ("2a, 10m, 24d 7h : 28mi", "P7M8DT10H58M"):
+        // sorted by their minutes (domain/SamDuration.h, P197).
+        constexpr std::array<std::string_view, 3> kDurationTextColumnKeys{
+            "tempo_disponivel", "tempo_total", "tempo_excedido"};
         constexpr std::array<std::string_view, 15> kDefaultVisibleColumnKeys{{
             "numero_ssa",
             "situacao",
@@ -124,7 +129,7 @@ namespace ssa::domain {
             "data_planilha",
             "arquivo_origem",
         }};
-        constexpr std::array<std::string_view, 11> kAdvancedFilterKeys{{
+        constexpr std::array<std::string_view, 12> kAdvancedFilterKeys{{
             "setor_emissor",
             "setor_executor",
             "situacao",
@@ -136,9 +141,10 @@ namespace ssa::domain {
             "anomalia",
             "situacao_espera",
             "situacao_da_parcial",
+            "acao_pendente",
         }};
 
-        const std::array<ColumnDef, 85> kColumns{{
+        const std::array<ColumnDef, 86> kColumns{{
             {"id", Integer, false},
             {"numero_ssa", Text, true},
             {"situacao", Text, true},
@@ -224,6 +230,8 @@ namespace ssa::domain {
             {"situacao_relacionada_2", Text, true},
             {"relacao", Text, true},
             {"data_arquivo_origem", DateText, false},
+            // Owner 2026-12-17 (P195): read from the row, never stored (domain/PendingAction.h).
+            {std::string{kPendingActionColumnKey}, Text, false},
         }};
 
         template <typename Predicate> std::vector<std::string> keysMatching(Predicate predicate) {
@@ -300,7 +308,7 @@ namespace ssa::domain {
     std::vector<ColumnDef> ColumnCatalog::storageColumns() {
         std::vector<ColumnDef> result;
         std::ranges::copy_if(kColumns, std::back_inserter(result), [](const ColumnDef& column) {
-            return !ColumnCatalog::isDerivedCountColumn(column.key);
+            return !ColumnCatalog::isComputedColumn(column.key);
         });
         result.push_back(kOriginalValuesColumn);
         return result;
@@ -480,6 +488,14 @@ namespace ssa::domain {
 
     bool ColumnCatalog::isReprogrammingColumn(const std::string_view key) {
         return std::ranges::find(kReprogrammingColumnKeys, key) != kReprogrammingColumnKeys.end();
+    }
+
+    bool ColumnCatalog::isDurationTextColumn(const std::string_view key) {
+        return std::ranges::find(kDurationTextColumnKeys, key) != kDurationTextColumnKeys.end();
+    }
+
+    bool ColumnCatalog::isComputedColumn(const std::string_view key) {
+        return isDerivedCountColumn(key) || key == kPendingActionColumnKey;
     }
 
     bool ColumnCatalog::isNumericTextColumn(const std::string_view key) {

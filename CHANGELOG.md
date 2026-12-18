@@ -36,6 +36,16 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   arrastar; em repouso ficam como antes.
 - "Contar referencias orfas" mostra o numero na barra de status; "Compactar banco" mostra o tamanho
   dos arquivos do banco antes e depois.
+- Coluna nova "Acao pendente" (titulo "Acao Pend."): o que cada SSA precisa, pelos relatorios do
+  SAM: aprovacao da emissao, planejamento, programacao, desvio de programacao, execucao parcial,
+  reprogramacao, execucao atrasada, aprovacao da execucao ou cancelamento; vazia quando nada
+  falta. Calculada na leitura (o banco nao muda); filtra, ordena e lista valores como as outras.
+  Card "Acao pendente" nos filtros avancados e macro "Precisa de acao", que marca todas as
+  categorias de uma vez.
+- Card Programacao: "em desvio" conta so as SSAs que o SAM marca em desvio de programacao (campo
+  "Situacao Desvio"); as que esperam depois de uma execucao parcial (campo "Situacao Parcial")
+  ganharam uma linha propria, "N com execucao parcial". Antes as duas entravam em "em desvio" (no
+  banco de 2026-12-17: 1917 em desvio e 2020 com execucao parcial, de 3977).
 - Nomes curtos no titulo de mais 13 colunas ("Sit. Espera", "Horas Prog.", "Data Lim.", "Data
   Prog.", "Inicio Reprog.", "Tot. Reprog."...); o nome inteiro continua na descricao de "Alterar
   colunas visiveis", nos detalhes e na dica do titulo. O CSV exportado usa o nome curto, como as outras
@@ -44,7 +54,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   em ordem crescente, "Reprogramacoes" mostrava 7026 linhas vazias primeiro); valores iguais seguem
   o numero da SSA, e uma pagina nao repete nem pula linhas; horas e totais guardados como texto
   ("Horas Programadas", "TPE/TEX/TPO", "Exec. Parcial") ordenam pelo valor (160 depois de 99.5), na
-  lista e nos valores do filtro.
+  lista e nos valores do filtro. "Tempo Disponivel", "Tempo Total" e "Tempo Excedido" ordenam pela
+  duracao ("2a, 10m, 24d 7h : 28mi" e "P7M8DT10H58M"); "Fora de Prazo" vai com os vazios.
 - Lista que abre ao clicar num card de etapa: a descricao nao mostra mais o texto inteiro ao passar o
   mouse (a dica ocupava a largura da tela e cobria as linhas de baixo).
 - Menus: "Atualizar dados" virou "Importar planilhas novas" e "Reescaneamento completo" virou

@@ -54,7 +54,7 @@ namespace ssa::infra::importing {
                 if (key == "id" || key == "arquivo_origem" || key == "data_arquivo_origem" ||
                     key == "data_planilha" || key == "data_criacao_arquivo" ||
                     key == "valores_originais" || key == "status_execucao_prazo" ||
-                    domain::ColumnCatalog::isDerivedCountColumn(key)) {
+                    domain::ColumnCatalog::isComputedColumn(key)) {
                     continue;
                 }
                 auto saved = rowValue(row, key);

@@ -1,5 +1,6 @@
 // Catch2 tests of the SQLite repository and maintenance: unicode paths, backup, reset, vacuum.
 #include "domain/ColumnCatalog.h"
+#include "domain/PendingAction.h"
 #include "domain/TextFilterToken.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
@@ -772,6 +773,83 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     ssa::domain::DistinctValuesRequest hours;
     hours.columnKey = "total_horas_programadas";
     CHECK(repository.distinctValues(hours) == Values{"8", "99.5", "160"});
+
+    // P197: durations kept as the SAM text sort by their minutes, in both formats; a text that
+    // is not a duration ("Fora de Prazo") goes with the empty ones.
+    executeSql(path, "ALTER TABLE ssa_table ADD COLUMN tempo_excedido TEXT;"
+                     "UPDATE ssa_table SET tempo_excedido = 'P1M' WHERE numero_ssa = '202500001';"
+                     "UPDATE ssa_table SET tempo_excedido = '6d 2h : 5mi' "
+                     "WHERE numero_ssa = '202500003';"
+                     "UPDATE ssa_table SET tempo_excedido = 'P25DT1H9M' "
+                     "WHERE numero_ssa = '202500002';"
+                     "UPDATE ssa_table SET tempo_excedido = 'Fora de Prazo' "
+                     "WHERE numero_ssa = '202500000';");
+    request.sort = {.columnKey = "tempo_excedido", .ascending = true, .statusLast = false};
+    CHECK(numbers() == Values{"202500003", "202500002", "202500001", "202500000"});
+    request.sort.ascending = false;
+    CHECK(numbers() == Values{"202500001", "202500002", "202500003", "202500000"});
+}
+
+// Owner 2026-12-17 (P195, "1. b"): the pending action of each SSA, read from the row (contract
+// sam-ssa-analytics.md 4.2, 7, 9.7 and P196), shown, filtered, sorted and listed like a column.
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository reads the pending action of each SSA from its row") {
+    executeSql(path, "ALTER TABLE ssa_table ADD COLUMN situacao_de_desvio TEXT;"
+                     "ALTER TABLE ssa_table ADD COLUMN situacao_da_parcial TEXT;"
+                     "ALTER TABLE ssa_table ADD COLUMN status_execucao_prazo TEXT;"
+                     "ALTER TABLE ssa_table ADD COLUMN data_limite TEXT;"
+                     "INSERT INTO ssa_table(numero_ssa, situacao, situacao_de_desvio, "
+                     "situacao_da_parcial, status_execucao_prazo, data_limite) VALUES "
+                     "('202600001', 'ADI', NULL, NULL, NULL, NULL),"
+                     "('202600002', ' apl ', NULL, NULL, NULL, NULL),"
+                     "('202600003', 'APG', NULL, NULL, NULL, NULL),"
+                     "('202600004', 'AMP', '(AMP)', 'AMP', NULL, NULL),"
+                     "('202600005', 'AAT', NULL, 'AAT', NULL, NULL),"
+                     "('202600006', 'AAT', NULL, NULL, NULL, NULL),"
+                     "('202600007', 'SRP', NULL, NULL, NULL, NULL),"
+                     "('202600008', 'SPG', NULL, NULL, 'Dentro do Prazo', '2020-01-01 10:00:00'),"
+                     "('202600009', 'SPG', NULL, NULL, 'Fora de Prazo', '2099-01-01 10:00:00'),"
+                     "('202600010', 'SPG', NULL, NULL, 'Dentro do Prazo', '2099-01-01 10:00:00'),"
+                     "('202600011', 'SPG', NULL, NULL, 'N\xC3\xA3o Aplica', '2020-01-01 10:00:00'),"
+                     "('202600012', 'SAD', NULL, NULL, NULL, NULL),"
+                     "('202600013', 'SCS', NULL, NULL, NULL, NULL),"
+                     "('202600014', 'STE', NULL, NULL, NULL, NULL);");
+    using Values = std::vector<std::string>;
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 30;
+    request.visibleColumns = {"numero_ssa", "acao_pendente"};
+    request.columnFilters = {{"numero_ssa", "^2026"}};
+    request.sort = {.columnKey = "numero_ssa", .ascending = true, .statusLast = false};
+    const auto actions = [&] {
+        Values result;
+        for (const auto& row : repository.page(request).rows) {
+            result.emplace_back(row.valueOf("acao_pendente"));
+        }
+        return result;
+    };
+    // 004 has both marks: deviation wins. 006 has neither. 010 is on time; 011 does not apply.
+    CHECK(actions() == Values{"Aprova\xC3\xA7\xC3\xA3o da emiss\xC3\xA3o", "Planejamento",
+                              "Programa\xC3\xA7\xC3\xA3o", "Desvio de programa\xC3\xA7\xC3\xA3o",
+                              "Execu\xC3\xA7\xC3\xA3o parcial", "", "Reprograma\xC3\xA7\xC3\xA3o",
+                              "Execu\xC3\xA7\xC3\xA3o atrasada", "Execu\xC3\xA7\xC3\xA3o atrasada",
+                              "", "", "Aprova\xC3\xA7\xC3\xA3o da execu\xC3\xA7\xC3\xA3o",
+                              "Cancelamento", ""});
+
+    request.columnFilters["acao_pendente"] = "=Execu\xC3\xA7\xC3\xA3o atrasada";
+    CHECK(repository.count(request) == 2);
+    request.columnFilters.erase("acao_pendente");
+
+    // Sorted by it: the empty ones last, also in ascending order.
+    request.sort = {.columnKey = "acao_pendente", .ascending = true, .statusLast = false};
+    const auto sorted = actions();
+    REQUIRE(sorted.size() == 14);
+    CHECK(sorted.front() == "Aprova\xC3\xA7\xC3\xA3o da emiss\xC3\xA3o");
+    CHECK(sorted[9].empty() == false);
+    CHECK(sorted[10].empty());
+
+    ssa::domain::DistinctValuesRequest values;
+    values.columnKey = "acao_pendente";
+    CHECK(repository.distinctValues(values).size() == ssa::domain::kPendingActionCategories.size());
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,

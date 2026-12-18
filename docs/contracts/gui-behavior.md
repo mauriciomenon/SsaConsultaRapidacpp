@@ -24,7 +24,10 @@
   the SAM text (`ColumnCatalog::isNumericTextColumn`: hours and TPE/TEX/TPO totals, partial count)
   sort by numeric value, in the grid and in the value lists of the filters. The stored text is not
   changed. The duration texts (`tempo_disponivel`, `tempo_total`, `tempo_excedido`) still sort as
-  text (`RECOVERY_BACKLOG.md` P197).
+  text (`RECOVERY_BACKLOG.md` P197). [Update 2026-12-17 23h5x, P197] They now sort by their minutes:
+  `domain::samDurationMinutes` reads "2a, 10m, 24d 7h : 28mi" and ISO "P7M8DT10H58M" (a year 365
+  days, a month 30, only as a sort key), through the SQL function `ssa_duration_minutes` every
+  `SqliteConnection` registers; another text ("Fora de Prazo") sorts with the empty ones.
 - Header right-click exposes column filter focus, hide-current-column, and column selector actions.
 - The column selector is parented to `Overlay.overlay`, right-aligned to the
   actual menu item that opened it, and clamped on both axes. Position and size

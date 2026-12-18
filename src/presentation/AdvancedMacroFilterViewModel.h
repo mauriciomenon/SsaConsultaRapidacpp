@@ -106,6 +106,8 @@ namespace ssa::presentation {
         [[nodiscard]] domain::SsaPageRequest shownRequest() const;
         [[nodiscard]] bool baixarPresetActive() const;
         void applyBaixarPreset();
+        // P195: the "Acao pendente" card holds every category.
+        [[nodiscard]] bool pendingActionPresetActive() const;
         void buildExecutadasReport(const QString& value, bool graphOnly,
                                    MacroReportPeriod period = MacroReportPeriod::Panel);
         void finishExecutadasReport(std::uint64_t operationId);
