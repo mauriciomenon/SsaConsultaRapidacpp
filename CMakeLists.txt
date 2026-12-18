@@ -143,6 +143,14 @@ execute_process(
   OUTPUT_VARIABLE SSA_GIT_COMMIT
   OUTPUT_STRIP_TRAILING_WHITESPACE
   COMMAND_ERROR_IS_FATAL ANY)
+# Owner 2026-12-18: Help > About shows the abbreviated commit as git prints it, the same text
+# the package file names carry (scripts/package-windows.ps1, scripts/package-debian.sh).
+execute_process(
+  COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE SSA_GIT_COMMIT_SHORT
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  COMMAND_ERROR_IS_FATAL ANY)
 # A new commit writes the HEAD reflog, so the build reconfigures and the commit and build
 # time in BuildInfo stay current. Only when it exists: a missing file would reconfigure always.
 execute_process(
@@ -1398,7 +1406,7 @@ if(SSA_BUILD_TESTS)
             SSA_GUI_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida>"
             SSA_CLI_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida_cli>"
             SSA_EXPECTED_PROJECT_VERSION="${PROJECT_VERSION}"
-            SSA_EXPECTED_GIT_COMMIT="${SSA_GIT_COMMIT}"
+            SSA_EXPECTED_GIT_COMMIT="${SSA_GIT_COMMIT_SHORT}"
             SSA_EXPECTED_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
             SSA_EXPECTED_CXX_STANDARD="${CMAKE_CXX_STANDARD}"
             SSA_EXPECTED_QT_KIT="${SSA_QT_KIT_LABEL}"

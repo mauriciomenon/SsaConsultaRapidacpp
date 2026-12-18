@@ -162,7 +162,7 @@ fi
 build_dir="$(debian_build_dir "${repo_root}" "${preset}")"
 repo_name="$(package_repo_name "${repo_root}")"
 toolchain="gcc"
-commit_sha="$(git -C "${repo_root}" rev-parse --short=12 HEAD)"
+commit_sha="$(git -C "${repo_root}" rev-parse --short HEAD)"
 artifact_name="${repo_name}-${version}-${commit_sha}-debian-${arch}-${toolchain}"
 final_root="${dist_root}/final"
 stage_root="$(mktemp -d "${package_stage_parent}/${artifact_name}.XXXXXX")"

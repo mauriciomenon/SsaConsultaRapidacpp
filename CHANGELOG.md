@@ -6,6 +6,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Ajuda > Sobre e o nome dos pacotes Windows e Debian mostram o mesmo commit, abreviado como o git o
+  escreve (`git rev-parse --short`, hoje 8 caracteres); antes o Sobre mostrava os 40 caracteres e o nome
+  do arquivo 12.
 - Preferencias > Outros, parte "Resolucao de problemas": "Substituir relacoes..." (so o relatorio de relacoes do
   SAM; antes mostra quantas relacoes saem, entram e ficam, as que saem por tipo de relacao e as primeiras delas; os
   relatorios de relacoes antigos vao para docs_entrada\derivadas\substituidos, entao "Reimportar tudo" nao traz de
