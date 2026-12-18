@@ -7,6 +7,21 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-18 02h40 (acrescentado; vale junto com as secoes de 00h05, 22h40, 21h55 e 21h00)
+- Publicados: `0e113992` (o CI do macOS de `8e3b73e5` falhou so no reviewdog do clazy: a tabela de colunas era um
+  `std::string` global e a linha dela mudou no P195; agora `columnDefs()` e `originalValuesColumn()` sao static local
+  de funcao) e `4f604364` (P190 (3) a (6), feitos pelo agy e revisados: foco do filtro por coluna com
+  `ensurePolished()`; colunas da lista do card de etapa no x do titulo; linha entre linhas no pe, sem `contentY`, em 3
+  listas; numeros soltos citados pela revisao com nome e 7 tokens novos no `Theme`; a regra dos controles compactos
+  das Analises estava em 2 arquivos e virou uma). Testes: suite inteira 622/623; a falha era o teste novo de
+  `tst_PreferencesLook.qml` lendo uma linha que a lista ainda criava (agora espera com `tryVerify`) e passou sozinho.
+- Regra do item 11 (detalhes do modo normal congelados): a cena de detalhes de 2026-12-09 renderizada com o QML de
+  `8e3b73e5` e de `4f604364` (offscreen, tema catppuccin, claro e escuro, 6 tamanhos): 26 imagens, todas iguais
+  (0 px), as 12 `detalhes_normal_*` inclusive. Pacote de `4f604364` gerado as 02h48 (`-SkipTests`, a suite ja tinha
+  rodado) e o portatil copiado para `binarios_recentes` com hash igual.
+- Aberto do P190: (1) legenda e exportacao sem limite; o resto dos 98 numeros soltos (inventario por ferramenta);
+  `scrollToBottom` sem chamador; timer do filtro de colunas durante um arraste. P192 espera o dono.
+
 ## ESTADO 2026-12-18 00h05 (acrescentado; vale junto com as secoes de 22h40, 21h55 e 21h00)
 - Dono 2026-12-17 22h4x: "1. b 2.sim 3,nao mexe". Publicados: `628cec41` (P196: "em desvio" so com
   `situacao_de_desvio`; linha "N com execucao parcial" no card Programacao) e `e07c3c31` (P195: coluna calculada
