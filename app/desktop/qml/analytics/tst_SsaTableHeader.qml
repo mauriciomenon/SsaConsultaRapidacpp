@@ -158,6 +158,7 @@ Item {
         property int maxColumnWidth: scene.fakeMaxColumnWidth
         property var appliedMaps: []
         property var widthCalls: []
+        property var moveCalls: []
         signal columnSettingsApplied
 
         function canHideColumn(key) {
@@ -176,6 +177,12 @@ Item {
             return true;
         }
         function moveVisibleColumnAndApply(from, to) {
+            moveCalls = moveCalls.concat([
+                {
+                    "from": from,
+                    "to": to
+                }
+            ]);
             return true;
         }
         function setColumnWidthsAndApply(widths) {
@@ -564,6 +571,49 @@ Item {
             compare(columnFlowStub.widthCalls.length, 1);
             verify(Math.abs(columnFlowStub.widthCalls[0].width - (startWidth + step)) <= scene.alignmentTolerancePx, "applied width " + columnFlowStub.widthCalls[0].width + " vs " + (startWidth + step));
             ssaTable.endColumnPreview();
+        }
+
+        // Review of PR #23 (cubic): every header cell got column 0, so "Ajustar largura" on a later
+        // column fitted the first one; the fit goes to the column of the menu.
+        function test_fit_on_a_later_column_sets_that_column() {
+            const key = "c2";
+            const headerCell = ssaTable.headerCellForSmoke(key);
+            verify(headerCell !== null);
+            const fitAction = findMenuItem(headerCell.contextMenuForSmoke, "fitColumnAction");
+            verify(fitAction !== null && fitAction.enabled);
+            columnFlowStub.appliedMaps = [];
+            try {
+                fitAction.triggered();
+                compare(columnFlowStub.appliedMaps.length, 1);
+                compare(Object.keys(columnFlowStub.appliedMaps[0]), [key]);
+            } finally {
+                columnFlowStub.appliedMaps = [];
+            }
+        }
+
+        // Review of PR #23 (cubic): dragging the title of a later column onto the column on its left
+        // moves that column, not the first one.
+        function test_header_drag_reorders_a_later_column() {
+            const header = headerView();
+            const body = bodyView();
+            verify(header !== null && body !== null);
+            waitForViewport(header, body, scene.initialColumnCount, "start");
+            const from = 2;
+            const to = 1;
+            const source = header.itemAtCell(Qt.point(from, 0));
+            const target = header.itemAtCell(Qt.point(to, 0));
+            verify(source !== null && target !== null);
+            const pressX = ssaTable.reorderHandleWidth / 2;
+            const y = source.height / 2;
+            const dropX = target.mapToItem(source, target.width / 2, y).x;
+            columnFlowStub.moveCalls = [];
+            mousePress(source, pressX, y, Qt.LeftButton);
+            mouseMove(source, (pressX + dropX) / 2, y, -1, Qt.LeftButton);
+            mouseMove(source, dropX, y, -1, Qt.LeftButton);
+            mouseRelease(source, dropX, y, Qt.LeftButton);
+            compare(columnFlowStub.moveCalls.length, 1);
+            compare(columnFlowStub.moveCalls[0].from, from);
+            compare(columnFlowStub.moveCalls[0].to, to);
         }
     }
 }
