@@ -62,6 +62,8 @@ Item {
         property var advancedFilterHiddenCards: []
         property var columnFilterHiddenColumns: []
         property var detailsFieldOrder: fieldOrderStub
+        property var advancedFilterCardOrder: []
+        property var columnFilterOrder: []
         property var detailsCompactFieldOrder: compactFieldOrderStub
         property string samPageMode: "theme"
         property int samZoomPercent: 100
@@ -111,9 +113,17 @@ Item {
         }
         function showAllAdvancedFilterCards() {
         }
+        function moveAdvancedFilterCard(fromKey, toKey) {
+        }
+        function resetAdvancedFilterCards() {
+        }
         function setColumnFilterShown(key, shown) {
         }
         function showAllColumnFilters() {
+        }
+        function moveColumnFilter(fromKey, toKey) {
+        }
+        function resetColumnFilters() {
         }
         function setDetailsFieldShown(key, shown) {
         }
@@ -903,7 +913,8 @@ Item {
                 compare(subTabs.itemAt(index).height, mainTabs.itemAt(0).height, subTabs.itemAt(index).text);
             // Owner 2026-12-09 23h53: "Por coluna" has three columns, so of its six items the
             // first of the second column is item2 (it was item3, as in "Avancados", with two).
-            for (const [tabIndex, listName, prefix, secondColumnItem] of [[0, "preferencesColumnFilterChoices", "columnFilter", "item2"], [1, "preferencesAdvancedCardChoices", "advancedCard", "item3"]]) {
+            // P181 (3), owner 2026-12-16: duas colunas
+            for (const [tabIndex, listName, prefix, secondColumnItem] of [[0, "preferencesColumnFilterChoices", "columnFilter", "item3"], [1, "preferencesAdvancedCardChoices", "advancedCard", "item3"]]) {
                 subTabs.currentIndex = tabIndex;
                 const list = named(listName);
                 const inList = name => descendants(list).find(item => item.objectName === name);
@@ -911,7 +922,9 @@ Item {
                 const first = inList(prefix + "Choice-item0");
                 const fourth = inList(prefix + "Choice-" + secondColumnItem);
                 const grid = inList(prefix + "ChoiceGrid");
-                tryVerify(() => first.visible && fourth.visible && fourth.x > 0, 5000, listName);
+                // P181 (3): the orderable rows take the column width after the first layout, so
+                // the boxes are measured once the Grid has laid them out again, as in the next test.
+                tryVerify(() => first.visible && fourth.visible && fourth.x > 0 && !isPolishScheduled(grid), 5000, listName);
                 compare(fourth.y, first.y, listName);
                 verify(grid.columnSpacing >= Theme.spacingLg * 3, listName + " spacing " + grid.columnSpacing);
                 verify(fourth.x - (first.x + first.width) >= Theme.spacingLg * 3, listName + " gap " + (fourth.x - (first.x + first.width)));
@@ -941,7 +954,8 @@ Item {
             showTab(3);
             const subTabs = named("preferencesFilterKind");
             const right = item => item.mapToItem(null, item.width, 0).x;
-            for (const [tabIndex, listName, prefix, labels, columns] of [[0, "preferencesColumnFilterChoices", "columnFilter", columnLabels, 3], [1, "preferencesAdvancedCardChoices", "advancedCard", cardLabels, 2]]) {
+            // P181 (3), owner 2026-12-16: duas colunas
+            for (const [tabIndex, listName, prefix, labels, columns] of [[0, "preferencesColumnFilterChoices", "columnFilter", columnLabels, 2], [1, "preferencesAdvancedCardChoices", "advancedCard", cardLabels, 2]]) {
                 subTabs.currentIndex = tabIndex;
                 const list = named(listName);
                 const inList = name => descendants(list).find(item => item.objectName === name);

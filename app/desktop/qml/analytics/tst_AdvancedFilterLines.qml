@@ -677,12 +677,8 @@ Item {
         // Owner 2026-12-16: cards without the "..." button reserve its column so their control
         // ends at the same x as a text card's value box in the same grid column, while keeping
         // their left edge at the start of the card and the clear button in the last column.
-        function test_cards_without_more_button_align_right_edge_with_text_card() {
-            derivationModel.derivationMode = "all";
-            weekModel.issueWeekStartFilter = "";
-            weekModel.issueWeekEndFilter = "";
-            weekModel.executionWeekStartFilter = "";
-            weekModel.executionWeekEndFilter = "";
+        // A 1000 px grid of six text cards and the five fixed cards, in cardOrder when given.
+        function sixTextCardGrid(cardOrder) {
             const rows = ["situacao", "status_prazo", "localizacao", "anomalia", "setor_emissor", "setor_executor"].map(key => ({
                         "key": key,
                         "label": key,
@@ -694,14 +690,25 @@ Item {
                         "operatorLabel": "="
                     }));
             rows.operatorModes = textCard.operatorModes;
-            const grid = createTemporaryObject(gridComponent, scene, {
+            return createTemporaryObject(gridComponent, scene, {
                 "width": 1000,
                 "filterViewModel": filterModel,
                 "textFilters": rows,
                 "advanced": advancedModel,
-                "hiddenCards": []
+                "hiddenCards": [],
+                "cardOrder": cardOrder
             });
+        }
+
+        function test_cards_without_more_button_align_right_edge_with_text_card() {
+            derivationModel.derivationMode = "all";
+            weekModel.issueWeekStartFilter = "";
+            weekModel.issueWeekEndFilter = "";
+            weekModel.executionWeekStartFilter = "";
+            weekModel.executionWeekEndFilter = "";
+            const grid = sixTextCardGrid([]);
             verify(grid !== null);
+            const rows = grid.textFilters;
             tryVerify(() => grid.cardItems.length === rows.length + 5 && grid.columns >= 2 && grid.cardItems.every(card => card.width > 0), 5000, "grid cards laid out");
 
             for (const [cardKey, boxName] of [["derivation", "derivationModeSelector"], ["macro", "macroSelector"], ["week_emission", "issueWeekEndField"], ["week_execution", "executionWeekEndField"]]) {
@@ -737,6 +744,39 @@ Item {
             tryVerify(() => activeTextClear.visible && activeDerivationClear.visible, 5000, "clear buttons visible when active");
             tryVerify(() => Math.abs(activeDerivationBox.mapToItem(scene, activeDerivationBox.width, 0).x - activeTextBox.mapToItem(scene, activeTextBox.width, 0).x) <= 1, 5000, "active derivation right edge matches active text card");
             tryVerify(() => Math.abs(activeDerivationClear.mapToItem(scene, 0, 0).x - activeTextClear.mapToItem(scene, 0, 0).x) <= 1, 5000, "active derivation clear button stays in the last column");
+        }
+
+        // P181 (3): cardOrder places "derivation" at (0, 0) and the macro row grows wherever
+        // "macro" lands when the macro report is shown.
+        function test_card_order_puts_derivation_first_and_macro_row_grows_wherever_it_lands() {
+            const grid = sixTextCardGrid(["derivation", "macro"]);
+            verify(grid !== null);
+            const rows = grid.textFilters;
+            try {
+                tryVerify(() => grid.cardItems.length === rows.length + 5 && grid.columns >= 2, 5000, "cards laid out");
+                compare(grid.cardItems[0].key, "derivation");
+                compare(grid.shownKeys[0], "derivation");
+                compare(grid.cardItems[1].key, "macro");
+                const derivationInGrid = grid.cardItems[0];
+                const macroInGrid = grid.cardItems[1];
+                tryVerify(() => derivationInGrid.x === 0 && derivationInGrid.y === 0, 5000, "derivation at (0, 0)");
+
+                macroModel.reportError = "falha";
+                tryVerify(() => grid.macroReportShown && derivationInGrid.height === grid.macroCellHeight && macroInGrid.height === grid.macroCellHeight, 5000, "row 0 grows when macro is in row 0");
+                const secondRowFirst = grid.cardItems[grid.columns];
+                tryVerify(() => secondRowFirst.height === Theme.filterRowHeight && secondRowFirst.y === grid.macroCellHeight + Theme.gap, 5000, "row 1 sits below tall row 0");
+
+                // Move macro to the start of row 1: row 0 shrinks back and row 1 grows instead.
+                const rowZeroPrefix = ["derivation"].concat(["situacao", "status_prazo", "localizacao", "anomalia", "setor_emissor"].slice(0, grid.columns - 1));
+                grid.cardOrder = rowZeroPrefix.concat(["macro"]);
+                tryVerify(() => grid.shownKeys[grid.columns] === "macro", 5000, "macro moved to row 1");
+                tryVerify(() => derivationInGrid.x === 0 && derivationInGrid.y === 0 && derivationInGrid.height === Theme.filterRowHeight, 5000, "row 0 compact again");
+                tryVerify(() => macroInGrid.x === 0 && macroInGrid.y === Theme.filterRowHeight + Theme.gap && macroInGrid.height === grid.macroCellHeight, 5000, "row 1 tall with macro");
+                const rowTwoFirst = grid.cardItems[2 * grid.columns];
+                tryVerify(() => rowTwoFirst.y === Theme.filterRowHeight + Theme.gap + grid.macroCellHeight + Theme.gap, 5000, "row 2 sits below tall row 1");
+            } finally {
+                macroModel.reportError = "";
+            }
         }
     }
 }

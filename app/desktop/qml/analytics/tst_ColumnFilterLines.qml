@@ -103,6 +103,7 @@ Item {
 
         function cleanup() {
             panel.hiddenColumns = [];
+            panel.lineOrder = [];
             panel.revealedKey = "";
         }
 
@@ -350,6 +351,27 @@ Item {
             tryCompare(grid, "labelWidth", expected);
             verify(grid.labelWidth < hiddenWidth);
             tryVerify(() => Math.abs(partOf(0, "columnFilterLineLabel").width - expected) <= 1);
+        }
+
+        // P181 (3): lineOrder puts a later key first on screen, and a focus request from the table
+        // header still focuses the requested column's line at its new position.
+        function test_line_order_moves_later_key_first_and_focus_reaches_its_line() {
+            panel.lineOrder = ["setor_executor", "situacao"];
+            compare(panel.columnChoices.map(choice => choice.key), ["setor_executor", "situacao", "responsavel_execucao"]);
+            compare(panel.shownKeys, ["setor_executor", "situacao", "responsavel_execucao"]);
+            tryVerify(() => lineAt(0).row.key === "setor_executor" && lineAt(0).x === 0 && lineAt(0).y === 0, 5000);
+            compare(partOf(0, "columnFilterLineLabel").text, "Setor executor");
+            compare(lineAt(1).row.key, "situacao");
+            compare(lineAt(2).row.key, "responsavel_execucao");
+
+            filterStandIn.columnKey = "situacao";
+            filterStandIn.focusColumnRequest += 1;
+            tryVerify(() => partOf(1, "columnFilterLineInput").activeFocus, 5000);
+            verify(!partOf(0, "columnFilterLineInput").activeFocus);
+
+            filterStandIn.columnKey = "setor_executor";
+            filterStandIn.focusColumnRequest += 1;
+            tryVerify(() => partOf(0, "columnFilterLineInput").activeFocus, 5000);
         }
     }
 }

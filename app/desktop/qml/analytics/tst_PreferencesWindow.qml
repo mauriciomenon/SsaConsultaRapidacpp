@@ -53,18 +53,36 @@ Item {
         property int detailsPanelWidthPercent: 0
         property var advancedFilterHiddenCards: []
         property var detailsFieldOrder: fieldOrderStub
+        property var advancedFilterCardOrder: []
+        property var advancedFilterMoveCalls: []
+        property int advancedFilterResetCount: 0
         property var detailsCompactFieldOrder: compactFieldOrderStub
         function setAdvancedFilterCardShown(key, shown) {
         }
         function showAllAdvancedFilterCards() {
         }
+        function moveAdvancedFilterCard(fromKey, toKey) {
+            advancedFilterMoveCalls = advancedFilterMoveCalls.concat([fromKey + "->" + toKey]);
+        }
+        function resetAdvancedFilterCards() {
+            advancedFilterResetCount += 1;
+        }
         // The lines of the per-column filters, each change recorded as "<key>:<shown>".
         property var columnFilterHiddenColumns: []
+        property var columnFilterOrder: []
         property var columnFilterCalls: []
+        property var columnFilterMoveCalls: []
+        property int columnFilterResetCount: 0
         function setColumnFilterShown(key, shown) {
             columnFilterCalls = columnFilterCalls.concat([key + ":" + shown]);
         }
         function showAllColumnFilters() {
+        }
+        function moveColumnFilter(fromKey, toKey) {
+            columnFilterMoveCalls = columnFilterMoveCalls.concat([fromKey + "->" + toKey]);
+        }
+        function resetColumnFilters() {
+            columnFilterResetCount += 1;
         }
         // The SAM browser options; the limits are constants of the real model.
         property string samPageMode: "theme"
@@ -663,7 +681,8 @@ Item {
             verify(inList("preferencesAdvancedCardChoices", "advancedCardChoice-card1").y > first.y);
             compare(inList("preferencesAdvancedCardChoices", "advancedCardChoiceGrid").columns, 2);
             // Owner 2026-12-09 23h53: "Por coluna", and only it, has three columns (it was 2 here).
-            compare(inList("preferencesColumnFilterChoices", "columnFilterChoiceGrid").columns, 3);
+            // P181 (3), owner 2026-12-16: duas colunas
+            compare(inList("preferencesColumnFilterChoices", "columnFilterChoiceGrid").columns, 2);
             dialog.advancedCardChoices = before;
             showTab(0);
         }
@@ -925,6 +944,117 @@ Item {
             tryVerify(() => dialog.visible);
             tryCompare(dialog, "x", centeredX);
             tryCompare(dialog, "y", centeredY);
+        }
+
+        // P181 (3), owner 2026-12-16: both filter lists in Preferencias are orderable with the
+        // Tabela row height, no separator lines, up/down arrows calling move by key (hidden rows
+        // included), and "Restaurar padrao" behind RestoreListConfirm.
+        function test_filter_lists_orderable_arrows_restore_and_no_row_lines() {
+            const beforeCards = dialog.advancedCardChoices;
+            const beforeColumns = dialog.columnFilterChoices;
+            const beforeCardOrder = uiStub.advancedFilterCardOrder;
+            const beforeColumnOrder = uiStub.columnFilterOrder;
+            const beforeHiddenCards = uiStub.advancedFilterHiddenCards;
+            try {
+                dialog.advancedCardChoices = [
+                    {
+                        "key": "c0",
+                        "label": "Cartão 0"
+                    },
+                    {
+                        "key": "c1",
+                        "label": "Cartão 1"
+                    },
+                    {
+                        "key": "c2",
+                        "label": "Cartão 2"
+                    }
+                ];
+                dialog.columnFilterChoices = [
+                    {
+                        "key": "f0",
+                        "label": "Coluna 0"
+                    },
+                    {
+                        "key": "f1",
+                        "label": "Coluna 1"
+                    },
+                    {
+                        "key": "f2",
+                        "label": "Coluna 2"
+                    }
+                ];
+                uiStub.advancedFilterCardOrder = ["c0", "c1", "c2"];
+                uiStub.columnFilterOrder = ["f0", "f1", "f2"];
+                // Hidden entry stays movable because the order includes every card.
+                uiStub.advancedFilterHiddenCards = ["c1"];
+                uiStub.advancedFilterMoveCalls = [];
+                uiStub.columnFilterMoveCalls = [];
+
+                showTab(3);
+                const kind = named("preferencesFilterKind");
+                const inList = (listName, objectName) => descendants(named(listName)).find(item => item.objectName === objectName);
+
+                kind.currentIndex = 1;
+                tryVerify(() => inList("preferencesAdvancedCardChoices", "advancedCardChoice-c2") !== undefined, 5000);
+                const row0 = inList("preferencesAdvancedCardChoices", "advancedCardChoice-c0");
+                const row1 = inList("preferencesAdvancedCardChoices", "advancedCardChoice-c1");
+                const row2 = inList("preferencesAdvancedCardChoices", "advancedCardChoice-c2");
+                tryVerify(() => row0.visible && row1.visible && row2.visible, 5000);
+                compare(row0.height, Theme.listRowHeight);
+                compare(row1.height, Theme.listRowHeight);
+                compare(findChild(row0, "columnRowLine"), null);
+                compare(findChild(row0, "fieldOrderRowLine"), null);
+                verify(!inList("preferencesAdvancedCardChoices", "advancedCardUpButton-c0").enabled);
+                verify(!inList("preferencesAdvancedCardChoices", "advancedCardDownButton-c2").enabled);
+                const up1 = inList("preferencesAdvancedCardChoices", "advancedCardUpButton-c1");
+                verify(up1.enabled);
+                up1.clicked();
+                compare(uiStub.advancedFilterMoveCalls, ["c1->c0"]);
+
+                const advRestore = named("advancedCardRestoreDefaultButton");
+                const advConfirm = named("advancedCardRestoreDefaultConfirm");
+                const advResets = uiStub.advancedFilterResetCount;
+                advRestore.clicked();
+                tryVerify(() => advConfirm.opened, 5000);
+                compare(uiStub.advancedFilterResetCount, advResets);
+                findChild(advConfirm, "restoreListCancel").clicked();
+                tryVerify(() => !advConfirm.visible, 5000);
+                compare(uiStub.advancedFilterResetCount, advResets);
+                advRestore.clicked();
+                tryVerify(() => advConfirm.opened, 5000);
+                findChild(advConfirm, "restoreListAccept").clicked();
+                tryVerify(() => !advConfirm.visible, 5000);
+                compare(uiStub.advancedFilterResetCount, advResets + 1);
+
+                kind.currentIndex = 0;
+                tryVerify(() => inList("preferencesColumnFilterChoices", "columnFilterChoice-f2") !== undefined, 5000);
+                const colRow0 = inList("preferencesColumnFilterChoices", "columnFilterChoice-f0");
+                const colUp1 = inList("preferencesColumnFilterChoices", "columnFilterUpButton-f1");
+                tryVerify(() => colRow0.visible && colUp1.visible, 5000);
+                compare(colRow0.height, Theme.listRowHeight);
+                compare(findChild(colRow0, "columnRowLine"), null);
+                colUp1.clicked();
+                compare(uiStub.columnFilterMoveCalls, ["f1->f0"]);
+
+                const colRestore = named("columnFilterRestoreDefaultButton");
+                const colConfirm = named("columnFilterRestoreDefaultConfirm");
+                const colResets = uiStub.columnFilterResetCount;
+                colRestore.clicked();
+                tryVerify(() => colConfirm.opened, 5000);
+                compare(uiStub.columnFilterResetCount, colResets);
+                findChild(colConfirm, "restoreListAccept").clicked();
+                tryVerify(() => !colConfirm.visible, 5000);
+                compare(uiStub.columnFilterResetCount, colResets + 1);
+            } finally {
+                dialog.advancedCardChoices = beforeCards;
+                dialog.columnFilterChoices = beforeColumns;
+                uiStub.advancedFilterCardOrder = beforeCardOrder;
+                uiStub.columnFilterOrder = beforeColumnOrder;
+                uiStub.advancedFilterHiddenCards = beforeHiddenCards;
+                named("preferencesFilterKind").currentIndex = 1;
+                showTab(0);
+            }
         }
     }
 }

@@ -127,6 +127,7 @@ Rectangle {
                 filterViewModel: root.filterViewModel
                 columnViewModel: root.filterViewModel.columns
                 hiddenColumns: root.ui.columnFilterHiddenColumns
+                lineOrder: root.ui.columnFilterOrder ?? []
             }
 
             AdvancedFilterPanel {
@@ -134,6 +135,7 @@ Rectangle {
                 filterViewModel: root.filterViewModel
                 advanced: root.advanced
                 hiddenCards: root.ui.advancedFilterHiddenCards
+                cardOrder: root.ui.advancedFilterCardOrder ?? []
                 onApplyRequested: root.applyRequested()
             }
         }

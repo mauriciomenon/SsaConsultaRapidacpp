@@ -1425,6 +1425,10 @@ namespace {
         void column_list_drag_handle_moves_the_column() {
             // Scan 2026-11-11 (Fable): Drag.active false only sends a leave event, so the
             // drop handler never ran and the drag handle never reordered anything.
+            // P181 (3): the rows of the list are OrderableListRow, registered with it.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(repositoryRoot().filePath(
+                                        "app/desktop/qml/components/OrderableListRow.qml")),
+                                    "SsaConsultaRapida", 1, 0, "OrderableListRow") >= 0);
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(repositoryRoot().filePath(
                                         "app/desktop/qml/components/ColumnConfigList.qml")),
                                     "SsaConsultaRapida", 1, 0, "ColumnConfigList") >= 0);

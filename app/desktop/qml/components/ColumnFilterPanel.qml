@@ -14,14 +14,38 @@ Rectangle {
     // Owner 2026-12-06 ("Campos..." as in the advanced filters): column keys whose line the user
     // chose not to show (UiSettingsViewModel.columnFilterHiddenColumns).
     property var hiddenColumns: []
+    // Owner 2026-12-09 (P181 (3)): column keys in user order (empty keeps the catalog order).
+    property var lineOrder: []
+    // Indices into columnViewModel.rows sorted by lineOrder; missing keys stay at the end in
+    // catalog order.
+    readonly property var lineRows: {
+        const rows = root.columnViewModel.rows;
+        const byKey = {};
+        for (let i = 0; i < rows.length; ++i)
+            byKey[rows[i].key] = i;
+        const ordered = [];
+        const seen = {};
+        const order = root.lineOrder ?? [];
+        for (const key of order) {
+            if (Object.prototype.hasOwnProperty.call(byKey, key) && !Object.prototype.hasOwnProperty.call(seen, key)) {
+                seen[key] = true;
+                ordered.push(byKey[key]);
+            }
+        }
+        for (let i = 0; i < rows.length; ++i) {
+            if (!Object.prototype.hasOwnProperty.call(seen, rows[i].key))
+                ordered.push(i);
+        }
+        return ordered;
+    }
     // The column of the last focus request (column header): its line shows even when hidden.
     property string revealedKey: ""
     // For the "Campos..." list: [{key, label}] in line order, and the keys of the lines shown.
-    readonly property var columnChoices: root.columnViewModel.rows.map(row => ({
-                "key": row.key,
-                "label": row.label
+    readonly property var columnChoices: root.lineRows.map(rowIndex => ({
+                "key": root.columnViewModel.rows[rowIndex].key,
+                "label": root.columnViewModel.rows[rowIndex].label
             }))
-    readonly property var shownKeys: root.columnViewModel.rows.filter(row => root.lineShown(row)).map(row => row.key)
+    readonly property var shownKeys: root.lineRows.map(rowIndex => root.columnViewModel.rows[rowIndex]).filter(row => root.lineShown(row)).map(row => row.key)
     property int focusRequest: filterViewModel.focusColumnRequest
     readonly property int footerSpacing: 6
 
@@ -55,8 +79,9 @@ Rectangle {
 
             function rowIndexForKey(key) {
                 const rows = root.columnViewModel.rows;
-                for (let index = 0; index < rows.length; ++index) {
-                    const row = rows[index];
+                const order = root.lineRows;
+                for (let index = 0; index < order.length; ++index) {
+                    const row = rows[order[index]];
                     if (row && row.key === key) {
                         return index;
                     }
@@ -113,20 +138,25 @@ Rectangle {
                     id: filterLines
                     objectName: "columnFilterLines"
                     // The count, not the list: every catalog column has a line, built once; a
-                    // changed value only makes each line read its row again.
-                    model: root.columnViewModel.rows.length
+                    // changed value or order only makes each line read its row again.
+                    model: root.lineRows.length
 
                     ColumnFilterRow {
                         id: filterLine
                         required property int index
+                        readonly property var currentRow: index < root.lineRows.length && root.lineRows[index] < root.columnViewModel.rows.length ? root.columnViewModel.rows[root.lineRows[index]] : null
 
                         // Reads the list, not filterLine.row (still unset when a new line first
                         // runs this), and skips the lines a shorter list leaves before the
                         // Repeater drops them: both were a TypeError in lineShown.
-                        visible: index < root.columnViewModel.rows.length && root.lineShown(root.columnViewModel.rows[index])
+                        visible: currentRow !== null && currentRow !== undefined && root.lineShown(currentRow)
                         Layout.fillWidth: true
                         labelWidth: filterGrid.labelWidth
-                        row: root.columnViewModel.rows[index]
+                        row: currentRow ?? ({
+                                "key": "",
+                                "label": "",
+                                "value": ""
+                            })
                         placeholderText: root.filterPlaceholder
                         onFilterSubmitted: (key, value) => root.columnViewModel.applyFilterFor(key, value)
                         onFilterCleared: key => root.columnViewModel.clearFilterFor(key)
