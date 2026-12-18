@@ -86,7 +86,7 @@ Rectangle {
                 currentIndex: root.viewModel.ui.detailsWidthFollowsWindow ? 1 : 0
                 ToolTip.visible: hovered
                 ToolTip.text: "Proporção da janela: os detalhes ocupam essa porcentagem da janela e mudam de largura junto com ela. Fixa em px: ficam com a largura em pixels."
-                ToolTip.delay: Theme.toolTipLongDelayMs
+                ToolTip.delay: Theme.toolTipDelayMs
                 onActivated: index => root.viewModel.ui.detailsWidthFollowsWindow = index === 1
             }
 
@@ -112,7 +112,7 @@ Rectangle {
                 text: "Largura detalhes (px)"
                 ToolTip.visible: detailsWidthLabelHover.hovered
                 ToolTip.text: root.detailsWidthHelp
-                ToolTip.delay: Theme.toolTipLongDelayMs
+                ToolTip.delay: Theme.toolTipDelayMs
 
                 HoverHandler {
                     id: detailsWidthLabelHover
@@ -128,7 +128,7 @@ Rectangle {
                 Layout.preferredWidth: Theme.settingsNumberWidth
                 ToolTip.visible: hovered
                 ToolTip.text: root.detailsWidthHelp
-                ToolTip.delay: Theme.toolTipLongDelayMs
+                ToolTip.delay: Theme.toolTipDelayMs
                 onValueModified: root.viewModel.ui.detailsPanelWidth = value
             }
 

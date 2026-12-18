@@ -92,6 +92,7 @@ TabBar {
                     Accessible.name: "Fechar " + samTab.title
                     ToolTip.visible: hovered
                     ToolTip.text: "Fechar aba"
+                    ToolTip.delay: Theme.toolTipDelayMs
                     onClicked: root.area.closeTab(samTab.index)
                 }
             }

@@ -20,7 +20,8 @@ AppComboBox {
     // The name in its shortest form: the grid keeps room for it in every box.
     readonly property real nameImplicitWidth: Math.ceil(shortNameText.implicitWidth)
     readonly property int nameLeftPadding: 7
-    readonly property int nameRightPadding: 16
+    // AppComboBox draws its 8 px arrow at width - 8 - 9 = width - 17; keep 17 px so text never touches it.
+    readonly property int nameRightPadding: 17
 
     // The width the box had while its text repeated both paddings, from the short form and not
     // from the name shown: the name shown follows the width, so following it back looped.
@@ -33,7 +34,7 @@ AppComboBox {
     displayText: root.fieldShortName.length === 0 || Math.ceil(fullNameText.implicitWidth) <= root.availableWidth ? root.fieldName : root.fieldShortName
     ToolTip.visible: root.hovered
     ToolTip.text: root.loading ? "Carregando valores" : root.applied ? root.fieldName + "\n" + root.appliedText : root.fieldName
-    ToolTip.delay: 0
+    ToolTip.delay: Theme.toolTipDelayMs
     Accessible.name: root.fieldName
 
     // P155: hidden Text items lay the names out as the box draws them (same font and render type);

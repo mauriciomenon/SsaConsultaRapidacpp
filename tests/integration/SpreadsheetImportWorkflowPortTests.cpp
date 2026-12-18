@@ -2518,6 +2518,38 @@ TEST_CASE("spreadsheet import workflow names the process that holds the import l
                                        std::to_string(QCoreApplication::applicationPid()) + " "));
 }
 
+// P185 (owner 2026-12-17, lock review): a crash leaves the import lock file behind; the next import
+// takes it over because its owner process is gone, instead of reporting another import running.
+TEST_CASE("spreadsheet import workflow takes over the import lock of a process that died") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    std::filesystem::create_directories(inputDirectory);
+    const auto lockPath = ssa::qt::toQString(root / ".ssa_import.lock");
+    QByteArray content;
+    {
+        QLockFile genuine(lockPath);
+        REQUIRE(genuine.tryLock());
+        QFile written(lockPath);
+        REQUIRE(written.open(QIODevice::ReadOnly));
+        content = written.readAll();
+    }
+    // A genuine record of this host and boot whose owner process id does not exist.
+    content.replace(0, content.indexOf('\n'), "2147483644");
+    {
+        QFile crashed(lockPath);
+        REQUIRE(crashed.open(QIODevice::WriteOnly));
+        REQUIRE(crashed.write(content) == content.size());
+    }
+    Port port(inputDirectory, root / "data" / "ssas.db", importColumns());
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    CAPTURE(result.message);
+    REQUIRE_FALSE(result.message.starts_with("import_already_running"));
+    REQUIRE_FALSE(result.message.starts_with("import_lock_failed"));
+}
+
 // cubic review of PR #22: a cancel during the wait for either lock ends the import as canceled,
 // for the import and for the chosen file, and leaves the database alone.
 TEST_CASE(

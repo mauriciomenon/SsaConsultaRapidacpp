@@ -307,6 +307,7 @@ Window {
                     elide: Text.ElideRight
                     ToolTip.visible: truncated && messageHover.hovered
                     ToolTip.text: text
+                    ToolTip.delay: Theme.toolTipDelayMs
 
                     HoverHandler {
                         id: messageHover

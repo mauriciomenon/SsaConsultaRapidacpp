@@ -258,7 +258,7 @@ Rectangle {
                                         relationBox.activateRelation();
                                     }
                                     ToolTip.visible: containsMouse
-                                    ToolTip.delay: 0
+                                    ToolTip.delay: Theme.toolTipDelayMs
                                     ToolTip.text: {
                                         const s = relationRow.modelData.ssa !== undefined ? relationRow.modelData.ssa : "";
                                         const st = relationRow.modelData.status !== undefined ? relationRow.modelData.status : "";

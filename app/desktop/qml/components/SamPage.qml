@@ -180,6 +180,7 @@ Item {
                 font.pixelSize: Theme.fontSizeBody
                 ToolTip.visible: zoomHover.hovered
                 ToolTip.text: "Voltar a " + Math.round(root.defaultZoomFactor * 100) + "% (Ctrl+0)"
+                ToolTip.delay: Theme.toolTipDelayMs
 
                 HoverHandler {
                     id: zoomHover

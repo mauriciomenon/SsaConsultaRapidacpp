@@ -368,7 +368,7 @@ Rectangle {
                 // The reorder handle covers the left 14 px: the name shows there too, not while dragging.
                 ToolTip.visible: (headerMouseArea.containsMouse || reorderDragArea.containsMouse) && !reorderDragArea.pressed
                 ToolTip.text: headerCell.columnData.labelFull !== undefined && headerCell.columnData.labelFull.length > 0 ? headerCell.columnData.labelFull : headerCell.effectiveLabel
-                ToolTip.delay: Theme.toolTipLongDelayMs
+                ToolTip.delay: Theme.toolTipDelayMs
 
                 MouseArea {
                     id: headerMouseArea
@@ -701,7 +701,7 @@ Rectangle {
                     readonly property string statusDescription: isStatusCell && root.viewModel.filters ? root.viewModel.filters.statusDescription(cellDelegate.cellText) : ""
                     hoverEnabled: isStatusCell
                     ToolTip.visible: containsMouse && statusDescription.length > 0
-                    ToolTip.delay: Theme.toolTipLongDelayMs
+                    ToolTip.delay: Theme.toolTipDelayMs
                     ToolTip.text: cellDelegate.cellText + " - " + statusDescription
                     onClicked: function (mouse) {
                         root.forceActiveFocus();

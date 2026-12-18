@@ -1122,7 +1122,6 @@ QtObject {
     readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
     readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
     readonly property int toolTipDelayMs: 400 // hover delay before showing a standard tooltip
-    readonly property int toolTipLongDelayMs: 500 // the longer hover wait of the tooltips; toolTipDelayMs (400) is the short one
     readonly property int analyticsCompactWidth: 900 // tab width below which analytics period controls switch to compact mode
     readonly property real analyticsCompactScale: 0.92 // width multiplier for analytics period controls below analyticsCompactWidth
     readonly property int analyticsCompactSpacing: Math.max(spacingSm, gap - 2) // spacing between analytics period controls below analyticsCompactWidth
@@ -1143,6 +1142,7 @@ QtObject {
     readonly property int popupMargin: 8 // edge margin when clamping to window
     readonly property int popupPadding: 10 // inner padding of value and selector popups
     readonly property int popupAnomaliaWidth: 520 // anomalia (up to 78 chars) - fixed minimum
+    readonly property int toolTipMaxWidth: popupAnomaliaWidth // widest tooltip; the text wraps between words past it (owner 2026-12-18, P192): the width of the long-text value popup
     // Upper bound for standard code/name popups. The actual width is resolved
     // from the runtime maximum value length by valuePopupWidth().
     readonly property int popupNameValueWidth: Math.min(popupAnomaliaWidth, Math.max(popupMultiSelectMinWidth, 43 * popupGlyphWidthPx + popupMultiSelectMinWidth - 90))

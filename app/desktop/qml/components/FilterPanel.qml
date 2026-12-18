@@ -101,7 +101,7 @@ Rectangle {
                 Layout.alignment: Qt.AlignVCenter
                 ToolTip.visible: hovered
                 ToolTip.text: root.selectedTabIndex === 0 ? "Campos: escolher os filtros por coluna exibidos" : "Campos: escolher os filtros avançados exibidos"
-                ToolTip.delay: 0
+                ToolTip.delay: Theme.toolTipDelayMs
                 Accessible.name: "Campos"
                 onClicked: cardSelectorPopup.open()
 

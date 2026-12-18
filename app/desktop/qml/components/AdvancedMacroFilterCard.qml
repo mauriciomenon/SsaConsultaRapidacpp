@@ -113,7 +113,7 @@ FilterCard {
                 // The graph-only macro shows its failure only here, about 9 characters wide.
                 ToolTip.visible: reportSummaryHover.hovered && reportSummary.truncated
                 ToolTip.text: reportSummary.text
-                ToolTip.delay: 0
+                ToolTip.delay: Theme.toolTipDelayMs
 
                 HoverHandler {
                     id: reportSummaryHover

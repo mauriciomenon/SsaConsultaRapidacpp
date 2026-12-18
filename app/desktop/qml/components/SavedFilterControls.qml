@@ -81,6 +81,7 @@ Item {
             Layout.preferredHeight: Theme.densityValue(root.density, 26, Theme.controlHeight, 34)
             ToolTip.visible: hovered
             ToolTip.text: "Filtros"
+            ToolTip.delay: Theme.toolTipDelayMs
             Accessible.name: "Filtros"
             // Open in Overlay.overlay and clamp to window bounds below the button.
             onClicked: Theme.openPopupAt(filterMenu, Overlay.overlay, filterMenuButton, 0, filterMenuButton.height)
@@ -187,7 +188,7 @@ Item {
 
                         ToolTip.visible: hovered && filterName.length > 0
                         ToolTip.text: filterName
-                        ToolTip.delay: 0
+                        ToolTip.delay: Theme.toolTipDelayMs
 
                         background: Rectangle {
                             color: savedFilterTag.effectiveBackground
@@ -249,6 +250,7 @@ Item {
                     font.bold: false
                     ToolTip.visible: hovered
                     ToolTip.text: "Mais filtros salvos"
+                    ToolTip.delay: Theme.toolTipDelayMs
                     Accessible.name: "Mais filtros salvos"
                     // Open in Overlay.overlay to escape savedFilterStrip clip and clamp to window bounds.
                     onClicked: Theme.openPopupAt(savedFilterOverflowMenu, Overlay.overlay, savedFilterOverflowButton, 0, savedFilterOverflowButton.height)

@@ -111,7 +111,7 @@ FilterCard {
             inputMethodHints: Qt.ImhDigitsOnly
             ToolTip.visible: rangeStartField.hovered
             ToolTip.text: root.fieldTip
-            ToolTip.delay: 0
+            ToolTip.delay: Theme.toolTipDelayMs
             onTextEdited: root.rangeStartDraft = text
             onAccepted: root.submit()
             background: Rectangle {
@@ -135,7 +135,7 @@ FilterCard {
             inputMethodHints: Qt.ImhDigitsOnly
             ToolTip.visible: rangeEndField.hovered
             ToolTip.text: root.fieldTip
-            ToolTip.delay: 0
+            ToolTip.delay: Theme.toolTipDelayMs
             onTextEdited: root.rangeEndDraft = text
             onAccepted: root.submit()
             background: Rectangle {

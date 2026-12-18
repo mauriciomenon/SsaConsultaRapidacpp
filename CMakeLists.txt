@@ -571,6 +571,7 @@ qt_add_qml_module(
   app/desktop/qml/components/SsaDetailsWindow.qml
   app/desktop/qml/components/ThemeDialog.qml
   app/desktop/qml/components/ThemeColorsEditor.qml
+  app/desktop/qml/components/ToolTipWidthPolicy.qml
   ${SSA_SAM_PAGE_QML_FILES}
   RESOURCES
   app/desktop/qml/icons/arrow-left.svg

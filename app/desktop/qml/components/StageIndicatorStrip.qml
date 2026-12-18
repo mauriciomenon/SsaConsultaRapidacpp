@@ -47,6 +47,13 @@ GridLayout {
         Layout.minimumWidth: headerCell.columnWidth
         Layout.maximumWidth: headerCell.columnWidth
         Layout.fillHeight: true
+        activeFocusOnTab: true
+        Accessible.role: Accessible.Button
+        Accessible.name: headerCell.labelText
+        Accessible.onPressAction: headerCell.activated()
+        Keys.onReturnPressed: headerCell.activated()
+        Keys.onEnterPressed: headerCell.activated()
+        Keys.onSpacePressed: headerCell.activated()
 
         RowLayout {
             anchors.left: parent.left
@@ -414,12 +421,25 @@ GridLayout {
                 spacing: Theme.gap
 
                 Label {
+                    id: stageSsaListTitle
                     objectName: "stageSsaListTitle"
+                    function activateWorstCaseSort() {
+                        if (root.viewModel !== null)
+                            root.viewModel.sortSsaListByWorstCase();
+                    }
+
                     text: root.activeCardTitle
                     color: Theme.text
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeLabel
                     font.bold: true
+                    activeFocusOnTab: true
+                    Accessible.role: Accessible.Button
+                    Accessible.name: stageSsaListTitle.text
+                    Accessible.onPressAction: stageSsaListTitle.activateWorstCaseSort()
+                    Keys.onReturnPressed: stageSsaListTitle.activateWorstCaseSort()
+                    Keys.onEnterPressed: stageSsaListTitle.activateWorstCaseSort()
+                    Keys.onSpacePressed: stageSsaListTitle.activateWorstCaseSort()
                     ToolTip.visible: titleMouse.containsMouse
                     ToolTip.text: "Ordenar pelo pior caso"
                     ToolTip.delay: Theme.toolTipDelayMs
@@ -429,10 +449,7 @@ GridLayout {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            if (root.viewModel !== null)
-                                root.viewModel.sortSsaListByWorstCase();
-                        }
+                        onClicked: stageSsaListTitle.activateWorstCaseSort()
                     }
                 }
                 Label {
@@ -653,7 +670,7 @@ GridLayout {
                                     cursorShape: Qt.PointingHandCursor
                                     ToolTip.visible: containsMouse
                                     ToolTip.text: "Abrir janela de detalhes (grafo)"
-                                    ToolTip.delay: Theme.toolTipLongDelayMs
+                                    ToolTip.delay: Theme.toolTipDelayMs
                                     onClicked: {
                                         const number = ssaRow.ssaNumber;
                                         stageSsaPopup.close();

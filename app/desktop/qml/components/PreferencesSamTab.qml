@@ -117,7 +117,7 @@ Rectangle {
                         Layout.preferredWidth: Theme.settingsNumberWidth
                         ToolTip.visible: hovered
                         ToolTip.text: "Parte da janela usada pela coluna do SAM."
-                        ToolTip.delay: Theme.toolTipLongDelayMs
+                        ToolTip.delay: Theme.toolTipDelayMs
                         onValueModified: root.viewModel.ui.samColumnPercent = value
                     }
                     DefaultLabel {

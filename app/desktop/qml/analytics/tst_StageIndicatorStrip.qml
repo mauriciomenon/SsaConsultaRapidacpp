@@ -545,5 +545,39 @@ Item {
                 closeStageList(popup);
             }
         }
+
+        // PR #22 review: sortable column headers and the stage title are reachable by keyboard,
+        // expose Accessible.Button, and sort with Space / Enter like a click.
+        function test_stage_ssa_popup_header_and_title_keyboard_accessibility() {
+            stageVmStub.sortedColumns = [];
+            stageVmStub.worstCaseSortCalls = 0;
+            const popup = openStageList(1);
+            try {
+                const named = name => findChild(popup.contentItem, name);
+                tryVerify(() => named("stageSsaListTitle") !== null && named("stageSsaListTitle").width > 0 && named("stageSsaListHeaderNumber") !== null && named("stageSsaListHeaderNumber").width === Theme.stageSsaListNumberWidth, 5000);
+                // Each step: the control, its accessible name, the key pressed on it, the sorts
+                // recorded after it, and the arrow of that control ("" = no arrow in the list).
+                const steps = [["stageSsaListHeaderNumber", "SSA", Qt.Key_Space, ["number"], 0, "chevron-up.svg"], ["stageSsaListHeaderNumber", "SSA", Qt.Key_Return, ["number", "number"], 0, "chevron-down.svg"], ["stageSsaListHeaderLocation", "Localização", Qt.Key_Enter, ["number", "number", "location"], 0, "chevron-up.svg"], ["stageSsaListTitle", "Planejamento", Qt.Key_Space, ["number", "number", "location"], 1, ""], ["stageSsaListTitle", "Planejamento", Qt.Key_Return, ["number", "number", "location"], 2, ""]];
+                for (const [name, accessibleName, key, sorted, worstCaseSorts, arrowIcon] of steps) {
+                    const control = named(name);
+                    verify(control !== null, name);
+                    compare(control.activeFocusOnTab, true, name);
+                    compare(control.Accessible.role, Accessible.Button, name);
+                    compare(control.Accessible.name, accessibleName, name);
+                    control.forceActiveFocus();
+                    tryVerify(() => control.activeFocus, 5000, name);
+                    keyClick(key);
+                    compare(stageVmStub.sortedColumns, sorted, name);
+                    compare(stageVmStub.worstCaseSortCalls, worstCaseSorts, name);
+                    const arrow = findChild(arrowIcon.length > 0 ? control : popup.contentItem, "stageSsaListSortArrow");
+                    if (arrowIcon.length > 0)
+                        verify(arrow !== null && arrow.visible && arrow.source.toString().indexOf(arrowIcon) >= 0, name + " " + arrowIcon);
+                    else
+                        compare(arrow, null, name);
+                }
+            } finally {
+                closeStageList(popup);
+            }
+        }
     }
 }

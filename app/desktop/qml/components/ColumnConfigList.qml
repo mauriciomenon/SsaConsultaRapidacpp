@@ -120,7 +120,7 @@ Item {
                                 // tabela" of Preferencias became these two tips.
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Coluna visível na tabela"
-                                ToolTip.delay: Theme.toolTipLongDelayMs
+                                ToolTip.delay: Theme.toolTipDelayMs
                                 Accessible.name: "Alternar visibilidade da coluna " + columnDelegate.columnLabel
                                 onToggled: root.viewModel.setColumnVisibleByKey(columnDelegate.columnKey, checked)
                             }
@@ -165,6 +165,7 @@ Item {
                                     }
                                     ToolTip.visible: containsMouse
                                     ToolTip.text: "Arraste para reordenar"
+                                    ToolTip.delay: Theme.toolTipDelayMs
                                 }
                             }
                             Label {
@@ -193,7 +194,7 @@ Item {
                                 modelValue: columnDelegate.columnWidth
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Largura da coluna na tabela (px)"
-                                ToolTip.delay: Theme.toolTipLongDelayMs
+                                ToolTip.delay: Theme.toolTipDelayMs
                                 onValueModified: root.viewModel.setColumnWidth(columnDelegate.columnKey, value)
                             }
                             IconButton {

@@ -99,6 +99,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   progresso) e "Atualizar painel" (Analises) aparecem inteiros; antes terminavam em "...". Botoes
   de largura fixa passam a ficar no minimo do tamanho do proprio texto; nos outros tamanhos de
   fonte nada muda.
+- Dicas (texto ao passar o mouse): no maximo 520 px de largura, com o texto quebrando entre palavras
+  (antes uma dica longa atravessava a janela inteira); todas esperam o mesmo tempo para aparecer,
+  400 ms (antes 0, 300, 400 ou 500 ms conforme o lugar).
+- Filtros avancados: o nome do campo no card nao encosta mais na seta da caixa.
+- Lista que abre ao clicar num card de etapa: os titulos "SSA" e "Localizacao" e o nome da etapa
+  tambem ordenam pelo teclado (Tab ate o titulo, Enter ou Espaco), e leitores de tela os anunciam
+  como botoes.
 
 ## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
 

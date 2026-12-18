@@ -639,6 +639,9 @@ ApplicationWindow {
         value: root.width
     }
 
+    // Owner 2026-12-18 (P192): cap the shared attached ToolTip width once at the root window.
+    ToolTipWidthPolicy {}
+
     // P114: unreadable preferences were set aside and the defaults are in use.
     MessageDialog {
         id: startupNoticeDialog
@@ -1018,7 +1021,6 @@ ApplicationWindow {
             browse: root.activeBrowse
             weekModel: root.vm.actions.currentWeek
             activityController: root.vm
-            implicitHeight: 28
         }
     }
 

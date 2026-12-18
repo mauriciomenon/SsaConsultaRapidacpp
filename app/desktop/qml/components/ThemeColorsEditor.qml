@@ -44,7 +44,6 @@ RowLayout {
     readonly property int themeListMargin: 6
     readonly property int themeListWidth: 180
     readonly property int themeNameMaxLength: 40 // matches ports::kMaxUserThemeNameLength
-    readonly property int swatchToolTipDelayMs: 300
     readonly property int hexMaxLength: 7
     signal themePicked(string theme)
 
@@ -359,7 +358,7 @@ RowLayout {
                             border.width: 1
                             ToolTip.visible: swatchHover.hovered
                             ToolTip.text: cell.hex
-                            ToolTip.delay: root.swatchToolTipDelayMs
+                            ToolTip.delay: Theme.toolTipDelayMs
 
                             HoverHandler {
                                 id: swatchHover

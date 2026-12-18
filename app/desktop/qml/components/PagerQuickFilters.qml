@@ -134,6 +134,7 @@ Item {
                                 ToolTip.visible: hovered || visualFocus
                                 Accessible.name: statusTitle
                                 ToolTip.text: statusTitle + "\n" + (included ? qsTr("Incluindo - clicar exclui") : excluded ? qsTr("Excluindo - clicar remove") : qsTr("Clicar para filtrar"))
+                                ToolTip.delay: Theme.toolTipDelayMs
 
                                 background: Rectangle {
                                     // Included: accent fill. Excluded: invert text/bg colors for
@@ -185,6 +186,7 @@ Item {
             font.bold: false
             ToolTip.visible: hovered && root.filterViewModel.sector.optionsError.length > 0
             ToolTip.text: root.filterViewModel.sector.optionsError
+            ToolTip.delay: Theme.toolTipDelayMs
             onActivated: {
                 root.filterViewModel.sector.quickSector = sectorFilter.currentText;
                 root.viewModel.apply();

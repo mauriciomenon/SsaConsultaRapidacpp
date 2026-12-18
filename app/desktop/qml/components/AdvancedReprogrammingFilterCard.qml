@@ -104,7 +104,7 @@ FilterCard {
             }
             ToolTip.visible: hovered
             ToolTip.text: "Operador: = Igual / <= Menor ou igual / >= Maior ou igual"
-            ToolTip.delay: 0
+            ToolTip.delay: Theme.toolTipDelayMs
         }
 
         // Value combo: Todas com Reprog. | distinct values from DB. The box names the field; the
