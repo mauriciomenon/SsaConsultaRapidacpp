@@ -1051,6 +1051,41 @@ TEST_CASE("sqlite maintenance cancel ends the wait for a held database write loc
     REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
 }
 
+// cubic review of PR #22: with another writer holding the lock, the wait ends at its deadline
+// instead of running on.
+TEST_CASE("database write lock gives up at the end of its wait while another writer holds it") {
+    constexpr std::chrono::milliseconds kShortWait{200};
+    const SqliteFixture fixture;
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.path);
+    REQUIRE(heldLock.acquired());
+    const auto started = std::chrono::steady_clock::now();
+
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock lock(fixture.path, kShortWait);
+    const auto waited = std::chrono::steady_clock::now() - started;
+
+    REQUIRE_FALSE(lock.acquired());
+    REQUIRE(lock.error() == QLockFile::LockFailedError);
+    REQUIRE(waited >= kShortWait);
+    REQUIRE(waited < ssa::infra::sqlite::kWriterLockWait);
+}
+
+// cubic review of PR #22: the maintenance that waited the whole kWriterLockWait fails, says why
+// and leaves the database as it was.
+TEST_CASE("sqlite maintenance fails and keeps the database when the write lock stays held") {
+    const SqliteFixture fixture;
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.path);
+    REQUIRE(heldLock.acquired());
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+    const auto started = std::chrono::steady_clock::now();
+
+    const auto result = maintenance.resetDatabase();
+
+    REQUIRE(std::chrono::steady_clock::now() - started >= ssa::infra::sqlite::kWriterLockWait);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(result.diagnostic == "sqlite database write lock is held by another process");
+    REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
+}
+
 // Lock review 2026-12-17 (P3-1): a crash leaves the lock file behind; the next writer takes it
 // over because its owner process is gone (stale lock time 0: Qt checks the process id).
 TEST_CASE("database write lock takes over the lock of a process that died") {

@@ -462,6 +462,81 @@ namespace {
             QCOMPARE(model.orientation(), QStringLiteral("vertical"));
         }
 
+        // cubic review of PR #22: in both layouts each edge leaves the border of its source node
+        // and reaches the border of its target node, with its bend between them; the bend all the
+        // edges from the target to its children share is one junction with that many branches.
+        void derivadas_graph_edges_run_from_border_to_border_in_both_layouts() {
+            // The graph panel of the details window (see the layout tests above).
+            constexpr qreal kViewportWidth = 850;
+            constexpr qreal kViewportHeight = 226;
+            constexpr int kHorizontalChildren = 2;
+            constexpr int kVerticalChildren = 5;
+            for (const int children : {kHorizontalChildren, kVerticalChildren}) {
+                ssa::presentation::DerivadasGraphModel model;
+                model.setViewportSize(kViewportWidth, kViewportHeight);
+                model.buildFromRelations(QStringLiteral("T"), derivadasRelations(children));
+                const bool vertical = model.orientation() == QStringLiteral("vertical");
+                QCOMPARE(vertical, children == kVerticalChildren);
+                QHash<QString, QPointF> centers;
+                for (int index = 0; index < model.rowCount(); ++index) {
+                    centers.insert(model.nodeSsa(index), model.nodeCenter(index));
+                }
+                const qreal halfWidth = model.nodeWidth() / 2.0;
+                const qreal halfHeight = model.nodeHeight() / 2.0;
+                const auto edges = model.edges();
+                QCOMPARE(edges.size(), children + 1);
+                for (const auto& value : edges) {
+                    const auto edge = value.toMap();
+                    const auto from = centers.value(edge.value("from").toString());
+                    const auto to = centers.value(edge.value("to").toString());
+                    const qreal fromX = edge.value("fromX").toReal();
+                    const qreal fromY = edge.value("fromY").toReal();
+                    const qreal toX = edge.value("toX").toReal();
+                    const qreal toY = edge.value("toY").toReal();
+                    if (vertical) {
+                        QCOMPARE(fromX, from.x());
+                        QCOMPARE(fromY, from.y() + halfHeight);
+                        QCOMPARE(toX, to.x());
+                        QCOMPARE(toY, to.y() - halfHeight);
+                        const qreal bend = edge.value("routeY").toReal();
+                        QVERIFY(std::min(fromY, toY) <= bend && bend <= std::max(fromY, toY));
+                    } else {
+                        const qreal side = from.x() <= to.x() ? halfWidth : -halfWidth;
+                        QCOMPARE(fromX, from.x() + side);
+                        QCOMPARE(fromY, from.y());
+                        QCOMPARE(toX, to.x() - side);
+                        QCOMPARE(toY, to.y());
+                        const qreal bend = edge.value("routeX").toReal();
+                        QVERIFY(std::min(fromX, toX) <= bend && bend <= std::max(fromX, toX));
+                    }
+                }
+                // The junctions are exactly the bend points two or more edges share, with their
+                // count.
+                QMap<QPair<qreal, qreal>, int> shared;
+                for (const auto& value : edges) {
+                    const auto edge = value.toMap();
+                    const qreal x =
+                        vertical ? edge.value("fromX").toReal() : edge.value("routeX").toReal();
+                    const qreal y =
+                        vertical ? edge.value("routeY").toReal() : edge.value("fromY").toReal();
+                    ++shared[{x, y}];
+                }
+                QMap<QPair<qreal, qreal>, int> expected;
+                for (auto it = shared.cbegin(); it != shared.cend(); ++it) {
+                    if (it.value() >= 2) {
+                        expected.insert(it.key(), it.value());
+                    }
+                }
+                QMap<QPair<qreal, qreal>, int> junctions;
+                for (const auto& value : model.junctions()) {
+                    const auto junction = value.toMap();
+                    junctions.insert({junction.value("x").toReal(), junction.value("y").toReal()},
+                                     junction.value("branchCount").toInt());
+                }
+                QCOMPARE(junctions, expected);
+            }
+        }
+
         void timeline_tab_lists_situations_and_every_state_of_an_event() {
             ssa::presentation::SsaTimelineViewModel model(std::make_shared<FakeTimelinePort>());
 

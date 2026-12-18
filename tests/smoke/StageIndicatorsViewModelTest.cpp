@@ -523,8 +523,10 @@ namespace {
             model.loadSsaList(3);
             waitList();
             QCOMPARE(model.ssaListSortColumn(), QString());
-            QCOMPARE(port->lastListDate(),
-                     QDate::currentDate().toString(Qt::ISODate).toStdString());
+            // The day the cards counted, not the clock: a run that crosses midnight still passes
+            // (cubic review of PR #22).
+            QCOMPARE(port->lastListDate(), port->lastDate());
+            QVERIFY(!port->lastDate().empty());
             QCOMPARE(row(model.ssaList(), 0).value("overdue").toBool(), true);
 
             model.sortSsaList("number");

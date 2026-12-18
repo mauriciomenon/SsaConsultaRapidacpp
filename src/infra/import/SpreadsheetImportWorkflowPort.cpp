@@ -884,13 +884,11 @@ namespace ssa::infra::importing {
                           const std::string_view diagnostic = {},
                           const ImportLockFailureOrigin origin = ImportLockFailureOrigin::Corpus,
                           const qint64 holderPid = 0) {
-            std::string message = origin == ImportLockFailureOrigin::Database
-                                      ? "database_write_lock_failed"
-                                  : error == QLockFile::LockFailedError ? "import_already_running"
-                                                                        : "import_lock_failed";
-            if (holderPid > 0) {
-                message += " holder_pid=" + std::to_string(holderPid);
-            }
+            auto message = lockFailureMessage(
+                origin == ImportLockFailureOrigin::Database ? "database_write_lock_failed"
+                : error == QLockFile::LockFailedError       ? "import_already_running"
+                                                            : "import_lock_failed",
+                holderPid);
             return withSummary({ports::WorkflowStatus::Failed, std::move(message), false,
                                 diagnostic.empty() ? std::string{importLockDiagnostic(error)}
                                                    : std::string{diagnostic}},

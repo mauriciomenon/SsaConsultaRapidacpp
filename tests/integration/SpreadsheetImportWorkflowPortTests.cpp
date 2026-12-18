@@ -19,6 +19,7 @@
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
+#include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
 #include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteMaintenancePort.h"
@@ -2515,6 +2516,53 @@ TEST_CASE("spreadsheet import workflow names the process that holds the import l
     CAPTURE(result.message);
     REQUIRE(result.message.starts_with("import_already_running holder_pid=" +
                                        std::to_string(QCoreApplication::applicationPid()) + " "));
+}
+
+// cubic review of PR #22: a cancel during the wait for either lock ends the import as canceled,
+// for the import and for the chosen file, and leaves the database alone.
+TEST_CASE(
+    "spreadsheet import workflow cancel during a lock wait marks the import and file canceled") {
+    constexpr std::chrono::milliseconds kStillWaiting{50};
+    constexpr std::chrono::milliseconds kCancelReach{500};
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    const auto workbook = root / "pending.xlsx";
+    createSparseFile(workbook, 0);
+    QLockFile corpusLock(ssa::qt::toQString(root / ".ssa_import.lock"));
+    corpusLock.setStaleLockTime(0);
+    std::unique_ptr<ssa::infra::sqlite::SqliteDatabaseWriteLock> databaseLock;
+    SECTION("the import lock is held") {
+        REQUIRE(corpusLock.tryLock(0));
+    }
+    SECTION("the database write lock is held") {
+        databaseLock = std::make_unique<ssa::infra::sqlite::SqliteDatabaseWriteLock>(dbPath);
+        REQUIRE(databaseLock->acquired());
+    }
+    Port port(inputDirectory, dbPath, importColumns());
+    std::stop_source stopSource;
+    auto operation = std::async(std::launch::async, [&] {
+        return port.importExternalFiles({.files = {workbook}}, stopSource.get_token());
+    });
+
+    REQUIRE(operation.wait_for(kStillWaiting) == std::future_status::timeout);
+    stopSource.request_stop();
+    REQUIRE(operation.wait_for(kCancelReach) == std::future_status::ready);
+    const auto result = operation.get();
+
+    CAPTURE(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->files.size() == 1);
+    REQUIRE(result.importSummary->files[0].status == ssa::ports::ImportFileStatus::Canceled);
+    REQUIRE(std::filesystem::exists(workbook));
+    REQUIRE_FALSE(std::filesystem::exists(dbPath));
+    if (databaseLock) {
+        // The import lock it took while waiting for the database is released again.
+        REQUIRE(corpusLock.tryLock(0));
+    }
 }
 
 #ifdef _WIN32

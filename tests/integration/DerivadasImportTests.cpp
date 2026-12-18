@@ -3,8 +3,10 @@
 #include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
 #include "infra/sqlite/SqliteConnection.h"
+#include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
 
+#include <QCoreApplication>
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
@@ -192,6 +194,26 @@ TEST_CASE("derivadas import stores sheet edges as a sync source without writing 
                          "message = '{\"graph_fingerprint\": \"' || graph_fingerprint || '\"}' "
                          "FROM ssa_derivada_sync_run") ==
             Rows{"1|sync|importer-derivadas-sync|db_field,sheet_derivadas|ok|0|1|1|1|1|1"});
+}
+
+// cubic review of PR #22: with the database write lock held past the wait, the result carries the
+// code the screen turns into "espere terminar e tente de novo", with the holder, and writes
+// nothing.
+TEST_CASE("derivadas import reports a held database lock with the code the screen recognizes") {
+    const Fixture fixture;
+    const auto source = fixture.path("derivadas.csv");
+    writeText(source, "ssa_mae,ssa_filha\n202699999,202600001\n");
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.databasePath);
+    REQUIRE(heldLock.acquired());
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+
+    const auto result = port.importDerivations(requestFor(source));
+
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(result.message == "database_write_lock_failed holder_pid=" +
+                                  std::to_string(QCoreApplication::applicationPid()));
+    REQUIRE_FALSE(fixture.syncTablesExist());
 }
 
 TEST_CASE("derivadas import merges the derivada_de field with the sheet edges") {

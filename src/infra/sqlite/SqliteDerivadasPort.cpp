@@ -252,9 +252,14 @@ namespace ssa::infra::sqlite {
 
             const SqliteDatabaseWriteLock writeLock(databasePath_, kWriterLockWait, stopToken);
             if (!writeLock.acquired()) {
+                // The wait may end by a cancel; otherwise the code the screen turns into "espere
+                // terminar e tente de novo", as the import.
                 return stopToken.stop_requested()
                            ? importCanceled()
-                           : importFailed(std::string{writeLock.diagnostic()});
+                           : ports::WorkflowResult{ports::WorkflowStatus::Failed,
+                                                   lockFailureMessage("database_write_lock_failed",
+                                                                      writeLock.holder().pid),
+                                                   false, writeLock.diagnosticWithHolder()};
             }
             SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite);
             SqliteBusyHandler busy(connection.handle(), stopToken, request.execution.sqliteBusyWait,

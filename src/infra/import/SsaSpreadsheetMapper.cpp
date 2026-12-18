@@ -837,13 +837,17 @@ namespace ssa::infra::importing {
             }
             if (valueFor(row, "data_cadastro").empty()) {
                 ++batch.invalidDateRows;
+                const auto date = raw.find("data_cadastro");
+                // Only a blank or missing cell is the expected absence (owner P184 "b"); a
+                // malformed date the normalization emptied stays a warning of the file.
+                const bool blankDate = date == raw.end() || !pandasText(date->second);
                 auto state = domain::trimWhitespace(valueFor(row, "situacao"));
                 std::ranges::transform(state, state.begin(), domain::ascii::toUpper);
-                if (std::ranges::find(domain::kStatesWithoutRegistrationDate, state) !=
-                    domain::kStatesWithoutRegistrationDate.end()) {
+                if (blankDate && std::ranges::find(domain::kStatesWithoutRegistrationDate, state) !=
+                                     domain::kStatesWithoutRegistrationDate.end()) {
                     ++batch.expectedNoDateRows;
                 }
-                if (const auto date = raw.find("data_cadastro"); date != raw.end()) {
+                if (date != raw.end()) {
                     batch.missingDateWarnings.push_back(valueFor(row, "numero_ssa") + "=" +
                                                         pythonRepr(date->second));
                 }

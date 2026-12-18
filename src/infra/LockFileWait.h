@@ -68,4 +68,14 @@ namespace ssa::infra {
                ", process " + std::to_string(holder.pid) + ")";
     }
 
+    // The result message of a lock failure: the code the screen turns into guidance
+    // (WorkflowCommandViewModel lockFailureText), with " holder_pid=<pid>" when the lock file
+    // names one.
+    [[nodiscard]] inline std::string lockFailureMessage(std::string code, const qint64 holderPid) {
+        if (holderPid > 0) {
+            code += " holder_pid=" + std::to_string(holderPid);
+        }
+        return code;
+    }
+
 } // namespace ssa::infra

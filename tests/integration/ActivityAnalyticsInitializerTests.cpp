@@ -11,8 +11,10 @@
 
 #include <chrono>
 #include <filesystem>
+#include <future>
 #include <memory>
 #include <stdexcept>
+#include <stop_token>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -344,6 +346,52 @@ TEST_CASE("activity analytics preparation waits for a write lock held for a mome
     // The lock is held when prepare starts: without the wait, initialize throws at once.
     REQUIRE_NOTHROW(preparation.prepare({}));
     holder.join();
+}
+
+// cubic review of PR #22: a lock held through the whole wait leaves the analytics unprepared,
+// nothing written, and false lets the caller try again later.
+TEST_CASE("activity analytics preparation gives up without writing when the lock stays held") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(path);
+    REQUIRE(heldLock.acquired());
+    const ssa::infra::sqlite::SqliteActivityAnalyticsInitializer preparation(path, 202605,
+                                                                             "2026-02-01");
+
+    REQUIRE_FALSE(preparation.prepare({}));
+
+    sqlite3* db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
+                        "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// cubic review of PR #22: a cancel during the wait for the lock ends the preparation at once as
+// canceled, with nothing written.
+TEST_CASE("activity analytics preparation cancel ends the wait for a held write lock") {
+    constexpr std::chrono::milliseconds kStillWaiting{50};
+    constexpr std::chrono::milliseconds kCancelReach{500};
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(path);
+    REQUIRE(heldLock.acquired());
+    const ssa::infra::sqlite::SqliteActivityAnalyticsInitializer preparation(path, 202605,
+                                                                             "2026-02-01");
+    std::stop_source stopSource;
+    auto operation =
+        std::async(std::launch::async, [&] { return preparation.prepare(stopSource.get_token()); });
+
+    REQUIRE(operation.wait_for(kStillWaiting) == std::future_status::timeout);
+    stopSource.request_stop();
+    REQUIRE(operation.wait_for(kCancelReach) == std::future_status::ready);
+    REQUIRE_THROWS_AS(operation.get(), std::system_error);
+
+    sqlite3* db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM analytics.sqlite_master "
+                        "WHERE type='table' AND name LIKE 'activity_analytics_%'") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
 // Owner 2026-12-09: analytics locked at startup, third time ("database is locked" at the commit
