@@ -1,5 +1,14 @@
 # Status Da Rodada
 
+## Branch `v0.9.114-dev` - 2026-12-18 15h45 (vale esta secao)
+
+- Release 0.9.113 publicado (GitHub Latest; tag `v0.9.113` -> `c37f6664`; Windows e Debian amd64). Resultado em
+  `docs/release-notes-v0.9.113.md`, secao "Resultado do release 0.9.113".
+- Ramo `v0.9.114-dev` em `c37f6664`; `v0.9.113-dev` apagado em todos os lugares.
+- Proximo: agente separado para a lentidao dos testes de tela (`.clawness/work/agente_lentidao_testes_tela_2026-12-18.md`);
+  P157 (3), (6), (8), (9), (13) e P181 (5); decisoes do dono abertas (relacoes desligadas pela regra antiga, docs
+  de desenvolvimento fora do repositorio online).
+
 ## Branch `v0.9.113-dev` - 2026-12-18 13h00 (vale esta secao)
 
 - Publicado ate `794fffea` (GitHub = GitLab). Working tree: tela "Resolucao de problemas" (agy), commit
