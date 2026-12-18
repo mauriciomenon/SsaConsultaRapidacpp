@@ -379,6 +379,40 @@ namespace {
         }
     };
 
+    // Owner 2026-12-17 (P191): records the mode of each derivadas request; the preview says 25
+    // relations would leave, 7 stay and 2 are new.
+    class ReplacingDerivadasPort final : public ssa::ports::IDerivadasPort {
+      public:
+        static constexpr int kRemoved = 25;
+        std::vector<ssa::ports::DerivationsSheetMode> modes;
+
+        [[nodiscard]] bool legacySpreadsheetConverterAvailable() const override {
+            return false;
+        }
+        ssa::ports::WorkflowResult
+        importDerivations(const ssa::ports::ImportDerivationsRequest& request,
+                          std::stop_token = {}) override {
+            modes.push_back(request.mode);
+            if (request.mode != ssa::ports::DerivationsSheetMode::PreviewReplace) {
+                return {ssa::ports::WorkflowStatus::Succeeded, "derivadas import completed"};
+            }
+            ssa::ports::WorkflowResult result{ssa::ports::WorkflowStatus::NoChanges,
+                                              "derivadas replacement preview"};
+            ssa::ports::WorkflowResult::DerivationsReplacement preview;
+            preview.kept = 7;
+            preview.added = 2;
+            for (int index = 0; index < kRemoved; ++index) {
+                preview.removed.emplace_back(std::to_string(202600100 + index),
+                                             std::to_string(202600200 + index));
+            }
+            result.derivationsReplacement = std::move(preview);
+            return result;
+        }
+        ssa::ports::WorkflowResult cleanOrphanDerivations(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+    };
+
     // A compaction from 3 MB to 1.5 MB (owner 2026-12-17, P189 e).
     class SizingMaintenancePort final : public ssa::ports::IDatabaseMaintenancePort {
       public:
@@ -885,6 +919,45 @@ namespace {
             QCOMPARE(model.successMessage(),
                      QStringLiteral("Banco compactado: 3,0 MB para 1,5 MB"));
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Owner 2026-12-17 (P191): "Substituir relacoes" first shows the counts and the first
+        // relations that would leave, with no progress window (it only reads); the replacement
+        // then asks the port to replace, in a progress window.
+        void view_model_previews_the_relation_report_replacement_before_replacing() {
+            constexpr int kNamedRemoved = 20;
+            auto port = std::make_shared<ReplacingDerivadasPort>();
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, nullptr, nullptr, port);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy previewed(
+                &model,
+                &ssa::presentation::WorkflowCommandViewModel::derivationsReplacementPreviewed);
+            QSignalSpy sessions(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionStarted);
+            const QVariantList files{QUrl::fromLocalFile(QStringLiteral("/tmp/relacoes.xlsx"))};
+
+            model.previewReplaceDerivations(files);
+            QTRY_COMPARE_WITH_TIMEOUT(previewed.count(), 1, 1000);
+            const auto arguments = previewed.takeFirst();
+            QCOMPARE(arguments.at(0).toInt(), 7);
+            QCOMPARE(arguments.at(1).toInt(), 2);
+            QCOMPARE(arguments.at(2).toInt(), ReplacingDerivadasPort::kRemoved);
+            const auto sample = arguments.at(3).toList();
+            QCOMPARE(sample.size(), kNamedRemoved);
+            QCOMPARE(sample.front().toMap().value(QStringLiteral("parent")).toString(),
+                     QStringLiteral("202600100"));
+            QCOMPARE(sample.front().toMap().value(QStringLiteral("child")).toString(),
+                     QStringLiteral("202600200"));
+            QCOMPARE(sessions.count(), 0);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            model.replaceDerivations(files);
+            QTRY_COMPARE_WITH_TIMEOUT(sessions.count(), 1, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QCOMPARE(previewed.count(), 0);
+            QVERIFY(port->modes == (std::vector{ssa::ports::DerivationsSheetMode::PreviewReplace,
+                                                ssa::ports::DerivationsSheetMode::Replace}));
         }
 
         // Owner 2026-12-17 (P185, "chave por dentro"): the text names the process to close, and

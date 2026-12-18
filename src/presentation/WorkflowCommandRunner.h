@@ -40,7 +40,8 @@ namespace ssa::presentation {
         void importExternalFiles(const std::vector<QString>& files,
                                  ports::ImportExecutionOptions execution = {});
         void importDerivations(const std::vector<QString>& files,
-                               ports::ImportExecutionOptions execution = {});
+                               ports::ImportExecutionOptions execution = {},
+                               ports::DerivationsSheetMode mode = ports::DerivationsSheetMode::Add);
         void rescan(ports::RescanMode mode, ports::ImportExecutionOptions execution = {});
         void refreshSam(ports::SamRefreshRequest request);
         void cleanOrphanDerivations();
@@ -68,7 +69,7 @@ namespace ssa::presentation {
         void start(Operation operation);
         void forwardProgress(int futureResultIndex);
         void finish();
-        void setState(State state);
+        void setState(State next);
 
         std::shared_ptr<application::SsaWorkflowService> workflows_;
         QFutureWatcher<int> watcher_;

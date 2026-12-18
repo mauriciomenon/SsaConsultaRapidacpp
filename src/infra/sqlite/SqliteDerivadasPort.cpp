@@ -17,9 +17,13 @@
 #include <sqlite3.h>
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -104,6 +108,68 @@ namespace ssa::infra::sqlite {
                     std::move(message), sourcesWithoutEdges > 0};
         }
 
+        // Copy names tried before giving up: name, name_2, ..., name_<this>.
+        constexpr int kMaxKeptCopyNames = 100;
+        constexpr std::string_view kOtherDerivadasFolder = "derivadas";
+
+        bool sameBytes(const std::filesystem::path& left, const std::filesystem::path& right) {
+            std::error_code error;
+            if (std::filesystem::file_size(left, error) !=
+                    std::filesystem::file_size(right, error) ||
+                error) {
+                return false;
+            }
+            std::ifstream leftStream(left, std::ios::binary);
+            std::ifstream rightStream(right, std::ios::binary);
+            return std::equal(std::istreambuf_iterator<char>(leftStream), {},
+                              std::istreambuf_iterator<char>(rightStream), {});
+        }
+
+        // Owner 2026-12-17 (P191 (1): "estamos perdendo rastreabilidade"): each file of an import
+        // of derivadas that is not in docs_entrada yet is kept there, as "Importar XLSX externo"
+        // keeps its files. A relation report under its SAM name goes to docs_entrada itself, so the
+        // rescans read it again like the reports already there; another name goes to
+        // docs_entrada/derivadas, which the SSA rescan never lists (it reads docs_entrada only). A
+        // file kept before (same name and bytes) is not copied again; another file of that name
+        // gets _2, _3, ... Returns why a file could not be kept; empty when every file was.
+        std::string keepInInputFolder(const std::vector<std::filesystem::path>& files,
+                                      const std::filesystem::path& inputFolder) {
+            if (inputFolder.empty()) {
+                return {};
+            }
+            std::string failures;
+            for (const auto& source : files) {
+                const auto name = source.filename();
+                const auto folder =
+                    importing::DerivadasSourceReader::isDerivadasSheetFile(qt::toUtf8(name))
+                        ? inputFolder
+                        : inputFolder / kOtherDerivadasFolder;
+                std::error_code error;
+                if (std::filesystem::equivalent(source.parent_path(), folder, error)) {
+                    continue;
+                }
+                std::filesystem::create_directories(folder, error);
+                auto target = folder / name;
+                int attempt = 1;
+                while (std::filesystem::exists(target, error) && !sameBytes(source, target) &&
+                       attempt < kMaxKeptCopyNames) {
+                    ++attempt;
+                    auto numbered = name.stem();
+                    numbered += "_" + std::to_string(attempt);
+                    numbered += name.extension();
+                    target = folder / numbered;
+                }
+                if (std::filesystem::exists(target, error) && sameBytes(source, target)) {
+                    continue;
+                }
+                if (!std::filesystem::copy_file(source, target, error) || error) {
+                    failures += (failures.empty() ? "" : "; ") + std::string{"kept_copy_failed "} +
+                                qt::toUtf8(name) + ": " + error.message();
+                }
+            }
+            return failures;
+        }
+
         void reportProgress(const ports::ImportDerivationsRequest& request,
                             const ports::WorkflowProgressStage stage,
                             const ports::WorkflowProgressLevel level, const std::size_t currentFile,
@@ -120,9 +186,9 @@ namespace ssa::infra::sqlite {
     SqliteDerivadasPort::SqliteDerivadasPort(
         std::filesystem::path databasePath,
         std::shared_ptr<importing::LegacySpreadsheetConverter> legacyConverter,
-        SynchronizationSignals synchronization)
+        std::filesystem::path inputFolder, SynchronizationSignals synchronization)
         : databasePath_(std::move(databasePath)), legacyConverter_(std::move(legacyConverter)),
-          synchronization_(std::move(synchronization)) {}
+          synchronization_(std::move(synchronization)), inputFolder_(std::move(inputFolder)) {}
 
     bool SqliteDerivadasPort::legacySpreadsheetConverterAvailable() const {
         return legacyConverter_ && legacyConverter_->available();
@@ -249,6 +315,10 @@ namespace ssa::infra::sqlite {
             if (stopToken.stop_requested()) {
                 return importCanceled();
             }
+            input.replaceSheetEdges = request.mode == ports::DerivationsSheetMode::Replace;
+            if (request.mode == ports::DerivationsSheetMode::PreviewReplace) {
+                return replacementPreview(request, input, stopToken);
+            }
 
             const SqliteDatabaseWriteLock writeLock(databasePath_, kWriterLockWait, stopToken);
             if (!writeLock.acquired()) {
@@ -280,6 +350,11 @@ namespace ssa::infra::sqlite {
                                                   : std::size_t{0};
             }
             result.importSummary = derivadasSummary(report, activeDerivations, fileCounts);
+            if (const auto copyFailure = keepInInputFolder(request.files, inputFolder_);
+                !copyFailure.empty()) {
+                result.warning = true;
+                result.diagnostic += (result.diagnostic.empty() ? "" : "; ") + copyFailure;
+            }
             reportProgress(request, ports::WorkflowProgressStage::Completed,
                            result.warning ? ports::WorkflowProgressLevel::Warning
                                           : ports::WorkflowProgressLevel::Information,
@@ -296,6 +371,25 @@ namespace ssa::infra::sqlite {
         } catch (const std::exception& error) {
             return workflowResultForError(error, importCanceled(), importFailed);
         }
+    }
+
+    ports::WorkflowResult
+    SqliteDerivadasPort::replacementPreview(const ports::ImportDerivationsRequest& request,
+                                            const DerivadasSyncInput& input,
+                                            const std::stop_token& stopToken) const {
+        // Reads only: no write lock, and the connection refuses any write.
+        SqliteConnection connection(databasePath_, SqliteOpenMode::QueryOnly);
+        SqliteBusyHandler busy(connection.handle(), stopToken, request.execution.sqliteBusyWait,
+                               synchronization_.busyEntered.get());
+        auto preview =
+            previewSheetReplacement(connection.handle(), input, busy.cancellationObserved());
+        ports::WorkflowResult result{ports::WorkflowStatus::NoChanges,
+                                     "derivadas replacement preview; " +
+                                         std::to_string(preview.removed.size()) +
+                                         " relations would leave"};
+        result.derivationsReplacement = ports::WorkflowResult::DerivationsReplacement{
+            preview.kept, preview.added, std::move(preview.removed)};
+        return result;
     }
 
     ports::WorkflowResult

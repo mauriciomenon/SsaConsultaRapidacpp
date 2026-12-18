@@ -6,6 +6,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Preferencias > Filtros avancados: as duas listas ("Por coluna" e "Avancados") mudam a ordem das linhas e dos
+  quadros do painel de filtros, com a mesma linha da aba Tabela (caixa, alca para arrastar, setas), sem as linhas
+  separadoras, em duas colunas, e "Restaurar padrao" (pergunta antes) volta a ordem original e mostra todos. A ordem
+  fica salva nas preferencias. "Por coluna" passou de 3 para 2 colunas para caber a alca e as setas.
+- Importacao > Importar derivadas: o arquivo escolhido fica guardado em docs_entrada (o relatorio
+  "SSAs Derivadas e Relacionadas" na propria pasta, que as proximas releituras leem de novo; outro
+  nome em docs_entrada\derivadas); o mesmo arquivo nao e copiado duas vezes. Antes so o banco
+  guardava as relacoes, sem o arquivo de origem.
 - Lista que abre ao clicar num card de etapa: um pequeno quadrado vermelho a esquerda marca as SSAs
   atrasadas da Execucao (a mesma regra do numero "atrasadas" do card); a lista abre pelo pior caso
   (Execucao: as atrasadas primeiro, cada parte pela data limite mais antiga; as outras etapas pela

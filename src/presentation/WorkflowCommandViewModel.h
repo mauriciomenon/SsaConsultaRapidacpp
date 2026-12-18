@@ -117,10 +117,20 @@ namespace ssa::presentation {
                                      const QString& message);
         void logEntryRequested(const QString& severity, const QString& source,
                                const QString& message, const QString& detail);
+        // Owner 2026-12-17 (P191): what "Substituir relacoes" would do with the files of
+        // previewReplaceDerivations: the active relations that stay, the new ones, and the ones
+        // that would leave (count, and the first of them as {parent, child}).
+        void derivationsReplacementPreviewed(int kept, int added, int removed,
+                                             const QVariantList& removedSample);
 
       public slots:
         void importExternalFiles(const QVariantList& selectedFiles);
         void importDerivations(const QVariantList& selectedFiles);
+        // Owner 2026-12-17 (P191): reads the files and reports, through
+        // derivationsReplacementPreviewed, what replacing the relation report would remove;
+        // writes nothing. replaceDerivations then replaces it.
+        void previewReplaceDerivations(const QVariantList& selectedFiles);
+        void replaceDerivations(const QVariantList& selectedFiles);
         void rescanIncremental();
         void rescanFull();
         void cleanOrphanDerivations();
@@ -147,6 +157,7 @@ namespace ssa::presentation {
         };
 
         void startRescan(ports::RescanMode mode);
+        void startDerivations(const QVariantList& selectedFiles, ports::DerivationsSheetMode mode);
         void startProgressSession(const QString& operationLabel);
         void handleProgress(const ports::WorkflowProgress& progress);
         void finishProgressSession(const ports::WorkflowResult& result, const QString& message,
@@ -168,6 +179,8 @@ namespace ssa::presentation {
             Rescan,
             ImportExternalFiles,
             ImportDerivations,
+            PreviewReplaceDerivations,
+            ReplaceDerivations,
             CleanOrphanDerivations,
             CompactDatabase,
             SamRefresh,

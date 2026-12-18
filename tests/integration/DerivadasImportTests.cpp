@@ -374,6 +374,86 @@ TEST_CASE("derivadas import keeps sheet edges absent from a later import") {
             Rows{"1|ok", "2|ok"});
 }
 
+// Owner 2026-12-17 (P191): "Substituir relacoes pela planilha" first shows what would leave and
+// writes nothing; the replacement then turns off the sheet edges the file lacks, and a relation
+// the derivada_de field keeps stays.
+TEST_CASE("derivadas replacement previews what would leave and replaces only the sheet edges") {
+    const Fixture fixture;
+    fixture.setParent("202600004", "202600003");
+    const auto first = fixture.path("first.csv");
+    const auto second = fixture.path("second.csv");
+    writeText(first, "parent_ssa,child_ssa\n202600001,202600002\n202600003,202600004\n");
+    writeText(second, "parent_ssa,child_ssa\n202600002,202600003\n");
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+    REQUIRE(port.importDerivations(requestFor(first)).ok());
+    const auto sheetBefore = fixture.sheetEdges();
+    const auto runsBefore = fixture.rows("SELECT COUNT(*) FROM ssa_derivada_sync_run");
+
+    auto preview = requestFor(second);
+    preview.mode = ssa::ports::DerivationsSheetMode::PreviewReplace;
+    const auto previewed = port.importDerivations(preview);
+
+    REQUIRE(previewed.status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(previewed.derivationsReplacement.has_value());
+    // 202600001 > 202600002 leaves; 202600003 > 202600004 stays through derivada_de; the file
+    // brings 202600002 > 202600003.
+    REQUIRE(previewed.derivationsReplacement->removed ==
+            std::vector<std::pair<std::string, std::string>>{{"202600001", "202600002"}});
+    REQUIRE(previewed.derivationsReplacement->kept == 1);
+    REQUIRE(previewed.derivationsReplacement->added == 1);
+    REQUIRE(fixture.sheetEdges() == sheetBefore);
+    REQUIRE(fixture.rows("SELECT COUNT(*) FROM ssa_derivada_sync_run") == runsBefore);
+
+    auto replace = requestFor(second);
+    replace.mode = ssa::ports::DerivationsSheetMode::Replace;
+    const auto replaced = port.importDerivations(replace);
+
+    REQUIRE(replaced.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(fixture.sheetEdges() == Rows{"202600002|202600003|<null>"});
+    REQUIRE(fixture.rows("SELECT parent_ssa, child_ssa FROM ssa_derivada_matrix WHERE active = 1 "
+                         "ORDER BY parent_ssa") ==
+            Rows{"202600002|202600003", "202600003|202600004"});
+}
+
+// Owner 2026-12-17 (P191 (1), "estamos perdendo rastreabilidade"): the files of an import of
+// derivadas are kept in docs_entrada - a relation report under its SAM name in docs_entrada
+// itself, another name in docs_entrada/derivadas; the same file is not copied twice, and another
+// file of the same name gets _2.
+TEST_CASE("derivadas import keeps each chosen file in docs_entrada") {
+    const Fixture fixture;
+    const auto input = fixture.path("docs_entrada");
+    const auto external = fixture.path("externo");
+    std::filesystem::create_directories(external);
+    const auto report = external / "SSAs Derivadas e Relacionadas_01-12-2026.xlsx";
+    writeWorkbook(report, {{{"parent_ssa", "child_ssa"}, {"202600001", "202600002"}}});
+    const auto other = external / "relacoes.csv";
+    writeText(other, "parent_ssa,child_ssa\n202600002,202600003\n");
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath, unavailableLegacyConverter(),
+                                                 input);
+    const auto filesIn = [](const std::filesystem::path& folder) {
+        std::vector<std::string> names;
+        for (const auto& entry : std::filesystem::directory_iterator(folder)) {
+            if (entry.is_regular_file()) {
+                names.push_back(entry.path().filename().string());
+            }
+        }
+        std::ranges::sort(names);
+        return names;
+    };
+
+    REQUIRE(port.importDerivations({{report, other}}).ok());
+    REQUIRE(filesIn(input) == Rows{"SSAs Derivadas e Relacionadas_01-12-2026.xlsx"});
+    REQUIRE(filesIn(input / "derivadas") == Rows{"relacoes.csv"});
+
+    REQUIRE(port.importDerivations({{report, other}}).ok());
+    writeText(other, "parent_ssa,child_ssa\n202600003,202600004\n");
+    REQUIRE(port.importDerivations(requestFor(other)).ok());
+
+    REQUIRE(filesIn(input) == Rows{"SSAs Derivadas e Relacionadas_01-12-2026.xlsx"});
+    REQUIRE(filesIn(input / "derivadas") == Rows{"relacoes.csv", "relacoes_2.csv"});
+}
+
 TEST_CASE("derivadas import rejects sources without parent and child columns") {
     const Fixture fixture;
     const auto empty = fixture.path("empty.csv");
@@ -554,7 +634,7 @@ TEST_CASE("derivadas import cancels while waiting for SQLite and remains reusabl
     const auto busyEntered =
         std::make_shared<ssa::infra::sqlite::SqliteDerivadasPort::SynchronizationSemaphore>(0);
     ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath, unavailableLegacyConverter(),
-                                                 {.busyEntered = busyEntered});
+                                                 {}, {.busyEntered = busyEntered});
     std::stop_source stopSource;
     auto operation = std::async(std::launch::async, [&] {
         return port.importDerivations(requestFor(source), stopSource.get_token());

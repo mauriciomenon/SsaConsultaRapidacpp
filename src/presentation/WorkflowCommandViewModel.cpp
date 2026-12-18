@@ -14,11 +14,13 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
 
 #include <algorithm>
 #include <array>
 #include <exception>
 #include <optional>
+#include <ranges>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -29,6 +31,9 @@ namespace ssa::presentation {
 
         // Activity journal: Info lines reach logs/ssa.log only (see DesktopLogSink).
         Q_LOGGING_CATEGORY(workflowJournal, "ssa.workflow")
+
+        // Relations that would leave named in the replacement preview; the rest only counted.
+        constexpr std::size_t kReplacementSampleSize = 20;
 
         enum class FileSelectionError { None, EmptySelection, NonLocalFile };
 
@@ -488,6 +493,22 @@ namespace ssa::presentation {
                        "da"),
                     tr("Falha ao importar derivadas"),
                     tr("Importa\xC3\xA7\xC3\xA3o de derivadas cancelada")};
+        case Operation::PreviewReplaceDerivations:
+            return {tr("Lendo planilha de rela\xC3\xA7\xC3\xB5"
+                       "es..."),
+                    tr("Pr\xC3\xA9via da substitui\xC3\xA7\xC3\xA3o pronta"),
+                    tr("Falha ao ler planilha de rela\xC3\xA7\xC3\xB5"
+                       "es"),
+                    tr("Leitura cancelada")};
+        case Operation::ReplaceDerivations:
+            return {tr("Substituindo rela\xC3\xA7\xC3\xB5"
+                       "es..."),
+                    tr("Rela\xC3\xA7\xC3\xB5"
+                       "es substitu\xC3\xAD"
+                       "das"),
+                    tr("Falha ao substituir rela\xC3\xA7\xC3\xB5"
+                       "es"),
+                    tr("Substitui\xC3\xA7\xC3\xA3o cancelada")};
         case Operation::CleanOrphanDerivations:
             return {tr("Contando refer\xC3\xAAncias \xC3\xB3rf\xC3\xA3s..."),
                     tr("Contagem de refer\xC3\xAAncias \xC3\xB3rf\xC3\xA3s conclu\xC3\xAD"
@@ -652,25 +673,48 @@ namespace ssa::presentation {
     }
 
     void WorkflowCommandViewModel::importDerivations(const QVariantList& selectedFiles) {
+        startDerivations(selectedFiles, ports::DerivationsSheetMode::Add);
+    }
+
+    void WorkflowCommandViewModel::previewReplaceDerivations(const QVariantList& selectedFiles) {
+        startDerivations(selectedFiles, ports::DerivationsSheetMode::PreviewReplace);
+    }
+
+    void WorkflowCommandViewModel::replaceDerivations(const QVariantList& selectedFiles) {
+        startDerivations(selectedFiles, ports::DerivationsSheetMode::Replace);
+    }
+
+    void WorkflowCommandViewModel::startDerivations(const QVariantList& selectedFiles,
+                                                    const ports::DerivationsSheetMode mode) {
         if (runner_.running()) {
             return;
         }
 
-        operation_ = Operation::ImportDerivations;
+        operation_ = mode == ports::DerivationsSheetMode::Add ? Operation::ImportDerivations
+                     : mode == ports::DerivationsSheetMode::Replace
+                         ? Operation::ReplaceDerivations
+                         : Operation::PreviewReplaceDerivations;
         std::vector<QString> files;
         const auto parseError = localFilePathsFromUrls(selectedFiles, files);
         if (parseError == FileSelectionError::EmptySelection) {
-            setResult(tr("Falha ao importar derivadas: nenhum arquivo selecionado"), false);
+            setResult(messagesForCurrentOperation().failure + tr(": nenhum arquivo selecionado"),
+                      false);
             return;
         }
         if (parseError == FileSelectionError::NonLocalFile) {
-            setResult(
-                tr("Falha ao importar derivadas: apenas arquivos locais s\xC3\xA3o suportados"),
-                false);
+            setResult(messagesForCurrentOperation().failure +
+                          tr(": apenas arquivos locais s\xC3\xA3o suportados"),
+                      false);
             return;
         }
-        startProgressSession(tr("Importa\xC3\xA7\xC3\xA3o de derivadas em andamento"));
-        runner_.importDerivations(files, importExecutionOptions());
+        // The preview only reads: no progress window for it.
+        if (mode == ports::DerivationsSheetMode::Add) {
+            startProgressSession(tr("Importa\xC3\xA7\xC3\xA3o de derivadas em andamento"));
+        } else if (mode == ports::DerivationsSheetMode::Replace) {
+            startProgressSession(tr("Substitui\xC3\xA7\xC3\xA3o de rela\xC3\xA7\xC3\xB5"
+                                    "es em andamento"));
+        }
+        runner_.importDerivations(files, importExecutionOptions(), mode);
     }
 
     void WorkflowCommandViewModel::checkLegacyDerivadasConverter() {
@@ -1029,6 +1073,21 @@ namespace ssa::presentation {
             emit logEntryRequested(QStringLiteral("Warning"), QStringLiteral("Workflow"), message,
                                    QString::fromStdString(result.diagnostic));
             setResult(message, false, false, true, dataChanged);
+            return;
+        }
+        if (result.ok() && result.derivationsReplacement.has_value()) {
+            const auto& preview = *result.derivationsReplacement;
+            QVariantList removedSample;
+            for (const auto& [parent, child] :
+                 preview.removed | std::views::take(kReplacementSampleSize)) {
+                removedSample.push_back(
+                    QVariantMap{{QStringLiteral("parent"), QString::fromStdString(parent)},
+                                {QStringLiteral("child"), QString::fromStdString(child)}});
+            }
+            setResult(messagesForCurrentOperation().success, true);
+            emit derivationsReplacementPreviewed(
+                static_cast<int>(preview.kept), static_cast<int>(preview.added),
+                static_cast<int>(preview.removed.size()), removedSample);
             return;
         }
         if (result.ok()) {

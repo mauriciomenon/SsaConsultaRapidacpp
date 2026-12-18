@@ -1,5 +1,17 @@
 # Status Da Rodada
 
+## Branch `v0.9.113-dev` - 2026-12-18 08h30 (vale esta secao; as de baixo ficam como registro)
+
+- Publicado ate `0e08a2b7` (GitLab = GitHub): decisoes do dono das 06h (dicas com largura unica de 520 px e espera de
+  400 ms, `implicitHeight` inerte fora do Main.qml, seta do FilterNameBox), cabecalhos e titulo da lista do card de
+  etapa por teclado (cubic) e teste P185. PR #22 aberta, 0 de 18 conversas do cubic abertas. CI de `50701d09` verde
+  (9 de 9); o de `0e08a2b7` nao foi lido nesta nota.
+- Local, sem push: `d281d234` (P181 (3) parte C++: ordem dos filtros guardada e restaurada). Working tree: telas do
+  P181 (3) (agy), P191 parte C++ (substituir relacoes com previa; Importar derivadas guarda o arquivo em
+  docs_entrada). Suite inteira rodando sobre isso.
+- Pacote portatil de `d281d234` em `Downloads\Temp\binarios_recentes`. Limpeza de 9,27 GB de copias do banco e pastas
+  de teste em `Downloads\Temp`, com manifesto em `Downloads\Temp\limpeza_2026-12-18\`.
+
 ## Branch `v0.9.113-dev` - 2026-12-18 06h10 (vale esta secao; as de baixo ficam como registro)
 
 - Publicado ate `00cd1ab7` (GitLab = GitHub), PR #22 aberta para o `master` (sem merge). Depois de 17h20: lote 2 dos

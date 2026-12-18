@@ -440,8 +440,11 @@ namespace ssa::infra::sqlite {
         // is gone. Owner 2026-12-17 (P189 d): a relation report can be partial ("relatorios
         // parciais de relacoes ... nao incluem varios tipos de relacao"), so its edges are only
         // added or refreshed, never deactivated because one report lacks them; replacing them is
-        // a separate action.
-        const std::set<std::string> managed{std::string{derivation::kSourceDbField}};
+        // a separate action: replaceSheetEdges (P191) makes the sheet source managed too.
+        std::set<std::string> managed{std::string{derivation::kSourceDbField}};
+        if (input.replaceSheetEdges) {
+            managed.emplace(derivation::kSourceSheet);
+        }
         DerivadasSyncReport report{false, dbEdges, input.sheetEdges.size(), 0};
         if (syncTablesExist(db, busy) &&
             materializationUnchanged(db, sources, managed, busy, stopToken)) {
@@ -467,7 +470,7 @@ namespace ssa::infra::sqlite {
             for (const auto& source : managed) {
                 managedText += (managedText.empty() ? "" : ",") + source;
             }
-            if (input.sheetFilesPassed) {
+            if (input.sheetFilesPassed && !input.replaceSheetEdges) {
                 managedText += "," + std::string{derivation::kSourceSheet};
             }
             SqliteStatement start(
@@ -518,6 +521,42 @@ namespace ssa::infra::sqlite {
             }
             std::rethrow_exception(original);
         }
+    }
+
+    DerivadasReplacementPreview
+    previewSheetReplacement(sqlite3* db, const DerivadasSyncInput& input,
+                            const std::atomic_bool* busyCancellationObserved) {
+        const auto* busy = busyCancellationObserved;
+        using Pair = std::pair<std::string, std::string>;
+        std::set<Pair> incoming;
+        for (const auto& edge : input.sheetEdges) {
+            incoming.emplace(edge.parent, edge.child);
+        }
+        DerivadasReplacementPreview preview;
+        std::set<Pair> active;
+        if (syncTablesExist(db, busy)) {
+            for (const auto& edge : readStoredMatrix(db, busy)) {
+                active.emplace(edge.parent, edge.child);
+            }
+            // The derivada_de field of the SSAs as the sync reads it now, not as last stored.
+            std::set<Pair> keptByField;
+            for (const auto& edge : readDbFieldEdges(db, busy)) {
+                keptByField.emplace(edge.parent, edge.child);
+            }
+            std::set<Pair> removed;
+            for (const auto& edge : readStoredSources(db, busy)) {
+                Pair pair{edge.parent, edge.child};
+                if (edge.sourceName == derivation::kSourceSheet && !incoming.contains(pair) &&
+                    !keptByField.contains(pair)) {
+                    removed.insert(std::move(pair));
+                }
+            }
+            preview.removed.assign(removed.begin(), removed.end());
+        }
+        preview.kept = active.size() - preview.removed.size();
+        preview.added = static_cast<std::size_t>(std::ranges::count_if(
+            incoming, [&active](const Pair& pair) { return !active.contains(pair); }));
+        return preview;
     }
 
 } // namespace ssa::infra::sqlite

@@ -11,6 +11,7 @@
 #include <optional>
 #include <stop_token>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ssa::ports {
@@ -117,6 +118,15 @@ namespace ssa::ports {
             std::uintmax_t after = 0;
         };
         std::optional<CompactionBytes> compaction;
+        // Owner 2026-12-17 (P191): the preview of "Substituir relacoes pela planilha" - active
+        // relations that stay, relations of the files not active yet, and the (parent, child)
+        // relations that would leave, sorted.
+        struct DerivationsReplacement {
+            std::size_t kept = 0;
+            std::size_t added = 0;
+            std::vector<std::pair<std::string, std::string>> removed;
+        };
+        std::optional<DerivationsReplacement> derivationsReplacement;
 
         [[nodiscard]] bool ok() const {
             return status == WorkflowStatus::Succeeded || status == WorkflowStatus::NoChanges;
@@ -180,10 +190,16 @@ namespace ssa::ports {
         WorkflowProgressCallback progress;
     };
 
+    // Owner 2026-12-17 (P191): "Importar derivadas" only adds relations (P189 d); "Substituir
+    // relacoes pela planilha" first previews what would leave (writes nothing), then replaces the
+    // relation report edges with the ones of the files.
+    enum class DerivationsSheetMode { Add, PreviewReplace, Replace };
+
     struct ImportDerivationsRequest {
         std::vector<std::filesystem::path> files;
         ImportExecutionOptions execution;
         WorkflowProgressCallback progress;
+        DerivationsSheetMode mode = DerivationsSheetMode::Add;
     };
 
     struct SamArtifact {

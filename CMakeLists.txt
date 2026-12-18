@@ -451,6 +451,7 @@ qt_add_executable(
   app/desktop/DesktopApplicationRuntime.cpp
   app/desktop/DesktopLogSink.cpp
   app/desktop/DesktopMainViewModelFactory.cpp
+  app/DerivadasPortFactory.cpp
   app/desktop/DesktopSmokeCapture.cpp
   app/desktop/DesktopSmokeCaptureFileSystem.cpp
   app/desktop/DesktopSmokeObjectNames.cpp
@@ -732,10 +733,12 @@ add_custom_target(
   USES_TERMINAL)
 
 add_executable(
-  ssa_consulta_rapida_cli app/cli/CliServiceFactory.cpp
+  ssa_consulta_rapida_cli app/cli/CliServiceFactory.cpp app/DerivadasPortFactory.cpp
                           app/cli/SsaCliApplicationRuntime.cpp app/cli/main.cpp)
 target_link_libraries(ssa_consulta_rapida_cli PRIVATE ssa_cli ssa_infra
                                                       ssa_platform)
+# app/DerivadasPortFactory.h, shared with the desktop target (2026-12-18).
+target_include_directories(ssa_consulta_rapida_cli PRIVATE app)
 target_compile_definitions(ssa_consulta_rapida_cli
                            PRIVATE SSA_PROJECT_VERSION="${PROJECT_VERSION}")
 
