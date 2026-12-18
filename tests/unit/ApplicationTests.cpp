@@ -202,6 +202,25 @@ TEST_CASE("column label catalog gives every abbreviated label a whole name") {
                               "es");
 }
 
+// Owner 2026-12-17 21h5x: the long headers he shows got a short form; the old name stays whole.
+TEST_CASE("column label catalog gives the long headers a short form and keeps the old name") {
+    const std::array<std::array<std::string_view, 3>, 4> expected{{
+        {"situacao_espera", "Sit. Espera", "Situa\xC3\xA7\xC3\xA3o Espera"},
+        {"num_reprogramacoes", "N\xC2\xBA Reprog.",
+         "Reprograma\xC3\xA7\xC3\xB5"
+         "es"},
+        {"total_horas_programadas", "Horas Prog.", "Horas Programadas"},
+        {"data_limite", "Data Lim.", "Data Limite"},
+    }};
+    for (const auto& [key, shortLabel, wholeLabel] : expected) {
+        CAPTURE(key);
+        const auto* label = ssa::application::SsaColumnLabelCatalog::find(key);
+        REQUIRE(label != nullptr);
+        CHECK(label->label == shortLabel);
+        CHECK(label->labelFull == wholeLabel);
+    }
+}
+
 TEST_CASE("browse service validates requested sort column") {
     const auto browsePort = std::make_shared<FakeBrowsePort>();
     const ssa::application::SsaBrowseService service(browsePort);

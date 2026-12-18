@@ -13,6 +13,11 @@ namespace ssa::application {
         // from the Python program (gui/gui_config.py COLUMN_HEADER_LABEL_VARIANTS "long",
         // config/display_mappings.json), with accents; the SAM spreadsheet header only where
         // Python has no long form (grau_prioridade_emissao, grau_prioridade_planejamento).
+        // Owner 2026-12-17 21h5x ("falta versoes de texto curto para varios termos"): 13 more
+        // columns get a short header and keep their old name as the whole one. "Horas Prog.",
+        // "N\xC2\xBA Reprog.", "Sit. Parc." and "Tot. Reprog." come from the Python program
+        // (display_mappings.json, gui_config.py "short"); the other nine follow the
+        // abbreviations of this table ("Sit.", "Prog.", "Reprog.") and are Claude's choice.
         constexpr std::array<SsaColumnLabel, 85> kLabels{{
             {"id", "ID", ""},
             {"numero_ssa", "No SSA", ""},
@@ -42,10 +47,10 @@ namespace ssa::application {
             {"grau_prioridade_planejamento", "Prior. Planej.", "Grau de Prioridade Planejamento"},
             {"execucao_simples", "Exec. Simples", "Execu\xC3\xA7\xC3\xA3o Simples"},
             {"semana_programada", "Sem. Prog.", "Semana Programada"},
-            {"prazo_limite", "Prazo Limite", ""},
+            {"prazo_limite", "Prazo Lim.", "Prazo Limite"},
             {"status_execucao_prazo", "Status Prazo", ""},
             {"tempo_disponivel", "Tempo Dispon\xC3\xADvel", ""},
-            {"data_limite", "Data Limite", ""},
+            {"data_limite", "Data Lim.", "Data Limite"},
             {"tempo_excedido", "Tempo Excedido", ""},
             {"desde", "Desde", ""},
             {"tempo_total", "Tempo Total", ""},
@@ -53,13 +58,12 @@ namespace ssa::application {
             {"total_tempo_tpe_planejado", "TPE Planejado", ""},
             {"total_tempo_tex_planejado", "TEX Planejado", ""},
             {"total_tempo_tpo_planejado", "TPO Planejado", ""},
-            {"total_horas_programadas", "Horas Programadas", ""},
+            {"total_horas_programadas", "Horas Prog.", "Horas Programadas"},
             {"total_tempo_tpe_executada", "TPE Executada", ""},
             {"semana_executada", "Sem. Exec.", "Semana Executada"},
-            {"num_reprogramacoes",
+            {"num_reprogramacoes", "N\xC2\xBA Reprog.",
              "Reprograma\xC3\xA7\xC3\xB5"
-             "es",
-             ""},
+             "es"},
             {"execucao_parcial", "Exec. Parcial", "Execu\xC3\xA7\xC3\xA3o Parcial"},
             {"anomalia", "Anomalia", ""},
             {"registros_espera", "Reg. Espera", "Registros de Espera"},
@@ -69,13 +73,13 @@ namespace ssa::application {
              "Reprova\xC3\xA7\xC3\xB5"
              "es",
              ""},
-            {"situacao_espera", "Situa\xC3\xA7\xC3\xA3o Espera", ""},
+            {"situacao_espera", "Sit. Espera", "Situa\xC3\xA7\xC3\xA3o Espera"},
             {"numero_desvios", "Desvios", ""},
             {"ate", "At\xC3\xA9", ""},
             {"justificativa", "Justificativa", ""},
             {"total_tempo_tex_executada", "TEX Executada", ""},
             {"parciais", "Parciais", ""},
-            {"situacao_da_parcial", "Situa\xC3\xA7\xC3\xA3o Parcial", ""},
+            {"situacao_da_parcial", "Sit. Parc.", "Situa\xC3\xA7\xC3\xA3o Parcial"},
             {"ate_1", "At\xC3\xA9 1", ""},
             {"ate_2", "At\xC3\xA9 2", ""},
             {"desde_2", "Desde 2", ""},
@@ -98,20 +102,22 @@ namespace ssa::application {
              ""},
             {"data_inicio_programada",
              "In\xC3\xAD"
-             "cio Programado",
-             ""},
-            {"data_programacao", "Data Programa\xC3\xA7\xC3\xA3o", ""},
+             "cio Prog.",
+             "In\xC3\xAD"
+             "cio Programado"},
+            {"data_programacao", "Data Prog.", "Data Programa\xC3\xA7\xC3\xA3o"},
             {"data_inicio_reprogramada",
              "In\xC3\xAD"
-             "cio Reprogramado",
-             ""},
-            {"data_reprogramacao", "Data Reprograma\xC3\xA7\xC3\xA3o", ""},
-            {"situacao_reprogramacao", "Situa\xC3\xA7\xC3\xA3o Reprog.",
+             "cio Reprog.",
+             "In\xC3\xAD"
+             "cio Reprogramado"},
+            {"data_reprogramacao", "Data Reprog.", "Data Reprograma\xC3\xA7\xC3\xA3o"},
+            {"situacao_reprogramacao", "Sit. Reprog.",
              "Situa\xC3\xA7\xC3\xA3o de Reprograma\xC3\xA7\xC3\xA3o"},
-            {"total_de_reprogramacoes", "Total Reprog.",
+            {"total_de_reprogramacoes", "Tot. Reprog.",
              "Total de Reprograma\xC3\xA7\xC3\xB5"
              "es"},
-            {"situacao_de_desvio", "Situa\xC3\xA7\xC3\xA3o Desvio", ""},
+            {"situacao_de_desvio", "Sit. Desvio", "Situa\xC3\xA7\xC3\xA3o Desvio"},
             {"numero_ssa_relacionada_1", "SSA Rel. 1", "N\xC2\xBA SSA Relacionada"},
             {"numero_ssa_relacionada_2", "SSA Rel. 2", "N\xC2\xBA SSA Relacionada 2"},
             {"numero_ssa_relacionada_3", "SSA Rel. 3", "N\xC2\xBA SSA Relacionada 3"},
