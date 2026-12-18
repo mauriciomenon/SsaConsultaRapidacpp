@@ -7,6 +7,13 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-17 21h55 (acrescentado; vale junto com a secao de 21h00 logo abaixo)
+- P194 (espera da janela nos testes de tela pela velocidade medida, `tests/smoke/MeasuredWait.h`) e a dica da descricao
+  tirada da lista do card de etapa (ordem do dono 21h3x) vao no commit seguinte, depois dos testes lentos da area.
+- Perguntas abertas ao dono, com as contagens do banco dele: P195 (macro "tudo que precisa de acao": filtro de
+  situacao ou coluna "Acao pendente") e P196 ("em desvio" do card Programacao conta 2020 SSAs que esperam depois de
+  execucao parcial, nao desvio de programacao).
+
 ## ESTADO 2026-12-17 21h00 (acrescentado; substitui a "Proxima acao" das secoes de 17h20 e 17h35)
 - Lote 2 dos menus publicado em `24bb0aeb` (GitLab = GitHub): nomes de importacao novos com confirmacao no
   "Reimportar tudo", importacao so no menu Importacao, confirmacao no "Compactar banco", "Cancelar tudo", menu SAM
