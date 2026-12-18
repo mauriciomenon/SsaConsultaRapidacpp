@@ -71,6 +71,14 @@ namespace ssa::domain {
         // The same for the lines of the per-column filters, in orderedFilterColumnKeys() order.
         [[nodiscard]] static std::vector<std::string>
         normalizedHiddenColumnFilters(const std::vector<std::string>& keys);
+        // Owner 2026-12-09 (P181 (3)): a saved order of the advanced filter cards. Its known cards
+        // come first, once each, in the saved order; the cards missing from it follow in
+        // advancedFilterCardKeys() order. An empty list gives that default order.
+        [[nodiscard]] static std::vector<std::string>
+        normalizedAdvancedFilterCardOrder(const std::vector<std::string>& keys);
+        // The same for the lines of the per-column filters, over orderedFilterColumnKeys().
+        [[nodiscard]] static std::vector<std::string>
+        normalizedColumnFilterOrder(const std::vector<std::string>& keys);
         // The same for the details fields the user chose not to show (every column but the row
         // id), in catalog order.
         [[nodiscard]] static std::vector<std::string>

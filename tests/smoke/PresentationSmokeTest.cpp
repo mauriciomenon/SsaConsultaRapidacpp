@@ -2,6 +2,7 @@
 #include "MeasuredWait.h"
 #include "PresentationSmokeFakes.h"
 #include "qt/FilesystemPath.h"
+#include "qt/StringList.h"
 
 #include "application/ActivityAnalyticsService.h"
 #include "application/SsaWorkflowService.h"
@@ -1804,6 +1805,70 @@ namespace {
             QVERIFY(restored.ui()->columnFilterHiddenColumns().isEmpty());
             QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns.empty(),
                                      1000);
+        }
+
+        // Owner 2026-12-09 (P181 (3)): the order of the advanced cards and of the per-column lines,
+        // moved by key in Preferencias, saved and restored; "Restaurar padrao" brings back the
+        // default order and shows every card again.
+        void filter_orders_move_by_key_are_saved_and_reset() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const auto cards = ssa::qt::toQStringList(std::vector<std::string>(
+                ssa::domain::ColumnCatalog::advancedFilterCardKeys().begin(),
+                ssa::domain::ColumnCatalog::advancedFilterCardKeys().end()));
+            const auto lines =
+                ssa::qt::toQStringList(ssa::domain::ColumnCatalog::orderedFilterColumnKeys());
+            QStringList movedCards = cards;
+            movedCards.move(movedCards.indexOf("derivation"), 0);
+            QStringList movedLines = lines;
+            movedLines.move(0, movedLines.indexOf("setor_executor"));
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QSignalSpy cardsMoved(
+                    ui, &ssa::presentation::UiSettingsViewModel::advancedFilterCardOrderChanged);
+                QSignalSpy linesMoved(
+                    ui, &ssa::presentation::UiSettingsViewModel::columnFilterOrderChanged);
+                QCOMPARE(ui->advancedFilterCardOrder(), cards);
+                QCOMPARE(ui->columnFilterOrder(), lines);
+
+                // An unknown key or a move onto itself changes and saves nothing.
+                ui->moveAdvancedFilterCard("removed_card", "macro");
+                ui->moveAdvancedFilterCard("macro", "macro");
+                ui->moveColumnFilter("situacao", "id");
+                QCOMPARE(cardsMoved.count(), 0);
+                QCOMPARE(linesMoved.count(), 0);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                // Up (to the place of an earlier key) and down (to a later one).
+                ui->moveAdvancedFilterCard("derivation", cards.front());
+                ui->moveColumnFilter("situacao", "setor_executor");
+                QCOMPARE(ui->advancedFilterCardOrder(), movedCards);
+                QCOMPARE(ui->columnFilterOrder(), movedLines);
+                QCOMPARE(cardsMoved.count(), 1);
+                QCOMPARE(linesMoved.count(), 1);
+                ui->setAdvancedFilterCardShown("macro", false);
+                QTRY_COMPARE_WITH_TIMEOUT(
+                    ssa::qt::toQStringList(preferences->snapshot().columnFilterOrder), movedLines,
+                    1000);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            auto* ui = restored.ui();
+            QCOMPARE(ui->property("advancedFilterCardOrder").toStringList(), movedCards);
+            QCOMPARE(ui->property("columnFilterOrder").toStringList(), movedLines);
+            ui->resetAdvancedFilterCards();
+            ui->resetColumnFilters();
+            QCOMPARE(ui->advancedFilterCardOrder(), cards);
+            QCOMPARE(ui->columnFilterOrder(), lines);
+            QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(
+                ssa::qt::toQStringList(preferences->snapshot().advancedFilterCardOrder), cards,
+                1000);
+            QVERIFY(preferences->snapshot().advancedFilterHiddenCards.empty());
         }
 
         void saved_filter_apply_matches_name_case_insensitively() {

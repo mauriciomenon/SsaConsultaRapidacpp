@@ -300,6 +300,27 @@ namespace ssa::domain {
             return found;
         }
 
+        // The entries of order named in saved, once each, in the order of saved; then the other
+        // entries of order. Unknown keys of saved are dropped.
+        std::vector<std::string> savedOrderThenDefault(const std::ranges::input_range auto& order,
+                                                       const std::vector<std::string>& saved) {
+            std::vector<std::string> result;
+            const auto appendOnce = [&result](const std::string_view key) {
+                if (std::ranges::find(result, key) == result.end()) {
+                    result.emplace_back(key);
+                }
+            };
+            for (const auto& key : saved) {
+                if (std::ranges::find(order, key) != std::ranges::end(order)) {
+                    appendOnce(key);
+                }
+            }
+            for (const auto& key : order) {
+                appendOnce(key);
+            }
+            return result;
+        }
+
     } // namespace
 
     std::span<const ColumnDef> ColumnCatalog::all() {
@@ -403,6 +424,16 @@ namespace ssa::domain {
     std::vector<std::string>
     ColumnCatalog::normalizedHiddenColumnFilters(const std::vector<std::string>& keys) {
         return keysInOrder(orderedFilterColumnKeys(), keys);
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedAdvancedFilterCardOrder(const std::vector<std::string>& keys) {
+        return savedOrderThenDefault(advancedFilterCardKeys(), keys);
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedColumnFilterOrder(const std::vector<std::string>& keys) {
+        return savedOrderThenDefault(orderedFilterColumnKeys(), keys);
     }
 
     std::vector<std::string>

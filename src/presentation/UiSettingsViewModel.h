@@ -101,6 +101,12 @@ namespace ssa::presentation {
         // Owner 2026-12-06: the same for the lines of the per-column filters.
         Q_PROPERTY(QStringList columnFilterHiddenColumns READ columnFilterHiddenColumns NOTIFY
                        columnFilterHiddenColumnsChanged)
+        // Owner 2026-12-09 (P181 (3)): every advanced card and every per-column line in the order
+        // the user chose in Preferencias, hidden ones included.
+        Q_PROPERTY(QStringList advancedFilterCardOrder READ advancedFilterCardOrder NOTIFY
+                       advancedFilterCardOrderChanged)
+        Q_PROPERTY(
+            QStringList columnFilterOrder READ columnFilterOrder NOTIFY columnFilterOrderChanged)
         // Owner 2026-12-08 (questionnaire 15): details fields unchecked in the standard list and
         // in the compact one. Claude reading: apart from the order, so hiding a field never moves
         // it.
@@ -217,10 +223,10 @@ namespace ssa::presentation {
         Q_INVOKABLE void resetDetailsFieldOrder();
         // The same for the rows of detailsCompactFieldOrder.
         Q_INVOKABLE void moveDetailsCompactField(int fromRow, int toRow) {
-            detailsFieldOrderEdited(detailsCompactFieldOrder_.move(fromRow, toRow));
+            listEdited(detailsCompactFieldOrder_.move(fromRow, toRow));
         }
         Q_INVOKABLE void includeDetailsCompactField(int row) {
-            detailsFieldOrderEdited(detailsCompactFieldOrder_.include(row));
+            listEdited(detailsCompactFieldOrder_.include(row));
         }
         Q_INVOKABLE void resetDetailsCompactFieldOrder() {
             resetFieldList(detailsCompactFieldOrder_, detailsCompactHiddenList());
@@ -240,6 +246,15 @@ namespace ssa::presentation {
         // Unknown column keys are ignored; every change is saved with the preferences.
         Q_INVOKABLE void setColumnFilterShown(const QString& key, bool shown);
         Q_INVOKABLE void showAllColumnFilters();
+        [[nodiscard]] QStringList advancedFilterCardOrder() const;
+        [[nodiscard]] QStringList columnFilterOrder() const;
+        // Puts the card fromKey where toKey is, as the arrows and the drag of the Tabela list do;
+        // an unknown key changes nothing. Every change is saved with the preferences.
+        Q_INVOKABLE void moveAdvancedFilterCard(const QString& fromKey, const QString& toKey);
+        Q_INVOKABLE void moveColumnFilter(const QString& fromKey, const QString& toKey);
+        // "Restaurar padrao": the default order and every card (or line) shown again.
+        Q_INVOKABLE void resetAdvancedFilterCards();
+        Q_INVOKABLE void resetColumnFilters();
         [[nodiscard]] QVariantMap analyticsOptions() const;
         // An unknown key changes nothing; a value out of the option's range sets its default.
         // Every change is saved with the preferences.
@@ -268,6 +283,8 @@ namespace ssa::presentation {
         void samBrowserOptionsChanged();
         void advancedFilterHiddenCardsChanged();
         void columnFilterHiddenColumnsChanged();
+        void advancedFilterCardOrderChanged();
+        void columnFilterOrderChanged();
         void detailsHiddenFieldsChanged();
         void detailsCompactHiddenFieldsChanged();
         void analyticsOptionsChanged();
@@ -292,31 +309,43 @@ namespace ssa::presentation {
         void updateDetailsOption(bool& option, bool value);
         void bottomPaneOptionEdited();
         void samBrowserOptionEdited();
-        void detailsFieldOrderEdited(bool changed);
-        // A list of hidden keys (advanced cards, column lines, details fields of the standard
-        // list and of the compact one): the field, the catalog normalization and the change
-        // signal.
-        struct HiddenKeyList {
+        // A details or filter list changed (or not): saves and tells the screen.
+        void listEdited(bool changed);
+        // A list of keys - the hidden ones (advanced cards, column lines, details fields of the
+        // standard list and of the compact one) or the order of the cards and of the column
+        // lines: the field, the catalog normalization and the change signal.
+        struct KeyList {
             std::vector<std::string>& field;
             std::vector<std::string> (*normalize)(const std::vector<std::string>&);
             void (UiSettingsViewModel::*changed)();
         };
-        [[nodiscard]] HiddenKeyList advancedHiddenList();
-        [[nodiscard]] HiddenKeyList columnHiddenList();
-        [[nodiscard]] HiddenKeyList detailsHiddenList();
-        [[nodiscard]] HiddenKeyList detailsCompactHiddenList();
+        [[nodiscard]] KeyList advancedHiddenList();
+        [[nodiscard]] KeyList columnHiddenList();
+        [[nodiscard]] KeyList detailsHiddenList();
+        [[nodiscard]] KeyList detailsCompactHiddenList();
+        [[nodiscard]] KeyList advancedOrderList();
+        [[nodiscard]] KeyList columnOrderList();
         // "Restaurar padrao" of one details list: the default order and no hidden field.
-        void resetFieldList(DetailsFieldOrderModel& order, const HiddenKeyList& hidden);
+        void resetFieldList(DetailsFieldOrderModel& order, const KeyList& hidden);
+        // "Restaurar padrao" of one filter list: the default order and no hidden key.
+        void resetFilterList(const KeyList& order, const KeyList& hidden);
         [[nodiscard]] static std::vector<std::string> withKeyShown(std::vector<std::string> hidden,
                                                                    const QString& key, bool shown);
+        // The order with fromKey moved to the place of toKey; unchanged when either is unknown.
+        [[nodiscard]] static std::vector<std::string>
+        withKeyMoved(std::vector<std::string> order, const QString& fromKey, const QString& toKey);
         // True when the normalized keys differ from the field (which then takes them).
-        bool applyHiddenKeys(const HiddenKeyList& list, const std::vector<std::string>& keys);
-        void saveHiddenKeys(const HiddenKeyList& list, const std::vector<std::string>& keys);
+        bool applyKeyList(const KeyList& list, const std::vector<std::string>& keys);
+        void saveKeyList(const KeyList& list, const std::vector<std::string>& keys);
 
         DetailsFieldOrderModel detailsFieldOrder_;
         DetailsFieldOrderModel detailsCompactFieldOrder_;
         std::vector<std::string> advancedFilterHiddenCards_;
         std::vector<std::string> columnFilterHiddenColumns_;
+        std::vector<std::string> advancedFilterCardOrder_{
+            domain::ColumnCatalog::normalizedAdvancedFilterCardOrder({})};
+        std::vector<std::string> columnFilterOrder_{
+            domain::ColumnCatalog::normalizedColumnFilterOrder({})};
         std::vector<std::string> detailsHiddenFields_;
         std::vector<std::string> detailsCompactHiddenFields_;
         QString theme_ = "ssa-dark";
