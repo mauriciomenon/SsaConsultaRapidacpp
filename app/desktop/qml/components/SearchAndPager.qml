@@ -24,6 +24,7 @@ Rectangle {
     readonly property int compactControlHeight: Theme.densityValue(root.density, 24, 28, 32)
     // Owner 2026-12-04: the search field and the applied filters bar have one height.
     readonly property int barHeight: Theme.densityValue(root.density, 30, 34, 38)
+    readonly property int appliedFilterInset: 3
     signal newSearchRequested
     signal importRequested
     signal preferencesRequested
@@ -142,7 +143,7 @@ Rectangle {
                 verticalAlignment: Text.AlignVCenter
                 ToolTip.visible: weekHover.hovered
                 ToolTip.text: "Semana atual"
-                ToolTip.delay: 400
+                ToolTip.delay: Theme.toolTipDelayMs
 
                 HoverHandler {
                     id: weekHover
@@ -152,7 +153,7 @@ Rectangle {
                 // Owner 2026-12-03: the same theme gap on both sides of the SSA count.
                 Layout.leftMargin: Theme.spacingLg
                 Layout.preferredHeight: root.compactControlHeight
-                spacing: 4
+                spacing: Theme.spacingSm
 
                 // Whole-pixel widths: the layout rounds the Row up, so a fractional glyph width
                 // would shift the next control by a pixel on macOS.
@@ -237,7 +238,7 @@ Rectangle {
                 Accessible.name: "Abrir pesquisa em nova aba"
                 ToolTip.visible: hovered
                 ToolTip.text: "Nova aba"
-                ToolTip.delay: 400
+                ToolTip.delay: Theme.toolTipDelayMs
                 onClicked: root.newSearchRequested()
             }
         }
@@ -257,7 +258,7 @@ Rectangle {
             RowLayout {
                 id: appliedFilterRow
                 anchors.fill: parent
-                anchors.margins: 3
+                anchors.margins: root.appliedFilterInset
                 spacing: Theme.gap
 
                 FilterSummaryBar {

@@ -94,6 +94,8 @@ ApplicationWindow {
     readonly property int bottomPaneMinimumHeight: !root.detailsAtSide ? (root.vm.ui.mainLayout === "today" ? root.paneMinimumHeight : Theme.bottomPaneCompactMinHeight) : root.filtersInBand ? Theme.filterBandMinHeight : mainIndicatorsBlock.implicitHeight
     // Switching or setting up the database relaunches the app, which would cancel these.
     readonly property bool dataOperationRunning: root.vm.actions.workflows.running || root.vm.actions.exports.running
+    readonly property int forceShutdownDialogWidth: 500
+    readonly property int forceShutdownPadding: 20
 
     width: 1580
     height: 940
@@ -131,6 +133,7 @@ ApplicationWindow {
     // with the menu palette, the colors the other entries use.
     component CheckMenuItem: MenuItem {
         id: checkItem
+        readonly property int checkMenuBoxSize: 14
         readonly property color ink: checkItem.highlighted ? checkItem.palette.highlightedText : checkItem.palette.text
 
         checkable: true
@@ -150,8 +153,8 @@ ApplicationWindow {
             objectName: "checkMenuItemBox"
             x: checkItem.width - width - checkItem.rightPadding
             y: Math.round((checkItem.height - height) / 2)
-            width: 14
-            height: 14
+            width: checkItem.checkMenuBoxSize
+            height: checkItem.checkMenuBoxSize
             radius: Theme.radius
             color: "transparent"
             border.color: checkItem.ink
@@ -159,8 +162,8 @@ ApplicationWindow {
             Rectangle {
                 visible: checkItem.checked
                 anchors.centerIn: parent
-                width: 8
-                height: 8
+                width: Theme.checkBoxMarkSize
+                height: Theme.checkBoxMarkSize
                 radius: 2
                 color: checkItem.ink
             }
@@ -663,7 +666,7 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: Theme.gap
         spacing: Theme.gap
 
         // Made with the first SAM tab: the bar needs the SAM area. On top while "Consulta" is in
@@ -1062,8 +1065,8 @@ ApplicationWindow {
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
-        width: 500
-        padding: 20
+        width: root.forceShutdownDialogWidth
+        padding: root.forceShutdownPadding
 
         background: Rectangle {
             color: Theme.panelRaised
@@ -1077,7 +1080,7 @@ ApplicationWindow {
             color: Theme.text
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
-            padding: 20
+            padding: root.forceShutdownPadding
             bottomPadding: 8
         }
 

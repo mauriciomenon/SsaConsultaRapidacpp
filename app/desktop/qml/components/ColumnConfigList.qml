@@ -13,6 +13,7 @@ Item {
     // Zero where the list sits in a card that already has a margin.
     property int contentMargin: Theme.cardGap
     property int dragSourceRow: -1
+    readonly property int filterDelayMs: 180
 
     // The column selector and Preferences share one model filter; each editor calls this when
     // it opens so the list matches its own filter field.
@@ -40,7 +41,7 @@ Item {
 
             Timer {
                 id: columnFilterTimer
-                interval: 180
+                interval: root.filterDelayMs
                 repeat: false
                 onTriggered: root.viewModel.setFilterText(columnFilter.text)
             }

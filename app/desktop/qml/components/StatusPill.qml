@@ -39,7 +39,7 @@ Rectangle {
 
         property bool elapsed: false
 
-        interval: 1000
+        interval: Theme.slowLoadingDelayMs
         running: root.status.loading
         // Only on a start: a single-shot timer sets running to false right after triggered.
         onRunningChanged: {
@@ -61,7 +61,7 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: Theme.gap
         spacing: Theme.gap
 
         BusyIndicator {

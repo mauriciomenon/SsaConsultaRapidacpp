@@ -12,6 +12,8 @@ Item {
     property string ssaNumber: ""
     property bool shown: false
     property int textSize: 13
+    readonly property int statusSpacing: 3
+    readonly property int entryHeaderSpacing: 5
 
     function reload() {
         if (root.shown && root.viewModel !== null)
@@ -23,7 +25,7 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 3
+        spacing: root.statusSpacing
 
         Label {
             objectName: "timelineStatus"
@@ -60,7 +62,7 @@ Item {
 
                 RowLayout {
                     width: parent.width
-                    spacing: 5
+                    spacing: root.entryHeaderSpacing
 
                     Label {
                         objectName: "timelineWhen"

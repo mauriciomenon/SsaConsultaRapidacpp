@@ -1081,7 +1081,7 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int spacingSm: 4
     readonly property int spacingMd: gap // 8 - alias of the canonical gap
-    readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar
+    readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar; also the padding of a dialog (title, body, footer)
     readonly property int listFrameInset: 1 // inset inside a 1 px bordered list or table frame
     readonly property int filterPanelMargin: 10 // inner margin shared by Avancados and Por coluna, owner 2026-12-14
     readonly property int listColumnGap: spacingLg * 4 // 64 - gap between side-by-side list columns, owner 2026-12-09 and 2026-12-14
@@ -1102,6 +1102,8 @@ QtObject {
     readonly property int iconBox: 26 // beside inputs and in bars, at normal density
     readonly property int iconBoxSmall: 20 // inside a tab, a chip or a dense row
     readonly property int iconSize: 16 // the drawing, in both boxes
+    readonly property int checkBoxSize: 16 // outer square of a check box
+    readonly property int checkBoxMarkSize: 8 // inner mark of a checked check box
     readonly property int tabHeight: controlHeight // browser-style tab
     readonly property int tabSpacing: 2 // between browser-style tabs (SAM and search tabs)
     readonly property int chipFontSize: fontSizeBody // applied filter text, with one chip or many
@@ -1136,6 +1138,7 @@ QtObject {
     // show the full sentence) has a fixed width here.
     // ---------------------------------------------------------------------------
     readonly property int popupMargin: 8 // edge margin when clamping to window
+    readonly property int popupPadding: 10 // inner padding of value and selector popups
     readonly property int popupAnomaliaWidth: 520 // anomalia (up to 78 chars) - fixed minimum
     // Upper bound for standard code/name popups. The actual width is resolved
     // from the runtime maximum value length by valuePopupWidth().
@@ -1152,7 +1155,7 @@ QtObject {
     // Minimum width of the multi-select popup so its fixed content always fits:
     // value label (~90) + Incluir column (choiceColumnWidth) + Excluir column
     // (choiceColumnWidth) + spacing (3 gaps) + popup padding (2*10).
-    readonly property int popupMultiSelectMinWidth: 90 + choiceColumnWidth * 2 + 8 * 3 + 10 * 2
+    readonly property int popupMultiSelectMinWidth: 90 + choiceColumnWidth * 2 + 8 * 3 + popupPadding * 2
     // Limpar and Aplicar action buttons in the multi-select popup share one
     // width so the header stays balanced.
     readonly property int popupActionButtonWidth: 64
@@ -1226,6 +1229,8 @@ QtObject {
     readonly property int themeDialogPreferredHeight: 460
     readonly property int themeDialogMinWidth: 520
     readonly property int themeDialogMinHeight: 420
+    readonly property int dialogFrameMargin: 10 // margin from a dialog window edge to its outer panel
+    readonly property int dialogContentMargin: 14 // margin from a dialog panel border to its inner content
 
     // Clamp a preferred dimension to the available desktop area, leaving room
     // for windowEdgeMargin on both sides.
@@ -1309,6 +1314,8 @@ QtObject {
         dialog.selectedFile = suggestedExportFile(baseName, suffix);
         dialog.open();
     }
+
+    readonly property int offscreenExportX: -100000 // off-screen x for image export clones
 
     // Saves an image grabbed in QML. The app passes writer (C++ ChartImageExport: encodes and
     // writes on a worker, owner 2026-12-04); QML tests have no writer, so the grab result saves

@@ -28,6 +28,8 @@ FilterCard {
     readonly property int reportWeekColumnWidth: 58
     readonly property int reportCountColumnWidth: 42
     readonly property int reportRowHeight: 18
+    readonly property int reportBlockSpacing: 3
+    readonly property int reportColumnSpacing: 6
 
     width: cardWidth
     height: cardHeight
@@ -66,7 +68,7 @@ FilterCard {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 3
+        spacing: root.reportBlockSpacing
 
         // One line: the macro, the report summary and the clear button (owner mockup, AreasLab
         // section 9); "Grafico" moved down to the header of the report rows. The box names the
@@ -146,7 +148,7 @@ FilterCard {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: root.reportColumnSpacing
 
                 Label {
                     Layout.preferredWidth: root.reportGroupColumnWidth
@@ -218,7 +220,7 @@ FilterCard {
                     required property var modelData
                     width: ListView.view.width
                     height: root.reportRowHeight
-                    spacing: 6
+                    spacing: root.reportColumnSpacing
 
                     Label {
                         Layout.preferredWidth: root.reportGroupColumnWidth

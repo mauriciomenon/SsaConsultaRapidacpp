@@ -7,6 +7,8 @@ import SsaConsultaRapida
 
 ComboBox {
     id: root
+    readonly property int arrowWidth: 8
+    readonly property int arrowHeight: 5
 
     // The width the box had while its text item repeated both paddings: the text and twice the
     // paddings. The text item lost them on 2026-12-08 (questionnaire item 7) and no combo changed
@@ -45,8 +47,8 @@ ComboBox {
 
     indicator: Canvas {
         id: comboIndicator
-        width: 8
-        height: 5
+        width: root.arrowWidth
+        height: root.arrowHeight
         x: root.width - width - 9
         y: Math.round((root.height - height) / 2)
 

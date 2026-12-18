@@ -23,6 +23,10 @@ Item {
     implicitHeight: controls.implicitHeight
 
     readonly property int savedFilterCount: preferenceFlow === null ? 0 : preferenceFlow.savedFilters.length
+    readonly property int savedFilterTagSpacing: 5
+    readonly property int tagContentSpacing: 3
+    readonly property int overflowButtonSize: 22
+    readonly property int saveFilterDialogWidth: 360
     // Cache visible count once per strip or filter change instead of scanning in every tag delegate.
     readonly property int visibleSavedFilters: visibleSavedFilterCount()
 
@@ -32,14 +36,14 @@ Item {
 
     function visibleSavedFilterCount() {
         const availableWidth = savedFilterStrip.width;
-        const overflowWidth = 22;
+        const overflowWidth = root.overflowButtonSize;
         let usedWidth = 0;
         let visibleCount = 0;
         for (let index = 0; index < savedFilterCount; ++index) {
             const filter = preferenceFlow.savedFilters[index];
             const filterName = filter.name !== undefined ? String(filter.name) : "";
-            const spacing = visibleCount > 0 ? 5 : 0;
-            const reserveOverflow = index < savedFilterCount - 1 ? overflowWidth + 5 : 0;
+            const spacing = visibleCount > 0 ? root.savedFilterTagSpacing : 0;
+            const reserveOverflow = index < savedFilterCount - 1 ? overflowWidth + root.savedFilterTagSpacing : 0;
             const nextWidth = usedWidth + spacing + savedFilterChipWidth(filterName) + reserveOverflow;
             if (nextWidth > availableWidth)
                 break;
@@ -150,7 +154,7 @@ Item {
             Row {
                 id: savedFilterTags
                 height: parent.height
-                spacing: 5
+                spacing: root.savedFilterTagSpacing
 
                 // P144: no tags while the strip is hidden (the main window keeps it hidden).
                 Repeater {
@@ -191,7 +195,7 @@ Item {
                         }
 
                         contentItem: RowLayout {
-                            spacing: 3
+                            spacing: root.tagContentSpacing
 
                             Label {
                                 id: tagLabel
@@ -236,8 +240,8 @@ Item {
                     id: savedFilterOverflowButton
                     objectName: "savedFilterOverflowButton"
                     visible: root.visibleSavedFilters < root.savedFilterCount
-                    width: 22
-                    height: 22
+                    width: root.overflowButtonSize
+                    height: root.overflowButtonSize
                     text: "..."
                     padding: 0
                     font.pixelSize: Theme.fontSizeMicro
@@ -294,7 +298,7 @@ Item {
         modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
         anchors.centerIn: Overlay.overlay
-        width: 360
+        width: root.saveFilterDialogWidth
 
         contentItem: ColumnLayout {
             spacing: Theme.gap

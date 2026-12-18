@@ -343,7 +343,7 @@ Flickable {
         id: exportLoader
         property string localPath
         // Out of sight: a grab renders the item even where the window does not show it.
-        x: -100000
+        x: Theme.offscreenExportX
         active: false
         sourceComponent: Canvas {
             id: exportCanvas

@@ -268,8 +268,8 @@ ApplicationWindow {
             color: Theme.text
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
-            padding: 16
-            bottomPadding: 8
+            padding: Theme.spacingLg
+            bottomPadding: Theme.gap
             elide: Text.ElideRight
         }
         ActionButton {
@@ -299,7 +299,7 @@ ApplicationWindow {
         }
         ActionButton {
             objectName: "workflowProgressHelpButton"
-            Layout.rightMargin: 16
+            Layout.rightMargin: Theme.spacingLg
             Layout.topMargin: Theme.gap
             text: root.helpVisible ? "Voltar" : "Ajuda"
             implicitWidth: 84
@@ -324,7 +324,7 @@ ApplicationWindow {
     ColumnLayout {
         id: mainColumn
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.margins: Theme.spacingLg
         spacing: Theme.gap
         Label {
             objectName: "workflowProgressStatus"
@@ -608,7 +608,7 @@ ApplicationWindow {
                                 }
                                 ToolTip.visible: rowHover.hovered
                                 ToolTip.text: root.visibleText(fileRow.rowData.fileName + (fileRow.rowData.detail.length > 0 ? "\n" + fileRow.rowData.detail : ""))
-                                ToolTip.delay: 400
+                                ToolTip.delay: Theme.toolTipDelayMs
                                 Accessible.role: Accessible.Row
                                 Accessible.name: root.visibleText(fileRow.rowData.fileName + " " + fileRow.rowData.status)
                             }
@@ -704,11 +704,11 @@ ApplicationWindow {
         }
     }
     footer: Item {
-        implicitHeight: cancelButton.implicitHeight + 16
+        implicitHeight: cancelButton.implicitHeight + Theme.spacingLg
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
+            anchors.leftMargin: Theme.spacingLg
+            anchors.rightMargin: Theme.spacingLg
             spacing: Theme.gap
             ActionButton {
                 id: cancelButton

@@ -41,6 +41,7 @@ RowLayout {
     // Owner 2026-12-09: the action buttons of the colors bar share one width, the widest
     // implicitWidth of the group.
     readonly property int actionButtonWidth: Math.ceil(Math.max(testButton.implicitWidth, undoButton.implicitWidth, saveButton.implicitWidth))
+    readonly property int themeListMargin: 6
     signal themePicked(string theme)
 
     // The size that shows the list and every color whole; the theme window opens at it (owner
@@ -129,7 +130,7 @@ RowLayout {
         ListView {
             id: themeList
             anchors.fill: parent
-            anchors.margins: 6
+            anchors.margins: root.themeListMargin
             clip: true
             model: Theme.allThemeOptions
             currentIndex: Theme.allThemeOptions.indexOf(root.selectedTheme)

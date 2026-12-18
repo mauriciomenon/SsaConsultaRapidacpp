@@ -34,6 +34,9 @@ Rectangle {
     readonly property int textSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int fallbackColumnWidth: 120
     readonly property int cellHorizontalMargin: 8
+    readonly property int reorderHandleWidth: 14
+    readonly property int resizeHandleWidth: 8
+    readonly property int relayoutDelayMs: 33
     readonly property real bestFitMaxShareOfTable: 0.5
     readonly property string sortAscSuffix: "  ^"
     readonly property string sortDescSuffix: "  v"
@@ -369,7 +372,7 @@ Rectangle {
                 MouseArea {
                     id: headerMouseArea
                     anchors.fill: parent
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: root.resizeHandleWidth
                     // P73 (h): the full name tooltip shows on hover, not only while pressed.
                     hoverEnabled: true
                     acceptedButtons: Qt.LeftButton | Qt.RightButton
@@ -388,7 +391,7 @@ Rectangle {
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    width: 14
+                    width: root.reorderHandleWidth
                     visible: root.columnFlow !== null && headerCell.hasColumnKey
                     color: "transparent"
 
@@ -487,7 +490,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    width: 8
+                    width: root.resizeHandleWidth
                     visible: root.columnSettings !== null && root.columnFlow !== null && headerCell.hasColumnKey
                     color: resizeHandle.containsMouse || resizeHandle.pressed ? Theme.accentSoft : "transparent"
 
@@ -563,7 +566,7 @@ Rectangle {
 
             Timer {
                 id: relayoutTimer
-                interval: 33
+                interval: root.relayoutDelayMs
                 repeat: false
                 onTriggered: {
                     table.forceLayout();

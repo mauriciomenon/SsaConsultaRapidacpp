@@ -329,7 +329,7 @@ Rectangle {
         id: exportSnapshot
 
         // Out of sight: a grab renders the item even where the window does not show it.
-        x: -100000
+        x: Theme.offscreenExportX
         width: chartSnapshot.width
         // Separate legend sits outside the screen card, so the export copy grows for the full legend.
         height: chartSnapshot.height + (root.showLegend || root.exportItem === null ? 0 : root.exportItem.legend.implicitHeight + Theme.gap)

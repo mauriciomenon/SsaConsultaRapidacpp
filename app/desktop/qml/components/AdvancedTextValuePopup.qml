@@ -42,7 +42,7 @@ Popup {
     modal: false
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    padding: 10
+    padding: Theme.popupPadding
 
     function containsValue(values, value) {
         return values.indexOf(value) >= 0;
@@ -154,11 +154,11 @@ Popup {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 8
+        spacing: Theme.gap
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: Theme.gap
 
             Label {
                 Layout.fillWidth: true
@@ -202,7 +202,7 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: Theme.gap
 
             Label {
                 Layout.fillWidth: true
@@ -256,7 +256,7 @@ Popup {
                     required property string modelData
                     width: ListView.view.width
                     height: Theme.popupOptionRowHeight
-                    spacing: 8
+                    spacing: Theme.gap
 
                     Label {
                         Layout.fillWidth: true
@@ -274,8 +274,8 @@ Popup {
 
                         AppCheckBox {
                             anchors.centerIn: parent
-                            width: 16
-                            height: 16
+                            width: Theme.checkBoxSize
+                            height: Theme.checkBoxSize
                             spacing: 0
                             text: ""
                             Accessible.name: "Incluir " + optionRow.modelData
@@ -301,8 +301,8 @@ Popup {
 
                         AppCheckBox {
                             anchors.centerIn: parent
-                            width: 16
-                            height: 16
+                            width: Theme.checkBoxSize
+                            height: Theme.checkBoxSize
                             spacing: 0
                             text: ""
                             Accessible.name: "Excluir " + optionRow.modelData

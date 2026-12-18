@@ -64,7 +64,7 @@ Window {
     Rectangle {
         id: dialogPanel
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: Theme.dialogFrameMargin
         color: Theme.panel
         border.color: Theme.border
         border.width: 1
@@ -73,7 +73,7 @@ Window {
         ColumnLayout {
             id: dialogContent
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: Theme.dialogContentMargin
             spacing: Theme.cardGap
 
             Label {

@@ -29,6 +29,9 @@ Rectangle {
     readonly property int relationNodeMinWidthPadding: 18
     // Width a node card adds to the width of its SSA number text (the accent bar sits inside it).
     readonly property int relationNodeTextHorizontalPadding: 28
+    readonly property int relationsMargin: 5
+    readonly property int relationsSpacing: 3
+    readonly property int relationNodeSpacing: 5
     signal graphWindowRequested
     signal loadRelationRequested(int relationIndex)
     signal collapseToggled
@@ -108,9 +111,9 @@ Rectangle {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: relationControls.left
-        anchors.margins: 5
+        anchors.margins: root.relationsMargin
         anchors.rightMargin: Theme.gap
-        spacing: 3
+        spacing: root.relationsSpacing
 
         Label {
             objectName: "relationStatus"
@@ -128,7 +131,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: root.relationNodeHeight + 12
             visible: root.viewModel.relationCount > 0 && !root.collapsed
-            spacing: 8
+            spacing: Theme.gap
 
             Flickable {
                 id: relationsFlick
@@ -143,7 +146,7 @@ Rectangle {
                 Row {
                     id: relationsRow
                     y: Math.round((relationsFlick.height - height) / 2)
-                    spacing: 5
+                    spacing: root.relationNodeSpacing
 
                     // P144: no nodes while the box is collapsed or the details are hidden; the
                     // relations change on every selected row.
@@ -155,7 +158,7 @@ Rectangle {
                             id: relationRow
                             required property int index
                             required property var modelData
-                            spacing: 8
+                            spacing: Theme.gap
                             width: relationConnectorLabel.width + relationBox.width + spacing
                             height: relationBox.implicitHeight
 

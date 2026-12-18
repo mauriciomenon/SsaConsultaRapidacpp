@@ -69,7 +69,7 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: Theme.gap
         spacing: Theme.gap
 
         SplitView {
@@ -98,8 +98,8 @@ ApplicationWindow {
                 ColumnLayout {
                     id: graphColumn
                     anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 4
+                    anchors.margins: Theme.gap
+                    spacing: Theme.spacingSm
 
                     RowLayout {
                         id: graphHeader
@@ -227,7 +227,7 @@ ApplicationWindow {
                     // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): 8 px between the
                     // list border and the field names, as in DetailsPanel.qml.
                     anchors.margins: Theme.gap
-                    spacing: 4
+                    spacing: Theme.spacingSm
 
                     BrowserTabBar {
                         id: windowTabs

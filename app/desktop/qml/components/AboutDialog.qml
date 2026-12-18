@@ -12,6 +12,7 @@ Window {
 
     readonly property string productName: "SSA Consulta Rapida"
     readonly property string productVersion: Qt.application.version.length > 0 ? Qt.application.version : "0.0.0"
+    readonly property int contentMargin: 18
     property string compilerText: "Compilador desconhecido"
     property string buildInformation: ""
 
@@ -34,7 +35,7 @@ Window {
         id: aboutPanel
 
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: Theme.dialogFrameMargin
         color: Theme.panel
         border.color: Theme.border
         border.width: 1
@@ -44,7 +45,7 @@ Window {
             id: aboutContent
 
             anchors.fill: parent
-            anchors.margins: 18
+            anchors.margins: root.contentMargin
             spacing: Theme.cardGap
 
             Label {

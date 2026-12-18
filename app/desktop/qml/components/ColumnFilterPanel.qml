@@ -23,6 +23,7 @@ Rectangle {
             }))
     readonly property var shownKeys: root.columnViewModel.rows.filter(row => root.lineShown(row)).map(row => row.key)
     property int focusRequest: filterViewModel.focusColumnRequest
+    readonly property int footerSpacing: 6
 
     // A hidden line still shows while its filter is active, like a hidden advanced card.
     function lineShown(row) {
@@ -41,7 +42,7 @@ Rectangle {
         anchors.fill: parent
         // Owner 2026-12-14: shared inner margin token with the advanced filters tab.
         anchors.margins: Theme.filterPanelMargin
-        spacing: 6
+        spacing: root.footerSpacing
 
         Flickable {
             id: columnFilterList

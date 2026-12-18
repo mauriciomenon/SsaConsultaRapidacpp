@@ -88,7 +88,7 @@ FilterCard {
             leftPadding: 0
             rightPadding: 0
             indicator: null
-            popup.width: 96
+            popup.width: Theme.operatorPopupWidth
             model: root.derivation.reprogrammingModeOptions
             currentIndex: Math.max(0, root.derivation.reprogrammingModeOptions.indexOf(root.derivation.reprogrammingMode))
             displayText: currentText === "lte" ? "\u2264" : currentText === "gte" ? "\u2265" : "="

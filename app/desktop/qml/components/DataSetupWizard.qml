@@ -24,9 +24,9 @@ Dialog {
     modal: true
     focus: true
     closePolicy: forceRequired || viewModel.running ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    width: Math.min(760, parent.width - 32)
-    height: Math.min(560, parent.height - 32)
-    padding: 16
+    width: Math.min(760, parent.width - 2 * Theme.spacingLg)
+    height: Math.min(560, parent.height - 2 * Theme.spacingLg)
+    padding: Theme.spacingLg
     title: "Configurar dados"
 
     function actionTitle(action) {
@@ -74,8 +74,8 @@ Dialog {
         font.family: Theme.fontFamily
         font.bold: true
         font.pixelSize: Theme.fontSizeTitle
-        padding: 16
-        bottomPadding: 8
+        padding: Theme.spacingLg
+        bottomPadding: Theme.gap
     }
 
     contentItem: Item {
@@ -109,7 +109,7 @@ Dialog {
 
             ColumnLayout {
                 anchors.centerIn: parent
-                width: Math.min(420, parent.width - 32)
+                width: Math.min(420, parent.width - 2 * Theme.spacingLg)
                 spacing: Theme.gap
 
                 BusyIndicator {

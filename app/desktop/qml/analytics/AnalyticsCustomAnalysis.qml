@@ -576,8 +576,8 @@ Item {
             anchors.left: parent.left
             anchors.leftMargin: Theme.gap
             anchors.verticalCenter: parent.verticalCenter
-            width: 16
-            height: 16
+            width: Theme.checkBoxSize
+            height: Theme.checkBoxSize
             radius: Theme.radius
             color: selectionOption.checked ? Theme.accent : Theme.panel
             border.color: selectionOption.checked ? Theme.accentStrong : Theme.border
@@ -585,8 +585,8 @@ Item {
             Rectangle {
                 visible: selectionOption.checked
                 anchors.centerIn: parent
-                width: 8
-                height: 8
+                width: Theme.checkBoxMarkSize
+                height: Theme.checkBoxMarkSize
                 radius: 2
                 color: Theme.readableText(optionIndicator.color, Theme.accentText)
             }
@@ -2736,7 +2736,7 @@ Item {
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         // Owner 2026-12-09: spacing from Theme tokens instead of loose pixel literals.
-        padding: Theme.cardGap
+        padding: Theme.popupPadding
         onAboutToShow: stateChooser.updateGeometry()
         // The lists follow the picked states (owner item 24). Claude reading: the picks are one
         // edit, so the lists follow them when the list closes.

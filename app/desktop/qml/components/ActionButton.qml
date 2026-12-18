@@ -7,8 +7,9 @@ Button {
     id: control
     property bool danger: false
     property bool secondary: false
+    readonly property int textPadding: 10
     implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-    padding: 10
+    padding: control.textPadding
     leftPadding: padding
     rightPadding: padding
     topPadding: 0

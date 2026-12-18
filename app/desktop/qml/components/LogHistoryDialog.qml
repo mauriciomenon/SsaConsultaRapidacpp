@@ -11,6 +11,7 @@ import SsaConsultaRapida
 Window {
     id: root
     required property var viewModel
+    readonly property int logTextPadding: 10
 
     title: "Histórico de logs e erros"
     modality: Qt.ApplicationModal
@@ -23,7 +24,7 @@ Window {
 
     Rectangle {
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: Theme.dialogFrameMargin
         color: Theme.panel
         border.color: Theme.border
         border.width: 1
@@ -31,7 +32,7 @@ Window {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: Theme.dialogContentMargin
             spacing: Theme.gap
 
             Label {
@@ -82,7 +83,7 @@ Window {
                         color: Theme.text
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeBody
-                        padding: 10
+                        padding: root.logTextPadding
                         background: Rectangle {
                             color: Theme.panelRaised
                             border.color: Theme.border

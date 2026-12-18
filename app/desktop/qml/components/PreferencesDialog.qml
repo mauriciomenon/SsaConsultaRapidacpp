@@ -144,7 +144,7 @@ Window {
 
     Rectangle {
         anchors.fill: parent
-        anchors.margins: Theme.cardGap
+        anchors.margins: Theme.dialogFrameMargin
         color: Theme.panel
         border.color: Theme.border
         border.width: 1
@@ -172,7 +172,7 @@ Window {
                 // laid out when they widen afterwards (2026-12-09 they began 244 px left of the
                 // bar). Not from the bar: until the layout sets it, its width is the sum of the
                 // tabs (a binding loop).
-                readonly property real room: root.width - 2 * (Theme.cardGap + Theme.cardPadding) - leftPadding - rightPadding
+                readonly property real room: root.width - 2 * (Theme.dialogFrameMargin + Theme.cardPadding) - leftPadding - rightPadding
                 readonly property int share: Math.floor((room - spacing * (titles.length - 1)) / titles.length)
                 readonly property real roomiestWidth: room - (share + spacing) * (titles.length - 1)
 

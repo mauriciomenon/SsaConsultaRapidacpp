@@ -32,7 +32,7 @@ Popup {
     modal: false
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    padding: 10
+    padding: Theme.popupPadding
 
     function containsSelected(value) {
         return root.selectedValues.indexOf(value) >= 0;
@@ -110,7 +110,7 @@ Popup {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 8
+        spacing: Theme.gap
 
         Label {
             Layout.fillWidth: true
@@ -180,7 +180,7 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: Theme.gap
 
             Item {
                 Layout.fillWidth: true

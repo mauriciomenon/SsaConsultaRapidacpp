@@ -15,8 +15,6 @@ Rectangle {
     property int selectedTabIndex: 1
     property int focusColumnRequest: filterViewModel.focusColumnRequest
     readonly property var advanced: filterViewModel.advanced
-    // Inner margin around the filter header and tab stack (left + right = 2 * panelMargin).
-    readonly property int panelMargin: 8
     // Upper bound for the per-column / advanced tab bar width before leaving room for "Campos".
     readonly property int filterTabsMaxWidth: 330
     readonly property string columnTabText: "Por coluna"
@@ -52,7 +50,7 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: root.panelMargin
+        anchors.margins: Theme.gap
         spacing: Theme.gap
 
         RowLayout {
@@ -90,7 +88,7 @@ Rectangle {
                 objectName: "advancedCardSelectorButton"
                 readonly property real textWidth: Math.ceil(cardSelectorText.implicitWidth + 2 * Theme.gap)
                 // Room of the panel (not of the header, which a layout can push past it).
-                readonly property real freeWithText: root.width - 2 * root.panelMargin - filterTabs.Layout.preferredWidth - textWidth - 2 * filterHeader.spacing
+                readonly property real freeWithText: root.width - 2 * Theme.gap - filterTabs.Layout.preferredWidth - textWidth - 2 * filterHeader.spacing
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
                 // Owner 2026-12-06: on both tabs; each one chooses its own fields.
                 secondary: true
