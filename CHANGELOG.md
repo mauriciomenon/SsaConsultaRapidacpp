@@ -11,7 +11,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   (Execucao: as atrasadas primeiro, cada parte pela data limite mais antiga; as outras etapas pela
   data de cadastro mais antiga; sem data no fim); clicar em "SSA" ou "Localizacao" ordena de A a Z e de novo de Z a A, com uma seta
   pequena no titulo da coluna; clicar no nome da etapa volta ao pior caso. A coluna Localizacao
-  fica da largura do codigo de localizacao (8 caracteres) mais uma margem, mais estreita que antes.
+  fica da largura do codigo de localizacao (8 caracteres) mais uma margem, mais estreita que antes;
+  quando o titulo "Localizacao" com a seta de ordenacao e mais largo, a coluna fica da largura dele.
 - Cards de etapa e a lista de um card numa busca sem linhas: "Sem dados" (o card dizia "sem dado" e
   a lista "Nenhuma SSA nesta etapa.").
 - Grafo de derivadas da janela de detalhes: o menu do botao direito de um no mostra o texto inteiro

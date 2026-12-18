@@ -1,5 +1,16 @@
 # Status Da Rodada
 
+## Branch `v0.9.113-dev` - 2026-12-18 06h10 (vale esta secao; as de baixo ficam como registro)
+
+- Publicado ate `00cd1ab7` (GitLab = GitHub), PR #22 aberta para o `master` (sem merge). Depois de 17h20: lote 2 dos
+  menus (`24bb0aeb`), espera medida da janela nos testes (P194, `c91d4ed5`), nomes curtos (`f5e0ec24`), ordenacao com
+  vazios no fim (`000e34f6`), "em desvio" (P196, `628cec41`), "Acao pendente" e tempos do SAM (P195/P197,
+  `e07c3c31`), clazy (`0e113992`), P190 (`4f604364`, `0b7b45a2`, `ad07d307`, `5e248274`), nome de tema
+  (`5a92a0ab`), regra 38 nos botoes (`6100a07e`, `00cd1ab7`); estado detalhado em `docs/handoff/handoff-atual.md`.
+- Testes: suite completa 623/623 em `00cd1ab7`; pacote portatil de `00cd1ab7` no `binarios_recentes`. CI verde nos 3
+  sistemas ate `61bbea21`; o de `00cd1ab7` nao foi lido nesta nota.
+- Revisao do cubic na PR #22 (18 comentarios de 2026-12-17): triagem feita; correcoes e respostas em andamento.
+
 ## Branch `v0.9.113-dev` - 2026-12-17 17h20 (vale esta secao; as de baixo ficam como registro)
 
 - Publicado (GitLab = GitHub = `9a3b27c9`), PR #22 aberta para o `master` (sem merge). Commits da tarde: `34fe0846`

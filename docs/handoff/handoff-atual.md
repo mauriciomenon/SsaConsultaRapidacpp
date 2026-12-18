@@ -147,7 +147,8 @@ No comeco da sessao:
   bloco `Review Summary`, obrigatorias.
 
 So quando a tarefa pede:
-- `docs/plans/2026-12-15-p166d-copias.md`: plano das copias do jscpd (proxima tarefa).
+- `docs/plans/2026-12-15-p166d-copias.md`: plano das copias do jscpd (proxima tarefa; nota 2026-12-18, revisao do
+  cubic na PR #22: feito, `714ccd58` a `8e30717e` e a copia 40 em `34fe0846`; fica como referencia).
 - `docs/plans/2026-12-16-complexidade-import.md`: plano da complexidade de `rescanInternal` e `importDiscoveredFiles`
   (P175).
 - `docs/development/ui-rules-checklist.md`: regras de tela do dono, com data; ler antes de mudar QML e rodar a secao 3.
