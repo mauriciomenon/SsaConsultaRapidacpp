@@ -1,4 +1,5 @@
 // QtTest smoke tests of the main view model: table, details, timeline, sort, columns, workflows.
+#include "MeasuredWait.h"
 #include "PresentationSmokeFakes.h"
 #include "qt/FilesystemPath.h"
 
@@ -397,6 +398,31 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // P194 (2026-12-17): the window waits of the GUI tests follow the speed the runner
+        // exports; a value out of the runner's range, or none, leaves the base.
+        void window_expose_wait_follows_the_speed_the_runner_exports() {
+            const QByteArray saved = qgetenv("SSA_TEST_SPEED_PERCENT");
+            const bool wasSet = qEnvironmentVariableIsSet("SSA_TEST_SPEED_PERCENT");
+            const auto restore = qScopeGuard([&] {
+                if (wasSet) {
+                    qputenv("SSA_TEST_SPEED_PERCENT", saved);
+                } else {
+                    qunsetenv("SSA_TEST_SPEED_PERCENT");
+                }
+            });
+            const int base = ssa::tests::kWindowExposeBaseMs;
+            qunsetenv("SSA_TEST_SPEED_PERCENT");
+            QCOMPARE(ssa::tests::windowExposeWaitMs(), base);
+            qputenv("SSA_TEST_SPEED_PERCENT", "121");
+            QCOMPARE(ssa::tests::windowExposeWaitMs(), (base * 121 + 99) / 100);
+            qputenv("SSA_TEST_SPEED_PERCENT", "300");
+            QCOMPARE(ssa::tests::windowExposeWaitMs(), base * 3);
+            for (const char* outOfRange : {"99", "301", "fast"}) {
+                qputenv("SSA_TEST_SPEED_PERCENT", outOfRange);
+                QCOMPARE(ssa::tests::windowExposeWaitMs(), base);
+            }
+        }
+
         // The details window opens near 885 px wide with a 226 px tall graph panel.
         void derivadas_graph_uses_the_horizontal_layout_when_it_fits_the_viewport() {
             ssa::presentation::DerivadasGraphModel model;

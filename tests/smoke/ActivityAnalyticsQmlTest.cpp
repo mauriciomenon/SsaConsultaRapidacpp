@@ -1,4 +1,6 @@
 // QtTest smoke test of the simple bar chart QML: missing values and the accessible table.
+#include "MeasuredWait.h"
+
 #include <QAccessible>
 #include <QCoreApplication>
 #include <QDir>
@@ -153,6 +155,10 @@ namespace {
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
                                         "app/desktop/qml/components/ExportBackgroundMenu.qml"))),
                                     "SsaConsultaRapida", 1, 0, "ExportBackgroundMenu") >= 0);
+            // Owner 2026-12-17 (P189 g): ExportBackgroundMenu is an AppMenu.
+            QVERIFY(qmlRegisterType(QUrl::fromLocalFile(root.filePath(
+                                        QStringLiteral("app/desktop/qml/components/AppMenu.qml"))),
+                                    "SsaConsultaRapida", 1, 0, "AppMenu") >= 0);
             // Owner 2026-12-07: the chart commands are icon buttons.
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(root.filePath(QStringLiteral(
                                         "app/desktop/qml/components/IconButton.qml"))),
@@ -178,7 +184,7 @@ namespace {
             QSignalSpy frameSpy(&window, &QQuickWindow::frameSwapped);
             window.show();
             window.requestUpdate();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(!frameSpy.isEmpty(), 1000);
             const QImage image = window.grabWindow();
             QVERIFY(!image.isNull());
@@ -224,7 +230,7 @@ namespace {
             chartItem->setParentItem(window.contentItem());
 
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* tableItem =
                 chartItem->findChild<QQuickItem*>(QStringLiteral("analyticsChartTable"));
             QVERIFY(tableItem != nullptr);

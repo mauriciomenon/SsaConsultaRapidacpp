@@ -64,10 +64,12 @@ namespace {
         {"AnalyticsWindow.qml", "AnalyticsWindow"},
     }};
 
-    constexpr std::array<QmlTypeRegistration, 9> kControlTypes{{
+    constexpr std::array<QmlTypeRegistration, 10> kControlTypes{{
         {"ActionButton.qml", "ActionButton"},
         {"AppCheckBox.qml", "AppCheckBox"},
         {"AppComboBox.qml", "AppComboBox"},
+        // Owner 2026-12-17 (P189 g): ExportBackgroundMenu is an AppMenu.
+        {"AppMenu.qml", "AppMenu"},
         {"AppSpinBox.qml", "AppSpinBox"},
         {"AppTextField.qml", "AppTextField"},
         {"ExportBackgroundMenu.qml", "ExportBackgroundMenu"},

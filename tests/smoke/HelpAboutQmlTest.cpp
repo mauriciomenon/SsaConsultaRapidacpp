@@ -1,6 +1,7 @@
 // QtTest smoke tests of the main window QML: help, theme, details pane and window, menus, settings.
 #include "BuildInfo.h"
 #include "HelpText.h"
+#include "MeasuredWait.h"
 #include "PresentationSmokeFakes.h"
 
 #include "DesktopSmokeObjectNames.h"
@@ -174,7 +175,9 @@ namespace {
             return QStringLiteral("cannot call %1").arg(QLatin1StringView{openMethod});
         }
         auto* dialog = qobject_cast<QQuickWindow*>(waitForVisibleWindow(title));
-        if (dialog == nullptr || !QTest::qWaitFor([dialog] { return dialog->isExposed(); }, 1000) ||
+        if (dialog == nullptr ||
+            !QTest::qWaitFor([dialog] { return dialog->isExposed(); },
+                             ssa::tests::windowExposeWaitMs()) ||
             !QQuickTest::qWaitForPolish(dialog)) {
             return QStringLiteral("window %1 did not show").arg(title);
         }
@@ -289,8 +292,10 @@ namespace {
                 window->resize(size);
             }
             window->show();
-            return QTest::qWaitFor([window] { return window->isExposed(); }, 1000) ? window
-                                                                                   : nullptr;
+            return QTest::qWaitFor([window] { return window->isExposed(); },
+                                   ssa::tests::windowExposeWaitMs())
+                       ? window
+                       : nullptr;
         }
     };
 
@@ -378,7 +383,8 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(preferencesDialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(),
+                                     ssa::tests::windowExposeWaitMs());
             auto* tabs = findVisualChild(*preferencesDialog->contentItem(),
                                          QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
@@ -528,7 +534,7 @@ namespace {
             const auto center = button->mapToItem(
                 window->contentItem(), QPointF{button->width() / 2.0, button->height() / 2.0});
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
 
             // The column of the colors box: the title row and the grid of colors.
             const auto* grid = dialog->findChild<QQuickItem*>(QStringLiteral("themeColorsGrid"));
@@ -696,7 +702,8 @@ namespace {
                     QStringLiteral("ssaSmokePreferencesDialog")));
             QVERIFY(preferencesDialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(),
+                                     ssa::tests::windowExposeWaitMs());
             auto* tabs =
                 preferencesDialog->findChild<QQuickItem*>(QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
@@ -1208,7 +1215,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(orderDialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(orderDialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(orderDialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(orderDialog->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* preferencesTabs =
                 findVisualChild(*orderDialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(preferencesTabs != nullptr);
@@ -2030,7 +2037,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
 
             // Every option sits in one of eight tabs (2026-12-03, owner A33: "Padroes globais"
             // joined the six; owner 2026-12-08, item 17: "Navegador do SAM" is the eighth); the
@@ -2079,7 +2086,7 @@ namespace {
 
             // 2026-12-03 (owner A29): in Preferences a "Todos" box replaces "Mostrar todos".
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(list->isVisible() && list->height() > 0, 1000);
             auto* showAll = findVisualChild(*list, QStringLiteral("advancedCardChoiceAll"));
             QVERIFY(showAll != nullptr);
@@ -2109,7 +2116,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
             const auto clickAt = [dialog](const QQuickItem& item, const QPointF& point) {
@@ -2167,7 +2174,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
             // Tab 4, "SAM", since 2026-12-09.
@@ -2217,7 +2224,7 @@ namespace {
                 QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
             const QDir folder(QCoreApplication::applicationDirPath());
@@ -2267,7 +2274,7 @@ namespace {
             samWindow->close();
 
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             // The window is as wide as its tab bar, as before the boxes changed.
             QCOMPARE(dialog->width(), dialogWidth);
             QCOMPARE(dialog->width(), dialog->minimumWidth());
@@ -2375,7 +2382,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             // The smallest window is the hard case.
             dialog->resize(dialog->minimumSize());
             QTRY_COMPARE_WITH_TIMEOUT(dialog->size(), dialog->minimumSize(), 1000);
@@ -2490,7 +2497,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
 
             // Moved and then resized: bound to the screen center, the window jumped back to it
             // on every resize.
@@ -2995,7 +3002,7 @@ namespace {
                                        viewModel.actions()->currentWeek()->value();
             QTRY_COMPARE_WITH_TIMEOUT(quickWindow->title(), expectedTitle, 1000);
             quickWindow->show();
-            QTRY_VERIFY_WITH_TIMEOUT(quickWindow->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(quickWindow->isExposed(), ssa::tests::windowExposeWaitMs());
             const auto menuBarItemFor = [&](const QString& text) {
                 for (auto* item : quickWindow->findChildren<QQuickItem*>()) {
                     if (item->isVisible() && item->property("text").toString() == text &&

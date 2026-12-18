@@ -212,6 +212,9 @@ Aplicar a TODO popup/dropdown do projeto:
   entre 1 e 3; na bateria, no minimo 2,5. Sem o runner (CI de Linux e macOS, ctest direto) vale a base. O teste
   `ssa_slow_gui_timeouts_applied` falha se algum dos 7 ficar sem `TIMEOUT` (nome trocado ou include fora de ordem).
   Conferir o limite aplicado: `ctest --test-dir <build> --show-only=json-v1`, campo `TIMEOUT`.
+  Nota 2026-12-17 (P194): a espera pela janela aparecer dentro dos testes de tela tambem segue a velocidade medida:
+  `ssa::tests::windowExposeWaitMs()` (`tests/smoke/MeasuredWait.h`, base de 5000 ms vezes `SSA_TEST_SPEED_PERCENT`,
+  que o runner exporta para os testes); nao usar numero solto em `isExposed()`.
 - (Dono 2026-12-17, niveis de teste, "de acordo") Rapido: `scripts\lazy_scripts\test-windows.ps1 -Quick` (sem os 7
   lentos de tela, o resto em paralelo; medido 2026-12-17: 611 testes em 151 s contra 1014 s da suite inteira) a cada
   mudanca; da area:

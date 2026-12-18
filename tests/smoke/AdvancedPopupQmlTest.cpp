@@ -1,5 +1,6 @@
 // QtTest smoke tests of QML popups, filter cards, table drag, image exports, theme contrast.
 #include "ChartImageExport.h"
+#include "MeasuredWait.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/ISsaRepository.h"
@@ -491,7 +492,7 @@ namespace {
             QVERIFY(harnessItem != nullptr);
             harnessItem->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* combo = harnessItem->findChild<QQuickItem*>(QStringLiteral("bottomCombo"));
             QVERIFY(combo != nullptr);
             auto* popup = combo->property("popup").value<QObject*>();
@@ -539,7 +540,7 @@ namespace {
             harnessItem->setParentItem(window.contentItem());
             window.show();
 
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             // 2026-12-03 (owner A16): "..." is now an icon button, found by its hint.
             auto* openButton =
                 findQuickItemByProperty(harnessItem, "hint", QStringLiteral("Selecionar valores"));
@@ -582,7 +583,7 @@ namespace {
         void hidden_advanced_card_leaves_the_grid_and_the_macro_row_keeps_its_height() {
             AdvancedGridFixture fixture;
             QVERIFY2(fixture.error.isEmpty(), qPrintable(fixture.error));
-            QTRY_VERIFY_WITH_TIMEOUT(fixture.window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* grid = fixture.grid;
             const auto& cards = fixture.cards;
             const auto keys = fixture.cardKeys();
@@ -676,7 +677,7 @@ namespace {
         void advanced_card_with_an_active_filter_stays_visible_when_hidden() {
             AdvancedGridFixture fixture;
             QVERIFY2(fixture.error.isEmpty(), qPrintable(fixture.error));
-            QTRY_VERIFY_WITH_TIMEOUT(fixture.window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* advanced = qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(
                 fixture.filters.advanced());
             QVERIFY(advanced != nullptr);
@@ -776,7 +777,7 @@ namespace {
             QVERIFY(harnessItem != nullptr);
             harnessItem->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* spinBox = harness->findChild<QQuickItem*>(QStringLiteral("modelSpinBox"));
             QVERIFY(spinBox != nullptr);
             auto* input = qvariant_cast<QQuickItem*>(spinBox->property("contentItem"));
@@ -834,7 +835,7 @@ namespace {
             QVERIFY2(bar != nullptr, qPrintable(component.errorString()));
             qobject_cast<QQuickItem*>(bar.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
 
             // Repeater delegates have a visual parent only, so walk the item tree.
             const auto tags = [&bar] {
@@ -916,7 +917,7 @@ namespace {
             QVERIFY2(bar != nullptr, qPrintable(component.errorString()));
             qobject_cast<QQuickItem*>(bar.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
 
             const auto tags = [&bar] {
                 QList<QQuickItem*> found;
@@ -1003,7 +1004,7 @@ namespace {
             QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
             qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
 
             const auto visibleItems = [](QQuickItem* root) {
                 QList<QQuickItem*> found;
@@ -1083,7 +1084,7 @@ namespace {
             QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
             qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* transitions = harness->findChild<QObject*>(QStringLiteral("transitions"));
             auto* diagram = harness->findChild<QQuickItem*>(QStringLiteral("transitionsDiagram"));
             QVERIFY(transitions != nullptr && diagram != nullptr);
@@ -1161,7 +1162,7 @@ namespace {
             QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
             qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* menu = harness->findChild<QObject*>(QStringLiteral("menu"));
             QVERIFY(menu != nullptr);
             const auto real = [&harness](const char* name) {
@@ -1457,7 +1458,7 @@ namespace {
             auto* harnessItem = qobject_cast<QQuickItem*>(harness.get());
             harnessItem->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
 
             QQuickItem* handle = nullptr;
             QTRY_VERIFY_WITH_TIMEOUT(
@@ -1535,7 +1536,7 @@ namespace {
             auto* harnessItem = qobject_cast<QQuickItem*>(harness.get());
             harnessItem->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
 
             const auto cellFor = [&](const char* key) {
                 QVariant cell;
@@ -1580,7 +1581,7 @@ namespace {
             harnessItem->setParentItem(window.contentItem());
             window.show();
 
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* popup =
                 harness->findChild<QObject*>(QStringLiteral("advancedTextValuePopup_situacao"));
             QVERIFY(popup != nullptr);
@@ -1706,7 +1707,7 @@ namespace {
             harnessItem->setParentItem(window.contentItem());
             window.show();
 
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             QVariant firstCellCenter;
             QTRY_VERIFY_WITH_TIMEOUT(([&] {
                                          firstCellCenter.clear();
@@ -1774,7 +1775,7 @@ namespace {
             window.setGeometry(0, 0, 560, 420);
             qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* chart = harness->findChild<QObject*>(QStringLiteral("chart"));
             auto* snapshot =
                 harness->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
@@ -1839,7 +1840,7 @@ namespace {
             window.setGeometry(0, 0, 400, 380);
             qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
             auto* snapshot =
                 chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
@@ -1882,7 +1883,7 @@ namespace {
             window.setGeometry(0, 0, 600, 380);
             qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
             auto* snapshot =
                 chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
@@ -1928,7 +1929,7 @@ namespace {
             window.setGeometry(0, 0, 400, 380);
             qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
             auto* snapshot =
                 chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
@@ -2001,7 +2002,7 @@ namespace {
             window.setGeometry(0, 0, 400, 380);
             qobject_cast<QQuickItem*>(chart.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(chart->property("hasData").toBool(), 1000);
             auto* snapshot =
                 chart->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
@@ -2066,7 +2067,7 @@ namespace {
             window.setGeometry(0, 0, 560, 420);
             qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* chart = harness->findChild<QObject*>(QStringLiteral("chart"));
             auto* snapshot =
                 harness->findChild<QQuickItem*>(QStringLiteral("analyticsChartSnapshot"));
@@ -2234,7 +2235,7 @@ namespace {
             window.setGeometry(0, 0, 600, 520);
             qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* graph = harness->findChild<QQuickItem*>(QStringLiteral("graph"));
             auto* canvas = harness->findChild<QQuickItem*>(QStringLiteral("derivadasGraphCanvas"));
             auto* transitions = harness->findChild<QObject*>(QStringLiteral("transitions"));
@@ -2303,7 +2304,7 @@ namespace {
             window.setGeometry(0, 0, 520, 260);
             qobject_cast<QQuickItem*>(harness.get())->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
             auto* graph = harness->findChild<QQuickItem*>(QStringLiteral("graph"));
             auto* canvas = harness->findChild<QQuickItem*>(QStringLiteral("derivadasGraphCanvas"));
             QVERIFY(graph != nullptr && canvas != nullptr);
@@ -2369,7 +2370,7 @@ namespace {
             QVERIFY(harnessItem != nullptr);
             harnessItem->setParentItem(window.contentItem());
             window.show();
-            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(window.isExposed(), ssa::tests::windowExposeWaitMs());
 
             auto* graph = harness->findChild<QQuickItem*>(QStringLiteral("pngGraph"));
             QVERIFY(graph != nullptr);

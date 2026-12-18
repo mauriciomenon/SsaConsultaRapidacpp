@@ -1,4 +1,5 @@
 // QtTest smoke tests of the workflow progress dialog QML: progress, cancel, placement, report.
+#include "MeasuredWait.h"
 #include "application/SsaWorkflowService.h"
 #include "infra/export/AtomicTextFileWriter.h"
 #include "ports/IWorkflowPorts.h"
@@ -443,7 +444,7 @@ ApplicationWindow {
             QVERIFY(owner);
             owner->setPosition(80, 100);
             workflow.start();
-            QTRY_VERIFY(harness.window->isExposed());
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             // Owner 2026-12-16 ("deveria permitir o uso normal"): no transient parent, so the main
             // window can come in front during an import; it still opens centered on it. Until
             // then this line pinned transientParent() == owner.
@@ -459,7 +460,7 @@ ApplicationWindow {
             DialogHarness harness(&workflow);
             QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
             workflow.start();
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(
                 workflow.screenGeometry.contains(harness.window->frameGeometry()), 1000);
             const auto available = workflow.availableWindowGeometry(harness.window);
@@ -817,7 +818,7 @@ ApplicationWindow {
             workflow.finish(true, false, QStringLiteral("Importacao parcial concluida"),
                             QStringLiteral("22 arquivos examinados; 1 rejeitado"));
             harness.window->resize(windowWidth, windowHeight);
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             QCOMPARE(harness.window->size(), QSize(windowWidth, windowHeight));
             harness.settle();
             QVERIFY(QDir{}.mkpath(directory));
@@ -862,7 +863,7 @@ ApplicationWindow {
                 QVERIFY(harness.window->setProperty("logExpanded", true));
             }
             harness.window->resize(1280, 650);
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             harness.settle();
             QVERIFY(!harness.window->grabWindow().isNull());
             std::array<double, 5> samples{};
