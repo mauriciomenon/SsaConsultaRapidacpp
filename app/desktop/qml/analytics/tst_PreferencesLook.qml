@@ -74,6 +74,7 @@ Item {
         readonly property int samMaximumColumnPercent: 70
         // The Analises choices (owner 2026-12-08, item 18); not under test here.
         property var analyticsOptions: ({
+                "person_role": 2,
                 "tab": 0,
                 "dashboard_period": 0,
                 "custom_period": 0,
@@ -83,7 +84,6 @@ Item {
                 "breakdown_division": 1,
                 "breakdown_sector": 0,
                 "breakdown_person": 0,
-                "person_role": 2,
                 "category_sort": 0,
                 "legend": 0,
                 "quick_reports": 0,
@@ -199,6 +199,7 @@ Item {
     // The import values are the defaults, so each box shows its default.
     QtObject {
         id: workflowsStub
+        signal derivationsReplacementPreviewed(int kept, int added, int removed, var removedSample, int reportsRetired, var removedByType)
         property int importRowsPerChunk: 1000
         property int importSqliteBusyWaitMs: 3000
         property bool samRefreshEnabled: false
@@ -214,6 +215,16 @@ Item {
             return Qt.rect(0, 0, 1600, 1000);
         }
         function refreshSamNow() {
+        }
+        function previewReplaceDerivations(files) {
+        }
+        function replaceDerivations(files) {
+        }
+        function rescanFull() {
+        }
+        function compactDatabase() {
+        }
+        function checkWriteLock() {
         }
     }
 
@@ -528,7 +539,8 @@ Item {
                 }
                 // Owner 2026-12-09, later: the titles of the parts of a tab are bold.
                 // "Cores do tema" since 2026-12-09: the colors box has its buttons at the top.
-                const titles = ["Navegador do SAM", "Atualização do SAM", "Importar planilhas", "Padrões globais", "Painel do relatório", "Análise customizada", "Cores do tema"];
+                // "Resolucao de problemas" since 2026-12-18 (P191): third part of Outros.
+                const titles = ["Navegador do SAM", "Atualização do SAM", "Importar planilhas", "Padrões globais", "Resolução de problemas", "Painel do relatório", "Análise customizada", "Cores do tema"];
                 const bold = texts.filter(item => item.font.bold && item.text !== "..." && titles.indexOf(item.text) < 0).map(item => item.text);
                 compare(bold, [], "page " + page);
             }

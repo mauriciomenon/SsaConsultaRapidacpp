@@ -6,6 +6,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Preferencias > Outros, parte "Resolucao de problemas": "Substituir relacoes..." (so o relatorio de relacoes do
+  SAM; antes mostra quantas relacoes saem, entram e ficam, as que saem por tipo de relacao e as primeiras delas; os
+  relatorios de relacoes antigos vao para docs_entrada\derivadas\substituidos, entao "Reimportar tudo" nao traz de
+  volta o que saiu), "Reimportar tudo...", "Compactar banco..." e "Verificar trava do banco" (diz na barra de status
+  se o banco esta livre ou qual processo grava nele; uma trava deixada por um programa que fechou e liberada).
 - Filtros avancados: um filtro aplicado fica marcado so pela borda de destaque, com 2 px (o foco tem 1 px); fundo e
   texto do quadro ficam iguais aos dos quadros livres, tambem nos campos de semana. No tema ayu-light a cor dessa
   borda ficou um pouco mais escura para ter contraste de 3:1 com o quadro, como nos outros temas.

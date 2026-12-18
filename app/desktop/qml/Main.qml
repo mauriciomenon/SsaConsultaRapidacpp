@@ -172,74 +172,6 @@ ApplicationWindow {
         }
     }
 
-    // Owner 2026-12-17 (items a, e): confirmation dialog for slow maintenance and full reimport
-    // workflows. Width (500 px) follows forceShutdownDialog (Claude choice, not asked to the owner).
-    component WorkflowConfirmDialog: Dialog {
-        id: confirmDialog
-        required property string titleText
-        required property string messageText
-        required property string acceptText
-        property string acceptObjectName: ""
-        property string cancelObjectName: ""
-        readonly property int preferredWidth: 500
-        readonly property int borderWidth: 1
-
-        parent: Overlay.overlay
-        anchors.centerIn: Overlay.overlay
-        modal: true
-        focus: true
-        width: Overlay.overlay !== null ? Math.min(confirmDialog.preferredWidth, Overlay.overlay.width - Theme.popupMargin * 2) : confirmDialog.preferredWidth
-        padding: Theme.cardPadding
-
-        background: Rectangle {
-            color: Theme.panelRaised
-            border.color: Theme.border
-            border.width: confirmDialog.borderWidth
-            radius: Theme.radius
-        }
-
-        contentItem: ColumnLayout {
-            spacing: Theme.cardGap
-
-            Label {
-                Layout.fillWidth: true
-                text: confirmDialog.titleText
-                textFormat: Text.PlainText
-                color: Theme.text
-                font.bold: true
-                font.pixelSize: Theme.fontSizeTitle
-                wrapMode: Text.WordWrap
-            }
-
-            Label {
-                Layout.fillWidth: true
-                text: confirmDialog.messageText
-                textFormat: Text.PlainText
-                color: Theme.text
-                font.pixelSize: Theme.fontSizeBody
-                wrapMode: Text.WordWrap
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                spacing: Theme.gap
-
-                ActionButton {
-                    objectName: confirmDialog.cancelObjectName
-                    text: "Cancelar"
-                    secondary: true
-                    onClicked: confirmDialog.reject()
-                }
-
-                ActionButton {
-                    objectName: confirmDialog.acceptObjectName
-                    text: confirmDialog.acceptText
-                    onClicked: confirmDialog.accept()
-                }
-            }
-        }
-    }
-
     menuBar: MenuBar {
         // Owner 2026-12-03 (A05): an entry of its own, without a menu, that opens the dialog.
         // shortcut: the menu bar is native only on macOS (Qt 6.8+), where an entry without a
@@ -1041,23 +973,17 @@ ApplicationWindow {
         viewModel: root.vm
     }
 
-    WorkflowConfirmDialog {
+    RescanFullConfirmDialog {
         id: rescanFullConfirmDialog
         objectName: "rescanFullConfirmDialog"
-        titleText: "Reimportar tudo"
-        messageText: "Recria o banco com todas as planilhas de docs_entrada e docs_entrada\\processadas. Pode levar vários minutos."
-        acceptText: "Reimportar tudo"
         acceptObjectName: "rescanFullConfirmAcceptButton"
         cancelObjectName: "rescanFullConfirmCancelButton"
         onAccepted: root.vm.actions.workflows.rescanFull()
     }
 
-    WorkflowConfirmDialog {
+    CompactDatabaseConfirmDialog {
         id: compactDatabaseConfirmDialog
         objectName: "compactDatabaseConfirmDialog"
-        titleText: "Compactar banco"
-        messageText: "Reescreve os arquivos do banco para ocupar menos espaço. Nenhum dado é apagado."
-        acceptText: "Compactar"
         acceptObjectName: "compactDatabaseConfirmAcceptButton"
         cancelObjectName: "compactDatabaseConfirmCancelButton"
         onAccepted: root.vm.actions.workflows.compactDatabase()

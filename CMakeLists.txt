@@ -554,6 +554,10 @@ qt_add_qml_module(
   app/desktop/qml/components/PreferencesSamTab.qml
   app/desktop/qml/components/PreferencesAnalyticsTab.qml
   app/desktop/qml/components/PreferencesOtherTab.qml
+  app/desktop/qml/components/WorkflowConfirmDialog.qml
+  app/desktop/qml/components/RescanFullConfirmDialog.qml
+  app/desktop/qml/components/CompactDatabaseConfirmDialog.qml
+  app/desktop/qml/components/ReplaceDerivationsConfirmDialog.qml
   app/desktop/qml/components/SettingsLabel.qml
   app/desktop/qml/components/SettingsPartTitle.qml
   app/desktop/qml/components/RestoreListConfirm.qml
