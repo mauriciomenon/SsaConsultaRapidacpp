@@ -711,8 +711,11 @@ ApplicationWindow {
     }
     footer: Item {
         implicitHeight: cancelButton.implicitHeight + Theme.spacingLg
-        TextMetrics {
-            id: cancelRequestedMetrics
+        // P155: hidden Text lays the label out as the button draws it; TextMetrics measured short.
+        Text {
+            id: cancelRequestedLabel
+            visible: false
+            textFormat: Text.PlainText
             font: cancelButton.font
             text: root.cancelRequestedText
         }
@@ -727,7 +730,7 @@ ApplicationWindow {
                 text: root.cancelRequested ? root.cancelRequestedText : "Cancelar"
                 enabled: !root.terminal && !root.cancelRequested && root.workflowViewModel.canCancel
                 visible: !root.terminal
-                implicitWidth: Math.max(root.cancelButtonWidth, Math.ceil(Math.max(cancelRequestedMetrics.advanceWidth, cancelRequestedMetrics.width)) + leftPadding + rightPadding)
+                implicitWidth: Math.max(root.cancelButtonWidth, Math.ceil(cancelRequestedLabel.implicitWidth) + leftPadding + rightPadding)
                 onClicked: {
                     if (root.terminal || root.cancelRequested)
                         return;
