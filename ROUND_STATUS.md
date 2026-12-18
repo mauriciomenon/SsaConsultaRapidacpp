@@ -1,5 +1,15 @@
 # Status Da Rodada
 
+## Branch `v0.9.113-dev` - 2026-12-18 10h45 (vale esta secao)
+
+- Decisao do dono 10h4x: fechar a 0.9.113 com a tela do P191; P157 e P181 (5) ficam para a 0.9.114; merge da
+  PR #22 e tag so com ordem dele.
+- Publicado: `70b861d1`. Local a publicar: `d8b4782e`, `6915f037`. Working tree: correcao "Reimportar tudo"
+  x "Substituir relacoes" (so relatorio do SAM substitui; os outros vao para `docs_entrada\derivadas\substituidos`).
+- Falta para o release: tela do P191 (com prévia por tipo e trava do banco), suite, pacotes Windows e Debian
+  (v0.9.112 e v0.9.113), captura no tema do dono.
+- WSL sincronizado em `v0.9.113-dev` (`70b861d1`); ramos locais antigos `dev` e `master` preservados.
+
 ## Branch `v0.9.113-dev` - 2026-12-18 10h10 (vale esta secao; as de baixo ficam como registro)
 
 - Publicado ate `70b861d1` (GitLab = GitHub); local a publicar: `d8b4782e` (P193, P181 (2) e (4)) e o commit de docs.

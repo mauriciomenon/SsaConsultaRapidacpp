@@ -7,6 +7,15 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-18 10h45 (vale por cima das secoes de baixo)
+- Release 0.9.113 (dono 10h4x, "a. sim"): fecha com a tela do P191; P157 e P181 (5) na 0.9.114; merge e tag com
+  ordem do dono.
+- Proximo, em ordem: compilar e testar a correcao "Reimportar tudo" x "Substituir relacoes" (working tree);
+  tela do P191 pelo agy (`.clawness/work/agy_p191_2026-12-18.md` + previa por tipo e trava do banco); suite;
+  pacotes Windows e Debian; captura no tema do dono.
+- Documentacao: o dono quer docs curtas; docs de desenvolvimento saem do repositorio online (plano das 10h25,
+  ainda sem aplicar); nao reescrever o historico.
+
 ## ESTADO 2026-12-18 10h10 (acrescentado; vale por cima das secoes de baixo)
 - Publicado ate `70b861d1`; local a publicar: `d8b4782e` e o commit de documentacao desta secao.
   - `0e08a2b7`: decisoes do dono das 06h (dica com largura unica de 520 px e quebra entre palavras, espera unica de
