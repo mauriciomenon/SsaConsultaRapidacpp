@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.113 - 2026-12-18 (tag `v0.9.113`; notas em `docs/release-notes-v0.9.113.md`)
+
 ### Alterado
 
 - Ajuda > Sobre e o nome dos pacotes Windows e Debian mostram o mesmo commit, abreviado como o git o
