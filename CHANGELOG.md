@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.114 - 2026-12-18 (tag `v0.9.114`; notas em `docs/release-notes-v0.9.114.md`)
+
 ### Corrigido
 
 - Tabela principal: arrastar a borda de um titulo muda a largura daquela coluna; antes o arraste, o clique para
