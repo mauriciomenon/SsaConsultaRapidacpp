@@ -40,6 +40,13 @@ namespace ssa::domain {
     // Waiting/deviation states of the section 4.2 table (relevant to R02, R03 and R07).
     inline constexpr std::array<std::string_view, 11> kDeviationCodes{
         "AAD", "AAT", "ACC", "ACS", "ADM", "AIM", "ALE", "AMP", "APV", "ASL", "ASO"};
+    // Owner 2026-12-17 (P196, "sim"): of the SSAs in those states, the deviation line counts only
+    // the ones SAM marks as in programming deviation (this column filled, R02); the ones waiting
+    // after a partial execution (kPartialMarkColumnKey filled and no deviation mark, R07) get a
+    // line of their own. On the owner's base (2026-12-17) the 3977 rows split 1917 / 2020, 40
+    // with neither mark.
+    inline constexpr std::string_view kDeviationMarkColumnKey = "situacao_de_desvio";
+    inline constexpr std::string_view kPartialMarkColumnKey = "situacao_da_parcial";
 
     struct StageDefinition final {
         SsaStage stage{SsaStage::Emission};
@@ -90,6 +97,9 @@ namespace ssa::domain {
         // By the stage's late rule. Empty with StageLateRule::None, without a value, or when no
         // row of an Overdue stage has a known deadline class.
         std::optional<std::int64_t> late;
+        // R07: the SSAs waiting after a partial execution (P196). Only on the stage with the
+        // Deviation rule; empty elsewhere and without a value.
+        std::optional<std::int64_t> partial;
         // Stored weekly counts, oldest first; empty when no written rule gives the past weeks.
         std::vector<std::int64_t> trend;
     };

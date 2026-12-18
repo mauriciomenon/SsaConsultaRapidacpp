@@ -127,6 +127,7 @@ Item {
                 "caption": "pendente",
                 "late": "7 em desvio",
                 "lateCount": 7,
+                "partial": "5 com execução parcial",
                 "state": "late",
                 "trend": []
             },
@@ -226,6 +227,17 @@ Item {
             compare(findChild(cards[3], "stageIndicatorFamily").text, "Execucao");
             compare(findChild(cards[2], "stageIndicatorCaption").text, "pendente");
             compare(findChild(cards[2], "stageIndicatorLate").text, "7 em desvio");
+        }
+
+        // Owner 2026-12-17 (P196): the wait after a partial execution is a line of its own on the
+        // Programacao card; the other cards have it empty and keep the same height.
+        function test_partial_line_only_on_programming_and_cards_keep_one_height() {
+            compare(findChild(card(2), "stageIndicatorPartial").text, "5 com execução parcial");
+            compare(findChild(card(2), "stageIndicatorPartial").color, Theme.mutedText);
+            for (const index of [0, 1, 3])
+                compare(findChild(card(index), "stageIndicatorPartial").text, "");
+            for (const index of [0, 1, 3])
+                compare(card(index).height, card(2).height);
         }
 
         function test_unknown_value_is_muted_and_a_count_is_not() {

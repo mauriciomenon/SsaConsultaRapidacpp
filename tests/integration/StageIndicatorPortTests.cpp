@@ -66,6 +66,11 @@ namespace {
                        "('010','SPG','EEE','MEC1',202601,NULL,NULL,'Req','Plan','Exec',"
                        "'2026-01-10','Nao Aplica'),"
                        "('011','STE','EEE','IEE3',202601,NULL,NULL,'Req','Plan','Exec',NULL,'')");
+            // P196: SAM marks 005 and 006 as in programming deviation (R02).
+            executeSql("ALTER TABLE ssa_table ADD COLUMN situacao_de_desvio TEXT");
+            executeSql("ALTER TABLE ssa_table ADD COLUMN situacao_da_parcial TEXT");
+            executeSql("UPDATE ssa_table SET situacao_de_desvio = '(' || UPPER(TRIM(situacao)) || "
+                       "')' WHERE numero_ssa IN ('005', '006')");
         }
 
         void executeSql(const std::string& sql) const {
@@ -177,6 +182,30 @@ TEST_CASE("stage indicators count each stage of the whole base by its situation 
     for (const auto& indicator : indicators) {
         CHECK(indicator.trend.empty());
     }
+}
+
+// Owner 2026-12-17 (P196, "sim"): a waiting-state SSA counts in deviation only with the SAM
+// deviation mark; one waiting after a partial execution counts in a line of its own; one with
+// neither mark counts in neither.
+TEST_CASE("stage indicators split deviation from the wait after a partial execution",
+          "[infra][stages]") {
+    const StageFixture fixture;
+    fixture.executeSql(
+        "INSERT INTO ssa_table(numero_ssa, situacao, setor_executor, situacao_de_desvio, "
+        "situacao_da_parcial) VALUES ('012', 'APV', 'MEC1', NULL, 'APV'), "
+        "('013', 'AAT', 'IEE3', NULL, '  '), ('014', 'AMP', 'IEE3', '(AMP)', 'AMP')");
+    const auto indicators = fixture.count();
+    CHECK(indicators[2].value == 1);
+    // 005, 006 and 014 (both marks: the deviation mark wins); not 012 nor 013.
+    CHECK(indicators[2].late == 3);
+    CHECK(indicators[2].partial == 1);
+    for (const std::size_t other : {0U, 1U, 3U}) {
+        CHECK(!indicators[other].partial.has_value());
+    }
+    const auto mec1 = fixture.count(filtered("setor_executor", "MEC1"));
+    CHECK(mec1[2].late == 1);
+    CHECK(mec1[2].partial == 1);
+    CHECK(!fixture.count(filtered("setor_executor", "NADA"))[2].partial.has_value());
 }
 
 TEST_CASE("stage indicators measure the deadline to the observed day", "[infra][stages]") {

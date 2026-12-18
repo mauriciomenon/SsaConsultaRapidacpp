@@ -57,6 +57,15 @@ namespace ssa::presentation {
                                         : QStringLiteral("%1 atrasadas").arg(*indicator.late);
         }
 
+        // Owner 2026-12-17 (P196): the wait after a partial execution, in the words of the SAM
+        // report R07 ("Pendentes com execucao parcial"); empty on the cards without that line.
+        QString partialText(const domain::StageIndicator& indicator) {
+            if (!indicator.value || !indicator.partial) {
+                return {};
+            }
+            return QStringLiteral("%1 com execu\u00E7\u00E3o parcial").arg(*indicator.partial);
+        }
+
         domain::SsaPageRequest filtersOf(domain::SsaPageRequest request) {
             request.pageIndex = 0;
             request.pageSize = domain::kDefaultRequestPageSize;
@@ -427,6 +436,7 @@ namespace ssa::presentation {
                                                           : QString::fromLatin1(kNoRowsText)},
                 {QStringLiteral("caption"), caption},
                 {QStringLiteral("late"), lateText(indicator, rule)},
+                {QStringLiteral("partial"), partialText(indicator)},
                 {QStringLiteral("lateCount"),
                  lateCounted ? QVariant::fromValue<qlonglong>(*indicator.late) : QVariant{}},
                 {QStringLiteral("trend"), trend}});

@@ -35,9 +35,19 @@ namespace ssa::infra::sqlite {
             return "UPPER(TRIM(COALESCE(situacao, ''))) IN (" + list + ")";
         }
 
-        std::string countWhere(const std::span<const std::string_view> codes) {
-            return "COUNT(CASE WHEN " + stateIn(codes) + " THEN 1 END)";
+        std::string countWhere(const std::span<const std::string_view> codes,
+                               const std::string& alsoTrue = {}) {
+            return "COUNT(CASE WHEN " + stateIn(codes) +
+                   (alsoTrue.empty() ? "" : " AND " + alsoTrue) + " THEN 1 END)";
         }
+
+        std::string filled(const std::string_view column) {
+            return "TRIM(COALESCE(" + std::string{column} + ", '')) <> ''";
+        }
+
+        // The columns of the aggregate before the stages: rows, deviation (R02) and the wait
+        // after a partial execution (R07; P196).
+        constexpr int kFirstStageColumn = 3;
 
         void bindFrom(SqliteStatement& statement, const int first,
                       const std::vector<std::string>& bindings) {
@@ -227,7 +237,11 @@ namespace ssa::infra::sqlite {
         bool hasRows = false;
         {
             SqliteReadTransaction transaction(connection.handle(), stopToken, cancel);
-            std::string projection = "COUNT(*), " + countWhere(domain::kDeviationCodes);
+            const auto deviationMarked = filled(domain::kDeviationMarkColumnKey);
+            std::string projection =
+                "COUNT(*), " + countWhere(domain::kDeviationCodes, deviationMarked) + ", " +
+                countWhere(domain::kDeviationCodes, "NOT " + deviationMarked + " AND " +
+                                                        filled(domain::kPartialMarkColumnKey));
             for (const auto& definition : domain::kStageDefinitions) {
                 projection += ", " + countWhere(definition.codes);
             }
@@ -247,13 +261,14 @@ namespace ssa::infra::sqlite {
                 if (!hasRows) {
                     continue;
                 }
-                const auto value = totals.columnInt64(static_cast<int>(index) + 2);
+                const auto value = totals.columnInt64(static_cast<int>(index) + kFirstStageColumn);
                 indicator.value = value;
                 switch (definition.lateRule) {
                 case domain::StageLateRule::None:
                     break;
                 case domain::StageLateRule::Deviation:
                     indicator.late = totals.columnInt64(1);
+                    indicator.partial = totals.columnInt64(2);
                     break;
                 case domain::StageLateRule::Overdue:
                     indicator.late =

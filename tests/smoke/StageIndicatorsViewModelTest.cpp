@@ -214,6 +214,23 @@ namespace {
             QCOMPARE(row(rows, 5).value("late").toString(), QString("0 em desvio"));
         }
 
+        // Owner 2026-12-17 (P196): the Programacao card says how many wait after a partial
+        // execution, in a line of its own; the other cards have none.
+        void display_rows_give_the_partial_line_only_where_the_port_counted_it() {
+            auto programming = indicator(SsaStage::Programming, 5, 2);
+            programming.partial = 3;
+            auto withoutRows = indicator(SsaStage::Programming, {});
+            withoutRows.partial = 3;
+            const auto rows = StageIndicatorsViewModel::displayRows(
+                {programming, indicator(SsaStage::Execution, 9, 2), withoutRows});
+
+            QCOMPARE(row(rows, 0).value("late").toString(), QString("2 em desvio"));
+            QCOMPARE(row(rows, 0).value("partial").toString(),
+                     QString("3 com execu\xC3\xA7\xC3\xA3o parcial"));
+            QCOMPARE(row(rows, 1).value("partial").toString(), QString());
+            QCOMPARE(row(rows, 2).value("partial").toString(), QString());
+        }
+
         void display_rows_give_the_late_number_only_where_the_late_line_has_one() {
             // Owner 2026-12-04: the card color follows this number (none late, some late).
             const auto rows = StageIndicatorsViewModel::displayRows(

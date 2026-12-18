@@ -231,6 +231,16 @@ GridLayout {
                     font.pixelSize: Theme.fontSizeMicro
                     elide: Text.ElideRight
                 }
+                // Owner 2026-12-17 (P196): the wait after a partial execution (R07), a line of its
+                // own on the Programacao card; empty on the others, which keep the same height.
+                Label {
+                    objectName: "stageIndicatorPartial"
+                    Layout.fillWidth: true
+                    text: card.modelData.partial ?? ""
+                    color: Theme.mutedText
+                    font.pixelSize: Theme.fontSizeMicro
+                    elide: Text.ElideRight
+                }
             }
 
             MouseArea {
