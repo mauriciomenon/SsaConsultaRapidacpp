@@ -125,6 +125,9 @@ namespace ssa::ports {
             std::size_t kept = 0;
             std::size_t added = 0;
             std::vector<std::pair<std::string, std::string>> removed;
+            // Other relation reports of docs_entrada and processadas that the replacement moves
+            // to docs_entrada/derivadas/substituidos, so "Reimportar tudo" no longer reads them.
+            std::size_t reportsRetired = 0;
         };
         std::optional<DerivationsReplacement> derivationsReplacement;
 

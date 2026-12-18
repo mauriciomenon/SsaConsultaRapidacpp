@@ -401,6 +401,7 @@ namespace {
             ssa::ports::WorkflowResult::DerivationsReplacement preview;
             preview.kept = 7;
             preview.added = 2;
+            preview.reportsRetired = 3;
             for (int index = 0; index < kRemoved; ++index) {
                 preview.removed.emplace_back(std::to_string(202600100 + index),
                                              std::to_string(202600200 + index));
@@ -949,6 +950,7 @@ namespace {
                      QStringLiteral("202600100"));
             QCOMPARE(sample.front().toMap().value(QStringLiteral("child")).toString(),
                      QStringLiteral("202600200"));
+            QCOMPARE(arguments.at(4).toInt(), 3);
             QCOMPARE(sessions.count(), 0);
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
 

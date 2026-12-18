@@ -1087,7 +1087,8 @@ namespace ssa::presentation {
             setResult(messagesForCurrentOperation().success, true);
             emit derivationsReplacementPreviewed(
                 static_cast<int>(preview.kept), static_cast<int>(preview.added),
-                static_cast<int>(preview.removed.size()), removedSample);
+                static_cast<int>(preview.removed.size()), removedSample,
+                static_cast<int>(preview.reportsRetired));
             return;
         }
         if (result.ok()) {

@@ -381,12 +381,16 @@ TEST_CASE("derivadas replacement previews what would leave and replaces only the
     const Fixture fixture;
     fixture.setParent("202600004", "202600003");
     const auto first = fixture.path("first.csv");
-    const auto second = fixture.path("second.csv");
+    // Only the SAM relation report can replace (owner 2026-12-18: it must hold after a rescan).
+    const auto second = fixture.path("SSAs Derivadas e Relacionadas_02-12-2026.xlsx");
     writeText(first, "parent_ssa,child_ssa\n202600001,202600002\n202600003,202600004\n");
-    writeText(second, "parent_ssa,child_ssa\n202600002,202600003\n");
+    writeWorkbook(second, {{{"parent_ssa", "child_ssa"}, {"202600002", "202600003"}}});
     ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
                                                  unavailableLegacyConverter());
     REQUIRE(port.importDerivations(requestFor(first)).ok());
+    auto notAReport = requestFor(first);
+    notAReport.mode = ssa::ports::DerivationsSheetMode::PreviewReplace;
+    REQUIRE(port.importDerivations(notAReport).status == ssa::ports::WorkflowStatus::Rejected);
     const auto sheetBefore = fixture.sheetEdges();
     const auto runsBefore = fixture.rows("SELECT COUNT(*) FROM ssa_derivada_sync_run");
 
@@ -452,6 +456,49 @@ TEST_CASE("derivadas import keeps each chosen file in docs_entrada") {
 
     REQUIRE(filesIn(input) == Rows{"SSAs Derivadas e Relacionadas_01-12-2026.xlsx"});
     REQUIRE(filesIn(input / "derivadas") == Rows{"relacoes.csv", "relacoes_2.csv"});
+}
+
+// Owner 2026-12-18 ("Reimportar tudo" brought back what "Substituir relacoes" removed): after a
+// replacement the other relation reports of docs_entrada and processadas sit in
+// docs_entrada/derivadas/substituidos, which no rescan reads; the preview counts them first. An
+// import that only adds moves nothing.
+TEST_CASE("derivadas replacement moves the other relation reports out of the rescan folders") {
+    const Fixture fixture;
+    const auto input = fixture.path("docs_entrada");
+    const auto processed = input / "processadas";
+    const auto external = fixture.path("externo");
+    std::filesystem::create_directories(processed);
+    std::filesystem::create_directories(external);
+    const auto oldTop = input / "SSAs Derivadas e Relacionadas_01-11-2026.xlsx";
+    const auto oldProcessed = processed / "SSAs Derivadas e Relacionadas_01-10-2026.xlsx";
+    const auto replacing = external / "SSAs Derivadas e Relacionadas_01-12-2026.xlsx";
+    writeWorkbook(oldTop, {{{"parent_ssa", "child_ssa"}, {"202600001", "202600002"}}});
+    writeWorkbook(oldProcessed, {{{"parent_ssa", "child_ssa"}, {"202600001", "202600003"}}});
+    writeWorkbook(replacing, {{{"parent_ssa", "child_ssa"}, {"202600002", "202600003"}}});
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath, unavailableLegacyConverter(),
+                                                 input);
+    const auto retired = input / "derivadas" / "substituidos";
+
+    REQUIRE(port.importDerivations(requestFor(oldTop)).ok());
+    REQUIRE_FALSE(std::filesystem::exists(retired));
+
+    auto preview = requestFor(replacing);
+    preview.mode = ssa::ports::DerivationsSheetMode::PreviewReplace;
+    const auto previewed = port.importDerivations(preview);
+    REQUIRE(previewed.derivationsReplacement.has_value());
+    REQUIRE(previewed.derivationsReplacement->reportsRetired == 2);
+    REQUIRE(std::filesystem::exists(oldTop));
+
+    auto replace = requestFor(replacing);
+    replace.mode = ssa::ports::DerivationsSheetMode::Replace;
+    REQUIRE(port.importDerivations(replace).ok());
+
+    REQUIRE(std::filesystem::exists(input / replacing.filename()));
+    REQUIRE_FALSE(std::filesystem::exists(oldTop));
+    REQUIRE_FALSE(std::filesystem::exists(oldProcessed));
+    REQUIRE(std::filesystem::exists(retired / oldTop.filename()));
+    REQUIRE(std::filesystem::exists(retired / oldProcessed.filename()));
+    REQUIRE(fixture.sheetEdges() == Rows{"202600002|202600003|<null>"});
 }
 
 TEST_CASE("derivadas import rejects sources without parent and child columns") {

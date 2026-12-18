@@ -119,9 +119,10 @@ namespace ssa::presentation {
                                const QString& message, const QString& detail);
         // Owner 2026-12-17 (P191): what "Substituir relacoes" would do with the files of
         // previewReplaceDerivations: the active relations that stay, the new ones, and the ones
-        // that would leave (count, and the first of them as {parent, child}).
+        // that would leave (count, and the first of them as {parent, child}); and the other
+        // relation reports that would move to docs_entrada\derivadas\substituidos.
         void derivationsReplacementPreviewed(int kept, int added, int removed,
-                                             const QVariantList& removedSample);
+                                             const QVariantList& removedSample, int reportsRetired);
 
       public slots:
         void importExternalFiles(const QVariantList& selectedFiles);

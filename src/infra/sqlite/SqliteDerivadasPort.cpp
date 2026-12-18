@@ -111,6 +111,8 @@ namespace ssa::infra::sqlite {
         // Copy names tried before giving up: name, name_2, ..., name_<this>.
         constexpr int kMaxKeptCopyNames = 100;
         constexpr std::string_view kOtherDerivadasFolder = "derivadas";
+        constexpr std::string_view kReplacedReportsFolder = "substituidos";
+        constexpr std::string_view kProcessedFolder = "processadas";
 
         bool sameBytes(const std::filesystem::path& left, const std::filesystem::path& right) {
             std::error_code error;
@@ -125,46 +127,126 @@ namespace ssa::infra::sqlite {
                               std::istreambuf_iterator<char>(rightStream), {});
         }
 
+        // Where source goes in folder: a file there with the same bytes, else the first free name
+        // of name, name_2, name_3, ...
+        std::filesystem::path targetIn(const std::filesystem::path& source,
+                                       const std::filesystem::path& folder) {
+            const auto name = source.filename();
+            std::error_code error;
+            auto target = folder / name;
+            int attempt = 1;
+            while (std::filesystem::exists(target, error) && !sameBytes(source, target) &&
+                   attempt < kMaxKeptCopyNames) {
+                ++attempt;
+                auto numbered = name.stem();
+                numbered += "_" + std::to_string(attempt);
+                numbered += name.extension();
+                target = folder / numbered;
+            }
+            return target;
+        }
+
+        void appendFailure(std::string& failures, const std::string& failure) {
+            if (!failure.empty()) {
+                failures += (failures.empty() ? "" : "; ") + failure;
+            }
+        }
+
+        struct KeptFiles {
+            // Where each chosen file is kept (itself when it already was in place).
+            std::vector<std::filesystem::path> paths;
+            std::string failures;
+        };
+
         // Owner 2026-12-17 (P191 (1): "estamos perdendo rastreabilidade"): each file of an import
         // of derivadas that is not in docs_entrada yet is kept there, as "Importar XLSX externo"
         // keeps its files. A relation report under its SAM name goes to docs_entrada itself, so the
         // rescans read it again like the reports already there; another name goes to
         // docs_entrada/derivadas, which the SSA rescan never lists (it reads docs_entrada only). A
         // file kept before (same name and bytes) is not copied again; another file of that name
-        // gets _2, _3, ... Returns why a file could not be kept; empty when every file was.
-        std::string keepInInputFolder(const std::vector<std::filesystem::path>& files,
-                                      const std::filesystem::path& inputFolder) {
+        // gets _2, _3, ...
+        KeptFiles keepInInputFolder(const std::vector<std::filesystem::path>& files,
+                                    const std::filesystem::path& inputFolder) {
+            KeptFiles kept;
             if (inputFolder.empty()) {
-                return {};
+                return kept;
             }
-            std::string failures;
             for (const auto& source : files) {
-                const auto name = source.filename();
-                const auto folder =
-                    importing::DerivadasSourceReader::isDerivadasSheetFile(qt::toUtf8(name))
-                        ? inputFolder
-                        : inputFolder / kOtherDerivadasFolder;
+                const auto folder = importing::DerivadasSourceReader::isDerivadasSheetFile(
+                                        qt::toUtf8(source.filename()))
+                                        ? inputFolder
+                                        : inputFolder / kOtherDerivadasFolder;
                 std::error_code error;
                 if (std::filesystem::equivalent(source.parent_path(), folder, error)) {
+                    kept.paths.push_back(source);
                     continue;
                 }
                 std::filesystem::create_directories(folder, error);
-                auto target = folder / name;
-                int attempt = 1;
-                while (std::filesystem::exists(target, error) && !sameBytes(source, target) &&
-                       attempt < kMaxKeptCopyNames) {
-                    ++attempt;
-                    auto numbered = name.stem();
-                    numbered += "_" + std::to_string(attempt);
-                    numbered += name.extension();
-                    target = folder / numbered;
-                }
-                if (std::filesystem::exists(target, error) && sameBytes(source, target)) {
+                const auto target = targetIn(source, folder);
+                if (!(std::filesystem::exists(target, error) && sameBytes(source, target)) &&
+                    (!std::filesystem::copy_file(source, target, error) || error)) {
+                    appendFailure(kept.failures, "kept_copy_failed " +
+                                                     qt::toUtf8(source.filename()) + ": " +
+                                                     error.message());
                     continue;
                 }
-                if (!std::filesystem::copy_file(source, target, error) || error) {
-                    failures += (failures.empty() ? "" : "; ") + std::string{"kept_copy_failed "} +
-                                qt::toUtf8(name) + ": " + error.message();
+                kept.paths.push_back(target);
+            }
+            return kept;
+        }
+
+        // The SAM relation reports a rescan reads (docs_entrada and docs_entrada/processadas), but
+        // the files of keep and the files with their bytes.
+        std::vector<std::filesystem::path>
+        otherRelationReports(const std::filesystem::path& inputFolder,
+                             const std::vector<std::filesystem::path>& keep) {
+            std::vector<std::filesystem::path> reports;
+            for (const auto& folder : {inputFolder, inputFolder / kProcessedFolder}) {
+                std::error_code error;
+                for (std::filesystem::directory_iterator entry(folder, error), end;
+                     !error && entry != end; entry.increment(error)) {
+                    const auto& path = entry->path();
+                    std::error_code statusError;
+                    if (!entry->is_regular_file(statusError) ||
+                        !importing::DerivadasSourceReader::isDerivadasSheetFile(
+                            qt::toUtf8(path.filename()))) {
+                        continue;
+                    }
+                    const bool kept = std::ranges::any_of(keep, [&](const auto& keepPath) {
+                        std::error_code same;
+                        return std::filesystem::equivalent(keepPath, path, same) ||
+                               sameBytes(keepPath, path);
+                    });
+                    if (!kept) {
+                        reports.push_back(path);
+                    }
+                }
+            }
+            return reports;
+        }
+
+        // Owner 2026-12-18 ("Reimportar tudo" brought back what "Substituir relacoes" removed):
+        // after a replacement the other relation reports go to docs_entrada/derivadas/substituidos,
+        // which no rescan reads, so "Reimportar tudo" sees only the report that replaced them. A
+        // report whose bytes are already there is removed instead of copied again.
+        std::string retireRelationReports(const std::vector<std::filesystem::path>& reports,
+                                          const std::filesystem::path& inputFolder) {
+            const auto folder = inputFolder / kOtherDerivadasFolder / kReplacedReportsFolder;
+            std::string failures;
+            std::error_code error;
+            std::filesystem::create_directories(folder, error);
+            for (const auto& report : reports) {
+                const auto target = targetIn(report, folder);
+                error.clear();
+                if (std::filesystem::exists(target, error) && sameBytes(report, target)) {
+                    std::filesystem::remove(report, error);
+                } else {
+                    std::filesystem::rename(report, target, error);
+                }
+                if (error) {
+                    appendFailure(failures, "replaced_report_move_failed " +
+                                                qt::toUtf8(report.filename()) + ": " +
+                                                error.message());
                 }
             }
             return failures;
@@ -259,6 +341,16 @@ namespace ssa::infra::sqlite {
             if (request.files.empty()) {
                 return importRejected("derivadas import requires at least one source");
             }
+            // Owner 2026-12-18: a replacement must hold after "Reimportar tudo", which reads only
+            // the SAM relation reports of docs_entrada, so only such a report can replace.
+            if (request.mode != ports::DerivationsSheetMode::Add &&
+                !std::ranges::all_of(request.files, [](const std::filesystem::path& file) {
+                    return importing::DerivadasSourceReader::isDerivadasSheetFile(
+                        qt::toUtf8(file.filename()));
+                })) {
+                return importRejected("derivadas replacement requires the SAM relation report "
+                                      "(SSAs Derivadas e Relacionadas .xlsx)");
+            }
             if (const auto validation = request.execution.validationError(); !validation.empty()) {
                 return importRejected("invalid_import_execution_options " + validation);
             }
@@ -350,10 +442,18 @@ namespace ssa::infra::sqlite {
                                                   : std::size_t{0};
             }
             result.importSummary = derivadasSummary(report, activeDerivations, fileCounts);
-            if (const auto copyFailure = keepInInputFolder(request.files, inputFolder_);
-                !copyFailure.empty()) {
+            const auto kept = keepInInputFolder(request.files, inputFolder_);
+            std::string failures = kept.failures;
+            // Only with every replacing report kept: else "Reimportar tudo" would find none.
+            if (request.mode == ports::DerivationsSheetMode::Replace && !inputFolder_.empty() &&
+                kept.paths.size() == request.files.size()) {
+                appendFailure(failures,
+                              retireRelationReports(otherRelationReports(inputFolder_, kept.paths),
+                                                    inputFolder_));
+            }
+            if (!failures.empty()) {
                 result.warning = true;
-                result.diagnostic += (result.diagnostic.empty() ? "" : "; ") + copyFailure;
+                appendFailure(result.diagnostic, failures);
             }
             reportProgress(request, ports::WorkflowProgressStage::Completed,
                            result.warning ? ports::WorkflowProgressLevel::Warning
@@ -388,7 +488,8 @@ namespace ssa::infra::sqlite {
                                          std::to_string(preview.removed.size()) +
                                          " relations would leave"};
         result.derivationsReplacement = ports::WorkflowResult::DerivationsReplacement{
-            preview.kept, preview.added, std::move(preview.removed)};
+            preview.kept, preview.added, std::move(preview.removed),
+            inputFolder_.empty() ? 0U : otherRelationReports(inputFolder_, request.files).size()};
         return result;
     }
 
