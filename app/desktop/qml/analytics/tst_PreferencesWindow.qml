@@ -237,6 +237,12 @@ Item {
         property int pageSize: 50
     }
 
+    Component {
+        id: columnSelectorComponent
+
+        Components.ColumnSelectorPopup {}
+    }
+
     Window {
         id: mainWindow
         x: 900
@@ -831,6 +837,7 @@ Item {
         // 3, only for the compact fields. Owner 2026-12-10 (P158 h, H3): one box "Campos" with
         // the standard fields and the three compact choices (was a switch and a box of columns
         // open only while the switch was on); the stored values stay.
+        // P181 (4), owner rule 99 2026-12-16: shorter choice texts inside the box.
         function test_compact_columns_choice_writes_the_stored_value() {
             showTab(1);
             const combo = named("detailsFieldsCombo");
@@ -838,9 +845,9 @@ Item {
             uiStub.detailsCompactColumns = 0;
             compare(combo.count, 4);
             compare(combo.textAt(0), "Padrão");
-            compare(combo.textAt(1), "Compactos (automático)");
-            compare(combo.textAt(2), "Compactos (2 colunas)");
-            compare(combo.textAt(3), "Compactos (3 colunas)");
+            compare(combo.textAt(1), "Compacto (auto)");
+            compare(combo.textAt(2), "Compacto (2 colunas)");
+            compare(combo.textAt(3), "Compacto (3 colunas)");
             compare(combo.displayText, "Padrão");
             verify(combo.enabled);
             tryVerify(() => combo.width > 0);
@@ -848,15 +855,15 @@ Item {
             combo.activated(3);
             verify(uiStub.detailsCompactFields);
             compare(uiStub.detailsCompactColumns, 3);
-            compare(combo.displayText, "Compactos (3 colunas)");
+            compare(combo.displayText, "Compacto (3 colunas)");
             combo.activated(2);
             compare(uiStub.detailsCompactColumns, 2);
-            compare(combo.displayText, "Compactos (2 colunas)");
+            compare(combo.displayText, "Compacto (2 colunas)");
             // The box keeps its size on a new choice.
             compare(combo.width, width);
             combo.activated(1);
             compare(uiStub.detailsCompactColumns, 0);
-            compare(combo.displayText, "Compactos (automático)");
+            compare(combo.displayText, "Compacto (auto)");
             combo.activated(0);
             verify(!uiStub.detailsCompactFields);
             compare(combo.displayText, "Padrão");
@@ -1054,6 +1061,78 @@ Item {
                 uiStub.advancedFilterHiddenCards = beforeHiddenCards;
                 named("preferencesFilterKind").currentIndex = 1;
                 showTab(0);
+            }
+        }
+
+        // P181 (2), owner 2026-12-16: in Tabela the column filter field sits on the left and
+        // "Linhas por pagina" + reduced spin box sit on the right of the same row, with at least
+        // Theme.gap between them and both inside the tab; ColumnSelectorPopup keeps no trailing
+        // item on the right of its filter field.
+        function test_table_top_row_places_filter_left_and_page_size_right() {
+            const savedFontSize = Theme.fontSize;
+            const tabs = named("preferencesTabs");
+            showTab(2);
+            const tab = named("preferencesTableTab");
+            const filterField = named("columnFilterField");
+            const pageSizeLabel = named("preferencesPageSizeLabel");
+            const pageSize = named("preferencesPageSize");
+            try {
+                for (const size of ["small", "normal", "large", "larger"]) {
+                    Theme.fontSize = size;
+                    const wanted = Math.round(800 * Math.max(1, Theme.fontScale));
+                    tryVerify(() => dialog.width === expectedWidth(wanted) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " window");
+                    tryVerify(() => filterField.visible && pageSize.visible && filterField.width > 0 && pageSize.width > 0 && Math.abs(filterField.parent.width - (tab.width - 2 * Theme.cardPadding)) <= 0.5 && !isPolishScheduled(tab) && !isPolishScheduled(filterField.parent.parent) && !isPolishScheduled(filterField.parent) && !isPolishScheduled(pageSize.parent), 5000, size + " table row");
+
+                    const filterTop = filterField.mapToItem(tab, 0, 0).y;
+                    const pageSizeTop = pageSize.mapToItem(tab, 0, 0).y;
+                    verify(Math.abs(filterTop - pageSizeTop) <= 1, size + ": filter y " + filterTop + ", pageSize y " + pageSizeTop);
+
+                    const filterLeft = filterField.mapToItem(tab, 0, 0).x;
+                    const filterRight = filterField.mapToItem(tab, filterField.width, 0).x;
+                    const labelLeft = pageSizeLabel.mapToItem(tab, 0, 0).x;
+                    const labelRight = pageSizeLabel.mapToItem(tab, pageSizeLabel.width, 0).x;
+                    const pageSizeLeft = pageSize.mapToItem(tab, 0, 0).x;
+                    const pageSizeRight = pageSize.mapToItem(tab, pageSize.width, 0).x;
+
+                    verify(labelLeft - filterRight >= Theme.gap, size + ": gap between filter and label " + (labelLeft - filterRight));
+                    verify(pageSizeLeft - labelRight >= Theme.gap, size + ": gap between label and spin box " + (pageSizeLeft - labelRight));
+                    verify(pageSizeLeft - filterRight >= Theme.gap, size + ": spin box left " + pageSizeLeft + ", filter right " + filterRight);
+                    verify(filterLeft >= Theme.cardPadding - 0.5, size + ": filter left " + filterLeft);
+                    verify(pageSizeRight <= tab.width - Theme.cardPadding + 0.5, size + ": pageSize right " + pageSizeRight + " > " + (tab.width - Theme.cardPadding));
+                    verify(pageSize.width < Theme.settingsNumberWidth, size + ": spin box width " + pageSize.width + " not reduced below " + Theme.settingsNumberWidth);
+                    verify(pageSize.width >= pageSize.implicitWidth, size + ": spin box width " + pageSize.width + " narrower than implicit " + pageSize.implicitWidth);
+                    compare(pageSizeLabel.lineCount, 1, size + ": label wrapped");
+                    verify(!pageSizeLabel.truncated, size + ": label truncated");
+                }
+            } finally {
+                Theme.fontSize = savedFontSize;
+                tryVerify(() => dialog.width === expectedWidth(800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
+                showTab(0);
+            }
+
+            dialog.close();
+            tryVerify(() => !dialog.visible, 5000);
+            const popup = createTemporaryObject(columnSelectorComponent, scene, {
+                "viewModel": viewModelStub,
+                "columnFlow": columnFlowStub,
+                "transientParent": mainWindow
+            });
+            verify(popup !== null);
+            try {
+                popup.open();
+                tryVerify(() => popup.visible, 5000, "column selector popup visible");
+                const popupList = findChild(popup, "columnSelectorList");
+                const popupFilter = findChild(popup, "columnFilterField");
+                const popupLoader = findChild(popup, "columnFilterTrailingLoader");
+                verify(popupList !== null && popupFilter !== null && popupLoader !== null);
+                tryVerify(() => popupFilter.visible && popupFilter.width > 0 && !isPolishScheduled(popupFilter.parent), 5000, "popup filter laid out");
+                compare(popupList.filterTrailing, null);
+                verify(!popupLoader.active && !popupLoader.visible && popupLoader.item === null);
+                compare(popupFilter.parent.children.filter(child => child.visible).length, 1);
+                compare(popupFilter.mapToItem(popupList, popupFilter.width, 0).x, popupList.width);
+            } finally {
+                popup.close();
+                tryVerify(() => !popup.visible, 5000);
             }
         }
     }

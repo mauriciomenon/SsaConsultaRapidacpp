@@ -174,7 +174,8 @@ Rectangle {
                 id: fieldsCombo
                 objectName: "detailsFieldsCombo"
                 Layout.preferredWidth: Theme.settingsBoxWidth
-                model: ["Padrão", "Compactos (automático)", "Compactos (2 colunas)", "Compactos (3 colunas)"]
+                // P181 (4), owner rule 99 2026-12-16: shorter choice texts inside the box.
+                model: ["Padrão", "Compacto (auto)", "Compacto (2 colunas)", "Compacto (3 colunas)"]
                 currentIndex: root.viewModel.ui.detailsCompactFields ? 1 + Math.max(0, root.compactColumnOptions.indexOf(root.viewModel.ui.detailsCompactColumns)) : 0
                 onActivated: function (index) {
                     if (index > 0)

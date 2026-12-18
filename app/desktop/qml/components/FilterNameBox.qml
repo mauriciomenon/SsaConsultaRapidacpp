@@ -1,8 +1,8 @@
 // Combo box of an advanced filter card that names its field (owner 2026-12-04, no label column):
 // the name sits inside the box in the muted placeholder color, whole when it fits unelided, else
-// in its short form, elided only past that. An applied filter gives the box the look of an
-// included state shortcut (PagerQuickFilters.qml) and the box keeps the name; the applied value
-// goes to the tooltip, under the whole name.
+// in its short form, elided only past that. Owner 2026-12-17 (P193): only the highlight border
+// (Theme.accentStrong, Theme.appliedBorderWidth) marks an applied filter; fill and text stay the
+// same as a free box, and the applied value goes to the tooltip under the whole name.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -56,15 +56,18 @@ AppComboBox {
     }
 
     background: Rectangle {
-        color: root.applied ? Theme.accent : root.enabled ? Theme.panelRaised : Theme.rowAlt
+        // Owner 2026-12-17 (P193): only the highlight border marks an applied filter; background
+        // and text stay the same as a free box, and the 2 px width separates applied from focus.
+        color: root.enabled ? Theme.panelRaised : Theme.rowAlt
         border.color: root.applied ? Theme.accentStrong : root.activeFocus ? Theme.accent : Theme.border
+        border.width: root.applied ? Theme.appliedBorderWidth : Theme.borderWidth
         radius: Theme.radius
     }
 
     contentItem: Text {
         text: root.displayText
         textFormat: Text.PlainText
-        color: root.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.mutedText
+        color: Theme.mutedText
         font: root.font
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter

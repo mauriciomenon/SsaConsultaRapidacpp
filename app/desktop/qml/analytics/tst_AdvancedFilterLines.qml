@@ -419,15 +419,16 @@ Item {
             compare(emissionStart.ToolTip.text, "Emissão (AnoSemana)");
         }
 
-        // An applied filter gives the box the look of an included state shortcut
-        // (PagerQuickFilters.qml): accent fill, strong accent border, readable text; the text is
-        // still the name.
+        // P193, owner decision 2026-12-17: only the highlight border marks an applied filter;
+        // fill and text stay the same as a free box, and border.width becomes Theme.appliedBorderWidth.
         function verifyLook(box, applied, plainText) {
-            const fill = applied ? Theme.accent : Theme.panelRaised;
+            const fill = Theme.panelRaised;
             const border = applied ? Theme.accentStrong : Theme.border;
-            const text = applied ? Theme.readableText(Theme.accent, Theme.accentText) : plainText;
+            const borderWidth = applied ? Theme.appliedBorderWidth : Theme.borderWidth;
+            const text = plainText;
             verify(Qt.colorEqual(box.background.color, fill), box.objectName + " fill " + box.background.color);
             verify(Qt.colorEqual(box.background.border.color, border), box.objectName + " border " + box.background.border.color);
+            compare(box.background.border.width, borderWidth, box.objectName + " border width");
             verify(Qt.colorEqual(box.contentItem.color, text), box.objectName + " text " + box.contentItem.color);
         }
 
@@ -449,17 +450,71 @@ Item {
             derivationModel.derivationMode = "all";
             verifyLook(derivationBox, false, Theme.mutedText);
 
-            // A week field takes the look while its own bound is applied.
+            // P193, owner decision 2026-12-17: a week field takes only the highlight border while
+            // its own bound is applied, keeping the free fill and text color.
             const start = findChild(emissionCard, "issueWeekStartField");
             const end = findChild(emissionCard, "issueWeekEndField");
-            verify(Qt.colorEqual(start.background.color, Theme.accent));
+            verify(Qt.colorEqual(start.background.color, Theme.panelRaised));
             verify(Qt.colorEqual(start.background.border.color, Theme.accentStrong));
-            verify(Qt.colorEqual(start.color, Theme.readableText(Theme.accent, Theme.accentText)));
+            compare(start.background.border.width, Theme.appliedBorderWidth);
+            verify(Qt.colorEqual(start.color, Theme.text));
             weekModel.issueWeekStartFilter = "";
             verify(Qt.colorEqual(start.background.color, Theme.panelRaised));
             verify(Qt.colorEqual(start.background.border.color, Theme.border));
+            compare(start.background.border.width, Theme.borderWidth);
             verify(Qt.colorEqual(start.color, Theme.text));
-            verify(Qt.colorEqual(end.background.color, Theme.accent));
+            verify(Qt.colorEqual(end.background.color, Theme.panelRaised));
+            verify(Qt.colorEqual(end.background.border.color, Theme.accentStrong));
+            compare(end.background.border.width, Theme.appliedBorderWidth);
+        }
+
+        // P193, owner decision 2026-12-17: applied wins over focus (2 px accentStrong), focused
+        // free keeps 1 px accent, and toggling applied never moves the text inside the box.
+        function test_applied_border_wins_over_focus_and_text_does_not_move() {
+            const textBox = findChild(textCard, "advancedValueSelector_situacao");
+            const weekStart = findChild(emissionCard, "issueWeekStartField");
+            verify(textBox !== null && weekStart !== null);
+            try {
+                const freeBoxRect = Qt.rect(textBox.contentItem.x, textBox.contentItem.y, textBox.contentItem.width, textBox.contentItem.height);
+                textBox.forceActiveFocus();
+                tryVerify(() => textBox.activeFocus, 5000, "text box focused");
+                verify(Qt.colorEqual(textBox.background.color, Theme.panelRaised));
+                verify(Qt.colorEqual(textBox.background.border.color, Theme.accent));
+                compare(textBox.background.border.width, Theme.borderWidth);
+                verify(Qt.colorEqual(textBox.contentItem.color, Theme.mutedText));
+
+                textCard.textFilter = "=APV";
+                verify(textBox.activeFocus);
+                verify(Qt.colorEqual(textBox.background.color, Theme.panelRaised));
+                verify(Qt.colorEqual(textBox.background.border.color, Theme.accentStrong));
+                compare(textBox.background.border.width, Theme.appliedBorderWidth);
+                verify(Qt.colorEqual(textBox.contentItem.color, Theme.mutedText));
+                compare(textBox.contentItem.x, freeBoxRect.x);
+                compare(textBox.contentItem.y, freeBoxRect.y);
+                compare(textBox.contentItem.width, freeBoxRect.width);
+                compare(textBox.contentItem.height, freeBoxRect.height);
+
+                weekModel.issueWeekStartFilter = "";
+                weekStart.forceActiveFocus();
+                tryVerify(() => weekStart.activeFocus, 5000, "week start focused");
+                const freeWeekPadding = [weekStart.leftPadding, weekStart.rightPadding, weekStart.topPadding, weekStart.bottomPadding];
+                verify(Qt.colorEqual(weekStart.background.color, Theme.panelRaised));
+                verify(Qt.colorEqual(weekStart.background.border.color, Theme.accent));
+                compare(weekStart.background.border.width, Theme.borderWidth);
+                verify(Qt.colorEqual(weekStart.color, Theme.text));
+
+                weekModel.issueWeekStartFilter = "202601";
+                verify(weekStart.activeFocus);
+                verify(Qt.colorEqual(weekStart.background.color, Theme.panelRaised));
+                verify(Qt.colorEqual(weekStart.background.border.color, Theme.accentStrong));
+                compare(weekStart.background.border.width, Theme.appliedBorderWidth);
+                verify(Qt.colorEqual(weekStart.color, Theme.text));
+                compare([weekStart.leftPadding, weekStart.rightPadding, weekStart.topPadding, weekStart.bottomPadding], freeWeekPadding);
+            } finally {
+                textBox.focus = false;
+                weekStart.focus = false;
+                scene.forceActiveFocus();
+            }
         }
 
         // The grid has no label column: a card holds the controls floor plus the widest name in

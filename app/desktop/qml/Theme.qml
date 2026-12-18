@@ -365,7 +365,9 @@ QtObject {
                 accent: "#7fb3d5",
                 accentText: "#17232b",
                 accentSoft: "#e6eef4",
-                accentStrong: "#5d92b8",
+                // P193 2026-12-18: was #5d92b8 (2.63:1 against panelRaised); the applied filter border
+                // needs 3:1 in every theme, so the same hue a little darker (3.02:1).
+                accentStrong: "#5687ab",
                 link: "#406f91",
                 danger: "#de8383",
                 dangerSoft: "#f1e7e8",
@@ -994,6 +996,10 @@ QtObject {
     readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
     readonly property int radius: 4
     readonly property int radiusSoft: 6
+    // Owner 2026-12-17 (P193): an applied advanced filter is marked only by its highlight border,
+    // 2 px wide so it stays distinct from the 1 px focus border where accent equals accentStrong.
+    readonly property int borderWidth: 1
+    readonly property int appliedBorderWidth: 2
     readonly property int gap: 8
     readonly property int cardGap: 10
     readonly property int cardPadding: 12 // between the border of a card and what it holds

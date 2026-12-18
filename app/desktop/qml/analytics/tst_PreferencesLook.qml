@@ -1192,7 +1192,7 @@ Item {
         // from Theme (settingsBoxWidth and settingsWideBoxWidth). In Detalhes, Campos matches
         // the Sim/Nao boxes and Largura dos detalhes matches Largura detalhes and Proporcao.
         function test_preferences_boxes_use_standardized_theme_widths() {
-            const groups = [[0, Theme.settingsWideBoxWidth, ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize"]], [1, Theme.settingsBoxWidth, ["detailsVisibleCombo", "detailsRelationsShownCheck", "detailsRelationsBelowCheck", "detailsFieldsCombo", "detailsWidthModeCombo", "detailsWidthInput", "detailsWidthPercentInput"]], [2, Theme.settingsBoxWidth, ["preferencesPageSize"]], [4, Theme.settingsBoxWidth, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamColumnPercent", "samRefreshEnabledCheck", "samAutoRefreshCombo", "samIntervalSpinBox"]], [5, Theme.settingsWideBoxWidth, ["preferencesAnalyticsTab", "preferencesAnalyticsDashboardPeriod", "preferencesAnalyticsCustomPeriod", "preferencesAnalyticsMetric", "preferencesAnalyticsGrain", "preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsPersonRole", "preferencesAnalyticsCategorySort", "preferencesAnalyticsLegend", "preferencesAnalyticsQuickReports", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"]], [6, Theme.settingsBoxWidth, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait"]]];
+            const groups = [[0, Theme.settingsWideBoxWidth, ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize"]], [1, Theme.settingsBoxWidth, ["detailsVisibleCombo", "detailsRelationsShownCheck", "detailsRelationsBelowCheck", "detailsFieldsCombo", "detailsWidthModeCombo", "detailsWidthInput", "detailsWidthPercentInput"]], [4, Theme.settingsBoxWidth, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamColumnPercent", "samRefreshEnabledCheck", "samAutoRefreshCombo", "samIntervalSpinBox"]], [5, Theme.settingsWideBoxWidth, ["preferencesAnalyticsTab", "preferencesAnalyticsDashboardPeriod", "preferencesAnalyticsCustomPeriod", "preferencesAnalyticsMetric", "preferencesAnalyticsGrain", "preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsPersonRole", "preferencesAnalyticsCategorySort", "preferencesAnalyticsLegend", "preferencesAnalyticsQuickReports", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"]], [6, Theme.settingsBoxWidth, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait"]]];
             const distinctWidths = [];
             for (const [page, expectedWidth, names] of groups) {
                 showTab(page);
@@ -1205,6 +1205,13 @@ Item {
                 }
             }
             verify(distinctWidths.length >= 2 && distinctWidths.length <= 4, "expected 2..4 standard box widths, got " + distinctWidths);
+            // P181 (2), owner 2026-12-16 ("linhas por pagina em tabela esta muito muito largo ... deve
+            // diminuir"): the page size box takes the width its values need, no longer settingsBoxWidth.
+            showTab(2);
+            const pageSize = named("preferencesPageSize");
+            tryVerify(() => pageSize.visible && pageSize.width > 0 && !isPolishScheduled(pageSize.parent), 5000, "preferencesPageSize");
+            compare(pageSize.width, pageSize.implicitWidth, "preferencesPageSize");
+            verify(pageSize.width < Theme.settingsBoxWidth, "preferencesPageSize " + pageSize.width);
             showTab(1);
             const grid = named("detailsOptionsGrid");
             tryVerify(() => grid.visible && grid.implicitWidth <= grid.parent.width, 5000, "details grid " + grid.implicitWidth + " > " + grid.parent.width);

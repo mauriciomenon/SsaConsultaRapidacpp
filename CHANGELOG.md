@@ -6,6 +6,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
+- Filtros avancados: um filtro aplicado fica marcado so pela borda de destaque, com 2 px (o foco tem 1 px); fundo e
+  texto do quadro ficam iguais aos dos quadros livres, tambem nos campos de semana. No tema ayu-light a cor dessa
+  borda ficou um pouco mais escura para ter contraste de 3:1 com o quadro, como nos outros temas.
+- Preferencias > Tabela: "Linhas por pagina" fica a direita da caixa de pesquisa das colunas, na mesma linha, com a
+  caixa so da largura que os valores pedem (antes ficava numa linha propria, bem larga). Preferencias > Detalhes,
+  "Campos": "Compacto (auto)", "Compacto (2 colunas)" e "Compacto (3 colunas)" (antes "Compactos (automatico)"...).
 - Preferencias > Filtros avancados: as duas listas ("Por coluna" e "Avancados") mudam a ordem das linhas e dos
   quadros do painel de filtros, com a mesma linha da aba Tabela (caixa, alca para arrastar, setas), sem as linhas
   separadoras, em duas colunas, e "Restaurar padrao" (pergunta antes) volta a ordem original e mostra todos. A ordem

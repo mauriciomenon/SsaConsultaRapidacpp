@@ -12,6 +12,9 @@ Item {
     required property var viewModel
     // Zero where the list sits in a card that already has a margin.
     property int contentMargin: Theme.cardGap
+    // Optional item placed on the right of the filter field (Preferencias > Tabela; null in
+    // ColumnSelectorPopup so its layout stays unchanged).
+    property Component filterTrailing: null
     property int dragSourceRow: -1
     readonly property int filterDelayMs: 180
 
@@ -32,21 +35,37 @@ Item {
         anchors.margins: root.contentMargin
         spacing: Theme.gap
 
-        AppTextField {
-            id: columnFilter
-            objectName: "columnFilterField"
+        RowLayout {
+            id: filterRow
             Layout.fillWidth: true
-            placeholderText: "Filtrar colunas por nome ou chave"
-            selectByMouse: true
+            spacing: Theme.spacingLg
 
-            Timer {
-                id: columnFilterTimer
-                interval: root.filterDelayMs
-                repeat: false
-                onTriggered: root.viewModel.setFilterText(columnFilter.text)
+            AppTextField {
+                id: columnFilter
+                objectName: "columnFilterField"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                placeholderText: "Filtrar colunas por nome ou chave"
+                selectByMouse: true
+
+                Timer {
+                    id: columnFilterTimer
+                    interval: root.filterDelayMs
+                    repeat: false
+                    onTriggered: root.viewModel.setFilterText(columnFilter.text)
+                }
+
+                onTextChanged: columnFilterTimer.restart()
             }
 
-            onTextChanged: columnFilterTimer.restart()
+            Loader {
+                id: filterTrailingLoader
+                objectName: "columnFilterTrailingLoader"
+                active: root.filterTrailing !== null
+                visible: active
+                Layout.alignment: Qt.AlignVCenter
+                sourceComponent: root.filterTrailing
+            }
         }
 
         // The room of the list; its frame takes the whole rows that fit and leaves the rest (less
