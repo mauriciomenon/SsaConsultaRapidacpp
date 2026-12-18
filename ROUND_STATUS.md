@@ -1,6 +1,17 @@
 # Status Da Rodada
 
-## Branch `v0.9.114-dev` - 2026-12-18 15h45 (vale esta secao)
+## Branch `v0.9.114-dev` - 2026-12-18 20h00 (vale esta secao)
+
+- 0.9.114 urgente (dono 19h0x: redimensionar coluna com o mouse "absolutamente quebrado"; larguras padrao das
+  colunas novas "absurdas"). Correcoes no working tree, detalhe no P188 do `RECOVERY_BACKLOG.md`: cabecalho da
+  tabela usa a secao certa (`index`, nao `column`), ultima coluna ao alcance depois de levar a barra ao fim,
+  larguras padrao medidas das 69 colunas fora das 15 iniciais e largura salva igual ao padrao antigo lida como
+  nao ajustada. Slots novos do FrozenSearch: 5/5 verdes as 19h34 (build so desse alvo).
+- Varredura de baratos (pedido do dono): P177 (3)-(5) e o teste do P185 ja estavam feitos (backlog estava
+  defasado); nenhum barato novo entrou. Agente da lentidao terminou: causa medida em P44 (power throttling).
+- Rodando: build completo + suite (rapida + 7 lentos) sob a trava; verde = commit, PR, merge, tag `v0.9.114`.
+
+## Branch `v0.9.114-dev` - 2026-12-18 15h45
 
 - Release 0.9.113 publicado (GitHub Latest; tag `v0.9.113` -> `c37f6664`; Windows e Debian amd64). Resultado em
   `docs/release-notes-v0.9.113.md`, secao "Resultado do release 0.9.113".
