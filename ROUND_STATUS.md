@@ -1,6 +1,17 @@
 # Status Da Rodada
 
-## Branch `v0.9.113-dev` - 2026-12-18 10h45 (vale esta secao)
+## Branch `v0.9.113-dev` - 2026-12-18 13h00 (vale esta secao)
+
+- Publicado ate `794fffea` (GitHub = GitLab). Working tree: tela "Resolucao de problemas" (agy), commit
+  abreviado do git no Sobre e nos nomes dos pacotes, teste de Esc em Preferencias esperando a pilha de paginas.
+- Depois do release/tag (dono 12h5x): ramo novo para a 0.9.114, apagar o velho; o 2.b/2.c (testes de tela
+  lentos ou presos) vai para um agente separado em paralelo.
+- Debian v0.9.112 pronto no WSL: `~/gitlab_repo/ssa_consulta_rapida_cpp/dist/linux/amd64/gcc/final/`.
+- Correcao 13h0x: o `help_about` nao travou; ele leva de 350 a 620 s (suites das 07h16, 09h05, 09h50, 10h12)
+  e foi parado pelo Claude antes disso. O `frozen_search` estourou o limite (538 s; normal 214 a 331 s) com a
+  maquina carregada.
+
+## Branch `v0.9.113-dev` - 2026-12-18 10h45
 
 - Decisao do dono 10h4x: fechar a 0.9.113 com a tela do P191; P157 e P181 (5) ficam para a 0.9.114; merge da
   PR #22 e tag so com ordem dele.

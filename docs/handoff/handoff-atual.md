@@ -7,7 +7,15 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
-## ESTADO 2026-12-18 10h45 (vale por cima das secoes de baixo)
+## ESTADO 2026-12-18 13h00 (vale por cima das secoes de baixo)
+- Dono 12h5x: "assim que fechar esse release/tag vai criar um branch para o novo, remover o velho e anotar
+  que a questao de 2.b de lentidao em um agente especifico em paralelo" (2.b = teste de Esc em Preferencias;
+  2.c = testes lentos de tela presos com CPU 100%).
+- Dono 12h4x (commit no Sobre x nome do arquivo): Sobre e nomes dos pacotes usam o commit abreviado do git
+  (`git rev-parse --short`); antes 40 caracteres no Sobre e 12 no nome.
+- Publicado ate `794fffea`. Pacote Debian v0.9.112 feito no WSL (`/tmp` no disco por `unshare -m`).
+
+## ESTADO 2026-12-18 10h45
 - Release 0.9.113 (dono 10h4x, "a. sim"): fecha com a tela do P191; P157 e P181 (5) na 0.9.114; merge e tag com
   ordem do dono.
 - Proximo, em ordem: compilar e testar a correcao "Reimportar tudo" x "Substituir relacoes" (working tree);
