@@ -171,7 +171,8 @@ namespace ssa::query {
 
         bool isNumericDistinctColumn(const std::string_view columnKey) {
             const auto* column = domain::ColumnCatalog::find(columnKey);
-            return column != nullptr && column->type == domain::ColumnType::Integer;
+            return column != nullptr && (column->type == domain::ColumnType::Integer ||
+                                         domain::ColumnCatalog::isNumericTextColumn(columnKey));
         }
 
         std::string priorityCaseSql(const std::string& expression) {
@@ -191,7 +192,8 @@ namespace ssa::query {
                                            const bool numericColumn) {
             std::ostringstream sql;
             if (numericColumn) {
-                sql << " ORDER BY CAST(" << column << " AS INTEGER) ASC";
+                // REAL: the hours kept as text have a decimal point ("0.75").
+                sql << " ORDER BY CAST(" << column << " AS REAL) ASC";
             } else if (domain::usesPriorityValueOrder(columnKey)) {
                 const auto executor =
                     "TRIM(COALESCE(" +
@@ -214,7 +216,10 @@ namespace ssa::query {
             if (domain::ColumnCatalog::isDerivedCountColumn(sortKey)) {
                 return derivedCountProjection();
             }
-            return quoteColumnIdentifier(sortKey);
+            const auto column = quoteColumnIdentifier(sortKey);
+            return domain::ColumnCatalog::isNumericTextColumn(sortKey)
+                       ? "CAST(" + column + " AS REAL)"
+                       : column;
         }
 
         std::string orderByClause(const domain::SsaPageRequest& request) {
@@ -230,7 +235,19 @@ namespace ssa::query {
             if (!domain::ColumnCatalog::contains(sortKey)) {
                 throw std::invalid_argument("unknown sort column: " + sortKey);
             }
-            order << orderByExpression(sortKey) << (sortAscending ? " ASC" : " DESC");
+            const std::string_view direction = sortAscending ? " ASC" : " DESC";
+            const auto ssaNumber = quoteColumnIdentifier(std::string{domain::kSsaNumberColumnKey});
+            if (sortKey == domain::kSsaNumberColumnKey) {
+                order << ssaNumber << direction;
+                return order.str();
+            }
+            // Owner 2026-12-17 ("ordenar por reprogramacoes nao listou corretamente"): empty
+            // values (the import stores them as NULL) go last both ways; ascending showed 7026
+            // empty rows first. The SSA number orders equal values, so a page never repeats or
+            // skips a row. NULLS LAST keeps the column index usable (an IS NULL term before the
+            // column took a page from 1 ms to 280 ms on 105k rows).
+            order << orderByExpression(sortKey) << direction << " NULLS LAST, " << ssaNumber
+                  << direction;
             return order.str();
         }
 

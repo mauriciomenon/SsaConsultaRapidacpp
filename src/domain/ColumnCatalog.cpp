@@ -65,6 +65,13 @@ namespace ssa::domain {
             "semana_cadastro", "semana_programada", "semana_executada"};
         constexpr std::array<std::string_view, 2> kReprogrammingColumnKeys{
             "num_reprogramacoes", "total_de_reprogramacoes"};
+        // Numbers the import keeps as the SAM text (hours with a decimal point, the partial
+        // count): stored as they came, read as numbers to sort (owner 2026-12-17: "horas
+        // programadas" sorted 99.5 before 160).
+        constexpr std::array<std::string_view, 8> kNumericTextColumnKeys{
+            "total_horas_programadas",   "execucao_parcial",          "total_tempo_tpe_planejado",
+            "total_tempo_tex_planejado", "total_tempo_tpo_planejado", "total_tempo_tpe_executada",
+            "total_tempo_tex_executada", "total_tempo_tpo_executada"};
         constexpr std::array<std::string_view, 15> kDefaultVisibleColumnKeys{{
             "numero_ssa",
             "situacao",
@@ -473,6 +480,10 @@ namespace ssa::domain {
 
     bool ColumnCatalog::isReprogrammingColumn(const std::string_view key) {
         return std::ranges::find(kReprogrammingColumnKeys, key) != kReprogrammingColumnKeys.end();
+    }
+
+    bool ColumnCatalog::isNumericTextColumn(const std::string_view key) {
+        return std::ranges::find(kNumericTextColumnKeys, key) != kNumericTextColumnKeys.end();
     }
 
     bool ColumnCatalog::isDerivedCountColumn(const std::string_view key) {

@@ -96,6 +96,8 @@ namespace ssa::domain {
         [[nodiscard]] static bool isQuickSectorFilterColumn(std::string_view key);
         [[nodiscard]] static bool isStatusExclusionFilterColumn(std::string_view key);
         [[nodiscard]] static bool isReprogrammingColumn(std::string_view key);
+        // A Text column whose values are numbers kept as the SAM text; sorted by value.
+        [[nodiscard]] static bool isNumericTextColumn(std::string_view key);
         [[nodiscard]] static bool isDerivedCountColumn(std::string_view key);
         [[nodiscard]] static bool isCanonicalStorageKey(std::string_view key);
         // Storage-only metadata the import writer adds to ssa_table (slice 4: who owns each

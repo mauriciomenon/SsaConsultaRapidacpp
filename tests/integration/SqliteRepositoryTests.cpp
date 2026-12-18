@@ -738,6 +738,43 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository sorts empty values last, numbers kept as text by value and "
+                 "equal values by SSA number") {
+    // Owner 2026-12-17: ascending "Reprogramacoes" showed the empty rows first and "Horas
+    // Programadas" (kept as the SAM text) put 99.5 before 160.
+    executeSql(path, "ALTER TABLE ssa_table ADD COLUMN total_horas_programadas TEXT;"
+                     "UPDATE ssa_table SET num_reprogramacoes = NULL;"
+                     "UPDATE ssa_table SET num_reprogramacoes = 2, total_horas_programadas = '160' "
+                     "WHERE numero_ssa = '202500001';"
+                     "UPDATE ssa_table SET num_reprogramacoes = 2, "
+                     "total_horas_programadas = '99.5' WHERE numero_ssa = '202500003';"
+                     "UPDATE ssa_table SET num_reprogramacoes = 1, total_horas_programadas = '8' "
+                     "WHERE numero_ssa = '202500002';");
+    using Values = std::vector<std::string>;
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    const auto numbers = [&] {
+        Values result;
+        for (const auto& row : repository.page(request).rows) {
+            result.emplace_back(row.valueOf("numero_ssa"));
+        }
+        return result;
+    };
+    request.sort = {.columnKey = "num_reprogramacoes", .ascending = true, .statusLast = false};
+    CHECK(numbers() == Values{"202500002", "202500001", "202500003", "202500000"});
+    request.sort.ascending = false;
+    CHECK(numbers() == Values{"202500003", "202500001", "202500002", "202500000"});
+    request.sort = {
+        .columnKey = "total_horas_programadas", .ascending = false, .statusLast = false};
+    CHECK(numbers() == Values{"202500001", "202500003", "202500002", "202500000"});
+    request.sort.ascending = true;
+    CHECK(numbers() == Values{"202500002", "202500003", "202500001", "202500000"});
+    ssa::domain::DistinctValuesRequest hours;
+    hours.columnKey = "total_horas_programadas";
+    CHECK(repository.distinctValues(hours) == Values{"8", "99.5", "160"});
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository ignores the case of accented letters as Python casefold") {
     executeSql(path, "UPDATE ssa_table SET descricao_ssa = 'manuten\xC3\xA7\xC3\xA3o preventiva' "
                      "WHERE numero_ssa = '202500003';");

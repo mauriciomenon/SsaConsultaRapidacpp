@@ -18,6 +18,13 @@
 - Sorting by column `numero_ssa` applies status-last ordering before SSA ordering by design.
   Owner 2026-11-24: status-last moves the closed statuses `SCA`, `SCC`, `SES` and `STE` to the
   end, as the Python GUI does since 2026-10-23; before, only `STE` moved.
+  [2026-12-17, owner: "ordenar por reprogramacoes nao listou corretamente"] Sorting by any other
+  column puts empty values (NULL) last in both directions and orders equal values by `numero_ssa`
+  in the same direction, so pages neither repeat nor skip rows. Columns whose numbers are kept as
+  the SAM text (`ColumnCatalog::isNumericTextColumn`: hours and TPE/TEX/TPO totals, partial count)
+  sort by numeric value, in the grid and in the value lists of the filters. The stored text is not
+  changed. The duration texts (`tempo_disponivel`, `tempo_total`, `tempo_excedido`) still sort as
+  text (`RECOVERY_BACKLOG.md` P197).
 - Header right-click exposes column filter focus, hide-current-column, and column selector actions.
 - The column selector is parented to `Overlay.overlay`, right-aligned to the
   actual menu item that opened it, and clamped on both axes. Position and size
