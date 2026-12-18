@@ -7,6 +7,19 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-18 00h05 (acrescentado; vale junto com as secoes de 22h40, 21h55 e 21h00)
+- Dono 2026-12-17 22h4x: "1. b 2.sim 3,nao mexe". Publicados: `628cec41` (P196: "em desvio" so com
+  `situacao_de_desvio`; linha "N com execucao parcial" no card Programacao) e `e07c3c31` (P195: coluna calculada
+  `acao_pendente` "Acao pendente", card avancado e macro "Precisa de acao", contrato `sam-ssa-analytics.md` 10.8;
+  P197: tempos em texto ordenados por minutos, `domain/SamDuration.h` + funcao SQL `ssa_duration_minutes`; listas do
+  "Status prazo" num lugar so em `ActivityAnalyticsTypes.h`). Testes: rapida 616/616; 8 lentos de tela passaram
+  (o `advanced_popup` depois de corrigir uma espera do teste: com 17 cards esconder um nao muda a altura).
+- O CSV continua com o nome curto das colunas (dono "3,nao mexe").
+- BUILD_LOCK dividida com o mdb2sql (release 1.5.5): houve corrida as 23:50:51; agora quem escreve relê o arquivo e
+  desiste se o texto nao for o seu.
+- Proximo: pacote de `e07c3c31` (rodando 00h01); agy com P190 (4) e (5) (`.clawness/work/agy_p190_2026-12-18.md`,
+  fora do Git); P192 tem o levantamento das 7 dicas de texto longo para o dono decidir a largura.
+
 ## ESTADO 2026-12-17 22h40 (acrescentado; vale junto com as secoes de 21h55 e 21h00)
 - Publicados depois de 21h55: `c91d4ed5` (P194 nos testes + registro do `AppMenu` nos dois testes de Analises que o
   `24bb0aeb` quebrou: `ssa_qml_activity_analytics_tests` e `_window_tests`), `1f1f5c35` (dica da descricao fora da
