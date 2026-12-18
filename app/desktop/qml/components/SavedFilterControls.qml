@@ -25,6 +25,7 @@ Item {
     readonly property int savedFilterCount: preferenceFlow === null ? 0 : preferenceFlow.savedFilters.length
     readonly property int savedFilterTagSpacing: 5
     readonly property int tagContentSpacing: 3
+    readonly property int tagLabelMargin: 6
     readonly property int overflowButtonSize: 22
     readonly property int saveFilterDialogWidth: 360
     // Cache visible count once per strip or filter change instead of scanning in every tag delegate.
@@ -75,7 +76,7 @@ Item {
             id: filterMenuButton
             objectName: "mainFiltersButton"
             text: "Filtros"
-            implicitWidth: 96
+            implicitWidth: Theme.filtersButtonWidth
             Layout.fillHeight: true
             Layout.preferredHeight: Theme.densityValue(root.density, 26, Theme.controlHeight, 34)
             ToolTip.visible: hovered
@@ -169,7 +170,7 @@ Item {
                         readonly property color effectiveBackground: savedFilterMouse.containsMouse ? Theme.accentSoft : Theme.panelRaised
                         visible: index < root.visibleSavedFilters
                         implicitWidth: root.savedFilterChipWidth(filterName)
-                        implicitHeight: 26
+                        implicitHeight: Theme.chipHeight
                         padding: 0
                         hoverEnabled: true
                         activeFocusOnTab: true
@@ -200,7 +201,7 @@ Item {
                             Label {
                                 id: tagLabel
                                 Layout.fillWidth: true
-                                Layout.leftMargin: 6
+                                Layout.leftMargin: root.tagLabelMargin
                                 text: savedFilterTag.filterName
                                 textFormat: Text.PlainText
                                 color: Theme.readableText(savedFilterTag.effectiveBackground, Theme.text)

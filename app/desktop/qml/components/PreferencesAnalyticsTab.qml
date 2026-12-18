@@ -67,7 +67,7 @@ Rectangle {
                     model: ["Painel do relatório", "Análise customizada"]
                     ToolTip.visible: hovered
                     ToolTip.text: "A última aba usada na janela de Análises."
-                    ToolTip.delay: 500
+                    ToolTip.delay: Theme.toolTipLongDelayMs
                 }
 
                 SettingsPartTitle {

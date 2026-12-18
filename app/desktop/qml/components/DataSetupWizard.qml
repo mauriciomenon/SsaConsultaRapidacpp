@@ -18,6 +18,8 @@ Dialog {
     property string xlsxSummary: "Nenhuma planilha selecionada"
     readonly property bool requiresSourceDatabase: viewModel.action === 1 || viewModel.action === 3
     readonly property bool requiresXlsx: viewModel.action === 2 || viewModel.action === 3
+    readonly property int cancelButtonWidth: 170
+    readonly property int pickButtonWidth: 150
 
     parent: Overlay.overlay
     anchors.centerIn: parent
@@ -132,7 +134,7 @@ Dialog {
                     Layout.alignment: Qt.AlignHCenter
                     text: "Cancelar operação"
                     enabled: root.viewModel.canCancel
-                    implicitWidth: 170
+                    implicitWidth: root.cancelButtonWidth
                     onClicked: root.viewModel.cancel()
                 }
             }
@@ -343,7 +345,7 @@ Dialog {
                     ActionButton {
                         text: "Escolher pasta..."
                         enabled: destinationCustomRadio.checked
-                        implicitWidth: 150
+                        implicitWidth: root.pickButtonWidth
                         onClicked: destinationFolderDialog.open()
                     }
                 }
@@ -391,7 +393,7 @@ Dialog {
 
                         ActionButton {
                             text: "Escolher banco..."
-                            implicitWidth: 150
+                            implicitWidth: root.pickButtonWidth
                             onClicked: sourceDbDialog.open()
                         }
                     }
@@ -425,7 +427,7 @@ Dialog {
 
                         ActionButton {
                             text: "Escolher XLSX..."
-                            implicitWidth: 150
+                            implicitWidth: root.pickButtonWidth
                             onClicked: xlsxDialog.open()
                         }
                     }

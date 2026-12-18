@@ -215,7 +215,7 @@ ColumnLayout {
                             elide: Text.ElideRight
                             ToolTip.visible: !fieldDelegate.fieldOrdered && fieldNameHover.hovered
                             ToolTip.text: "Campo em cinza: fica no fim, na ordem do registro."
-                            ToolTip.delay: 500
+                            ToolTip.delay: Theme.toolTipLongDelayMs
 
                             HoverHandler {
                                 id: fieldNameHover

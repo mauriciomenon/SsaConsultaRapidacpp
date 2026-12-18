@@ -14,6 +14,7 @@ Item {
     property int textSize: 13
     readonly property int statusSpacing: 3
     readonly property int entryHeaderSpacing: 5
+    readonly property int entryVerticalPadding: 3
 
     function reload() {
         if (root.shown && root.viewModel !== null)
@@ -57,8 +58,8 @@ Item {
                 readonly property bool situation: modelData.kind === "situacao"
                 width: Math.max(0, timelineList.width - timelineScrollBar.width - Theme.gap)
                 spacing: 1
-                topPadding: 3
-                bottomPadding: 3
+                topPadding: root.entryVerticalPadding
+                bottomPadding: root.entryVerticalPadding
 
                 RowLayout {
                     width: parent.width

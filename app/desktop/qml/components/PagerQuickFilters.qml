@@ -14,6 +14,8 @@ Item {
 
     readonly property int pageSizeWidth: 58
     readonly property int sectorFilterWidth: 104
+    readonly property int sectorFilterLeftPadding: 6
+    readonly property int sectorFilterRightPadding: 18
     readonly property int statusFrameHorizontalPadding: Theme.gap
     readonly property int visibleSpacingCount: quickSectorRetryButton.visible ? 6 : 5
     readonly property real minimumUnscaledWidth: previousButton.implicitWidth + nextButton.implicitWidth + root.pageSizeWidth + statusShortcutFrame.minimumFrameWidth + Math.ceil(sectorLabel.implicitWidth) + root.sectorFilterWidth + (quickSectorRetryButton.visible ? quickSectorRetryButton.implicitWidth : 0) + root.visibleSpacingCount * pagerRow.spacing
@@ -177,8 +179,8 @@ Item {
             currentIndex: root.filterViewModel.sector.selectorIndex
             displayText: root.filterViewModel.sector.hasMultipleSectorSelections ? "..." : root.filterViewModel.sector.quickSector.length > 0 ? root.filterViewModel.sector.quickSector : "Todos"
             implicitHeight: Theme.controlHeight - 4
-            leftPadding: 6
-            rightPadding: 18
+            leftPadding: root.sectorFilterLeftPadding
+            rightPadding: root.sectorFilterRightPadding
             font.pixelSize: Theme.fontSizeMicro
             font.bold: false
             ToolTip.visible: hovered && root.filterViewModel.sector.optionsError.length > 0

@@ -9,14 +9,15 @@ ComboBox {
     id: root
     readonly property int arrowWidth: 8
     readonly property int arrowHeight: 5
+    readonly property int arrowRoomWidth: 22
 
     // The width the box had while its text item repeated both paddings: the text and twice the
     // paddings. The text item lost them on 2026-12-08 (questionnaire item 7) and no combo changed
     // size. The text items of this box and of FilterNameBox have no paddings of their own.
     implicitWidth: contentItem.implicitWidth + 2 * (leftPadding + rightPadding)
     implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-    leftPadding: 10
-    rightPadding: 22
+    leftPadding: Theme.controlTextPadding
+    rightPadding: root.arrowRoomWidth
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSizeBody
 

@@ -15,6 +15,10 @@ ApplicationWindow {
     readonly property real fixedColumnsMaxWidthRatio: 0.76
     // Maximum height of the issues list relative to the dialog height so the file table keeps room.
     readonly property real issuesMaxHeightRatio: 0.17
+    readonly property int headerButtonWidth: 84
+    readonly property int logPreferredHeight: 120
+    readonly property int cancelButtonWidth: 180
+    readonly property int closeButtonWidth: 100
     property string operationLabel: ""
     property string statusText: ""
     property string currentFileName: ""
@@ -276,7 +280,7 @@ ApplicationWindow {
             objectName: "workflowProgressCopyButton"
             Layout.topMargin: Theme.gap
             text: "Copiar"
-            implicitWidth: 84
+            implicitWidth: root.headerButtonWidth
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -287,7 +291,7 @@ ApplicationWindow {
             objectName: "workflowProgressExportButton"
             Layout.topMargin: Theme.gap
             text: "Exportar"
-            implicitWidth: 84
+            implicitWidth: root.headerButtonWidth
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -302,7 +306,7 @@ ApplicationWindow {
             Layout.rightMargin: Theme.spacingLg
             Layout.topMargin: Theme.gap
             text: root.helpVisible ? "Voltar" : "Ajuda"
-            implicitWidth: 84
+            implicitWidth: root.headerButtonWidth
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -671,7 +675,7 @@ ApplicationWindow {
             parent: root.terminal ? rightColumn : mainColumn
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 120
+            Layout.preferredHeight: root.logPreferredHeight
             visible: root.logExpanded && !root.helpVisible
             model: ListModel {
                 id: outputModel
@@ -716,7 +720,7 @@ ApplicationWindow {
                 text: root.cancelRequested ? "Cancelamento solicitado" : "Cancelar"
                 enabled: !root.terminal && !root.cancelRequested && root.workflowViewModel.canCancel
                 visible: !root.terminal
-                implicitWidth: 180
+                implicitWidth: root.cancelButtonWidth
                 onClicked: {
                     if (root.terminal || root.cancelRequested)
                         return;
@@ -731,7 +735,7 @@ ApplicationWindow {
             ActionButton {
                 objectName: "workflowProgressCloseButton"
                 text: "Fechar"
-                implicitWidth: 100
+                implicitWidth: root.closeButtonWidth
                 onClicked: root.close()
             }
         }

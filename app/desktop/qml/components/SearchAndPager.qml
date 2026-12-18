@@ -25,6 +25,8 @@ Rectangle {
     // Owner 2026-12-04: the search field and the applied filters bar have one height.
     readonly property int barHeight: Theme.densityValue(root.density, 30, 34, 38)
     readonly property int appliedFilterInset: 3
+    readonly property int searchGroupMinWidth: 260
+    readonly property int searchInputMinWidth: 120
     signal newSearchRequested
     signal importRequested
     signal preferencesRequested
@@ -74,7 +76,7 @@ Rectangle {
                 id: searchGroup
                 objectName: "mainSearchGroup"
                 Layout.fillWidth: true
-                Layout.minimumWidth: 260
+                Layout.minimumWidth: root.searchGroupMinWidth
                 Layout.preferredHeight: root.barHeight
                 color: Theme.panelRaised
                 border.color: searchInput.activeFocus ? Theme.accent : Theme.border
@@ -100,7 +102,7 @@ Rectangle {
                         id: searchInput
                         objectName: "mainSearchInput"
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 120
+                        Layout.minimumWidth: root.searchInputMinWidth
                         implicitHeight: root.barHeight - 2
                         text: root.viewModel.search.text
                         placeholderText: "Buscar"
@@ -287,8 +289,8 @@ Rectangle {
                     // grows with this height, and the box stayed tall once the tags fit again.
                     Layout.preferredHeight: appliedFilterRow.height - filterSummary.scrollBarReserve
                     Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredWidth: 96
-                    Layout.maximumWidth: 96
+                    Layout.preferredWidth: Theme.filtersButtonWidth
+                    Layout.maximumWidth: Theme.filtersButtonWidth
                     viewModel: root.viewModel
                     filterViewModel: root.filterViewModel
                     preferenceFlow: root.preferenceFlow

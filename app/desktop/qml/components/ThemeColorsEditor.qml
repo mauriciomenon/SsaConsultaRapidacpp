@@ -42,6 +42,10 @@ RowLayout {
     // implicitWidth of the group.
     readonly property int actionButtonWidth: Math.ceil(Math.max(testButton.implicitWidth, undoButton.implicitWidth, saveButton.implicitWidth))
     readonly property int themeListMargin: 6
+    readonly property int themeListWidth: 180
+    readonly property int themeNameMaxLength: 40 // matches ports::kMaxUserThemeNameLength
+    readonly property int swatchToolTipDelayMs: 300
+    readonly property int hexMaxLength: 7
     signal themePicked(string theme)
 
     // The size that shows the list and every color whole; the theme window opens at it (owner
@@ -121,7 +125,7 @@ RowLayout {
     Rectangle {
         id: themeListBox
         visible: root.listVisible
-        Layout.preferredWidth: 180
+        Layout.preferredWidth: root.themeListWidth
         Layout.fillHeight: true
         color: Theme.surface
         border.color: Theme.border
@@ -204,7 +208,7 @@ RowLayout {
                     objectName: "themeColorsName"
                     placeholderText: "Nome do novo tema"
                     Layout.preferredWidth: Math.ceil(nameMetrics.advanceWidth) + leftPadding + rightPadding + 2
-                    maximumLength: 40
+                    maximumLength: root.themeNameMaxLength
                     text: Theme.userTheme(root.selectedTheme) ? root.selectedTheme : ""
                     onAccepted: if (saveButton.enabled)
                         root.saveDraft()
@@ -355,7 +359,7 @@ RowLayout {
                             border.width: 1
                             ToolTip.visible: swatchHover.hovered
                             ToolTip.text: cell.hex
-                            ToolTip.delay: 300
+                            ToolTip.delay: root.swatchToolTipDelayMs
 
                             HoverHandler {
                                 id: swatchHover
@@ -371,7 +375,7 @@ RowLayout {
                             Layout.preferredWidth: root.hexFieldWidth
                             font.family: Theme.fontFamilyMonospace
                             text: cell.hex
-                            maximumLength: 7
+                            maximumLength: root.hexMaxLength
                             validator: RegularExpressionValidator {
                                 regularExpression: /#?[0-9a-fA-F]{0,6}/
                             }

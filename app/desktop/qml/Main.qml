@@ -23,9 +23,9 @@ ApplicationWindow {
     readonly property bool samShown: root.samArea !== null && root.samArea.currentIndex >= 0
     // The details panel is destroyed while hidden: the collapsed relations of the session live here.
     property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
+    readonly property int bottomSplitHandleHeight: 9
     // Width of the SAM column, saved (owner 2026-12-08, item 17): a drag or Preferencias sets
     // it; zero keeps the default 50/50 split (Claude recommendation, no owner answer on it).
-    readonly property int splitHandleWidth: 7
     readonly property int samColumnPercent: root.vm.ui.samColumnPercent
     // The share of the split the SAM column takes: the saved whole percent, or the exact share a
     // drag of its handle left (saved rounded), so the column does not jump on the release.
@@ -96,6 +96,7 @@ ApplicationWindow {
     readonly property bool dataOperationRunning: root.vm.actions.workflows.running || root.vm.actions.exports.running
     readonly property int forceShutdownDialogWidth: 500
     readonly property int forceShutdownPadding: 20
+    readonly property int forceShutdownContinueWidth: 180
 
     width: 1580
     height: 940
@@ -751,8 +752,8 @@ ApplicationWindow {
             Layout.fillHeight: true
             orientation: Qt.Horizontal
             handle: SplitBar {
-                implicitWidth: root.splitHandleWidth
-                implicitHeight: root.splitHandleWidth
+                implicitWidth: Theme.splitHandleThickness
+                implicitHeight: Theme.splitHandleThickness
                 // A drag of the SAM column saves the share of the split it leaves (owner
                 // 2026-12-10), kept across resizes; a click without drag saves nothing.
                 // A drag of the details column is saved as "Largura detalhes", as below; a click
@@ -780,7 +781,7 @@ ApplicationWindow {
                 SplitView.minimumWidth: root.sideShown && root.filtersInBand ? root.filterPanelMinimumWidth + Theme.gap : 420
                 orientation: Qt.Vertical
                 handle: SplitBar {
-                    implicitHeight: 9
+                    implicitHeight: root.bottomSplitHandleHeight
                     // The height left by a drag is saved (bottom_pane_height); a click that moves
                     // nothing keeps the height it had, following the window or not. With the
                     // details at the right (splits "b" and "b2") the band saves nothing.
@@ -978,7 +979,7 @@ ApplicationWindow {
                 // Owner 2026-12-10: a share of the split, 30% to 70%, 50 for half ("0,50
                 // corresponde a metade ... deixar faixa entre 30% e 70%"); the left side keeps its
                 // own minimum, so a narrow window gives the SAM less than 70%.
-                readonly property real splitRoom: Math.max(0, mainWorkSplitView.width - root.splitHandleWidth)
+                readonly property real splitRoom: Math.max(0, mainWorkSplitView.width - Theme.splitHandleThickness)
                 readonly property real widest: Math.max(0, Math.min(splitRoom * root.vm.ui.samMaximumColumnPercent / 100, splitRoom - mainContentSplitView.SplitView.minimumWidth))
                 SplitView.preferredWidth: Math.round(splitRoom * root.samColumnShare)
                 SplitView.minimumWidth: Math.min(splitRoom * root.vm.ui.samMinimumColumnPercent / 100, widest)
@@ -1081,7 +1082,7 @@ ApplicationWindow {
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
             padding: root.forceShutdownPadding
-            bottomPadding: 8
+            bottomPadding: Theme.gap
         }
 
         contentItem: Label {
@@ -1113,7 +1114,7 @@ ApplicationWindow {
 
                 ActionButton {
                     text: "Continuar aguardando"
-                    implicitWidth: 180
+                    implicitWidth: root.forceShutdownContinueWidth
                     onClicked: forceShutdownDialog.close()
                 }
             }

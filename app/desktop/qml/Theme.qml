@@ -1085,6 +1085,7 @@ QtObject {
     readonly property int listFrameInset: 1 // inset inside a 1 px bordered list or table frame
     readonly property int filterPanelMargin: 10 // inner margin shared by Avancados and Por coluna, owner 2026-12-14
     readonly property int listColumnGap: spacingLg * 4 // 64 - gap between side-by-side list columns, owner 2026-12-09 and 2026-12-14
+    readonly property int controlTextPadding: 10 // horizontal text inset inside inputs, combos and buttons
 
     // ---------------------------------------------------------------------------
     // ControlHeights - unified row/control heights. Ends the 26 vs 28 vs 24
@@ -1094,6 +1095,7 @@ QtObject {
     readonly property int chipHeight: 26 // summary tag at normal density
     readonly property int chipHeightCompact: 24 // summary tag when >= 2 chips
     readonly property int statusShortcutHeight: 24 // status shortcut button
+    readonly property int splitHandleThickness: 7 // thickness of a split view handle bar
 
     // ---------------------------------------------------------------------------
     // IconButton - owner 2026-12-03: every icon button is one of these two squares,
@@ -1120,6 +1122,7 @@ QtObject {
     readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
     readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
     readonly property int toolTipDelayMs: 400 // hover delay before showing a standard tooltip
+    readonly property int toolTipLongDelayMs: 500 // the longer hover wait of the tooltips; toolTipDelayMs (400) is the short one
     readonly property int analyticsCompactWidth: 900 // tab width below which analytics period controls switch to compact mode
     readonly property real analyticsCompactScale: 0.92 // width multiplier for analytics period controls below analyticsCompactWidth
     readonly property int analyticsCompactSpacing: Math.max(spacingSm, gap - 2) // spacing between analytics period controls below analyticsCompactWidth
@@ -1211,6 +1214,7 @@ QtObject {
     readonly property int summaryClearButtonOffset: 12 // clearance after the clear button
     readonly property int summaryTagSpacing: 6 // spacing between summary tags
     readonly property int summaryLeftMargin: 4
+    readonly property int filtersButtonWidth: 96 // width of the Filtros button and its slot in the search bar
     // Frame border: normal vs thicker when any exclusion (!) is active.
     // Border is drawn inside the bar bounds so status-shortcut spacing is untouched.
     readonly property int summaryBorderWidth: 1

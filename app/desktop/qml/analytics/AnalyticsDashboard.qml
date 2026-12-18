@@ -21,6 +21,10 @@ Item {
     readonly property int isoControlsSingleRowMinWidth: 1200
     readonly property int isoControlsWideColumns: 12
     readonly property int isoControlsNarrowColumns: 6
+    readonly property int yearFieldWidth: 88
+    readonly property int warningFieldWidth: 100
+    readonly property int saveWarningButtonWidth: 120
+    readonly property int refreshButtonWidth: 126
 
     readonly property var initialPeriod: analyticsViewModel.currentMonthSelection()
     property int reportFirstYear: initialPeriod.firstYear
@@ -383,7 +387,7 @@ Item {
                             }
                             AppSpinBox {
                                 objectName: "analyticsDashboardPeriodYear"
-                                Layout.preferredWidth: 88 * root.compactControlScale
+                                Layout.preferredWidth: root.yearFieldWidth * root.compactControlScale
                                 from: 2000
                                 to: 2200
                                 // P120: a year has no thousands separator ("2026", not "2.026").
@@ -433,7 +437,7 @@ Item {
                         }
                         AppSpinBox {
                             objectName: "analyticsDashboardFirstYear"
-                            Layout.preferredWidth: 88
+                            Layout.preferredWidth: root.yearFieldWidth
                             from: 2000
                             to: 2200
                             locale: Qt.locale("C")
@@ -466,7 +470,7 @@ Item {
                             color: Theme.text
                         }
                         AppSpinBox {
-                            Layout.preferredWidth: 88
+                            Layout.preferredWidth: root.yearFieldWidth
                             from: 2000
                             to: 2200
                             locale: Qt.locale("C")
@@ -502,7 +506,7 @@ Item {
                             id: warningField
 
                             objectName: "analyticsDashboardWarningField"
-                            Layout.preferredWidth: 100
+                            Layout.preferredWidth: root.warningFieldWidth
                             placeholderText: qsTr("Sem valor")
                             validator: IntValidator {
                                 bottom: 0
@@ -513,13 +517,13 @@ Item {
                         }
                         ActionButton {
                             text: qsTr("Salvar alerta")
-                            Layout.preferredWidth: 120
+                            Layout.preferredWidth: root.saveWarningButtonWidth
                             enabled: root.warningValue() !== undefined && !root.analyticsViewModel.loading
                             onClicked: root.saveWarning()
                         }
                         ActionButton {
                             objectName: "analyticsDashboardRefresh"
-                            Layout.preferredWidth: 126
+                            Layout.preferredWidth: root.refreshButtonWidth
                             text: qsTr("Atualizar painel")
                             enabled: !root.analyticsViewModel.loading
                             onClicked: root.refreshDashboard()

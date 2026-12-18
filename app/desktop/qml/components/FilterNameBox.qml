@@ -19,12 +19,14 @@ AppComboBox {
     property bool loading: false
     // The name in its shortest form: the grid keeps room for it in every box.
     readonly property real nameImplicitWidth: Math.ceil(shortNameText.implicitWidth)
+    readonly property int nameLeftPadding: 7
+    readonly property int nameRightPadding: 16
 
     // The width the box had while its text repeated both paddings, from the short form and not
     // from the name shown: the name shown follows the width, so following it back looped.
     implicitWidth: shortNameText.implicitWidth + 2 * (root.leftPadding + root.rightPadding)
-    leftPadding: 7
-    rightPadding: 16
+    leftPadding: root.nameLeftPadding
+    rightPadding: root.nameRightPadding
     // The control keeps the text item inside its paddings and the text has none of its own
     // (AppComboBox, questionnaire item 7): the name fits when it fits the available width, as the
     // smoke fit probe measures it.

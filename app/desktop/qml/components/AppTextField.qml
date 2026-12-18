@@ -14,8 +14,8 @@ TextField {
     implicitHeight: Theme.controlHeight
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSizeBody
-    leftPadding: 10
-    rightPadding: 10
+    leftPadding: Theme.controlTextPadding
+    rightPadding: Theme.controlTextPadding
     color: Theme.text
     placeholderTextColor: Theme.mutedText
     selectionColor: Theme.accentSoft

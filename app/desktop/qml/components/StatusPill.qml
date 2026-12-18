@@ -17,6 +17,8 @@ Rectangle {
     readonly property bool slowLoading: root.status.loading && slowTimer.elapsed
     // The last message of a finished state, shown while a quick load runs.
     property string settledMessage: ""
+    readonly property int barHeight: 32
+    readonly property int busyIndicatorSize: 20
 
     // A load already running at creation waits its 1 s too.
     Component.onCompleted: settledMessage = root.status.loading ? "" : root.status.message
@@ -28,7 +30,7 @@ Rectangle {
             slowTimer.restart();
         settledMessage = root.status.loading ? "" : root.status.message;
     }
-    Layout.preferredHeight: 32
+    Layout.preferredHeight: root.barHeight
     color: Theme.panel
     border.color: root.status.error.length > 0 ? Theme.danger : Theme.border
     border.width: root.status.error.length > 0 ? 2 : 1
@@ -67,8 +69,8 @@ Rectangle {
         BusyIndicator {
             running: root.slowLoading
             visible: root.slowLoading
-            implicitWidth: 20
-            implicitHeight: 20
+            implicitWidth: root.busyIndicatorSize
+            implicitHeight: root.busyIndicatorSize
         }
         TextInput {
             objectName: "statusMessageText"

@@ -653,7 +653,7 @@ GridLayout {
                                     cursorShape: Qt.PointingHandCursor
                                     ToolTip.visible: containsMouse
                                     ToolTip.text: "Abrir janela de detalhes (grafo)"
-                                    ToolTip.delay: 500
+                                    ToolTip.delay: Theme.toolTipLongDelayMs
                                     onClicked: {
                                         const number = ssaRow.ssaNumber;
                                         stageSsaPopup.close();

@@ -34,6 +34,7 @@ Rectangle {
     readonly property int textSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int fallbackColumnWidth: 120
     readonly property int cellHorizontalMargin: 8
+    readonly property int filterMarkMargin: 3
     readonly property int reorderHandleWidth: 14
     readonly property int resizeHandleWidth: 8
     readonly property int relayoutDelayMs: 33
@@ -342,8 +343,8 @@ Rectangle {
                     anchors.fill: parent
                     anchors.leftMargin: root.cellHorizontalMargin
                     anchors.rightMargin: root.cellHorizontalMargin
-                    anchors.topMargin: 4
-                    anchors.bottomMargin: 4
+                    anchors.topMargin: Theme.spacingSm
+                    anchors.bottomMargin: Theme.spacingSm
                     text: headerCell.effectiveLabel + (headerCell.columnData.sorted ? (headerCell.columnData.sortAscending ? root.sortAscSuffix : root.sortDescSuffix) : "")
                     color: Theme.readableText(headerCell.color, Theme.accentStrong)
                     font.bold: false
@@ -356,7 +357,7 @@ Rectangle {
                 Text {
                     visible: headerCell.columnData.filtered === true
                     anchors.right: parent.right
-                    anchors.rightMargin: 3
+                    anchors.rightMargin: root.filterMarkMargin
                     anchors.verticalCenter: parent.verticalCenter
                     text: "f"
                     color: Theme.readableText(headerCell.color, Theme.accentStrong)
@@ -367,7 +368,7 @@ Rectangle {
                 // The reorder handle covers the left 14 px: the name shows there too, not while dragging.
                 ToolTip.visible: (headerMouseArea.containsMouse || reorderDragArea.containsMouse) && !reorderDragArea.pressed
                 ToolTip.text: headerCell.columnData.labelFull !== undefined && headerCell.columnData.labelFull.length > 0 ? headerCell.columnData.labelFull : headerCell.effectiveLabel
-                ToolTip.delay: 500
+                ToolTip.delay: Theme.toolTipLongDelayMs
 
                 MouseArea {
                     id: headerMouseArea
@@ -700,7 +701,7 @@ Rectangle {
                     readonly property string statusDescription: isStatusCell && root.viewModel.filters ? root.viewModel.filters.statusDescription(cellDelegate.cellText) : ""
                     hoverEnabled: isStatusCell
                     ToolTip.visible: containsMouse && statusDescription.length > 0
-                    ToolTip.delay: 500
+                    ToolTip.delay: Theme.toolTipLongDelayMs
                     ToolTip.text: cellDelegate.cellText + " - " + statusDescription
                     onClicked: function (mouse) {
                         root.forceActiveFocus();

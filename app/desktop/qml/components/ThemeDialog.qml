@@ -15,6 +15,9 @@ Window {
     required property var viewModel
     property string originalTheme: ""
     property string pendingTheme: viewModel ? viewModel.ui.theme : ""
+    readonly property int footerHeight: 48
+    readonly property int cancelButtonWidth: 110
+    readonly property int okButtonWidth: 90
 
     title: "Personalizar tema"
     modality: Qt.ApplicationModal
@@ -97,7 +100,7 @@ Window {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 48
+                Layout.preferredHeight: root.footerHeight
                 color: "transparent"
 
                 RowLayout {
@@ -110,12 +113,12 @@ Window {
 
                     ActionButton {
                         text: "Cancelar"
-                        implicitWidth: 110
+                        implicitWidth: root.cancelButtonWidth
                         onClicked: root.reject()
                     }
                     ActionButton {
                         text: "OK"
-                        implicitWidth: 90
+                        implicitWidth: root.okButtonWidth
                         onClicked: root.accept()
                     }
                 }

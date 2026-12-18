@@ -47,7 +47,7 @@ Rectangle {
                 text: "Linhas por lote"
                 ToolTip.visible: rowsPerChunkLabelHover.hovered
                 ToolTip.text: root.rowsPerChunkHelp
-                ToolTip.delay: 500
+                ToolTip.delay: Theme.toolTipLongDelayMs
 
                 HoverHandler {
                     id: rowsPerChunkLabelHover
@@ -66,7 +66,7 @@ Rectangle {
                     Layout.preferredWidth: Theme.settingsNumberWidth
                     ToolTip.visible: hovered
                     ToolTip.text: root.rowsPerChunkHelp
-                    ToolTip.delay: 500
+                    ToolTip.delay: Theme.toolTipLongDelayMs
                     onValueModified: root.viewModel.actions.workflows.importRowsPerChunk = value
                 }
                 // Owner 2026-12-09: keep the same font family and body size as the option labels.
@@ -81,7 +81,7 @@ Rectangle {
                 text: "Espera SQLite (ms)"
                 ToolTip.visible: busyWaitLabelHover.hovered
                 ToolTip.text: root.busyWaitHelp
-                ToolTip.delay: 500
+                ToolTip.delay: Theme.toolTipLongDelayMs
 
                 HoverHandler {
                     id: busyWaitLabelHover
@@ -100,7 +100,7 @@ Rectangle {
                     Layout.preferredWidth: Theme.settingsNumberWidth
                     ToolTip.visible: hovered
                     ToolTip.text: root.busyWaitHelp
-                    ToolTip.delay: 500
+                    ToolTip.delay: Theme.toolTipLongDelayMs
                     onValueModified: root.viewModel.actions.workflows.importSqliteBusyWaitMs = value
                 }
                 // Owner 2026-12-09: keep the same font family and body size as the option labels.
@@ -137,7 +137,7 @@ Rectangle {
                 danger: true
                 ToolTip.visible: hovered
                 ToolTip.text: "Volta todas as opções ao padrão do programa. Antes, o arquivo atual é copiado. Filtros salvos e Atualização do SAM não mudam."
-                ToolTip.delay: 500
+                ToolTip.delay: Theme.toolTipLongDelayMs
                 onClicked: Theme.openPopupAt(restoreConfirm, Overlay.overlay, restoreEverythingButton, 0, restoreEverythingButton.height)
             }
             ActionButton {

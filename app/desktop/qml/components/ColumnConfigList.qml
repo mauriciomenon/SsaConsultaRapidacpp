@@ -14,6 +14,7 @@ Item {
     property int contentMargin: Theme.cardGap
     property int dragSourceRow: -1
     readonly property int filterDelayMs: 180
+    readonly property int dragHandleWidth: 30
 
     // The column selector and Preferences share one model filter; each editor calls this when
     // it opens so the list matches its own filter field.
@@ -119,14 +120,14 @@ Item {
                                 // tabela" of Preferencias became these two tips.
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Coluna visível na tabela"
-                                ToolTip.delay: 500
+                                ToolTip.delay: Theme.toolTipLongDelayMs
                                 Accessible.name: "Alternar visibilidade da coluna " + columnDelegate.columnLabel
                                 onToggled: root.viewModel.setColumnVisibleByKey(columnDelegate.columnKey, checked)
                             }
                             Rectangle {
                                 id: dragHandle
                                 objectName: "columnDragHandle"
-                                Layout.preferredWidth: 30
+                                Layout.preferredWidth: root.dragHandleWidth
                                 Layout.fillHeight: true
                                 color: dragMouseArea.containsMouse ? Theme.accentSoft : "transparent"
                                 radius: Theme.radius
@@ -192,7 +193,7 @@ Item {
                                 modelValue: columnDelegate.columnWidth
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Largura da coluna na tabela (px)"
-                                ToolTip.delay: 500
+                                ToolTip.delay: Theme.toolTipLongDelayMs
                                 onValueModified: root.viewModel.setColumnWidth(columnDelegate.columnKey, value)
                             }
                             IconButton {

@@ -32,6 +32,7 @@ Rectangle {
     readonly property int relationsMargin: 5
     readonly property int relationsSpacing: 3
     readonly property int relationNodeSpacing: 5
+    readonly property int relationAccentBarMargin: 5
     signal graphWindowRequested
     signal loadRelationRequested(int relationIndex)
     signal collapseToggled
@@ -197,7 +198,7 @@ Rectangle {
                                     width: 2
                                     height: parent.height - 12
                                     anchors.left: parent.left
-                                    anchors.leftMargin: 5
+                                    anchors.leftMargin: root.relationAccentBarMargin
                                     anchors.verticalCenter: parent.verticalCenter
                                     radius: 1
                                     color: root.relationAccentColor(relationRow.modelData.role, relationRow.index === root.viewModel.currentRelationIndex)

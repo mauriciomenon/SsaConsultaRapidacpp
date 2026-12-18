@@ -30,6 +30,7 @@ FilterCard {
     // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
     readonly property string key: "reprogramming"
     readonly property string label: "Reprogramações"
+    readonly property int reprogrammingValueMinWidth: 60
     readonly property bool filterActive: root.derivation.onlyReprogrammed || root.derivation.reprogrammingValues.length > 0
     readonly property real nameImplicitWidth: valueSelector.nameImplicitWidth
     property var reprogrammingValueOptions: []
@@ -113,7 +114,7 @@ FilterCard {
             objectName: "reprogrammingValueSelector"
             // The abbreviation of "Todas com Reprog." below.
             fieldShortName: "Reprog."
-            Layout.minimumWidth: 60
+            Layout.minimumWidth: root.reprogrammingValueMinWidth
             Layout.fillWidth: true
             Layout.preferredWidth: Math.max(80, root.width * 0.32)
             Layout.preferredHeight: Theme.filterRowHeight

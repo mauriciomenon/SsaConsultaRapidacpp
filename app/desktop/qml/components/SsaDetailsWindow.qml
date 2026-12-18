@@ -19,7 +19,8 @@ ApplicationWindow {
     property var fieldOrder: null
     // Field keys the user chose not to show (user preference); null keeps the model's list.
     property var hiddenFields: null
-    readonly property int splitHandleSize: 7
+    readonly property int graphPaneMinHeight: 210
+    readonly property int infoPaneMinHeight: 180
     signal copyTextRequested(string text)
     // Owner 2026-12-09: a right click on a field or on a node of the graph opens the SSA in the SAM.
     property bool internalBrowserAvailable: false
@@ -78,8 +79,8 @@ ApplicationWindow {
             Layout.fillHeight: true
             orientation: Qt.Vertical
             handle: SplitBar {
-                implicitWidth: root.splitHandleSize
-                implicitHeight: root.splitHandleSize
+                implicitWidth: Theme.splitHandleThickness
+                implicitHeight: Theme.splitHandleThickness
             }
 
             Rectangle {
@@ -88,8 +89,8 @@ ApplicationWindow {
                 // Item 12 (d): the pane height that shows the whole diagram without scrolling.
                 readonly property real diagramHeight: graphColumn.anchors.margins * 2 + graphHeader.implicitHeight + graphSummary.implicitHeight + graphColumn.spacing * 2 + (root.detailsViewModel ? root.detailsViewModel.graphModel.graphHeight : 0)
                 // Never below the old 290 px nor taking the SSA information below its minimum.
-                SplitView.preferredHeight: Math.max(290, Math.min(detailsSplit.height - infoPane.SplitView.minimumHeight - root.splitHandleSize, graphPane.diagramHeight))
-                SplitView.minimumHeight: 210
+                SplitView.preferredHeight: Math.max(290, Math.min(detailsSplit.height - infoPane.SplitView.minimumHeight - Theme.splitHandleThickness, graphPane.diagramHeight))
+                SplitView.minimumHeight: root.graphPaneMinHeight
                 color: Theme.panel
                 border.color: Theme.border
                 radius: Theme.radius
@@ -216,7 +217,7 @@ ApplicationWindow {
                 id: infoPane
                 objectName: "detailsWindowInfoPane"
                 SplitView.fillHeight: true
-                SplitView.minimumHeight: 180
+                SplitView.minimumHeight: root.infoPaneMinHeight
                 color: Theme.panel
                 border.color: Theme.border
                 radius: Theme.radius

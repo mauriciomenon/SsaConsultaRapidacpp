@@ -17,8 +17,8 @@ Rectangle {
     readonly property color edgeColor: root.hoveredOrPressed ? root.hoverColor : Theme.splitHandle
     readonly property color middleColor: root.hoveredOrPressed ? root.hoverColor : Theme.splitHandleSheen
 
-    implicitWidth: 7
-    implicitHeight: 7
+    implicitWidth: Theme.splitHandleThickness
+    implicitHeight: Theme.splitHandleThickness
     gradient: Gradient {
         orientation: root.upright ? Gradient.Horizontal : Gradient.Vertical
 

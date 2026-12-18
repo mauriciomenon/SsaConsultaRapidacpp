@@ -20,6 +20,8 @@ Item {
     // (Theme.writeGrabbedImage).
     property var imageWriter: null
     readonly property int transitionSpacing: 6
+    readonly property int arrowColumnWidth: 96
+    readonly property int arrowGlyphSize: 22
     signal copyTextRequested(string text)
 
     // PNG at twice the size, drawn with the chosen palette by a copy of the diagram placed out of
@@ -43,8 +45,9 @@ Item {
         // P1: "hora do relatorio", or empty when `when` is the span between two snapshots.
         property string source
         readonly property int contentMargin: 6
+        readonly property int cardHeight: 52
         Layout.fillWidth: true
-        Layout.preferredHeight: 52
+        Layout.preferredHeight: card.cardHeight
         color: card.colors.surface
         border.color: card.colors.border
         radius: Theme.radius
@@ -107,14 +110,14 @@ Item {
                         source: transitionRow.modelData.fromSource ?? ""
                     }
                     ColumnLayout {
-                        Layout.preferredWidth: 96
+                        Layout.preferredWidth: root.arrowColumnWidth
                         spacing: 0
 
                         Label {
                             Layout.alignment: Qt.AlignHCenter
                             text: String.fromCharCode(0x2192) // right arrow
                             color: body.colors.accent
-                            font.pixelSize: 22
+                            font.pixelSize: root.arrowGlyphSize
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter

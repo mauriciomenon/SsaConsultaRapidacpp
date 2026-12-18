@@ -1922,7 +1922,7 @@ Item {
                                 // While a code is unknown the outline says so instead.
                                 ToolTip.visible: hovered && root.supportsStateFilter && root.unknownStateCodes.length === 0
                                 ToolTip.text: root.stateFilterHelp
-                                ToolTip.delay: 500
+                                ToolTip.delay: Theme.toolTipLongDelayMs
                                 onTextEdited: root.setStateFilterText(text)
                                 onEditingFinished: root.commitStateFilter()
 
@@ -1978,7 +1978,7 @@ Item {
                             Accessible.name: qsTr("Janela de alerta em dias da análise customizada")
                             // Lot F: it changes this analysis only; the saved one is set in the Painel.
                             ToolTip.visible: hovered && !root.warningMissing
-                            ToolTip.delay: 500
+                            ToolTip.delay: Theme.toolTipLongDelayMs
                             ToolTip.text: qsTr("Vale só para esta análise; a janela salva é definida no Painel")
                             // Only "Prazo das pendentes" reads it; a new value drops the chart
                             // drawn with the old one (audit 2026-12-01 night, A5).
