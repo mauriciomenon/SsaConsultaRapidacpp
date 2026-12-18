@@ -18,6 +18,7 @@ Dialog {
     property string xlsxSummary: "Nenhuma planilha selecionada"
     readonly property bool requiresSourceDatabase: viewModel.action === 1 || viewModel.action === 3
     readonly property bool requiresXlsx: viewModel.action === 2 || viewModel.action === 3
+    // Owner rule 38: a fixed width never cuts the text.
     readonly property int cancelButtonWidth: 170
     readonly property int pickButtonWidth: 150
 
@@ -134,7 +135,7 @@ Dialog {
                     Layout.alignment: Qt.AlignHCenter
                     text: "Cancelar operação"
                     enabled: root.viewModel.canCancel
-                    implicitWidth: root.cancelButtonWidth
+                    implicitWidth: Math.max(root.cancelButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                     onClicked: root.viewModel.cancel()
                 }
             }
@@ -345,7 +346,7 @@ Dialog {
                     ActionButton {
                         text: "Escolher pasta..."
                         enabled: destinationCustomRadio.checked
-                        implicitWidth: root.pickButtonWidth
+                        implicitWidth: Math.max(root.pickButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         onClicked: destinationFolderDialog.open()
                     }
                 }
@@ -393,7 +394,7 @@ Dialog {
 
                         ActionButton {
                             text: "Escolher banco..."
-                            implicitWidth: root.pickButtonWidth
+                            implicitWidth: Math.max(root.pickButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                             onClicked: sourceDbDialog.open()
                         }
                     }
@@ -427,7 +428,7 @@ Dialog {
 
                         ActionButton {
                             text: "Escolher XLSX..."
-                            implicitWidth: root.pickButtonWidth
+                            implicitWidth: Math.max(root.pickButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                             onClicked: xlsxDialog.open()
                         }
                     }

@@ -16,6 +16,7 @@ Window {
     property string originalTheme: ""
     property string pendingTheme: viewModel ? viewModel.ui.theme : ""
     readonly property int footerHeight: 48
+    // Owner rule 38: a fixed width never cuts the text.
     readonly property int cancelButtonWidth: 110
     readonly property int okButtonWidth: 90
 
@@ -113,12 +114,12 @@ Window {
 
                     ActionButton {
                         text: "Cancelar"
-                        implicitWidth: root.cancelButtonWidth
+                        implicitWidth: Math.max(root.cancelButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         onClicked: root.reject()
                     }
                     ActionButton {
                         text: "OK"
-                        implicitWidth: root.okButtonWidth
+                        implicitWidth: Math.max(root.okButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         onClicked: root.accept()
                     }
                 }

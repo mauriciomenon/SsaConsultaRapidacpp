@@ -15,10 +15,12 @@ ApplicationWindow {
     readonly property real fixedColumnsMaxWidthRatio: 0.76
     // Maximum height of the issues list relative to the dialog height so the file table keeps room.
     readonly property real issuesMaxHeightRatio: 0.17
+    // Owner rule 38: a fixed width never cuts the text.
     readonly property int headerButtonWidth: 84
     readonly property int logPreferredHeight: 120
     readonly property int cancelButtonWidth: 180
     readonly property int closeButtonWidth: 100
+    readonly property string cancelRequestedText: "Cancelamento solicitado"
     property string operationLabel: ""
     property string statusText: ""
     property string currentFileName: ""
@@ -280,7 +282,7 @@ ApplicationWindow {
             objectName: "workflowProgressCopyButton"
             Layout.topMargin: Theme.gap
             text: "Copiar"
-            implicitWidth: root.headerButtonWidth
+            implicitWidth: Math.max(root.headerButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -291,7 +293,7 @@ ApplicationWindow {
             objectName: "workflowProgressExportButton"
             Layout.topMargin: Theme.gap
             text: "Exportar"
-            implicitWidth: root.headerButtonWidth
+            implicitWidth: Math.max(root.headerButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -306,7 +308,7 @@ ApplicationWindow {
             Layout.rightMargin: Theme.spacingLg
             Layout.topMargin: Theme.gap
             text: root.helpVisible ? "Voltar" : "Ajuda"
-            implicitWidth: root.headerButtonWidth
+            implicitWidth: Math.max(root.headerButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -709,6 +711,11 @@ ApplicationWindow {
     }
     footer: Item {
         implicitHeight: cancelButton.implicitHeight + Theme.spacingLg
+        TextMetrics {
+            id: cancelRequestedMetrics
+            font: cancelButton.font
+            text: root.cancelRequestedText
+        }
         RowLayout {
             anchors.fill: parent
             anchors.leftMargin: Theme.spacingLg
@@ -717,15 +724,15 @@ ApplicationWindow {
             ActionButton {
                 id: cancelButton
                 objectName: "workflowProgressCancelButton"
-                text: root.cancelRequested ? "Cancelamento solicitado" : "Cancelar"
+                text: root.cancelRequested ? root.cancelRequestedText : "Cancelar"
                 enabled: !root.terminal && !root.cancelRequested && root.workflowViewModel.canCancel
                 visible: !root.terminal
-                implicitWidth: root.cancelButtonWidth
+                implicitWidth: Math.max(root.cancelButtonWidth, Math.ceil(Math.max(cancelRequestedMetrics.advanceWidth, cancelRequestedMetrics.width)) + leftPadding + rightPadding)
                 onClicked: {
                     if (root.terminal || root.cancelRequested)
                         return;
                     root.cancelRequested = true;
-                    root.statusText = "Cancelamento solicitado";
+                    root.statusText = root.cancelRequestedText;
                     root.workflowViewModel.cancel();
                 }
             }
@@ -735,7 +742,7 @@ ApplicationWindow {
             ActionButton {
                 objectName: "workflowProgressCloseButton"
                 text: "Fechar"
-                implicitWidth: root.closeButtonWidth
+                implicitWidth: Math.max(root.closeButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                 onClicked: root.close()
             }
         }

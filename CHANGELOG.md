@@ -94,6 +94,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Temas seus (Preferencias > Aparencia): um nome com acentos ate 40 letras, o que o campo deixa
   digitar, e salvo; antes "Salvar" respondia "Nome longo demais." quando os acentos passavam o nome
   de 40 bytes.
+- Tamanho da fonte "Maior" (Preferencias > Aparencia): "Cancelamento solicitado" (janela de
+  progresso) e "Atualizar painel" (Analises) aparecem inteiros; antes terminavam em "...". Botoes
+  de largura fixa passam a ficar no minimo do tamanho do proprio texto; nos outros tamanhos de
+  fonte nada muda.
 
 ## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
 

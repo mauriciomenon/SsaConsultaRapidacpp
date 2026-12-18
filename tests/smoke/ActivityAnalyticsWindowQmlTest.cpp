@@ -921,6 +921,33 @@ namespace {
             QCOMPARE(sector->property("value").toString(), QStringLiteral("IEE1"));
         }
 
+        // Owner rule 38 (text is never cut): "Atualizar painel" fits its button at the largest
+        // font size (measured 2026-12-18: 107 px of text in 106).
+        void dashboard_refresh_button_shows_its_text_whole_at_the_largest_font() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* theme = engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme != nullptr);
+            QVERIFY(theme->setProperty("fontSize", QStringLiteral("larger")));
+            auto* window = qobject_cast<QQuickWindow*>(object.get());
+            QVERIFY(window != nullptr);
+            window->setGeometry(0, 0, 1180, 760);
+            window->show();
+            QVERIFY(waitForRenderedFrames(*window));
+            auto* refresh = findVisualChild(*window->contentItem(),
+                                            QStringLiteral("analyticsDashboardRefresh"));
+            QVERIFY(refresh != nullptr);
+            const auto* text = refresh->property("contentItem").value<QQuickItem*>();
+            QVERIFY(text != nullptr);
+            QVERIFY2(!text->property("truncated").toBool(),
+                     qPrintable(QStringLiteral("text %1 px in a button of %2 px")
+                                    .arg(text->implicitWidth())
+                                    .arg(refresh->width())));
+        }
+
         void warning_window_stays_empty_until_loaded_and_persists_explicit_value() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;

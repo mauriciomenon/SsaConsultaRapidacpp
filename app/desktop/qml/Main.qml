@@ -96,6 +96,7 @@ ApplicationWindow {
     readonly property bool dataOperationRunning: root.vm.actions.workflows.running || root.vm.actions.exports.running
     readonly property int forceShutdownDialogWidth: 500
     readonly property int forceShutdownPadding: 20
+    // Owner rule 38: a fixed width never cuts the text.
     readonly property int forceShutdownContinueWidth: 180
 
     width: 1580
@@ -1114,7 +1115,7 @@ ApplicationWindow {
 
                 ActionButton {
                     text: "Continuar aguardando"
-                    implicitWidth: root.forceShutdownContinueWidth
+                    implicitWidth: Math.max(root.forceShutdownContinueWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                     onClicked: forceShutdownDialog.close()
                 }
             }

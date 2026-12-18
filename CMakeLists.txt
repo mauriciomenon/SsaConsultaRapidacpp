@@ -1412,12 +1412,14 @@ if(SSA_BUILD_TESTS)
   # These programs measure rows of text. Without a font directory the offscreen
   # platform finds no font on Windows and a row that fits on screen does not fit
   # the test window (2026-12-03: the chart area of the analytics window;
-  # 2026-12-04: the search row of tst_SearchBar.qml in the analytics runner).
+  # 2026-12-04: the search row of tst_SearchBar.qml in the analytics runner;
+  # 2026-12-18: the button texts of the progress window, owner rule 38, where the
+  # fallback font drew "Exportar" 96 px wide for 45).
   if(WIN32)
     set_property(
       TEST ssa_qml_theme_gallery_tests ssa_qml_help_about_tests
            ssa_qml_activity_analytics_window_tests
-           ssa_qml_analytics_charts_tests
+           ssa_qml_analytics_charts_tests ssa_qml_workflow_progress_dialog_tests
       APPEND
       PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts")
   endif()

@@ -23,6 +23,7 @@ Item {
     readonly property int isoControlsNarrowColumns: 6
     readonly property int yearFieldWidth: 88
     readonly property int warningFieldWidth: 100
+    // Owner rule 38: a fixed width never cuts the text.
     readonly property int saveWarningButtonWidth: 120
     readonly property int refreshButtonWidth: 126
 
@@ -517,13 +518,13 @@ Item {
                         }
                         ActionButton {
                             text: qsTr("Salvar alerta")
-                            Layout.preferredWidth: root.saveWarningButtonWidth
+                            Layout.preferredWidth: Math.max(root.saveWarningButtonWidth, implicitWidth)
                             enabled: root.warningValue() !== undefined && !root.analyticsViewModel.loading
                             onClicked: root.saveWarning()
                         }
                         ActionButton {
                             objectName: "analyticsDashboardRefresh"
-                            Layout.preferredWidth: root.refreshButtonWidth
+                            Layout.preferredWidth: Math.max(root.refreshButtonWidth, implicitWidth)
                             text: qsTr("Atualizar painel")
                             enabled: !root.analyticsViewModel.loading
                             onClicked: root.refreshDashboard()

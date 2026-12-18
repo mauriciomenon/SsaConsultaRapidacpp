@@ -436,6 +436,33 @@ ApplicationWindow {
             QCOMPARE(harness.find("workflowProgressBar")->property("value").toInt(), 100);
         }
 
+        // Owner rule 38 (text is never cut): at the largest font size the cancel button shows
+        // "Cancelamento solicitado" whole (measured 2026-12-18: 169 px of text in 160), and its
+        // width does not jump when its text changes.
+        void cancel_button_shows_its_longest_text_whole_at_the_largest_font() {
+            FakeWorkflowViewModel workflow;
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            auto* theme = harness.engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme);
+            QVERIFY(theme->setProperty("fontSize", QStringLiteral("larger")));
+            workflow.start();
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isVisible(), ssa::tests::windowExposeWaitMs());
+            auto* cancel = qobject_cast<QQuickItem*>(harness.find("workflowProgressCancelButton"));
+            QVERIFY(cancel);
+            const auto widthBefore = cancel->width();
+            QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+            QCOMPARE(cancel->property("text").toString(),
+                     QStringLiteral("Cancelamento solicitado"));
+            const auto* label = cancel->property("contentItem").value<QQuickItem*>();
+            QVERIFY(label);
+            QVERIFY2(!label->property("truncated").toBool(),
+                     qPrintable(QStringLiteral("text %1 px in a button of %2 px")
+                                    .arg(label->implicitWidth())
+                                    .arg(cancel->width())));
+            QCOMPARE(cancel->width(), widthBefore);
+        }
+
         void window_opens_centered_on_its_owner() {
             FakeWorkflowViewModel workflow;
             DialogHarness harness(&workflow, 1300, 800);
@@ -600,8 +627,11 @@ ApplicationWindow {
                      closeButton->property("effectiveBackground"));
             QCOMPARE(exportButton->property("effectiveForeground"),
                      closeButton->property("effectiveForeground"));
-            QVERIFY(exportButton->property("implicitWidth").toReal() <
-                    closeButton->property("implicitWidth").toReal());
+            QVERIFY2(exportButton->property("implicitWidth").toReal() <
+                         closeButton->property("implicitWidth").toReal(),
+                     qPrintable(QStringLiteral("Exportar %1 px, Fechar %2 px")
+                                    .arg(exportButton->property("implicitWidth").toReal())
+                                    .arg(closeButton->property("implicitWidth").toReal())));
             QVERIFY(exportButton->property("width").toReal() <
                     closeButton->property("width").toReal());
             QVERIFY(exportButton->property("height").toReal() <
