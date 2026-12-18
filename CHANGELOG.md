@@ -91,6 +91,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   de o painel se reorganizar, nao num momento seguinte).
 - Lista que abre ao clicar num card de etapa: as colunas das linhas comecam no mesmo ponto que os
   titulos (antes ficavam 1 px a direita).
+- Temas seus (Preferencias > Aparencia): um nome com acentos ate 40 letras, o que o campo deixa
+  digitar, e salvo; antes "Salvar" respondia "Nome longo demais." quando os acentos passavam o nome
+  de 40 bytes.
 
 ## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
 

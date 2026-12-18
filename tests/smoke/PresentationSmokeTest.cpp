@@ -2859,6 +2859,23 @@ namespace {
             QCOMPARE(ui->userThemes().size(), 3);
         }
 
+        // The name field of the theme editor stops at 40 characters (ThemeColorsEditor.qml); the
+        // check counts characters too, so a name with accents (2 bytes each in UTF-8) still fits.
+        void user_theme_name_limit_counts_characters_not_bytes() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<FakePreferences>());
+            auto* ui = model.ui();
+            const QVariantMap colors{{"accent", "#AA0000"}};
+            // 37 + 3 accented letters = 40 characters, 43 bytes.
+            const QString longest =
+                QString(37, u'a') + QString::fromUtf8("\xC3\xA9\xC3\xA7\xC3\xA3");
+            QCOMPARE(ui->saveUserTheme(longest, "nord", colors), QString{});
+            QCOMPARE(ui->saveUserTheme(longest + u'a', "nord", colors),
+                     QStringLiteral("Nome longo demais."));
+        }
+
         // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude
         // reading: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
         // the order of the fields is never touched.
