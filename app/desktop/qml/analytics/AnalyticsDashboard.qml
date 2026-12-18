@@ -15,6 +15,13 @@ Item {
     // The choices kept in Preferencias (AnalyticsWindow.qml); this tab reads the period at opening.
     property var options: ({})
 
+    // Chart grid switches from 1 to 2 columns at or above this flickable width.
+    readonly property int twoColumnChartMinWidth: 1080
+    // ISO week controls sit in one row at or above this tab width, and wrap into two rows below it.
+    readonly property int isoControlsSingleRowMinWidth: 1200
+    readonly property int isoControlsWideColumns: 12
+    readonly property int isoControlsNarrowColumns: 6
+
     readonly property var initialPeriod: analyticsViewModel.currentMonthSelection()
     property int reportFirstYear: initialPeriod.firstYear
     property int reportFirstWeek: initialPeriod.firstWeek
@@ -121,10 +128,10 @@ Item {
         }
     ]
     readonly property int chartCount: chartDefinitions.length
-    readonly property int columnCount: dashboardFlick.width >= 1080 ? 2 : 1
+    readonly property int columnCount: dashboardFlick.width >= root.twoColumnChartMinWidth ? 2 : 1
     readonly property int controlColumnCount: dashboardIsoControls.columns
-    readonly property real compactControlScale: root.width < 900 ? 0.92 : 1.0
-    readonly property int compactControlSpacing: root.width < 900 ? Math.max(4, Theme.gap - 2) : Theme.gap
+    readonly property real compactControlScale: root.width < Theme.analyticsCompactWidth ? Theme.analyticsCompactScale : 1.0
+    readonly property int compactControlSpacing: root.width < Theme.analyticsCompactWidth ? Theme.analyticsCompactSpacing : Theme.gap
     readonly property real scrollPosition: dashboardFlick.contentY
     property bool waitingForWarningLoad: false
     property bool dashboardRefreshQueued: false
@@ -416,7 +423,7 @@ Item {
                         id: dashboardIsoControls
 
                         Layout.fillWidth: true
-                        columns: root.width >= 1200 ? 12 : 6
+                        columns: root.width >= root.isoControlsSingleRowMinWidth ? root.isoControlsWideColumns : root.isoControlsNarrowColumns
                         columnSpacing: Theme.gap
                         rowSpacing: Theme.gap
 

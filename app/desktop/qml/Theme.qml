@@ -1082,6 +1082,7 @@ QtObject {
     readonly property int spacingSm: 4
     readonly property int spacingMd: gap // 8 - alias of the canonical gap
     readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar
+    readonly property int listFrameInset: 1 // inset inside a 1 px bordered list or table frame
     readonly property int filterPanelMargin: 10 // inner margin shared by Avancados and Por coluna, owner 2026-12-14
     readonly property int listColumnGap: spacingLg * 4 // 64 - gap between side-by-side list columns, owner 2026-12-09 and 2026-12-14
 
@@ -1117,6 +1118,9 @@ QtObject {
     readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
     readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
     readonly property int toolTipDelayMs: 400 // hover delay before showing a standard tooltip
+    readonly property int analyticsCompactWidth: 900 // tab width below which analytics period controls switch to compact mode
+    readonly property real analyticsCompactScale: 0.92 // width multiplier for analytics period controls below analyticsCompactWidth
+    readonly property int analyticsCompactSpacing: Math.max(spacingSm, gap - 2) // spacing between analytics period controls below analyticsCompactWidth
 
     // ---------------------------------------------------------------------------
     // PopupMetrics - widths/heights/margins for value popups.
@@ -1139,6 +1143,7 @@ QtObject {
     readonly property int popupMaxHeight: 360 // hard cap so popups fit small windows
     readonly property int popupPreferredHeight: 360 // preferred multi-select height
     readonly property int popupMinContentHeight: 120 // min height for list popups (multi-select)
+    readonly property int popupOptionRowHeight: 22 // height of one option row in value-filter popups
     // Average glyph width for fontSizeMicro (11px). Measured from the SSA
     // data: a 43-char name renders ~284px wide, so ~6.6px/char at this font.
     readonly property real popupGlyphWidthPx: 6.6
@@ -1234,6 +1239,8 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int shortcutSpacing: 3
     readonly property int shortcutGap: 2 // popup y offset below the strip
+    readonly property int statusShortcutPreferredWidth: 48 // preferred width of one status shortcut button
+    readonly property int statusShortcutMinWidth: 38 // minimum width of one status shortcut button before compact scale
     // Owner 2026-12-15 (questionnaire item 4): single-step scale for PagerQuickFilters when the
     // whole row (page arrows, page-size spin box, all 26 status shortcuts at 38 px minimum and
     // the sector filter) would clip. At Main.minimumWidth (1180 px), Main (16 px) and

@@ -140,9 +140,9 @@ Item {
     readonly property bool warningMissing: requiresWarning && !hasWarning
     // "Gerar grafico" also waits for the lists of a year or week still being stepped.
     readonly property bool canAnalyze: listsReady && !typedPeriodLists.running && !chartLoading && !peopleRequiredAndNone && !warningMissing && unknownStateCodes.length === 0
-    readonly property real compactControlScale: root.width < 900 ? 0.92 : 1.0
+    readonly property real compactControlScale: root.width < Theme.analyticsCompactWidth ? Theme.analyticsCompactScale : 1.0
     // Owner 2026-12-09: use Theme spacing tokens instead of loose pixel literals.
-    readonly property int compactControlSpacing: root.width < 900 ? Math.max(Theme.spacingSm, Theme.gap - 2) : Theme.gap
+    readonly property int compactControlSpacing: root.width < Theme.analyticsCompactWidth ? Theme.analyticsCompactSpacing : Theme.gap
     readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Março"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
     // Owner 2026-12-09 ("utilizar a abreviacao do mes"): Mes inicial and Mes final show these.
     readonly property var monthAbbreviations: [qsTr("Jan"), qsTr("Fev"), qsTr("Mar"), qsTr("Abr"), qsTr("Mai"), qsTr("Jun"), qsTr("Jul"), qsTr("Ago"), qsTr("Set"), qsTr("Out"), qsTr("Nov"), qsTr("Dez")]

@@ -86,6 +86,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   qual programa e qual processo seguram a trava. A mensagem na tela tambem diz o processo que segura
   a trava e, se for outro programa, que pode ser fechado no Gerenciador de Tarefas quando nao
   responde; se for o proprio programa, diz que e outra tarefa dele.
+- "Filtrar por esta coluna" no titulo de uma coluna escondida dos filtros por coluna: a linha que
+  aparece fica inteira na area visivel, com o cursor nela (a posicao passou a ser calculada depois
+  de o painel se reorganizar, nao num momento seguinte).
+- Lista que abre ao clicar num card de etapa: as colunas das linhas comecam no mesmo ponto que os
+  titulos (antes ficavam 1 px a direita).
 
 ## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
 

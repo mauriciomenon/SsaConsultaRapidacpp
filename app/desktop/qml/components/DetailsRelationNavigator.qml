@@ -23,6 +23,12 @@ Rectangle {
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
     readonly property int relationNodeHeight: Theme.densityValue(root.density, 36, 40, 44)
     readonly property int relationNodeMinWidth: Theme.densityValue(root.density, 78, 86, 94)
+    // Extra vertical room around relationsLayout inside the navigator box.
+    readonly property int navigatorVerticalPadding: 6
+    // Width a node card adds to relationNodeMinWidth; the card takes the larger of the two sums.
+    readonly property int relationNodeMinWidthPadding: 18
+    // Width a node card adds to the width of its SSA number text (the accent bar sits inside it).
+    readonly property int relationNodeTextHorizontalPadding: 28
     signal graphWindowRequested
     signal loadRelationRequested(int relationIndex)
     signal collapseToggled
@@ -88,7 +94,7 @@ Rectangle {
 
     Layout.fillWidth: true
     // Collapsed, the box keeps the row of controls and its margins.
-    Layout.preferredHeight: Math.max(relationsLayout.implicitHeight + 6, relationControls.height + 2 * Theme.spacingSm)
+    Layout.preferredHeight: Math.max(relationsLayout.implicitHeight + root.navigatorVerticalPadding, relationControls.height + 2 * Theme.spacingSm)
     visible: root.viewModel.relationCount > 0 || root.viewModel.relationLoading || root.viewModel.relationError.length > 0
     color: Theme.surface
     border.color: Theme.border
@@ -170,7 +176,7 @@ Rectangle {
                                     root.loadRelationRequested(relationRow.index);
                                 }
 
-                                width: Math.max(root.relationNodeMinWidth + 18, relationText.implicitWidth + 28)
+                                width: Math.max(root.relationNodeMinWidth + root.relationNodeMinWidthPadding, relationText.implicitWidth + root.relationNodeTextHorizontalPadding)
                                 implicitHeight: root.relationNodeHeight
                                 radius: Theme.radius
                                 color: root.relationFillColor(relationRow.modelData.role, relationRow.index === root.viewModel.currentRelationIndex)

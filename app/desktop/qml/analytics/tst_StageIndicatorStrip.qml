@@ -497,5 +497,53 @@ Item {
                 closeStageList(popup);
             }
         }
+
+        // Owner 2026-12-17 (P190 (4)): every header column starts at the same x as the
+        // corresponding column in the first row (no 1 px frame inset drift).
+        function test_stage_ssa_popup_header_columns_align_with_first_row() {
+            const popup = openStageList(1);
+            try {
+                tryVerify(() => findChild(popup.contentItem, "stageSsaStatusCell-0") !== null && findChild(popup.contentItem, "stageSsaNumber-0") !== null && findChild(popup.contentItem, "stageSsaLocation-0") !== null && findChild(popup.contentItem, "stageSsaDescription-0") !== null, 5000);
+                const pairs = [["status", "stageSsaListHeaderStatus", "stageSsaStatusCell-0"], ["number", "stageSsaListHeaderNumber", "stageSsaNumber-0"], ["location", "stageSsaListHeaderLocation", "stageSsaLocation-0"], ["description", "stageSsaListHeaderDescription", "stageSsaDescription-0"]];
+                const headerNumber = findChild(popup.contentItem, "stageSsaListHeaderNumber");
+                const firstNumber = findChild(popup.contentItem, "stageSsaNumber-0");
+                const firstDescription = findChild(popup.contentItem, "stageSsaDescription-0");
+                tryVerify(() => headerNumber !== null && firstNumber !== null && firstDescription !== null && headerNumber.width === Theme.stageSsaListNumberWidth && firstNumber.width === Theme.stageSsaListNumberWidth && firstDescription.width > 0 && !isPolishScheduled(headerNumber.parent) && !isPolishScheduled(firstNumber.parent), 5000);
+                for (const [label, headerName, cellName] of pairs) {
+                    const header = findChild(popup.contentItem, headerName);
+                    const cell = findChild(popup.contentItem, cellName);
+                    verify(header !== null && cell !== null, label);
+                    const headerX = header.mapToItem(popup.contentItem, 0, 0).x;
+                    const cellX = cell.mapToItem(popup.contentItem, 0, 0).x;
+                    compare(cellX, headerX, label);
+                }
+            } finally {
+                closeStageList(popup);
+            }
+        }
+
+        // Owner 2026-12-17 (P190 (5)): each row draws its 1 px soft separator at the bottom
+        // except the last row, without depending on contentY.
+        function test_stage_ssa_popup_row_separators_sit_at_bottom_except_last() {
+            const popup = openStageList(1);
+            try {
+                const listView = findChild(popup.contentItem, "stageSsaListView");
+                verify(listView !== null);
+                tryVerify(() => listView.count === 2 && listView.itemAtIndex(0) !== null && listView.itemAtIndex(1) !== null && listView.itemAtIndex(0).width > 0, 5000);
+                const firstRow = listView.itemAtIndex(0);
+                const lastRow = listView.itemAtIndex(1);
+                const firstLine = findChild(firstRow, "stageSsaRowLine");
+                const lastLine = findChild(lastRow, "stageSsaRowLine");
+                verify(firstLine !== null && lastLine !== null);
+                verify(firstLine.visible);
+                compare(firstLine.y + firstLine.height, firstRow.height);
+                compare(firstLine.height, 1);
+                compare(firstLine.width, firstRow.width);
+                compare(String(firstLine.color), String(Theme.borderSoft));
+                verify(!lastLine.visible);
+            } finally {
+                closeStageList(popup);
+            }
+        }
     }
 }

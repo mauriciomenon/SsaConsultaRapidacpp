@@ -291,6 +291,24 @@ Item {
             verify(list.contentY <= line.y && line.y + line.height <= list.contentY + list.height);
         }
 
+        // P190 (3): revealing a hidden line on a focus request polishes the grid before scrolling,
+        // so the newly visible line lands inside the list viewport with focus.
+        function test_a_focus_request_reveals_a_hidden_line_and_brings_it_into_view() {
+            const list = findChild(panel, "columnFilterList");
+            panel.hiddenColumns = ["setor_executor"];
+            verify(!lineAt(2).visible);
+            tryVerify(() => lineAt(0).height > 0 && list.height > 0);
+            panel.height = panel.height - list.height + lineAt(0).height;
+            tryCompare(list, "height", lineAt(0).height);
+            filterStandIn.columnKey = "setor_executor";
+            filterStandIn.focusColumnRequest += 1;
+            const line = lineAt(2);
+            verify(line.visible);
+            tryVerify(() => partOf(2, "columnFilterLineInput").activeFocus);
+            verify(line.y > 0);
+            verify(list.contentY <= line.y && line.y + line.height <= list.contentY + list.height);
+        }
+
         // Owner 2026-12-14: a short name sits right-aligned inside the shared label column,
         // Theme.gap away from its box (Claude choice, not asked to the owner).
         function test_a_short_name_sits_next_to_its_box() {

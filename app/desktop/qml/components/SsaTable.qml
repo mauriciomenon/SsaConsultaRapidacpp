@@ -295,7 +295,7 @@ Rectangle {
 
     Column {
         anchors.fill: parent
-        anchors.margins: 1
+        anchors.margins: Theme.listFrameInset
         spacing: 0
 
         HorizontalHeaderView {

@@ -167,7 +167,7 @@ Popup {
                     required property string modelData
                     objectName: "reprogrammingValueOption-" + index
                     width: ListView.view.width
-                    height: 22
+                    height: Theme.popupOptionRowHeight
                     text: modelData
                     checked: root.containsSelected(modelData)
                     onToggled: {

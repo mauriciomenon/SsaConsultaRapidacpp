@@ -68,15 +68,14 @@ Rectangle {
                 if (index < 0) {
                     return;
                 }
-                Qt.callLater(function () {
-                    const item = filterLines.itemAt(index) as ColumnFilterRow;
-                    if (item) {
-                        // Brings the line into view as ListView.Contain did, inside the content.
-                        const top = Math.max(Math.min(contentY, item.y), item.y + item.height - height);
-                        contentY = Math.min(Math.max(0, contentHeight - height), top);
-                        item.focusInput();
-                    }
-                });
+                filterGrid.ensurePolished();
+                const item = filterLines.itemAt(index) as ColumnFilterRow;
+                if (item) {
+                    // Brings the line into view as ListView.Contain did, inside the content.
+                    const top = Math.max(Math.min(contentY, item.y), item.y + item.height - height);
+                    contentY = Math.min(Math.max(0, contentHeight - height), top);
+                    item.focusInput();
+                }
             }
 
             GridLayout {

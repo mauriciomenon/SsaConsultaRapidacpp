@@ -153,7 +153,7 @@ ColumnLayout {
                 id: fieldList
                 objectName: "detailsFieldOrderList"
                 anchors.fill: parent
-                anchors.margins: 1
+                anchors.margins: Theme.listFrameInset
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.order
@@ -176,14 +176,15 @@ ColumnLayout {
                     height: Theme.listRowHeight
                     color: fieldDelegate.index % 2 === 0 ? Theme.panel : Theme.rowAlt
 
-                    // F2-15: one soft line between two rows, none against the frame: the row at
-                    // the top of the view has none (each row had its own border before).
+                    // F2-15 / P190 (5): one soft line at the bottom of each row except the last,
+                    // avoiding a contentY binding on every delegate while scrolling.
                     Rectangle {
                         objectName: "fieldOrderRowLine"
+                        anchors.bottom: parent.bottom
                         width: parent.width
                         height: 1
                         color: Theme.borderSoft
-                        visible: fieldDelegate.y - fieldList.contentY >= 1
+                        visible: fieldDelegate.index < fieldList.count - 1
                     }
 
                     RowLayout {

@@ -365,9 +365,9 @@ Item {
             showTab(0);
         }
 
-        // F2-15: one soft line between two rows (each row had a border of its own: 2 px between
-        // rows and against the frame); the row at the top of the view has none, so no line meets
-        // the frame, also at the end of the list.
+        // F2-15 / P190 (5): one soft line at the bottom of each row except the last (each row had
+        // a border of its own before); the last row has none, so no line meets the frame at the
+        // end of the list.
         function test_list_rows_have_one_soft_line_between_them() {
             const lists = [[1, "detailsFieldOrderList", "fieldOrderRowLine"], [2, "columnConfigRows", "columnRowLine"]];
             for (const [tabIndex, viewName, lineName] of lists) {
@@ -381,16 +381,19 @@ Item {
                         view.positionViewAtBeginning();
                     const rows = rowsOnScreen(view);
                     verify(rows.length >= 2, viewName + " rows " + rows.length);
+                    if (atEnd)
+                        compare(rows[rows.length - 1].index, view.count - 1, viewName);
                     for (const row of rows) {
                         const line = findChild(row, lineName);
                         verify(line !== null, lineName + " in " + row + " at " + row.y);
-                        const top = row.y - view.contentY;
-                        if (top < 1) {
-                            verify(!line.visible, viewName + " top row at " + top);
+                        // A row the view is still creating at the edge of the list gets its anchors
+                        // and bindings a moment later (row 11 read y 0, 2026-12-18): wait for them.
+                        if (row.index === view.count - 1) {
+                            tryVerify(() => !line.visible, 5000, viewName + " last row " + row.index);
                             continue;
                         }
-                        verify(line.visible, viewName + " row at " + top);
-                        compare(line.y, 0, viewName);
+                        tryVerify(() => line.y + line.height === row.height, 5000, viewName + " row " + row.index + " at end " + atEnd + " line y " + line.y);
+                        verify(line.visible, viewName + " row " + row.index);
                         compare(line.height, 1, viewName);
                         compare(line.width, row.width, viewName);
                         compare(String(line.color), String(Theme.borderSoft), viewName);

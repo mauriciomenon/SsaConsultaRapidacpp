@@ -343,7 +343,7 @@ GridLayout {
             const hasError = root.viewModel !== null && root.viewModel.ssaListError.length > 0;
             const rowCount = root.viewModel !== null && !loading && !hasError ? root.viewModel.ssaList.length : 0;
             const isTruncated = root.viewModel !== null && !loading && !hasError && root.viewModel.ssaListTruncated;
-            const listHeight = rowCount > 0 ? Math.min(Theme.popupMaxHeight, rowCount * Theme.listRowHeight + 2) : (hasError ? Math.max(Theme.controlHeight, errorLabel.implicitHeight) : Theme.controlHeight);
+            const listHeight = rowCount > 0 ? Math.min(Theme.popupMaxHeight, rowCount * Theme.listRowHeight + 2 * Theme.listFrameInset) : (hasError ? Math.max(Theme.controlHeight, errorLabel.implicitHeight) : Theme.controlHeight);
             const headerHeight = Math.max(Theme.iconBoxSmall, popupHeader.implicitHeight);
             const tableHeaderHeight = rowCount > 0 ? Theme.controlHeight + popupColumn.spacing : 0;
             const truncatedHeight = isTruncated ? Math.max(Theme.fontSizeCaption, truncatedLabel.implicitHeight) + popupColumn.spacing : 0;
@@ -510,8 +510,8 @@ GridLayout {
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.leftMargin: Theme.gap
-                    anchors.rightMargin: Theme.gap
+                    anchors.leftMargin: Theme.gap + Theme.listFrameInset
+                    anchors.rightMargin: Theme.gap + Theme.listFrameInset
                     spacing: Theme.gap
 
                     Item {
@@ -545,6 +545,7 @@ GridLayout {
                         }
                     }
                     Label {
+                        objectName: "stageSsaListHeaderDescription"
                         Layout.fillWidth: true
                         text: "Descrição"
                         color: Theme.text
@@ -570,7 +571,7 @@ GridLayout {
                     id: ssaListView
                     objectName: "stageSsaListView"
                     anchors.fill: parent
-                    anchors.margins: 1
+                    anchors.margins: Theme.listFrameInset
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     model: stageSsaPopup.visible && root.viewModel !== null ? root.viewModel.ssaList : []
@@ -592,10 +593,12 @@ GridLayout {
                         color: ssaRow.index % 2 === 0 ? Theme.panel : Theme.rowAlt
 
                         Rectangle {
+                            objectName: "stageSsaRowLine"
+                            anchors.bottom: parent.bottom
                             width: parent.width
                             height: 1
                             color: Theme.borderSoft
-                            visible: ssaRow.y - ssaListView.contentY >= 1
+                            visible: ssaRow.index < ssaListView.count - 1
                         }
 
                         RowLayout {

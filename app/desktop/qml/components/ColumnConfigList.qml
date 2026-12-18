@@ -67,7 +67,7 @@ Item {
                     id: columnList
                     objectName: "columnConfigRows"
                     anchors.fill: parent
-                    anchors.margins: 1
+                    anchors.margins: Theme.listFrameInset
                     clip: true
                     model: root.viewModel
 
@@ -89,14 +89,15 @@ Item {
                         opacity: columnDelegate.dragging ? 0.82 : 1.0
                         color: columnDelegate.index % 2 === 0 ? Theme.panel : Theme.rowAlt
 
-                        // F2-15: one soft line between two rows, none against the frame: the row
-                        // at the top of the view has none (each row had its own border before).
+                        // F2-15 / P190 (5): one soft line at the bottom of each row except the
+                        // last, avoiding a contentY binding on every delegate while scrolling.
                         Rectangle {
                             objectName: "columnRowLine"
+                            anchors.bottom: parent.bottom
                             width: parent.width
                             height: 1
                             color: Theme.borderSoft
-                            visible: columnDelegate.y - columnList.contentY >= 1
+                            visible: columnDelegate.index < columnList.count - 1
                         }
 
                         RowLayout {

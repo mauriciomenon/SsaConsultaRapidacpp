@@ -65,8 +65,8 @@ Item {
                 objectName: "statusShortcutFrame"
                 readonly property int shortcutCount: root.filterViewModel.statusShortcutValues.length
                 readonly property real shortcutSpacing: Theme.shortcutSpacing
-                readonly property real preferredShortcutWidth: 48
-                readonly property real minimumShortcutWidth: 38
+                readonly property real preferredShortcutWidth: Theme.statusShortcutPreferredWidth
+                readonly property real minimumShortcutWidth: Theme.statusShortcutMinWidth
                 readonly property real minimumFrameWidth: shortcutCount > 0 ? minimumShortcutWidth * shortcutCount + shortcutSpacing * (shortcutCount - 1) + root.statusFrameHorizontalPadding : 0
                 readonly property real fittedShortcutWidth: shortcutCount > 0 ? Math.max(minimumShortcutWidth, Math.min(preferredShortcutWidth, Math.floor((parent.width - root.statusFrameHorizontalPadding - shortcutSpacing * (shortcutCount - 1)) / shortcutCount))) : preferredShortcutWidth
                 readonly property real fittedContentWidth: shortcutCount > 0 ? fittedShortcutWidth * shortcutCount + shortcutSpacing * (shortcutCount - 1) + root.statusFrameHorizontalPadding : 0

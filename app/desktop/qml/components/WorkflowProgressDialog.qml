@@ -10,6 +10,11 @@ import SsaConsultaRapida
 ApplicationWindow {
     id: root
     required property var workflowViewModel
+    // Maximum share of the report table width taken by fixed status/counter columns,
+    // leaving the remainder for the file name column.
+    readonly property real fixedColumnsMaxWidthRatio: 0.76
+    // Maximum height of the issues list relative to the dialog height so the file table keeps room.
+    readonly property real issuesMaxHeightRatio: 0.17
     property string operationLabel: ""
     property string statusText: ""
     property string currentFileName: ""
@@ -152,7 +157,7 @@ ApplicationWindow {
     }
     // The filename owns the remaining space; numeric columns share header metrics.
     function columnWidth(index, viewWidth) {
-        const scale = Math.min(1, viewWidth * 0.76 / root.fixedColumnsWidth);
+        const scale = Math.min(1, viewWidth * root.fixedColumnsMaxWidthRatio / root.fixedColumnsWidth);
         return index === 1 ? viewWidth - root.fixedColumnsWidth * scale : root.columnSizes[index] * scale;
     }
     function visibleText(value) {
@@ -496,7 +501,7 @@ ApplicationWindow {
                     clip: true
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 1
+                        anchors.margins: Theme.listFrameInset
                         spacing: 0
                         Rectangle {
                             objectName: "workflowProgressTableHeader"
@@ -622,7 +627,7 @@ ApplicationWindow {
                     id: issuesView
                     objectName: "workflowProgressErrors"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(contentHeight, root.height * 0.17)
+                    Layout.preferredHeight: Math.min(contentHeight, root.height * root.issuesMaxHeightRatio)
                     visible: root.issueRows.length > 0 && !root.logExpanded && !root.helpVisible
                     // P144: no rows while hidden. During a run the list is hidden (the log is
                     // open) and each warning line replaces the whole array, with no cap.
