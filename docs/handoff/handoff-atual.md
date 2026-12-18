@@ -7,6 +7,16 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-18 04h30 (acrescentado; vale junto com a secao de 02h40 logo abaixo)
+- Publicados ate `ad07d307`: `0b7b45a2` (o teste das Preferencias pega as linhas da lista por `itemAtIndex`; o CI do
+  Windows de `4f604364` falhou nele) e `ad07d307` (P190 (6) lote 2). Locais, a publicar: `5a92a0ab` (nome de tema seu
+  limitado a 40 caracteres, nao 40 bytes; teste `user_theme_name_limit_counts_characters_not_bytes`) e `5e248274`
+  (P190 (6) lote 3).
+- P190 (6): os tres lotes deram nome a cerca de 190 numeros soltos do QML sem mudar valor (planos de Codex, pi, omp e
+  subagente; aplicados pelo agy; validados de novo pelos externos; suite inteira 623/623 em cada lote; detalhes em
+  0 px). Achados para o dono no `RECOVERY_BACKLOG.md` (P190).
+- CI de `ad07d307` verde nos 3 sistemas (o Windows inclusive, com o teste das Preferencias corrigido).
+
 ## ESTADO 2026-12-18 02h40 (acrescentado; vale junto com as secoes de 00h05, 22h40, 21h55 e 21h00)
 - Publicados: `0e113992` (o CI do macOS de `8e3b73e5` falhou so no reviewdog do clazy: a tabela de colunas era um
   `std::string` global e a linha dela mudou no P195; agora `columnDefs()` e `originalValuesColumn()` sao static local
