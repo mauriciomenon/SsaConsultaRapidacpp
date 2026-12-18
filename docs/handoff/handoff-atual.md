@@ -7,6 +7,19 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-17 21h00 (acrescentado; substitui a "Proxima acao" das secoes de 17h20 e 17h35)
+- Lote 2 dos menus publicado em `24bb0aeb` (GitLab = GitHub): nomes de importacao novos com confirmacao no
+  "Reimportar tudo", importacao so no menu Importacao, confirmacao no "Compactar banco", "Cancelar tudo", menu SAM
+  sem a caixa de atualizacao automatica, sem "Salvar preferencias", `AppMenu.qml` em todos os menus. Testes: suite
+  rapida 611/611 (duas vezes), `frozen_search`, `advanced_popup`, `analytics_charts` e `help_about` passaram.
+  Submenu so abre pelo item dele no menu pai aberto (`popup()` no submenu sozinho nao abre): os testes usam isso.
+  Pacote de `24bb0aeb` gerado; portatil em
+  `Downloads\Temp\binarios_recentes\ssa_consulta_rapida_cpp-0.9.113-24bb0aeb657f-windows-amd64-msvc.exe`.
+- Textos das confirmacoes trocados pelo Claude (o do agy repetia "le de novo"); ajuda `resources/help/03-importar.txt`
+  com os nomes novos.
+- CI do Windows de `dcac3fc1` falhou por espera fixa de 1 s para a janela aparecer: P194.
+- Proximo: P193 e P191 (mock novo seguindo as decisoes de 17h35), P192, P190, P194.
+
 ## ESTADO 2026-12-17 17h35 (acrescentado; vale junto com a secao de 17h20 logo abaixo)
 - O dono respondeu o questionario de 17h0x e reprovou os dois itens. Texto inteiro dele e as decisoes:
   `RECOVERY_BACKLOG.md` P193 (filtro aplicado) e a nota de 17h2x do P191 (parte "Resolucao de problemas"). Ordem dele
