@@ -1,5 +1,15 @@
 # Status Da Rodada
 
+## Branch `v0.9.113-dev` - 2026-12-18 10h10 (vale esta secao; as de baixo ficam como registro)
+
+- Publicado ate `70b861d1` (GitLab = GitHub); local a publicar: `d8b4782e` (P193, P181 (2) e (4)) e o commit de docs.
+  Estado detalhado em `docs/handoff/handoff-atual.md`, secao 10h10.
+- Testes: suite inteira 635/635 as 10h01. CI de `0e08a2b7` verde (9/9); o de `70b861d1` com 8 de 9 verdes as 10h05
+  (o ci ainda rodava).
+- Docs desta rodada: `docs/contracts/gui-behavior.md` (P193, ordem dos filtros, linha da Tabela, textos de "Campos"),
+  `docs/contracts/preferences-schema.md` (chaves da ordem), `docs/contracts/ssa-import.md` (P191), ajuda
+  `resources/help/03-importar.txt` e `04-busca-e-filtros.txt`, `CHANGELOG.md`, `RECOVERY_BACKLOG.md`.
+
 ## Branch `v0.9.113-dev` - 2026-12-18 08h30 (vale esta secao; as de baixo ficam como registro)
 
 - Publicado ate `0e08a2b7` (GitLab = GitHub): decisoes do dono das 06h (dicas com largura unica de 520 px e espera de

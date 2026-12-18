@@ -16,7 +16,9 @@ Outras formas
 - Importacao > Importar XLSX externo: escolhe planilhas em qualquer pasta.
 - Importacao > Reimportar tudo (recria o banco): recria o banco com todas as planilhas de
   docs_entrada e de docs_entrada\processadas. Pede confirmacao e demora mais.
-- Importacao > Importar derivadas: importa a relacao entre SSAs e suas derivadas.
+- Importacao > Importar derivadas: importa a relacao entre SSAs e suas derivadas. As relacoes
+  so se somam as que ja existem. O arquivo escolhido fica guardado em docs_entrada (o relatorio
+  "SSAs Derivadas e Relacionadas" na propria pasta; outro nome em docs_entrada\derivadas).
 
 Observacoes
 - So arquivos .xlsx sao importados. Arquivos .xls antigos ficam pendentes e nao sao convertidos.

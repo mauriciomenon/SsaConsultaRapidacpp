@@ -7,6 +7,26 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-18 10h10 (acrescentado; vale por cima das secoes de baixo)
+- Publicado ate `70b861d1`; local a publicar: `d8b4782e` e o commit de documentacao desta secao.
+  - `0e08a2b7`: decisoes do dono das 06h (dica com largura unica de 520 px e quebra entre palavras, espera unica de
+    400 ms, `implicitHeight` inerte fora do Main.qml, seta do FilterNameBox), cabecalhos e titulo da lista do card de
+    etapa por teclado e leitor de tela (cubic), teste da trava de processo morto (P185).
+  - `d281d234` + `9efa5357`: P181 (3), ordem das linhas "Por coluna" e dos quadros "Avancados" escolhida em
+    Preferencias > Filtros avancados com a linha da Tabela (`OrderableListRow.qml`).
+  - `70b861d1`: P191 parte C++ (`ImportDerivationsRequest::mode` Add/PreviewReplace/Replace; "Importar derivadas"
+    guarda o arquivo em docs_entrada; `app/DerivadasPortFactory` compartilhado por desktop e CLI). A tela de
+    "Resolucao de problemas" ainda falta (pedido ao agy pronto em `.clawness/work/agy_p191_2026-12-18.md`).
+  - `d8b4782e`: P193 (filtro aplicado so com borda de 2 px; contraste >= 3:1 nos 39 temas, ayu-light ajustado), P181
+    (2) ("Linhas por pagina" na linha da pesquisa da Tabela) e (4) ("Compacto (auto)").
+- Testes: suite inteira 635/635 as 10h01 (2 pulados de sempre). PR #22 com 0 de 18 conversas do cubic abertas.
+- Achado (copia do banco real, prova pelo CLI): o relatorio de relacoes de 16/12 tem 153 relacoes, todas ativas; 6.317
+  arestas de relatorios antigos estao desligadas pela regra antiga (antes do P189 d) e 2.278 relacoes sairam do grafo.
+  Decisao do dono na lista de perguntas de 2026-12-18 09h40 (item 1).
+- Abertos de hoje: tela do P191; P181 (5); resto do P157; questionarios (lote 3, X3, 16 de 15/12); captura do P193 no
+  tema do dono; medir no pacote a abertura de Preferencias > Filtros avancados (85 linhas levam 12,3 s no teste em
+  Debug).
+
 ## ESTADO 2026-12-18 04h30 (acrescentado; vale junto com a secao de 02h40 logo abaixo)
 - Publicados ate `ad07d307`: `0b7b45a2` (o teste das Preferencias pega as linhas da lista por `itemAtIndex`; o CI do
   Windows de `4f604364` falhou nele) e `ad07d307` (P190 (6) lote 2). Locais, a publicar: `5a92a0ab` (nome de tema seu

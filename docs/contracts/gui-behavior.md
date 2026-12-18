@@ -246,6 +246,14 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   (`RECOVERY_BACKLOG.md` P193): the box keeps the accent fill described above until then, and the
   change must measure the border contrast in every theme and keep focus and applied apart (in
   `kanagawa-dragon` `accent` and `accentStrong` are the same color).
+  [2026-12-18] Implemented (`d8b4782e`): an applied `FilterNameBox`, and an applied week bound of
+  `AdvancedWeekRangeCard`, keep the fill and text of a free box (`panelRaised`, or `rowAlt` when
+  disabled; muted text in the name box) and get the `accentStrong` border at
+  `Theme.appliedBorderWidth` (2 px); focus keeps the 1 px `accent` border (`Theme.borderWidth`),
+  so the width tells them apart in the 18 themes where `accent` equals `accentStrong`. Measured
+  border contrast against `panelRaised`: at least 3:1 in all 39 themes once the ayu-light
+  `accentStrong` went from #5d92b8 (2.63:1) to #5687ab (3.03:1). The text does not move when a
+  filter is applied (the border is drawn inside the box; paddings unchanged).
 
 ### Preferences window in seven tabs (owner 2026-12-03, A22-A34)
 
@@ -272,6 +280,20 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   keeps the standard one).
 - Filtros avancados: no explanatory sentence; a "Todos" box replaces "Mostrar todos" (the filter
   panel popup keeps its button).
+  [2026-12-18] Owner 2026-12-09 and 2026-12-16 (P181 (3)): both lists of this tab ("Por coluna" and
+  "Avancados") also set the order of the per-column lines and of the advanced cards of the filter
+  panel. Each entry is the row of Preferencias > Tabela (`OrderableListRow.qml`: check box, drag
+  handle, arrows; `Theme.listRowHeight`), without the row lines and the zebra, in two columns filled
+  top to bottom; up/down and drag move by key, hidden entries included; "Restaurar padrao" asks
+  (`RestoreListConfirm`) and brings back the default order with every entry shown. The "Campos"
+  popup of the filter panel keeps its check boxes. "Por coluna" went from three columns to two (the
+  handle and the arrows do not fit three in the tab width; Claude reading of the owner's "adotar o
+  layout de duas colunas", the order of 2026-12-09 allowed three there). Keys:
+  preferences-schema.md, `advanced_filter_card_order` and `column_filter_order`.
+- [2026-12-18] Tabela (owner 2026-12-16, P181 (2), "linhas por pagina ... deve diminuir"): "Linhas
+  por pagina" with its box sits on the right of the column search field, in the same row, the box
+  at the width its values need (no longer `Theme.settingsNumberWidth`); the column selector popup
+  keeps its search field alone in the row.
 - Importar planilhas: the default beside each box, the explanation on hover.
 - Each option tab ends with "Salvar meu padrao", "Usar meu padrao" (enabled only with a saved user
   default) and "Usar padrao do programa", with the last message under them.
@@ -398,7 +420,9 @@ differ this list says what changed.
   (the SAM interval was 140 px: Claude choice to line them up).
 - [2026-12-10] Questionnaire P158 (owner answers of 2026-12-10). Detalhes (H3): no check box is
   left; "Mostrar detalhes" and the two diagram options are Nao/Sim boxes; "Campos" is one box
-  (Padrao, Compactos (automatico), Compactos (2 colunas), Compactos (3 colunas)) on the keys
+  (Padrao, Compactos (automatico), Compactos (2 colunas), Compactos (3 colunas); [2026-12-18] now
+  "Compacto (auto)", "Compacto (2 colunas)", "Compacto (3 colunas)", rule 99 of
+  docs/development/ui-rules-checklist.md, P181 (4)) on the keys
   `details_compact_fields` and `details_compact_columns`, "Padrao" keeping the columns chosen
   before; "Largura dos detalhes" (Fixa em px, Proporcao da janela) at the top of the right part
   replaces "Usar a proporcao", and both number boxes stay open (a share typed while the width is

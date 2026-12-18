@@ -60,6 +60,11 @@ flowchart TB
     platform --> disk
 ```
 
+[2026-12-18] The desktop factory and the CLI factory (`app/cli/CliServiceFactory.cpp`) build the
+derivadas port with one shared function, `app/DerivadasPortFactory.cpp` (`makeDerivadasPort`),
+compiled into both executables: the legacy .xls converter on the supervised process runner, and
+docs_entrada for the copy of each imported file (P191 (1)).
+
 ## 2. Threads
 
 The GUI thread only draws, reads input and moves values between view models. Files, the database
