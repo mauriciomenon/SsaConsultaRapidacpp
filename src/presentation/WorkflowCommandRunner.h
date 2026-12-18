@@ -46,6 +46,7 @@ namespace ssa::presentation {
         void refreshSam(ports::SamRefreshRequest request);
         void cleanOrphanDerivations();
         void compactDatabase();
+        void checkWriteLock();
         void cancel();
         void shutdown();
 
@@ -66,7 +67,13 @@ namespace ssa::presentation {
         using Operation = std::function<ports::WorkflowResult(
             std::stop_token, const ports::WorkflowProgressCallback&)>;
 
+        // A service operation that takes only the stop token.
+        using ServiceCall =
+            ports::WorkflowResult (application::SsaWorkflowService::*)(std::stop_token) const;
+
         void start(Operation operation);
+        // Starts `call`, or finishes with `notConfigured` when there is no service.
+        void startServiceCall(const ServiceCall& call, const char* notConfigured);
         void forwardProgress(int futureResultIndex);
         void finish();
         void setState(State next);

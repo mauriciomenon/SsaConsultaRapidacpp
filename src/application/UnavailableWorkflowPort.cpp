@@ -47,6 +47,11 @@ namespace ssa::application {
         return unavailable("vacuum analyze");
     }
 
+    ports::WorkflowResult UnavailableWorkflowPort::checkWriteLock(std::stop_token stopToken) {
+        (void)stopToken;
+        return unavailable("write lock check");
+    }
+
     ports::WorkflowResult
     UnavailableWorkflowPort::importDerivations(const ports::ImportDerivationsRequest& request,
                                                std::stop_token stopToken) {

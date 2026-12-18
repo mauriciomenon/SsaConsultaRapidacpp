@@ -120,9 +120,12 @@ namespace ssa::presentation {
         // Owner 2026-12-17 (P191): what "Substituir relacoes" would do with the files of
         // previewReplaceDerivations: the active relations that stay, the new ones, and the ones
         // that would leave (count, and the first of them as {parent, child}); and the other
-        // relation reports that would move to docs_entrada\derivadas\substituidos.
+        // relation reports that would move to docs_entrada\derivadas\substituidos; removedByType
+        // splits the ones that would leave by relation type, as {type, count}, most first
+        // ("Sem tipo" for an edge stored without type).
         void derivationsReplacementPreviewed(int kept, int added, int removed,
-                                             const QVariantList& removedSample, int reportsRetired);
+                                             const QVariantList& removedSample, int reportsRetired,
+                                             const QVariantList& removedByType);
 
       public slots:
         void importExternalFiles(const QVariantList& selectedFiles);
@@ -136,6 +139,9 @@ namespace ssa::presentation {
         void rescanFull();
         void cleanOrphanDerivations();
         void compactDatabase();
+        // Owner 2026-12-17 ("de banco travado etc tambem ali", Preferencias > Outros): says in
+        // the status bar whether the database is free or who holds it; writes nothing.
+        void checkWriteLock();
         void refreshSamNow();
         void cancel();
         void setSamRefreshEnabled(bool enabled);
@@ -184,6 +190,7 @@ namespace ssa::presentation {
             ReplaceDerivations,
             CleanOrphanDerivations,
             CompactDatabase,
+            CheckWriteLock,
             SamRefresh,
         };
 

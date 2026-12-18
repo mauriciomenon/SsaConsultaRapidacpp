@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <cstddef>
+#include <map>
 #include <stop_token>
 #include <string>
 #include <utility>
@@ -42,6 +43,9 @@ namespace ssa::infra::sqlite {
         // Active relations that would leave: a sheet edge the files lack that the derivada_de
         // field of the SSAs does not keep. Sorted by pair.
         std::vector<std::pair<std::string, std::string>> removed;
+        // How many of `removed` each relation type of the report has ("Derivada da",
+        // "Complementa a", ...); an edge stored without type counts under "".
+        std::map<std::string, std::size_t> removedByType;
     };
 
     struct DerivadasSyncReport final {

@@ -489,6 +489,9 @@ namespace {
         ssa::ports::WorkflowResult vacuumAnalyze(std::stop_token = {}) override {
             return record("vacuum");
         }
+        ssa::ports::WorkflowResult checkWriteLock(std::stop_token = {}) override {
+            return record("check write lock");
+        }
 
       private:
         ssa::ports::WorkflowResult record(std::string call) {

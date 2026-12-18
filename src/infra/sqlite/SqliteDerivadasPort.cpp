@@ -489,7 +489,8 @@ namespace ssa::infra::sqlite {
                                          " relations would leave"};
         result.derivationsReplacement = ports::WorkflowResult::DerivationsReplacement{
             preview.kept, preview.added, std::move(preview.removed),
-            inputFolder_.empty() ? 0U : otherRelationReports(inputFolder_, request.files).size()};
+            inputFolder_.empty() ? 0U : otherRelationReports(inputFolder_, request.files).size(),
+            std::move(preview.removedByType)};
         return result;
     }
 

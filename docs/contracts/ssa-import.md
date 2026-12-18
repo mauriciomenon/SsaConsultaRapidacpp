@@ -371,6 +371,8 @@ Equal snapshots and repeated rows:
   replacement removed. Fixed the same day: only a SAM relation report can
   replace, and the replacement moves the other reports of docs_entrada and
   processadas to `docs_entrada/derivadas/substituidos`, which no rescan reads.
+  The preview also counts the relations that would leave by relation type
+  (`relation_raw_label`; an edge stored without type shows as "Sem tipo").
 - Addition (2026-12-18, owner 2026-12-17 "estamos perdendo rastreabilidade",
   P191 (1)): after a successful import of derivadas each chosen file not yet in
   docs_entrada is kept there: a relation report under its SAM name ("SSAs

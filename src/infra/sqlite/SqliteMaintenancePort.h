@@ -1,5 +1,5 @@
 // SqliteMaintenancePort: ports::IDatabaseMaintenancePort with the database maintenance actions
-// (reset, reset keeping history, data cleanup, vacuum/analyze).
+// (reset, reset keeping history, data cleanup, vacuum/analyze) and the write lock check.
 
 #pragma once
 
@@ -31,6 +31,8 @@ namespace ssa::infra::sqlite {
         resetDatabaseKeepingHistory(std::stop_token stopToken = {}) override;
         [[nodiscard]] ports::WorkflowResult cleanData(std::stop_token stopToken = {}) override;
         [[nodiscard]] ports::WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) override;
+        // Tries the write lock and SQLite's own once, without waiting; rolls back at once.
+        [[nodiscard]] ports::WorkflowResult checkWriteLock(std::stop_token stopToken = {}) override;
 
       private:
         // Builds the mutation inside the write transaction; empty means no mutation.

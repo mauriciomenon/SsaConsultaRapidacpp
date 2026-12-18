@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <stop_token>
 #include <string>
@@ -128,6 +129,9 @@ namespace ssa::ports {
             // Other relation reports of docs_entrada and processadas that the replacement moves
             // to docs_entrada/derivadas/substituidos, so "Reimportar tudo" no longer reads them.
             std::size_t reportsRetired = 0;
+            // How many of `removed` each relation type of the report has; "" = stored without
+            // type.
+            std::map<std::string, std::size_t> removedByType;
         };
         std::optional<DerivationsReplacement> derivationsReplacement;
 
@@ -308,6 +312,11 @@ namespace ssa::ports {
         resetDatabaseKeepingHistory(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult cleanData(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) = 0;
+        // Owner 2026-12-17 ("de banco travado etc tambem ali"): whether another writer holds the
+        // database - the program's write lock (message database_write_lock_failed with its
+        // holder) or a SQLite write lock of another program (database_sqlite_busy) - else
+        // NoChanges. Writes nothing; a write lock left by a process that died is taken over.
+        [[nodiscard]] virtual WorkflowResult checkWriteLock(std::stop_token stopToken = {}) = 0;
     };
 
     class IDerivadasPort {

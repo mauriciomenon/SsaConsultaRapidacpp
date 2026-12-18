@@ -168,36 +168,32 @@ namespace ssa::presentation {
     }
 
     void WorkflowCommandRunner::cleanOrphanDerivations() {
-        if (running() || shuttingDown_) {
-            return;
-        }
-        if (!workflows_) {
-            emit this->finished({ports::WorkflowStatus::Failed,
-                                 "orphan derivation cleanup workflow is not configured"});
-            return;
-        }
-
-        auto workflows = workflows_;
-        start([workflows = std::move(workflows)](const std::stop_token& stopToken,
-                                                 const ports::WorkflowProgressCallback&) {
-            return workflows->cleanOrphanDerivations(stopToken);
-        });
+        startServiceCall(&application::SsaWorkflowService::cleanOrphanDerivations,
+                         "orphan derivation cleanup workflow is not configured");
     }
 
     void WorkflowCommandRunner::compactDatabase() {
+        startServiceCall(&application::SsaWorkflowService::vacuumAnalyze,
+                         "compact database workflow is not configured");
+    }
+
+    void WorkflowCommandRunner::checkWriteLock() {
+        startServiceCall(&application::SsaWorkflowService::checkWriteLock,
+                         "write lock check workflow is not configured");
+    }
+
+    void WorkflowCommandRunner::startServiceCall(const ServiceCall& call,
+                                                 const char* notConfigured) {
         if (running() || shuttingDown_) {
             return;
         }
         if (!workflows_) {
-            emit this->finished(
-                {ports::WorkflowStatus::Failed, "compact database workflow is not configured"});
+            emit this->finished({ports::WorkflowStatus::Failed, notConfigured});
             return;
         }
-
-        auto workflows = workflows_;
-        start([workflows = std::move(workflows)](const std::stop_token& stopToken,
-                                                 const ports::WorkflowProgressCallback&) {
-            return workflows->vacuumAnalyze(stopToken);
+        start([workflows = workflows_, call](const std::stop_token& stopToken,
+                                             const ports::WorkflowProgressCallback&) {
+            return std::invoke(call, *workflows, stopToken);
         });
     }
 

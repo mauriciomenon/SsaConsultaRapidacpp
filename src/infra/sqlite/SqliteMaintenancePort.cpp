@@ -13,6 +13,7 @@
 
 #include <sqlite3.h>
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -123,6 +124,39 @@ namespace ssa::infra::sqlite {
                 ports::WorkflowResult::CompactionBytes{before, databaseFilesBytes(databasePath_)};
         }
         return result;
+    }
+
+    ports::WorkflowResult SqliteMaintenancePort::checkWriteLock(const std::stop_token stopToken) {
+        // No wait anywhere: the check tells the state now.
+        constexpr std::chrono::milliseconds kNoBusyWait{0};
+        try {
+            if (stopToken.stop_requested()) {
+                return canceled();
+            }
+            const SqliteDatabaseWriteLock writeLock(databasePath_);
+            if (!writeLock.acquired()) {
+                return {ports::WorkflowStatus::Failed,
+                        lockFailureMessage("database_write_lock_failed", writeLock.holder().pid),
+                        false, writeLock.diagnosticWithHolder()};
+            }
+            // A program that writes without the lock above (another copy of SQLite, the Python
+            // program) holds SQLite's own write lock: BEGIN IMMEDIATE answers busy at once.
+            SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite, kNoBusyWait);
+            const int beginRc =
+                sqlite3_exec(connection.handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr);
+            if (beginRc == SQLITE_BUSY || beginRc == SQLITE_LOCKED) {
+                return {ports::WorkflowStatus::Failed, "database_sqlite_busy", false,
+                        "sqlite write lock is held by another connection"};
+            }
+            if (beginRc != SQLITE_OK || sqlite3_exec(connection.handle(), "ROLLBACK", nullptr,
+                                                     nullptr, nullptr) != SQLITE_OK) {
+                return failed("write lock check failed: " +
+                              std::string{sqlite3_errmsg(connection.handle())});
+            }
+            return {ports::WorkflowStatus::NoChanges, "database write lock free"};
+        } catch (const std::exception& error) {
+            return workflowResultForError(error, canceled(), failed);
+        }
     }
 
     ports::WorkflowResult SqliteMaintenancePort::runCommittedMaintenance(

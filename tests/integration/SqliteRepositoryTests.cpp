@@ -18,6 +18,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QLockFile>
@@ -1319,6 +1320,38 @@ TEST_CASE("sqlite vacuum reports the database bytes before and after") {
     REQUIRE(result.compaction->before > result.compaction->after);
     REQUIRE(result.compaction->after > 0);
     REQUIRE_FALSE(result.orphanReferences.has_value());
+}
+
+// Owner 2026-12-17 ("de banco travado etc tambem ali"): the write lock check tells a free
+// database, the program's write lock with the process that holds it, and a SQLite write lock of
+// another connection; the lock is free again after each check.
+TEST_CASE("sqlite write lock check tells free, the lock holder and a sqlite writer") {
+    const SqliteFixture fixture;
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+    const auto idle = maintenance.checkWriteLock();
+    REQUIRE(idle.status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(idle.message == "database write lock free");
+
+    {
+        const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.path);
+        REQUIRE(heldLock.acquired());
+        const auto held = maintenance.checkWriteLock();
+        REQUIRE(held.status == ssa::ports::WorkflowStatus::Failed);
+        REQUIRE(held.message == "database_write_lock_failed holder_pid=" +
+                                    std::to_string(QCoreApplication::applicationPid()));
+    }
+    {
+        ssa::infra::sqlite::SqliteConnection writer(fixture.path,
+                                                    ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+        REQUIRE(sqlite3_exec(writer.handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) ==
+                SQLITE_OK);
+        const auto busy = maintenance.checkWriteLock();
+        REQUIRE(busy.status == ssa::ports::WorkflowStatus::Failed);
+        REQUIRE(busy.message == "database_sqlite_busy");
+        REQUIRE(sqlite3_exec(writer.handle(), "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+    }
+    REQUIRE(maintenance.checkWriteLock().status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(ssa::infra::sqlite::SqliteDatabaseWriteLock(fixture.path).acquired());
 }
 
 TEST_CASE("sqlite database without derivada_de lists SSAs and fails the derivation reads cleanly") {

@@ -114,6 +114,11 @@ namespace ssa::presentation {
                            "outra c\u00F3pia aberta). Espere terminar e tente de novo.") +
                        lockHolderNote(message);
             }
+            if (message.starts_with("database_sqlite_busy")) {
+                return QStringLiteral(
+                    "O banco est\u00E1 em uso: outro programa grava nele agora (a vers\u00E3o "
+                    "em Python ou um editor de SQLite). Feche-o e tente de novo.");
+            }
             if (message.starts_with("import_lock_failed")) {
                 return QStringLiteral(
                     "N\u00E3o foi poss\u00EDvel criar a trava da "
@@ -518,6 +523,10 @@ namespace ssa::presentation {
         case Operation::CompactDatabase:
             return {tr("Compactando banco..."), tr("Banco compactado"),
                     tr("Falha ao compactar banco"), tr("Compacta\xC3\xA7\xC3\xA3o cancelada")};
+        case Operation::CheckWriteLock:
+            return {tr("Verificando trava do banco..."),
+                    tr("Banco livre: nenhuma grava\xC3\xA7\xC3\xA3o em andamento"),
+                    tr("Banco em uso"), tr("Verifica\xC3\xA7\xC3\xA3o cancelada")};
         case Operation::SamRefresh:
             return {tr("Atualizando dados do SAM..."),
                     tr("Atualiza\xC3\xA7\xC3\xA3o do SAM conclu\xC3\xAD"
@@ -745,6 +754,14 @@ namespace ssa::presentation {
         }
         operation_ = Operation::CompactDatabase;
         runner_.compactDatabase();
+    }
+
+    void WorkflowCommandViewModel::checkWriteLock() {
+        if (runner_.running()) {
+            return;
+        }
+        operation_ = Operation::CheckWriteLock;
+        runner_.checkWriteLock();
     }
 
     void WorkflowCommandViewModel::refreshSamNow() {
@@ -1084,11 +1101,22 @@ namespace ssa::presentation {
                     QVariantMap{{QStringLiteral("parent"), QString::fromStdString(parent)},
                                 {QStringLiteral("child"), QString::fromStdString(child)}});
             }
+            std::vector<std::pair<std::string, std::size_t>> byType(preview.removedByType.begin(),
+                                                                    preview.removedByType.end());
+            std::ranges::stable_sort(byType, std::ranges::greater{},
+                                     &std::pair<std::string, std::size_t>::second);
+            QVariantList removedByType;
+            for (const auto& [type, count] : byType) {
+                removedByType.push_back(QVariantMap{
+                    {QStringLiteral("type"),
+                     type.empty() ? QStringLiteral("Sem tipo") : QString::fromStdString(type)},
+                    {QStringLiteral("count"), static_cast<int>(count)}});
+            }
             setResult(messagesForCurrentOperation().success, true);
             emit derivationsReplacementPreviewed(
                 static_cast<int>(preview.kept), static_cast<int>(preview.added),
                 static_cast<int>(preview.removed.size()), removedSample,
-                static_cast<int>(preview.reportsRetired));
+                static_cast<int>(preview.reportsRetired), removedByType);
             return;
         }
         if (result.ok()) {
@@ -1103,7 +1131,13 @@ namespace ssa::presentation {
             setResult(message, true, result.warning, false, dataChanged);
             return;
         }
-        const auto message = importResultMessage(result, failureMessage(), progressSessionActive_);
+        auto message = importResultMessage(result, failureMessage(), progressSessionActive_);
+        // Without a progress window (it lists the guidance itself) a lock in use shows what to
+        // do instead of the technical code.
+        if (const auto lockText = lockFailureText(result.message);
+            !progressSessionActive_ && !lockText.isEmpty()) {
+            message = lockText;
+        }
         finishProgressSession(result, message, false);
         emit logEntryRequested(QStringLiteral("Error"), QStringLiteral("Workflow"),
                                QString::fromStdString(result.message),

@@ -547,8 +547,8 @@ namespace ssa::infra::sqlite {
             for (const auto& edge : readStoredSources(db, busy)) {
                 Pair pair{edge.parent, edge.child};
                 if (edge.sourceName == derivation::kSourceSheet && !incoming.contains(pair) &&
-                    !keptByField.contains(pair)) {
-                    removed.insert(std::move(pair));
+                    !keptByField.contains(pair) && removed.insert(std::move(pair)).second) {
+                    ++preview.removedByType[edge.label.value_or(std::string{})];
                 }
             }
             preview.removed.assign(removed.begin(), removed.end());

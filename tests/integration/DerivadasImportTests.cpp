@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <map>
 #include <memory>
 #include <optional>
 #include <semaphore>
@@ -418,6 +419,30 @@ TEST_CASE("derivadas replacement previews what would leave and replaces only the
     REQUIRE(fixture.rows("SELECT parent_ssa, child_ssa FROM ssa_derivada_matrix WHERE active = 1 "
                          "ORDER BY parent_ssa") ==
             Rows{"202600002|202600003", "202600003|202600004"});
+}
+
+// Owner 2026-12-18 (P191, preview split by relation type): the relations that would leave are
+// also counted by the relation type of the report; one stored without type counts under "".
+TEST_CASE("derivadas replacement preview counts the relations that would leave by type") {
+    const Fixture fixture;
+    const auto first = fixture.path("first.csv");
+    const auto report = fixture.path("SSAs Derivadas e Relacionadas_03-12-2026.xlsx");
+    writeText(first, "parent_ssa,child_ssa,relation_label\n202600001,202600002,Derivada da\n"
+                     "202600002,202600003,Derivada da\n202600003,202600004,Complementa a\n"
+                     "202600004,202600005,\n202600005,202600006,Derivada da\n");
+    writeWorkbook(report, {{{"parent_ssa", "child_ssa"}, {"202600005", "202600006"}}});
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+    REQUIRE(port.importDerivations(requestFor(first)).ok());
+
+    auto preview = requestFor(report);
+    preview.mode = ssa::ports::DerivationsSheetMode::PreviewReplace;
+    const auto previewed = port.importDerivations(preview);
+
+    REQUIRE(previewed.derivationsReplacement.has_value());
+    REQUIRE(previewed.derivationsReplacement->removed.size() == 4);
+    REQUIRE(previewed.derivationsReplacement->removedByType ==
+            std::map<std::string, std::size_t>{{"", 1}, {"Complementa a", 1}, {"Derivada da", 2}});
 }
 
 // Owner 2026-12-17 (P191 (1), "estamos perdendo rastreabilidade"): the files of an import of

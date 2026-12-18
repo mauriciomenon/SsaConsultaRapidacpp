@@ -116,6 +116,13 @@ namespace ssa::application {
         return maintenancePort_->vacuumAnalyze(std::move(stopToken));
     }
 
+    ports::WorkflowResult SsaWorkflowService::checkWriteLock(std::stop_token stopToken) const {
+        if (!maintenancePort_) {
+            return notImplemented("write lock check");
+        }
+        return maintenancePort_->checkWriteLock(std::move(stopToken));
+    }
+
     ports::WorkflowResult
     SsaWorkflowService::importDerivations(const ports::ImportDerivationsRequest& request,
                                           std::stop_token stopToken) const {

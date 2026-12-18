@@ -402,6 +402,7 @@ namespace {
             preview.kept = 7;
             preview.added = 2;
             preview.reportsRetired = 3;
+            preview.removedByType = {{"Complementa a", 4}, {"Derivada da", 20}, {"", 1}};
             for (int index = 0; index < kRemoved; ++index) {
                 preview.removed.emplace_back(std::to_string(202600100 + index),
                                              std::to_string(202600200 + index));
@@ -414,9 +415,16 @@ namespace {
         }
     };
 
-    // A compaction from 3 MB to 1.5 MB (owner 2026-12-17, P189 e).
+    // A compaction from 3 MB to 1.5 MB (owner 2026-12-17, P189 e); the write lock check answers
+    // lockCheck.
     class SizingMaintenancePort final : public ssa::ports::IDatabaseMaintenancePort {
       public:
+        ssa::ports::WorkflowResult lockCheck{ssa::ports::WorkflowStatus::NoChanges,
+                                             "database write lock free"};
+
+        ssa::ports::WorkflowResult checkWriteLock(std::stop_token = {}) override {
+            return lockCheck;
+        }
         ssa::ports::WorkflowResult resetDatabase(std::stop_token = {}) override {
             return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
         }
@@ -922,6 +930,43 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
         }
 
+        // Owner 2026-12-17 ("de banco travado etc tambem ali"): the write lock check says the
+        // database is free, or what to do and who holds it - never the technical code.
+        void view_model_write_lock_check_says_free_or_who_holds_the_database() {
+            auto port = std::make_shared<SizingMaintenancePort>();
+            auto workflows =
+                std::make_shared<ssa::application::SsaWorkflowService>(nullptr, nullptr, port);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy results(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
+            const auto check = [&](const int expectedResults) {
+                model.checkWriteLock();
+                QTRY_COMPARE_WITH_TIMEOUT(results.count(), expectedResults, 1000);
+                QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            };
+
+            check(1);
+            QVERIFY(model.lastSucceeded());
+            QCOMPARE(model.successMessage(),
+                     QStringLiteral("Banco livre: nenhuma grava\u00E7\u00E3o em andamento"));
+
+            port->lockCheck = {ssa::ports::WorkflowStatus::Failed,
+                               "database_write_lock_failed holder_pid=4242"};
+            check(2);
+            QVERIFY(!model.lastSucceeded());
+            QCOMPARE(model.failureMessage(), QStringLiteral("Banco em uso"));
+            QVERIFY(model.lastMessage().startsWith(
+                QStringLiteral("O banco est\u00E1 em uso por outra grava\u00E7\u00E3o")));
+            QVERIFY(model.lastMessage().contains(QStringLiteral("processo 4242")));
+
+            port->lockCheck = {ssa::ports::WorkflowStatus::Failed, "database_sqlite_busy"};
+            check(3);
+            QCOMPARE(model.lastMessage(),
+                     QStringLiteral("O banco est\u00E1 em uso: outro programa grava nele agora "
+                                    "(a vers\u00E3o em Python ou um editor de SQLite). Feche-o e "
+                                    "tente de novo."));
+        }
+
         // Owner 2026-12-17 (P191): "Substituir relacoes" first shows the counts and the first
         // relations that would leave, with no progress window (it only reads); the replacement
         // then asks the port to replace, in a progress window.
@@ -951,6 +996,18 @@ namespace {
             QCOMPARE(sample.front().toMap().value(QStringLiteral("child")).toString(),
                      QStringLiteral("202600200"));
             QCOMPARE(arguments.at(4).toInt(), 3);
+            // Split by relation type, most first; an edge without type shows as "Sem tipo".
+            const auto byType = arguments.at(5).toList();
+            QCOMPARE(byType.size(), 3);
+            const QStringList expectedTypes{QStringLiteral("Derivada da"),
+                                            QStringLiteral("Complementa a"),
+                                            QStringLiteral("Sem tipo")};
+            const QList<int> expectedCounts{20, 4, 1};
+            for (qsizetype index = 0; index < byType.size(); ++index) {
+                const auto entry = byType.at(index).toMap();
+                QCOMPARE(entry.value(QStringLiteral("type")).toString(), expectedTypes.at(index));
+                QCOMPARE(entry.value(QStringLiteral("count")).toInt(), expectedCounts.at(index));
+            }
             QCOMPARE(sessions.count(), 0);
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
 
