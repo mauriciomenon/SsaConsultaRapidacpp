@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.112
+  VERSION 0.9.113
   LANGUAGES CXX)
 
 if(MSVC
@@ -141,6 +141,14 @@ execute_process(
   COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   OUTPUT_VARIABLE SSA_GIT_COMMIT
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  COMMAND_ERROR_IS_FATAL ANY)
+# Owner 2026-12-18: Help > About shows the abbreviated commit as git prints it, the same text
+# the package file names carry (scripts/package-windows.ps1, scripts/package-debian.sh).
+execute_process(
+  COMMAND "${GIT_EXECUTABLE}" rev-parse --short HEAD
+  WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+  OUTPUT_VARIABLE SSA_GIT_COMMIT_SHORT
   OUTPUT_STRIP_TRAILING_WHITESPACE
   COMMAND_ERROR_IS_FATAL ANY)
 # A new commit writes the HEAD reflog, so the build reconfigures and the commit and build
@@ -451,6 +459,7 @@ qt_add_executable(
   app/desktop/DesktopApplicationRuntime.cpp
   app/desktop/DesktopLogSink.cpp
   app/desktop/DesktopMainViewModelFactory.cpp
+  app/DerivadasPortFactory.cpp
   app/desktop/DesktopSmokeCapture.cpp
   app/desktop/DesktopSmokeCaptureFileSystem.cpp
   app/desktop/DesktopSmokeObjectNames.cpp
@@ -497,6 +506,8 @@ qt_add_qml_module(
   app/desktop/qml/components/AboutDialog.qml
   app/desktop/qml/components/AppCheckBox.qml
   app/desktop/qml/components/AppComboBox.qml
+  app/desktop/qml/components/AppMenu.qml
+  app/desktop/qml/components/AppScrollBar.qml
   app/desktop/qml/components/AppSpinBox.qml
   app/desktop/qml/components/AppTextField.qml
   app/desktop/qml/components/AdvancedFilterPanel.qml
@@ -541,6 +552,7 @@ qt_add_qml_module(
   app/desktop/qml/components/WorkflowProgressDialog.qml
   app/desktop/qml/components/WorkflowProgressBar.qml
   app/desktop/qml/components/ColumnConfigList.qml
+  app/desktop/qml/components/OrderableListRow.qml
   app/desktop/qml/components/PagerQuickFilters.qml
   app/desktop/qml/components/PreferencesDialog.qml
   app/desktop/qml/components/PreferencesAppearanceTab.qml
@@ -550,6 +562,10 @@ qt_add_qml_module(
   app/desktop/qml/components/PreferencesSamTab.qml
   app/desktop/qml/components/PreferencesAnalyticsTab.qml
   app/desktop/qml/components/PreferencesOtherTab.qml
+  app/desktop/qml/components/WorkflowConfirmDialog.qml
+  app/desktop/qml/components/RescanFullConfirmDialog.qml
+  app/desktop/qml/components/CompactDatabaseConfirmDialog.qml
+  app/desktop/qml/components/ReplaceDerivationsConfirmDialog.qml
   app/desktop/qml/components/SettingsLabel.qml
   app/desktop/qml/components/SettingsPartTitle.qml
   app/desktop/qml/components/RestoreListConfirm.qml
@@ -569,6 +585,7 @@ qt_add_qml_module(
   app/desktop/qml/components/SsaDetailsWindow.qml
   app/desktop/qml/components/ThemeDialog.qml
   app/desktop/qml/components/ThemeColorsEditor.qml
+  app/desktop/qml/components/ToolTipWidthPolicy.qml
   ${SSA_SAM_PAGE_QML_FILES}
   RESOURCES
   app/desktop/qml/icons/arrow-left.svg
@@ -728,10 +745,12 @@ add_custom_target(
   USES_TERMINAL)
 
 add_executable(
-  ssa_consulta_rapida_cli app/cli/CliServiceFactory.cpp
+  ssa_consulta_rapida_cli app/cli/CliServiceFactory.cpp app/DerivadasPortFactory.cpp
                           app/cli/SsaCliApplicationRuntime.cpp app/cli/main.cpp)
 target_link_libraries(ssa_consulta_rapida_cli PRIVATE ssa_cli ssa_infra
                                                       ssa_platform)
+# app/DerivadasPortFactory.h, shared with the desktop target (2026-12-18).
+target_include_directories(ssa_consulta_rapida_cli PRIVATE app)
 target_compile_definitions(ssa_consulta_rapida_cli
                            PRIVATE SSA_PROJECT_VERSION="${PROJECT_VERSION}")
 
@@ -888,6 +907,7 @@ if(SSA_BUILD_TESTS)
     ssa_integration_tests
     tests/integration/ExportPortTests.cpp
     tests/integration/DerivadasImportTests.cpp
+    tests/integration/DerivadasExternalSurvivalTests.cpp
     tests/integration/DerivationGraphReaderTests.cpp
     tests/integration/ActivityAnalyticsInitializerTests.cpp
     tests/integration/ActivityAnalyticsProjectionTests.cpp
@@ -956,6 +976,7 @@ if(SSA_BUILD_TESTS)
           "infra|import|SsaSpreadsheetHeaderCatalogTests"
           "infra|import|XlsxWorkbookReaderTests"
           "infra|derivadas|DerivadasImportTests"
+          "infra|derivadas|DerivadasExternalSurvivalTests"
           "infra|derivadas|DerivationGraphReaderTests"
           "infra|analytics|ActivityAnalyticsInitializerTests"
           "infra|analytics|ActivityAnalyticsProjectionTests"
@@ -1385,7 +1406,7 @@ if(SSA_BUILD_TESTS)
             SSA_GUI_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida>"
             SSA_CLI_EXECUTABLE="$<TARGET_FILE:ssa_consulta_rapida_cli>"
             SSA_EXPECTED_PROJECT_VERSION="${PROJECT_VERSION}"
-            SSA_EXPECTED_GIT_COMMIT="${SSA_GIT_COMMIT}"
+            SSA_EXPECTED_GIT_COMMIT="${SSA_GIT_COMMIT_SHORT}"
             SSA_EXPECTED_COMPILER="${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}"
             SSA_EXPECTED_CXX_STANDARD="${CMAKE_CXX_STANDARD}"
             SSA_EXPECTED_QT_KIT="${SSA_QT_KIT_LABEL}"
@@ -1408,12 +1429,14 @@ if(SSA_BUILD_TESTS)
   # These programs measure rows of text. Without a font directory the offscreen
   # platform finds no font on Windows and a row that fits on screen does not fit
   # the test window (2026-12-03: the chart area of the analytics window;
-  # 2026-12-04: the search row of tst_SearchBar.qml in the analytics runner).
+  # 2026-12-04: the search row of tst_SearchBar.qml in the analytics runner;
+  # 2026-12-18: the button texts of the progress window, owner rule 38, where the
+  # fallback font drew "Exportar" 96 px wide for 45).
   if(WIN32)
     set_property(
       TEST ssa_qml_theme_gallery_tests ssa_qml_help_about_tests
            ssa_qml_activity_analytics_window_tests
-           ssa_qml_analytics_charts_tests
+           ssa_qml_analytics_charts_tests ssa_qml_workflow_progress_dialog_tests
       APPEND
       PROPERTY ENVIRONMENT "QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts")
   endif()

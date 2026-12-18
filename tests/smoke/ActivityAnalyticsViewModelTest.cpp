@@ -165,9 +165,9 @@ namespace {
         }
     };
 
-    // The first preparation waits as the lock retry of the real one does (20 x 250 ms plus the
-    // busy wait), until it is stopped or for 10 s; a stop ends it as the real one ends,
-    // operation_canceled. Later ones end at once.
+    // The first preparation waits as the lock retry of the real one does (up to kWriterLockWait,
+    // 5 s, plus the busy wait; 20 x 250 ms before 2026-12-17), until it is stopped or for 10 s; a
+    // stop ends it as the real one ends, operation_canceled. Later ones end at once.
     std::shared_ptr<FunctionalPreparationPort>
     preparationWaitingForAStop(const std::shared_ptr<std::atomic_int>& calls) {
         auto preparation = std::make_shared<FunctionalPreparationPort>();

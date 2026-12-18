@@ -113,11 +113,22 @@ namespace ssa::ports {
                });
     }
 
+    // Characters of a UTF-8 text: every byte but the continuation bytes (10xxxxxx).
+    [[nodiscard]] inline std::size_t utf8CharacterCount(const std::string_view text) {
+        constexpr unsigned kContinuationMask = 0xC0U;
+        constexpr unsigned kContinuationTag = 0x80U;
+        return static_cast<std::size_t>(std::ranges::count_if(text, [](const char byte) {
+            return (static_cast<unsigned char>(byte) & kContinuationMask) != kContinuationTag;
+        }));
+    }
+
     // A name of the user's own: not empty, not too long, and not the name of a theme of the
-    // program. The theme it starts from is one of the program, not "system".
+    // program. The theme it starts from is one of the program, not "system". The limit counts
+    // characters, as the name field of the theme editor does (a name with accents is not
+    // refused for its bytes).
     [[nodiscard]] inline bool isUserThemeNameValid(const std::string_view name) {
-        return !name.empty() && name.size() <= kMaxUserThemeNameLength && !isThemeValid(name) &&
-               name.front() != ' ' && name.back() != ' ';
+        return !name.empty() && utf8CharacterCount(name) <= kMaxUserThemeNameLength &&
+               !isThemeValid(name) && name.front() != ' ' && name.back() != ' ';
     }
 
     [[nodiscard]] inline bool isUserThemeBaseValid(const std::string_view base) {

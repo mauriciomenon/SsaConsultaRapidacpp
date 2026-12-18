@@ -1,6 +1,8 @@
 // Catch2 tests of SSA event records: capture grouping, payload boundaries, JSON, structure.
 #include "domain/SsaEventRecords.h"
 
+#include "domain/JsonString.h"
+
 #include <catch2/catch_test_macros.hpp>
 
 #include <stdexcept>
@@ -85,6 +87,13 @@ TEST_CASE("event payload JSON escapes like Python ensure_ascii") {
     const std::string text = "a\xc3\xa7/\"\\\n\t\x01\x7f\xf0\x9f\x98\x80";
     REQUIRE(ssa::domain::pythonJsonObject({{"b", std::nullopt}, {"a", text}}) ==
             R"({"a":"a\u00e7/\"\\\n\t\u0001\u007f\ud83d\ude00","b":null})");
+}
+
+TEST_CASE("JSON string without ensure_ascii copies UTF-8 and 0x7f like Python") {
+    // json.dumps(text, ensure_ascii=False), as the derivation edges and valores_originais use it.
+    std::string json;
+    ssa::domain::appendJsonString(json, "a\xc3\xa7/\"\\\n\t\x01\x7f\xf0\x9f\x98\x80", false);
+    REQUIRE(json == "\"a\xc3\xa7/\\\"\\\\\\n\\t\\u0001\x7f\xf0\x9f\x98\x80\"");
 }
 
 TEST_CASE("P7 structural events require matching sequences and reject ambiguous tails") {

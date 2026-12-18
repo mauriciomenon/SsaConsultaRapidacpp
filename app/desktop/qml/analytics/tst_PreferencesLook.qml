@@ -16,6 +16,11 @@ Item {
     width: 200
     height: 120
 
+    readonly property int longNameLength: 300
+    readonly property int labelProbeMarginPx: 20
+    readonly property int columnProbeMarginPx: 2
+    readonly property real detailsLabelMaxShare: 0.5
+
     // Measures a choice of a box in the letter of the box.
     TextMetrics {
         id: choiceText
@@ -57,6 +62,8 @@ Item {
         property var advancedFilterHiddenCards: []
         property var columnFilterHiddenColumns: []
         property var detailsFieldOrder: fieldOrderStub
+        property var advancedFilterCardOrder: []
+        property var columnFilterOrder: []
         property var detailsCompactFieldOrder: compactFieldOrderStub
         property string samPageMode: "theme"
         property int samZoomPercent: 100
@@ -67,6 +74,7 @@ Item {
         readonly property int samMaximumColumnPercent: 70
         // The Analises choices (owner 2026-12-08, item 18); not under test here.
         property var analyticsOptions: ({
+                "person_role": 2,
                 "tab": 0,
                 "dashboard_period": 0,
                 "custom_period": 0,
@@ -76,7 +84,6 @@ Item {
                 "breakdown_division": 1,
                 "breakdown_sector": 0,
                 "breakdown_person": 0,
-                "person_role": 2,
                 "category_sort": 0,
                 "legend": 0,
                 "quick_reports": 0,
@@ -106,9 +113,17 @@ Item {
         }
         function showAllAdvancedFilterCards() {
         }
+        function moveAdvancedFilterCard(fromKey, toKey) {
+        }
+        function resetAdvancedFilterCards() {
+        }
         function setColumnFilterShown(key, shown) {
         }
         function showAllColumnFilters() {
+        }
+        function moveColumnFilter(fromKey, toKey) {
+        }
+        function resetColumnFilters() {
         }
         function setDetailsFieldShown(key, shown) {
         }
@@ -184,6 +199,7 @@ Item {
     // The import values are the defaults, so each box shows its default.
     QtObject {
         id: workflowsStub
+        signal derivationsReplacementPreviewed(int kept, int added, int removed, var removedSample, int reportsRetired, var removedByType)
         property int importRowsPerChunk: 1000
         property int importSqliteBusyWaitMs: 3000
         property bool samRefreshEnabled: false
@@ -199,6 +215,16 @@ Item {
             return Qt.rect(0, 0, 1600, 1000);
         }
         function refreshSamNow() {
+        }
+        function previewReplaceDerivations(files) {
+        }
+        function replaceDerivations(files) {
+        }
+        function rescanFull() {
+        }
+        function compactDatabase() {
+        }
+        function checkWriteLock() {
         }
     }
 
@@ -283,10 +309,17 @@ Item {
             compare(String(lines[0].color), String(Theme.border), name);
         }
 
-        // The rows of a list on screen now, top first (the delegates: the only children with an
-        // index; the content item holds a plain item of the view as well).
+        // The rows of a list on screen now, top first. Only the rows the view has placed
+        // (itemAtIndex): a row it is still creating at the edge already sits in contentItem.children
+        // without its anchors (CI Windows 2026-12-18: row 18 kept its bottom line at y 0).
         function rowsOnScreen(view) {
-            return view.contentItem.children.filter(item => item.visible && item.index !== undefined && item.y + item.height > view.contentY + 1 && item.y < view.contentY + view.height - 1).sort((first, second) => first.y - second.y);
+            const rows = [];
+            for (let index = 0; index < view.count; ++index) {
+                const item = view.itemAtIndex(index);
+                if (item && item.visible && item.y + item.height > view.contentY + 1 && item.y < view.contentY + view.height - 1)
+                    rows.push(item);
+            }
+            return rows;
         }
 
         function initTestCase() {
@@ -360,9 +393,9 @@ Item {
             showTab(0);
         }
 
-        // F2-15: one soft line between two rows (each row had a border of its own: 2 px between
-        // rows and against the frame); the row at the top of the view has none, so no line meets
-        // the frame, also at the end of the list.
+        // F2-15 / P190 (5): one soft line at the bottom of each row except the last (each row had
+        // a border of its own before); the last row has none, so no line meets the frame at the
+        // end of the list.
         function test_list_rows_have_one_soft_line_between_them() {
             const lists = [[1, "detailsFieldOrderList", "fieldOrderRowLine"], [2, "columnConfigRows", "columnRowLine"]];
             for (const [tabIndex, viewName, lineName] of lists) {
@@ -376,16 +409,19 @@ Item {
                         view.positionViewAtBeginning();
                     const rows = rowsOnScreen(view);
                     verify(rows.length >= 2, viewName + " rows " + rows.length);
+                    if (atEnd)
+                        compare(rows[rows.length - 1].index, view.count - 1, viewName);
                     for (const row of rows) {
                         const line = findChild(row, lineName);
                         verify(line !== null, lineName + " in " + row + " at " + row.y);
-                        const top = row.y - view.contentY;
-                        if (top < 1) {
-                            verify(!line.visible, viewName + " top row at " + top);
+                        // A row the view is still creating at the edge of the list gets its anchors
+                        // and bindings a moment later (row 11 read y 0, 2026-12-18): wait for them.
+                        if (row.index === view.count - 1) {
+                            tryVerify(() => !line.visible, 5000, viewName + " last row " + row.index);
                             continue;
                         }
-                        verify(line.visible, viewName + " row at " + top);
-                        compare(line.y, 0, viewName);
+                        tryVerify(() => line.y + line.height === row.height, 5000, viewName + " row " + row.index + " at end " + atEnd + " line y " + line.y);
+                        verify(line.visible, viewName + " row " + row.index);
                         compare(line.height, 1, viewName);
                         compare(line.width, row.width, viewName);
                         compare(String(line.color), String(Theme.borderSoft), viewName);
@@ -490,7 +526,7 @@ Item {
             // checked too.
             // "Divisão da tela" with its accent since 2026-12-09 (owner: accents in every text on
             // screen).
-            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes", "Proporção detalhes"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (%)", "Pasta do coletor SAM", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
+            const pages = [[0, ["Tema", "Densidade", "Tamanho da fonte", "Divisão da tela", "Filtros"]], [1, ["Largura detalhes (px)", "Proporção detalhes (%)"]], [2, ["Linhas por página"]], [4, ["Página", "Zoom (%)", "Largura da coluna (%)", "Pasta do coletor SAM", "Intervalo (minutos)"]], [5, ["Aba ao abrir", "Período ao abrir", "Métrica", "Granularidade no tempo", "Granularidade do gráfico", "Papel da pessoa", "Legenda", "Gráfico"]], [6, ["Linhas por lote", "Espera SQLite (ms)"]]];
             for (const [page, names] of pages) {
                 showTab(page);
                 wait(50);
@@ -503,7 +539,8 @@ Item {
                 }
                 // Owner 2026-12-09, later: the titles of the parts of a tab are bold.
                 // "Cores do tema" since 2026-12-09: the colors box has its buttons at the top.
-                const titles = ["Navegador do SAM", "Atualização do SAM", "Importar planilhas", "Padrões globais", "Painel do relatório", "Análise customizada", "Cores do tema"];
+                // "Resolucao de problemas" since 2026-12-18 (P191): third part of Outros.
+                const titles = ["Navegador do SAM", "Atualização do SAM", "Importar planilhas", "Padrões globais", "Resolução de problemas", "Painel do relatório", "Análise customizada", "Cores do tema"];
                 const bold = texts.filter(item => item.font.bold && item.text !== "..." && titles.indexOf(item.text) < 0).map(item => item.text);
                 compare(bold, [], "page " + page);
             }
@@ -536,6 +573,20 @@ Item {
             }
             verify(xOf(labels[0]) > xOf(leftBoxes[1]) + leftBoxes[1].width);
             compare(leftBoxes[0].mapToItem(null, 0, 0).y, rightBoxes[0].mapToItem(null, 0, 0).y);
+            showTab(0);
+        }
+
+        // Owner 2026-12-16 (P181 (6)): the room between the two halves of the Detalhes options is
+        // two cards' padding and never shrinks, also at the narrowest window (the dialog opens at
+        // its minimum width).
+        function test_details_halves_keep_two_cards_padding_between_them() {
+            showTab(1);
+            const grid = named("detailsOptionsGrid");
+            const leftBox = named("detailsRelationsShownCheck");
+            const rightLabel = named("detailsWidthLabel");
+            tryVerify(() => rightLabel.visible && leftBox.width > 0 && !isPolishScheduled(grid), 5000);
+            const room = rightLabel.mapToItem(null, 0, 0).x - leftBox.mapToItem(null, leftBox.width, 0).x;
+            compare(room, 2 * Theme.cardPadding, "room between the halves at window width " + dialog.width);
             showTab(0);
         }
 
@@ -874,7 +925,8 @@ Item {
                 compare(subTabs.itemAt(index).height, mainTabs.itemAt(0).height, subTabs.itemAt(index).text);
             // Owner 2026-12-09 23h53: "Por coluna" has three columns, so of its six items the
             // first of the second column is item2 (it was item3, as in "Avancados", with two).
-            for (const [tabIndex, listName, prefix, secondColumnItem] of [[0, "preferencesColumnFilterChoices", "columnFilter", "item2"], [1, "preferencesAdvancedCardChoices", "advancedCard", "item3"]]) {
+            // P181 (3), owner 2026-12-16: duas colunas
+            for (const [tabIndex, listName, prefix, secondColumnItem] of [[0, "preferencesColumnFilterChoices", "columnFilter", "item3"], [1, "preferencesAdvancedCardChoices", "advancedCard", "item3"]]) {
                 subTabs.currentIndex = tabIndex;
                 const list = named(listName);
                 const inList = name => descendants(list).find(item => item.objectName === name);
@@ -882,7 +934,9 @@ Item {
                 const first = inList(prefix + "Choice-item0");
                 const fourth = inList(prefix + "Choice-" + secondColumnItem);
                 const grid = inList(prefix + "ChoiceGrid");
-                tryVerify(() => first.visible && fourth.visible && fourth.x > 0, 5000, listName);
+                // P181 (3): the orderable rows take the column width after the first layout, so
+                // the boxes are measured once the Grid has laid them out again, as in the next test.
+                tryVerify(() => first.visible && fourth.visible && fourth.x > 0 && !isPolishScheduled(grid), 5000, listName);
                 compare(fourth.y, first.y, listName);
                 verify(grid.columnSpacing >= Theme.spacingLg * 3, listName + " spacing " + grid.columnSpacing);
                 verify(fourth.x - (first.x + first.width) >= Theme.spacingLg * 3, listName + " gap " + (fourth.x - (first.x + first.width)));
@@ -912,7 +966,8 @@ Item {
             showTab(3);
             const subTabs = named("preferencesFilterKind");
             const right = item => item.mapToItem(null, item.width, 0).x;
-            for (const [tabIndex, listName, prefix, labels, columns] of [[0, "preferencesColumnFilterChoices", "columnFilter", columnLabels, 3], [1, "preferencesAdvancedCardChoices", "advancedCard", cardLabels, 2]]) {
+            // P181 (3), owner 2026-12-16: duas colunas
+            for (const [tabIndex, listName, prefix, labels, columns] of [[0, "preferencesColumnFilterChoices", "columnFilter", columnLabels, 2], [1, "preferencesAdvancedCardChoices", "advancedCard", cardLabels, 2]]) {
                 subTabs.currentIndex = tabIndex;
                 const list = named(listName);
                 const inList = name => descendants(list).find(item => item.objectName === name);
@@ -1149,7 +1204,7 @@ Item {
         // from Theme (settingsBoxWidth and settingsWideBoxWidth). In Detalhes, Campos matches
         // the Sim/Nao boxes and Largura dos detalhes matches Largura detalhes and Proporcao.
         function test_preferences_boxes_use_standardized_theme_widths() {
-            const groups = [[0, Theme.settingsWideBoxWidth, ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize"]], [1, Theme.settingsBoxWidth, ["detailsVisibleCombo", "detailsRelationsShownCheck", "detailsRelationsBelowCheck", "detailsFieldsCombo", "detailsWidthModeCombo", "detailsWidthInput", "detailsWidthPercentInput"]], [2, Theme.settingsBoxWidth, ["preferencesPageSize"]], [4, Theme.settingsBoxWidth, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamColumnPercent", "samRefreshEnabledCheck", "samAutoRefreshCombo", "samIntervalSpinBox"]], [5, Theme.settingsWideBoxWidth, ["preferencesAnalyticsTab", "preferencesAnalyticsDashboardPeriod", "preferencesAnalyticsCustomPeriod", "preferencesAnalyticsMetric", "preferencesAnalyticsGrain", "preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsPersonRole", "preferencesAnalyticsCategorySort", "preferencesAnalyticsLegend", "preferencesAnalyticsQuickReports", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"]], [6, Theme.settingsBoxWidth, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait"]]];
+            const groups = [[0, Theme.settingsWideBoxWidth, ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize"]], [1, Theme.settingsBoxWidth, ["detailsVisibleCombo", "detailsRelationsShownCheck", "detailsRelationsBelowCheck", "detailsFieldsCombo", "detailsWidthModeCombo", "detailsWidthInput", "detailsWidthPercentInput"]], [4, Theme.settingsBoxWidth, ["preferencesSamPageMode", "preferencesSamZoom", "preferencesSamColumnPercent", "samRefreshEnabledCheck", "samAutoRefreshCombo", "samIntervalSpinBox"]], [5, Theme.settingsWideBoxWidth, ["preferencesAnalyticsTab", "preferencesAnalyticsDashboardPeriod", "preferencesAnalyticsCustomPeriod", "preferencesAnalyticsMetric", "preferencesAnalyticsGrain", "preferencesAnalyticsBreakdownDivision", "preferencesAnalyticsBreakdownSector", "preferencesAnalyticsBreakdownPerson", "preferencesAnalyticsPersonRole", "preferencesAnalyticsCategorySort", "preferencesAnalyticsLegend", "preferencesAnalyticsQuickReports", "preferencesAnalyticsHideZeroCategories", "preferencesAnalyticsHideZeroSeries", "preferencesAnalyticsIncludeEmptyPeople", "preferencesAnalyticsListZeroValues", "preferencesAnalyticsChartTable"]], [6, Theme.settingsBoxWidth, ["preferencesImportRowsPerChunk", "preferencesImportBusyWait"]]];
             const distinctWidths = [];
             for (const [page, expectedWidth, names] of groups) {
                 showTab(page);
@@ -1162,10 +1217,119 @@ Item {
                 }
             }
             verify(distinctWidths.length >= 2 && distinctWidths.length <= 4, "expected 2..4 standard box widths, got " + distinctWidths);
+            // P181 (2), owner 2026-12-16 ("linhas por pagina em tabela esta muito muito largo ... deve
+            // diminuir"): the page size box takes the width its values need, no longer settingsBoxWidth.
+            showTab(2);
+            const pageSize = named("preferencesPageSize");
+            tryVerify(() => pageSize.visible && pageSize.width > 0 && !isPolishScheduled(pageSize.parent), 5000, "preferencesPageSize");
+            compare(pageSize.width, pageSize.implicitWidth, "preferencesPageSize");
+            verify(pageSize.width < Theme.settingsBoxWidth, "preferencesPageSize " + pageSize.width);
             showTab(1);
             const grid = named("detailsOptionsGrid");
             tryVerify(() => grid.visible && grid.implicitWidth <= grid.parent.width, 5000, "details grid " + grid.implicitWidth + " > " + grid.parent.width);
             showTab(0);
+        }
+
+        // Owner 2026-12-17 (P186): DetailsFieldOrderList grows its label column to the widest
+        // field name up to half the list width, keeping Theme.detailsLabelWidth as minimum.
+        function test_details_field_order_label_width_grows_to_fit_and_caps_at_half_list() {
+            showTab(1);
+            const view = named("detailsFieldOrderList");
+            tryVerify(() => view.visible && view.width > 0 && view.count === 20 && rowsOnScreen(view).length > 0, 5000);
+            const limit = Math.floor(view.width * scene.detailsLabelMaxShare);
+            verify(limit > Theme.detailsLabelWidth + 2 * scene.labelProbeMarginPx, "limit " + limit);
+
+            const firstRow = rowsOnScreen(view)[0];
+            verify(firstRow !== undefined);
+            const firstLabel = findChild(firstRow, "detailsFieldName");
+            verify(firstLabel !== null);
+
+            choiceText.font = firstLabel.font;
+            let mediumName = "Grau de Prioridade Planejamento";
+            choiceText.text = mediumName;
+            while (choiceText.advanceWidth <= Theme.detailsLabelWidth + scene.labelProbeMarginPx) {
+                mediumName += "x";
+                choiceText.text = mediumName;
+            }
+            verify(choiceText.advanceWidth < limit - scene.labelProbeMarginPx, "mediumName width " + choiceText.advanceWidth + " >= limit " + limit);
+
+            fieldOrderStub.insert(0, {
+                "fieldKey": "probe_long_field",
+                "fieldLabel": mediumName,
+                "fieldWholeLabel": mediumName,
+                "fieldOrdered": true
+            });
+            try {
+                view.positionViewAtBeginning();
+                waitForItemPolished(view);
+                tryVerify(() => {
+                    const row = rowsOnScreen(view)[0];
+                    const label = row ? findChild(row, "detailsFieldName") : null;
+                    return label !== null && label.text === mediumName && !label.truncated && label.width > Theme.detailsLabelWidth && label.width <= limit;
+                }, 5000, "medium field name must fit unelided below half list width");
+
+                fieldOrderStub.setProperty(0, "fieldLabel", "W".repeat(scene.longNameLength));
+                tryVerify(() => {
+                    const row = rowsOnScreen(view)[0];
+                    const label = row ? findChild(row, "detailsFieldName") : null;
+                    return label !== null && label.width === limit && label.truncated;
+                }, 5000, "300-character field name must be cut at half list width");
+            } finally {
+                fieldOrderStub.remove(0);
+                showTab(0);
+            }
+        }
+
+        // Owner 2026-12-17 (P186): ColumnConfigList fits names wider than 190 px within its
+        // hard limit (Theme.columnConfigLabelWidth) and cuts a 300-character name at that limit.
+        function test_column_config_label_width_stays_within_limit_and_cuts_long_names() {
+            showTab(2);
+            const view = named("columnConfigRows");
+            tryVerify(() => view.visible && view.width > 0 && view.count === 20 && rowsOnScreen(view).length > 0, 5000);
+            const limit = Theme.columnConfigLabelWidth;
+            verify(limit > Theme.detailsLabelWidth);
+
+            const firstRow = rowsOnScreen(view)[0];
+            verify(firstRow !== undefined);
+            const firstLabel = findChild(firstRow, "columnDisplayLabel");
+            verify(firstLabel !== null);
+
+            choiceText.font = firstLabel.font;
+            let mediumName = "Coluna extensa";
+            choiceText.text = mediumName;
+            while (choiceText.advanceWidth <= Theme.detailsLabelWidth + scene.columnProbeMarginPx) {
+                mediumName += "a";
+                choiceText.text = mediumName;
+            }
+            verify(choiceText.advanceWidth > Theme.detailsLabelWidth && choiceText.advanceWidth < limit, "mediumName width " + choiceText.advanceWidth + " not in (190, " + limit + ")");
+
+            columnsStub.insert(0, {
+                "columnKey": "probe_long_col",
+                "columnLabel": mediumName,
+                "columnWholeLabel": mediumName,
+                "columnVisible": true,
+                "columnVisibilityChangeEnabled": true,
+                "columnWidth": 100
+            });
+            try {
+                view.positionViewAtBeginning();
+                waitForItemPolished(view);
+                tryVerify(() => {
+                    const row = rowsOnScreen(view)[0];
+                    const label = row ? findChild(row, "columnDisplayLabel") : null;
+                    return label !== null && label.text === mediumName && !label.truncated && label.width <= limit;
+                }, 5000, "medium column name must fit unelided within limit");
+
+                columnsStub.setProperty(0, "columnLabel", "W".repeat(scene.longNameLength));
+                tryVerify(() => {
+                    const row = rowsOnScreen(view)[0];
+                    const label = row ? findChild(row, "columnDisplayLabel") : null;
+                    return label !== null && label.width === limit && label.truncated;
+                }, 5000, "300-character column name must be cut at limit");
+            } finally {
+                columnsStub.remove(0);
+                showTab(0);
+            }
         }
     }
 }

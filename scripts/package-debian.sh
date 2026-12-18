@@ -5,6 +5,10 @@ set -euo pipefail
 export TMPDIR=/tmp
 export TMP=/tmp
 export TEMP=/tmp
+# The package is staged on disk, not in TMPDIR (2026-12-18): Debian 13 mounts /tmp as tmpfs of
+# half the RAM (2 GB on the 4 GB WSL), and the staging of a package with Qt WebEngine ran out of
+# space there ("No space left on device").
+readonly package_stage_parent=/var/tmp
 
 show_help() {
   cat <<'EOF'
@@ -158,10 +162,10 @@ fi
 build_dir="$(debian_build_dir "${repo_root}" "${preset}")"
 repo_name="$(package_repo_name "${repo_root}")"
 toolchain="gcc"
-commit_sha="$(git -C "${repo_root}" rev-parse --short=12 HEAD)"
+commit_sha="$(git -C "${repo_root}" rev-parse --short HEAD)"
 artifact_name="${repo_name}-${version}-${commit_sha}-debian-${arch}-${toolchain}"
 final_root="${dist_root}/final"
-stage_root="$(mktemp -d "${TMPDIR:-/tmp}/${artifact_name}.XXXXXX")"
+stage_root="$(mktemp -d "${package_stage_parent}/${artifact_name}.XXXXXX")"
 cleanup_package() {
   local cleanup_failed="false"
   if ! rm -rf "${stage_root}"; then

@@ -28,7 +28,7 @@ Control {
 
     ToolTip.visible: hovered && tooltipText.length > 0
     ToolTip.text: tooltipText
-    ToolTip.delay: 0
+    ToolTip.delay: Theme.toolTipDelayMs
     ToolTip.timeout: Theme.chipRemoveTooltipTimeoutMs
 
     background: Rectangle {

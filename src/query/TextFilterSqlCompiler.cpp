@@ -139,10 +139,11 @@ namespace ssa::query {
                                          std::vector<std::string>& bindings,
                                          const std::string& column,
                                          const CompiledSearchTerm& compiled) {
+            // columnValueExpression: the pending action (P195) filters by its expression.
             if (compiled.foldCase) {
-                where << "ssa_fold(" << quoteColumnIdentifier(column) << ")";
+                where << "ssa_fold(" << columnValueExpression(column) << ")";
             } else {
-                where << quoteColumnIdentifier(column);
+                where << columnValueExpression(column);
             }
             where << compiled.comparator;
             bindings.push_back(compiled.pattern);

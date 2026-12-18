@@ -15,6 +15,8 @@ Rectangle {
     property int selectedTabIndex: 1
     property int focusColumnRequest: filterViewModel.focusColumnRequest
     readonly property var advanced: filterViewModel.advanced
+    // Upper bound for the per-column / advanced tab bar width before leaving room for "Campos".
+    readonly property int filterTabsMaxWidth: 330
     readonly property string columnTabText: "Por coluna"
     readonly property string advancedTabText: "Avançados"
     // For the Filtros tab of Preferencias.
@@ -48,7 +50,7 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: Theme.gap
         spacing: Theme.gap
 
         RowLayout {
@@ -63,8 +65,8 @@ Rectangle {
             BrowserTabBar {
                 id: filterTabs
                 Layout.fillWidth: true
-                Layout.preferredWidth: 330
-                Layout.maximumWidth: 330
+                Layout.preferredWidth: root.filterTabsMaxWidth
+                Layout.maximumWidth: root.filterTabsMaxWidth
                 Layout.minimumWidth: implicitWidth
                 Layout.preferredHeight: Theme.controlHeight
                 titles: [root.columnTabText, root.advancedTabText]
@@ -86,7 +88,7 @@ Rectangle {
                 objectName: "advancedCardSelectorButton"
                 readonly property real textWidth: Math.ceil(cardSelectorText.implicitWidth + 2 * Theme.gap)
                 // Room of the panel (not of the header, which a layout can push past it).
-                readonly property real freeWithText: root.width - 16 - filterTabs.Layout.preferredWidth - textWidth - 2 * filterHeader.spacing
+                readonly property real freeWithText: root.width - 2 * Theme.gap - filterTabs.Layout.preferredWidth - textWidth - 2 * filterHeader.spacing
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
                 // Owner 2026-12-06: on both tabs; each one chooses its own fields.
                 secondary: true
@@ -99,7 +101,7 @@ Rectangle {
                 Layout.alignment: Qt.AlignVCenter
                 ToolTip.visible: hovered
                 ToolTip.text: root.selectedTabIndex === 0 ? "Campos: escolher os filtros por coluna exibidos" : "Campos: escolher os filtros avançados exibidos"
-                ToolTip.delay: 0
+                ToolTip.delay: Theme.toolTipDelayMs
                 Accessible.name: "Campos"
                 onClicked: cardSelectorPopup.open()
 
@@ -125,6 +127,7 @@ Rectangle {
                 filterViewModel: root.filterViewModel
                 columnViewModel: root.filterViewModel.columns
                 hiddenColumns: root.ui.columnFilterHiddenColumns
+                lineOrder: root.ui.columnFilterOrder ?? []
             }
 
             AdvancedFilterPanel {
@@ -132,6 +135,7 @@ Rectangle {
                 filterViewModel: root.filterViewModel
                 advanced: root.advanced
                 hiddenCards: root.ui.advancedFilterHiddenCards
+                cardOrder: root.ui.advancedFilterCardOrder ?? []
                 onApplyRequested: root.applyRequested()
             }
         }

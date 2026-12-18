@@ -4,6 +4,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QVariantMap>
 
 #include <functional>
 #include <map>
@@ -34,10 +35,21 @@ namespace ssa::presentation {
         void resetColumnSettings();
         void discardColumnSettings();
         [[nodiscard]] bool setColumnWidthAndApply(const QString& columnKey, int width);
+        // Owner 2026-12-17 (P188, best fit of the visible columns): key -> width, each clamped as
+        // setColumnWidthAndApply does, applied and saved once; true when a width changed.
+        [[nodiscard]] bool setColumnWidthsAndApply(const QVariantMap& widths);
         [[nodiscard]] bool setColumnVisibleAndApply(const QString& columnKey, bool visible);
         [[nodiscard]] bool moveVisibleColumnAndApply(int fromIndex, int toIndex);
 
+      signals:
+        // Every "Aplicar" of the column window, also with the same list: the table realigns
+        // (owner 2026-12-17, P188).
+        void columnSettingsApplied();
+
       private:
+        // The applied widths with `changes` clamped into them; false when none changed.
+        [[nodiscard]] bool applyWidths(const std::map<std::string, int>& changes);
+
         BrowseViewModel& browse_;
         ColumnSettingsModel& columns_;
         SaveTrigger savePreferences_;

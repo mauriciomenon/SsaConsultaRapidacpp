@@ -38,6 +38,7 @@ Rectangle {
     // Legend entries in columns of one width instead of each at its own text width.
     property bool alignedLegend: false
     property int axisTickCount: 5
+    readonly property int cardImplicitWidth: 520
     // fileWriter(path, content, done), imageWriter(context, image, path, done) and
     // svgWriter(context, image, shownSize, path, done) write on a worker (owner 2026-12-04: no
     // file work on the GUI thread); done(ok) ends the export.
@@ -238,7 +239,7 @@ Rectangle {
             root.finishExport(false);
     }
 
-    implicitWidth: 520
+    implicitWidth: root.cardImplicitWidth
     implicitHeight: compact ? 140 : (tableVisible ? baseHeight + 180 : baseHeight) + legendOverflowHeight
     color: Theme.panel
     border.color: Theme.border
@@ -329,7 +330,7 @@ Rectangle {
         id: exportSnapshot
 
         // Out of sight: a grab renders the item even where the window does not show it.
-        x: -100000
+        x: Theme.offscreenExportX
         width: chartSnapshot.width
         // Separate legend sits outside the screen card, so the export copy grows for the full legend.
         height: chartSnapshot.height + (root.showLegend || root.exportItem === null ? 0 : root.exportItem.legend.implicitHeight + Theme.gap)

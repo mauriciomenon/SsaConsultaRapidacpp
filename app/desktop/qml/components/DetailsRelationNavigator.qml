@@ -23,6 +23,16 @@ Rectangle {
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
     readonly property int relationNodeHeight: Theme.densityValue(root.density, 36, 40, 44)
     readonly property int relationNodeMinWidth: Theme.densityValue(root.density, 78, 86, 94)
+    // Extra vertical room around relationsLayout inside the navigator box.
+    readonly property int navigatorVerticalPadding: 6
+    // Width a node card adds to relationNodeMinWidth; the card takes the larger of the two sums.
+    readonly property int relationNodeMinWidthPadding: 18
+    // Width a node card adds to the width of its SSA number text (the accent bar sits inside it).
+    readonly property int relationNodeTextHorizontalPadding: 28
+    readonly property int relationsMargin: 5
+    readonly property int relationsSpacing: 3
+    readonly property int relationNodeSpacing: 5
+    readonly property int relationAccentBarMargin: 5
     signal graphWindowRequested
     signal loadRelationRequested(int relationIndex)
     signal collapseToggled
@@ -88,7 +98,7 @@ Rectangle {
 
     Layout.fillWidth: true
     // Collapsed, the box keeps the row of controls and its margins.
-    Layout.preferredHeight: Math.max(relationsLayout.implicitHeight + 6, relationControls.height + 2 * Theme.spacingSm)
+    Layout.preferredHeight: Math.max(relationsLayout.implicitHeight + root.navigatorVerticalPadding, relationControls.height + 2 * Theme.spacingSm)
     visible: root.viewModel.relationCount > 0 || root.viewModel.relationLoading || root.viewModel.relationError.length > 0
     color: Theme.surface
     border.color: Theme.border
@@ -102,9 +112,9 @@ Rectangle {
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.right: relationControls.left
-        anchors.margins: 5
+        anchors.margins: root.relationsMargin
         anchors.rightMargin: Theme.gap
-        spacing: 3
+        spacing: root.relationsSpacing
 
         Label {
             objectName: "relationStatus"
@@ -122,7 +132,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: root.relationNodeHeight + 12
             visible: root.viewModel.relationCount > 0 && !root.collapsed
-            spacing: 8
+            spacing: Theme.gap
 
             Flickable {
                 id: relationsFlick
@@ -137,7 +147,7 @@ Rectangle {
                 Row {
                     id: relationsRow
                     y: Math.round((relationsFlick.height - height) / 2)
-                    spacing: 5
+                    spacing: root.relationNodeSpacing
 
                     // P144: no nodes while the box is collapsed or the details are hidden; the
                     // relations change on every selected row.
@@ -149,7 +159,7 @@ Rectangle {
                             id: relationRow
                             required property int index
                             required property var modelData
-                            spacing: 8
+                            spacing: Theme.gap
                             width: relationConnectorLabel.width + relationBox.width + spacing
                             height: relationBox.implicitHeight
 
@@ -170,7 +180,7 @@ Rectangle {
                                     root.loadRelationRequested(relationRow.index);
                                 }
 
-                                width: Math.max(root.relationNodeMinWidth + 18, relationText.implicitWidth + 28)
+                                width: Math.max(root.relationNodeMinWidth + root.relationNodeMinWidthPadding, relationText.implicitWidth + root.relationNodeTextHorizontalPadding)
                                 implicitHeight: root.relationNodeHeight
                                 radius: Theme.radius
                                 color: root.relationFillColor(relationRow.modelData.role, relationRow.index === root.viewModel.currentRelationIndex)
@@ -188,7 +198,7 @@ Rectangle {
                                     width: 2
                                     height: parent.height - 12
                                     anchors.left: parent.left
-                                    anchors.leftMargin: 5
+                                    anchors.leftMargin: root.relationAccentBarMargin
                                     anchors.verticalCenter: parent.verticalCenter
                                     radius: 1
                                     color: root.relationAccentColor(relationRow.modelData.role, relationRow.index === root.viewModel.currentRelationIndex)
@@ -248,7 +258,7 @@ Rectangle {
                                         relationBox.activateRelation();
                                     }
                                     ToolTip.visible: containsMouse
-                                    ToolTip.delay: 0
+                                    ToolTip.delay: Theme.toolTipDelayMs
                                     ToolTip.text: {
                                         const s = relationRow.modelData.ssa !== undefined ? relationRow.modelData.ssa : "";
                                         const st = relationRow.modelData.status !== undefined ? relationRow.modelData.status : "";

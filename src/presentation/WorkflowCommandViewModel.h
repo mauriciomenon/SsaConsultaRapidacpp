@@ -117,14 +117,31 @@ namespace ssa::presentation {
                                      const QString& message);
         void logEntryRequested(const QString& severity, const QString& source,
                                const QString& message, const QString& detail);
+        // Owner 2026-12-17 (P191): what "Substituir relacoes" would do with the files of
+        // previewReplaceDerivations: the active relations that stay, the new ones, and the ones
+        // that would leave (count, and the first of them as {parent, child}); and the other
+        // relation reports that would move to docs_entrada\derivadas\substituidos; removedByType
+        // splits the ones that would leave by relation type, as {type, count}, most first
+        // ("Sem tipo" for an edge stored without type).
+        void derivationsReplacementPreviewed(int kept, int added, int removed,
+                                             const QVariantList& removedSample, int reportsRetired,
+                                             const QVariantList& removedByType);
 
       public slots:
         void importExternalFiles(const QVariantList& selectedFiles);
         void importDerivations(const QVariantList& selectedFiles);
+        // Owner 2026-12-17 (P191): reads the files and reports, through
+        // derivationsReplacementPreviewed, what replacing the relation report would remove;
+        // writes nothing. replaceDerivations then replaces it.
+        void previewReplaceDerivations(const QVariantList& selectedFiles);
+        void replaceDerivations(const QVariantList& selectedFiles);
         void rescanIncremental();
         void rescanFull();
         void cleanOrphanDerivations();
         void compactDatabase();
+        // Owner 2026-12-17 ("de banco travado etc tambem ali", Preferencias > Outros): says in
+        // the status bar whether the database is free or who holds it; writes nothing.
+        void checkWriteLock();
         void refreshSamNow();
         void cancel();
         void setSamRefreshEnabled(bool enabled);
@@ -147,6 +164,7 @@ namespace ssa::presentation {
         };
 
         void startRescan(ports::RescanMode mode);
+        void startDerivations(const QVariantList& selectedFiles, ports::DerivationsSheetMode mode);
         void startProgressSession(const QString& operationLabel);
         void handleProgress(const ports::WorkflowProgress& progress);
         void finishProgressSession(const ports::WorkflowResult& result, const QString& message,
@@ -160,18 +178,26 @@ namespace ssa::presentation {
         [[nodiscard]] ports::SamRefreshRequest samRefreshRequest() const;
         [[nodiscard]] ports::ImportExecutionOptions importExecutionOptions() const;
         [[nodiscard]] OperationMessages messagesForCurrentOperation() const;
+        // The count of the orphan check or the sizes of a compaction (owner 2026-12-17, P189 c
+        // and e); empty for any other result.
+        [[nodiscard]] static QString resultSuccessText(const ports::WorkflowResult& result);
 
         enum class Operation {
             Rescan,
             ImportExternalFiles,
             ImportDerivations,
+            PreviewReplaceDerivations,
+            ReplaceDerivations,
             CleanOrphanDerivations,
             CompactDatabase,
+            CheckWriteLock,
             SamRefresh,
         };
 
         WorkflowCommandRunner runner_;
         QString lastMessage_;
+        // resultSuccessText of the last result; cleared when the next operation starts.
+        QString resultSuccessMessage_;
         Operation operation_{Operation::Rescan};
         bool lastSucceeded_{false};
         bool lastWarning_{false};

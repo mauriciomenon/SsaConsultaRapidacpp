@@ -12,7 +12,11 @@ Item {
     required property var viewModel
     // Zero where the list sits in a card that already has a margin.
     property int contentMargin: Theme.cardGap
+    // Optional item placed on the right of the filter field (Preferencias > Tabela; null in
+    // ColumnSelectorPopup so its layout stays unchanged).
+    property Component filterTrailing: null
     property int dragSourceRow: -1
+    readonly property int filterDelayMs: 180
 
     // The column selector and Preferences share one model filter; each editor calls this when
     // it opens so the list matches its own filter field.
@@ -31,21 +35,37 @@ Item {
         anchors.margins: root.contentMargin
         spacing: Theme.gap
 
-        AppTextField {
-            id: columnFilter
-            objectName: "columnFilterField"
+        RowLayout {
+            id: filterRow
             Layout.fillWidth: true
-            placeholderText: "Filtrar colunas por nome ou chave"
-            selectByMouse: true
+            spacing: Theme.spacingLg
 
-            Timer {
-                id: columnFilterTimer
-                interval: 180
-                repeat: false
-                onTriggered: root.viewModel.setFilterText(columnFilter.text)
+            AppTextField {
+                id: columnFilter
+                objectName: "columnFilterField"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                placeholderText: "Filtrar colunas por nome ou chave"
+                selectByMouse: true
+
+                Timer {
+                    id: columnFilterTimer
+                    interval: root.filterDelayMs
+                    repeat: false
+                    onTriggered: root.viewModel.setFilterText(columnFilter.text)
+                }
+
+                onTextChanged: columnFilterTimer.restart()
             }
 
-            onTextChanged: columnFilterTimer.restart()
+            Loader {
+                id: filterTrailingLoader
+                objectName: "columnFilterTrailingLoader"
+                active: root.filterTrailing !== null
+                visible: active
+                Layout.alignment: Qt.AlignVCenter
+                sourceComponent: root.filterTrailing
+            }
         }
 
         // The room of the list; its frame takes the whole rows that fit and leaves the rest (less
@@ -67,11 +87,11 @@ Item {
                     id: columnList
                     objectName: "columnConfigRows"
                     anchors.fill: parent
-                    anchors.margins: 1
+                    anchors.margins: Theme.listFrameInset
                     clip: true
                     model: root.viewModel
 
-                    delegate: Rectangle {
+                    delegate: OrderableListRow {
                         id: columnDelegate
                         required property int index
                         required property string columnKey
@@ -80,93 +100,59 @@ Item {
                         required property bool columnVisible
                         required property bool columnVisibilityChangeEnabled
                         required property int columnWidth
-                        property bool dragging: dragMouseArea.pressed
-                        property real dragStartY: 0
 
                         width: columnList.width
-                        height: Theme.listRowHeight
-                        z: columnDelegate.dragging ? 2 : 0
-                        opacity: columnDelegate.dragging ? 0.82 : 1.0
                         color: columnDelegate.index % 2 === 0 ? Theme.panel : Theme.rowAlt
+                        horizontalMargin: Theme.gap
+                        checked: columnDelegate.columnVisible
+                        checkEnabled: columnDelegate.columnVisibilityChangeEnabled
+                        checkBoxObjectName: "columnVisibleBox"
+                        // Owner 2026-12-09: the line "Colunas visiveis e largura da
+                        // tabela" of Preferencias became these two tips.
+                        checkToolTipText: "Coluna visível na tabela"
+                        checkAccessibleName: "Alternar visibilidade da coluna " + columnDelegate.columnLabel
+                        dragHandleObjectName: "columnDragHandle"
+                        dragHandleAccessibleName: "Arrastar coluna " + columnDelegate.columnLabel + " para reordenar"
+                        dragAxis: Drag.YAxis
+                        upButtonObjectName: "columnUpButton"
+                        downButtonObjectName: "columnDownButton"
+                        upEnabled: columnDelegate.index > 0 && columnDelegate.columnVisible
+                        downEnabled: columnDelegate.index < columnList.count - 1 && columnDelegate.columnVisible
+                        upAccessibleName: "Mover coluna para cima"
+                        downAccessibleName: "Mover coluna para baixo"
+                        onCheckToggled: shown => root.viewModel.setColumnVisibleByKey(columnDelegate.columnKey, shown)
+                        onDragStarted: root.dragSourceRow = columnDelegate.index
+                        onDragReleased: function (mouseX, mouseY) {
+                            const from = root.dragSourceRow;
+                            const point = columnDelegate.dragHandleItem.mapToItem(columnList.contentItem, mouseX, mouseY);
+                            root.dragSourceRow = -1;
+                            columnDelegate.restoreDragOrigin();
+                            const target = columnList.indexAt(point.x, point.y);
+                            if (from === columnDelegate.index && target >= 0 && target !== from)
+                                root.viewModel.moveColumn(from, target);
+                        }
+                        onMoveUpRequested: root.viewModel.moveColumn(columnDelegate.index, columnDelegate.index - 1)
+                        onMoveDownRequested: root.viewModel.moveColumn(columnDelegate.index, columnDelegate.index + 1)
 
-                        // F2-15: one soft line between two rows, none against the frame: the row
-                        // at the top of the view has none (each row had its own border before).
+                        // F2-15 / P190 (5): one soft line at the bottom of each row except the
+                        // last, avoiding a contentY binding on every delegate while scrolling.
                         Rectangle {
                             objectName: "columnRowLine"
+                            anchors.bottom: parent.bottom
                             width: parent.width
                             height: 1
                             color: Theme.borderSoft
-                            visible: columnDelegate.y - columnList.contentY >= 1
+                            visible: columnDelegate.index < columnList.count - 1
                         }
 
-                        RowLayout {
+                        middleContent: RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: Theme.gap
-                            anchors.rightMargin: Theme.gap
                             spacing: Theme.gap
 
-                            AppCheckBox {
-                                id: visibleBox
-                                objectName: "columnVisibleBox"
-                                Layout.preferredWidth: visibleBox.indicator.width
-                                // A locked box looks locked, as a disabled icon button does.
-                                opacity: enabled ? 1.0 : 0.5
-                                checked: columnDelegate.columnVisible
-                                enabled: columnDelegate.columnVisibilityChangeEnabled
-                                // Owner 2026-12-09: the line "Colunas visiveis e largura da
-                                // tabela" of Preferencias became these two tips.
-                                ToolTip.visible: hovered
-                                ToolTip.text: "Coluna visível na tabela"
-                                ToolTip.delay: 500
-                                Accessible.name: "Alternar visibilidade da coluna " + columnDelegate.columnLabel
-                                onToggled: root.viewModel.setColumnVisibleByKey(columnDelegate.columnKey, checked)
-                            }
-                            Rectangle {
-                                id: dragHandle
-                                objectName: "columnDragHandle"
-                                Layout.preferredWidth: 30
-                                Layout.fillHeight: true
-                                color: dragMouseArea.containsMouse ? Theme.accentSoft : "transparent"
-                                radius: Theme.radius
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "..."
-                                    color: Theme.mutedText
-                                    font.bold: true
-                                    font.pixelSize: Theme.fontSizeBody
-                                }
-
-                                MouseArea {
-                                    id: dragMouseArea
-                                    anchors.fill: parent
-                                    cursorShape: Qt.OpenHandCursor
-                                    hoverEnabled: true
-                                    drag.target: columnDelegate
-                                    drag.axis: Drag.YAxis
-                                    onPressed: {
-                                        root.dragSourceRow = columnDelegate.index;
-                                        columnDelegate.dragStartY = columnDelegate.y;
-                                    }
-                                    // Drag.active going false sends only a leave event, never a
-                                    // drop: the release point picks the target row instead.
-                                    onReleased: function (mouse) {
-                                        const from = root.dragSourceRow;
-                                        const point = dragMouseArea.mapToItem(columnList.contentItem, mouse.x, mouse.y);
-                                        root.dragSourceRow = -1;
-                                        columnDelegate.x = 0;
-                                        columnDelegate.y = columnDelegate.dragStartY;
-                                        const target = columnList.indexAt(point.x, point.y);
-                                        if (from === columnDelegate.index && target >= 0 && target !== from)
-                                            root.viewModel.moveColumn(from, target);
-                                    }
-                                    ToolTip.visible: containsMouse
-                                    ToolTip.text: "Arraste para reordenar"
-                                }
-                            }
                             Label {
                                 objectName: "columnDisplayLabel"
-                                Layout.preferredWidth: 210
+                                Layout.preferredWidth: Theme.columnConfigLabelWidth
+                                Layout.maximumWidth: Theme.columnConfigLabelWidth
                                 text: columnDelegate.columnLabel
                                 color: Theme.text
                                 elide: Text.ElideRight
@@ -174,6 +160,7 @@ Item {
                             Label {
                                 objectName: "columnWholeLabel"
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
                                 text: columnDelegate.columnWholeLabel
                                 color: Theme.mutedText
@@ -188,26 +175,8 @@ Item {
                                 modelValue: columnDelegate.columnWidth
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Largura da coluna na tabela (px)"
-                                ToolTip.delay: 500
+                                ToolTip.delay: Theme.toolTipDelayMs
                                 onValueModified: root.viewModel.setColumnWidth(columnDelegate.columnKey, value)
-                            }
-                            IconButton {
-                                objectName: "columnUpButton"
-                                symbol: "chevron-up"
-                                hint: "Subir"
-                                small: true
-                                enabled: columnDelegate.index > 0 && columnDelegate.columnVisible
-                                Accessible.name: "Mover coluna para cima"
-                                onClicked: root.viewModel.moveColumn(columnDelegate.index, columnDelegate.index - 1)
-                            }
-                            IconButton {
-                                objectName: "columnDownButton"
-                                symbol: "chevron-down"
-                                hint: "Descer"
-                                small: true
-                                enabled: columnDelegate.index < columnList.count - 1 && columnDelegate.columnVisible
-                                Accessible.name: "Mover coluna para baixo"
-                                onClicked: root.viewModel.moveColumn(columnDelegate.index, columnDelegate.index + 1)
                             }
                         }
                     }

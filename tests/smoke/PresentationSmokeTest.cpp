@@ -1,6 +1,8 @@
 // QtTest smoke tests of the main view model: table, details, timeline, sort, columns, workflows.
+#include "MeasuredWait.h"
 #include "PresentationSmokeFakes.h"
 #include "qt/FilesystemPath.h"
+#include "qt/StringList.h"
 
 #include "application/ActivityAnalyticsService.h"
 #include "application/SsaWorkflowService.h"
@@ -397,6 +399,31 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // P194 (2026-12-17): the window waits of the GUI tests follow the speed the runner
+        // exports; a value out of the runner's range, or none, leaves the base.
+        void window_expose_wait_follows_the_speed_the_runner_exports() {
+            const QByteArray saved = qgetenv("SSA_TEST_SPEED_PERCENT");
+            const bool wasSet = qEnvironmentVariableIsSet("SSA_TEST_SPEED_PERCENT");
+            const auto restore = qScopeGuard([&] {
+                if (wasSet) {
+                    qputenv("SSA_TEST_SPEED_PERCENT", saved);
+                } else {
+                    qunsetenv("SSA_TEST_SPEED_PERCENT");
+                }
+            });
+            const int base = ssa::tests::kWindowExposeBaseMs;
+            qunsetenv("SSA_TEST_SPEED_PERCENT");
+            QCOMPARE(ssa::tests::windowExposeWaitMs(), base);
+            qputenv("SSA_TEST_SPEED_PERCENT", "121");
+            QCOMPARE(ssa::tests::windowExposeWaitMs(), (base * 121 + 99) / 100);
+            qputenv("SSA_TEST_SPEED_PERCENT", "300");
+            QCOMPARE(ssa::tests::windowExposeWaitMs(), base * 3);
+            for (const char* outOfRange : {"99", "301", "fast"}) {
+                qputenv("SSA_TEST_SPEED_PERCENT", outOfRange);
+                QCOMPARE(ssa::tests::windowExposeWaitMs(), base);
+            }
+        }
+
         // The details window opens near 885 px wide with a 226 px tall graph panel.
         void derivadas_graph_uses_the_horizontal_layout_when_it_fits_the_viewport() {
             ssa::presentation::DerivadasGraphModel model;
@@ -434,6 +461,81 @@ namespace {
             QCOMPARE(model.orientation(), QStringLiteral("horizontal"));
             model.buildFromRelations(QStringLiteral("T"), derivadasRelations(5));
             QCOMPARE(model.orientation(), QStringLiteral("vertical"));
+        }
+
+        // cubic review of PR #22: in both layouts each edge leaves the border of its source node
+        // and reaches the border of its target node, with its bend between them; the bend all the
+        // edges from the target to its children share is one junction with that many branches.
+        void derivadas_graph_edges_run_from_border_to_border_in_both_layouts() {
+            // The graph panel of the details window (see the layout tests above).
+            constexpr qreal kViewportWidth = 850;
+            constexpr qreal kViewportHeight = 226;
+            constexpr int kHorizontalChildren = 2;
+            constexpr int kVerticalChildren = 5;
+            for (const int children : {kHorizontalChildren, kVerticalChildren}) {
+                ssa::presentation::DerivadasGraphModel model;
+                model.setViewportSize(kViewportWidth, kViewportHeight);
+                model.buildFromRelations(QStringLiteral("T"), derivadasRelations(children));
+                const bool vertical = model.orientation() == QStringLiteral("vertical");
+                QCOMPARE(vertical, children == kVerticalChildren);
+                QHash<QString, QPointF> centers;
+                for (int index = 0; index < model.rowCount(); ++index) {
+                    centers.insert(model.nodeSsa(index), model.nodeCenter(index));
+                }
+                const qreal halfWidth = model.nodeWidth() / 2.0;
+                const qreal halfHeight = model.nodeHeight() / 2.0;
+                const auto edges = model.edges();
+                QCOMPARE(edges.size(), children + 1);
+                for (const auto& value : edges) {
+                    const auto edge = value.toMap();
+                    const auto from = centers.value(edge.value("from").toString());
+                    const auto to = centers.value(edge.value("to").toString());
+                    const qreal fromX = edge.value("fromX").toReal();
+                    const qreal fromY = edge.value("fromY").toReal();
+                    const qreal toX = edge.value("toX").toReal();
+                    const qreal toY = edge.value("toY").toReal();
+                    if (vertical) {
+                        QCOMPARE(fromX, from.x());
+                        QCOMPARE(fromY, from.y() + halfHeight);
+                        QCOMPARE(toX, to.x());
+                        QCOMPARE(toY, to.y() - halfHeight);
+                        const qreal bend = edge.value("routeY").toReal();
+                        QVERIFY(std::min(fromY, toY) <= bend && bend <= std::max(fromY, toY));
+                    } else {
+                        const qreal side = from.x() <= to.x() ? halfWidth : -halfWidth;
+                        QCOMPARE(fromX, from.x() + side);
+                        QCOMPARE(fromY, from.y());
+                        QCOMPARE(toX, to.x() - side);
+                        QCOMPARE(toY, to.y());
+                        const qreal bend = edge.value("routeX").toReal();
+                        QVERIFY(std::min(fromX, toX) <= bend && bend <= std::max(fromX, toX));
+                    }
+                }
+                // The junctions are exactly the bend points two or more edges share, with their
+                // count.
+                QMap<QPair<qreal, qreal>, int> shared;
+                for (const auto& value : edges) {
+                    const auto edge = value.toMap();
+                    const qreal x =
+                        vertical ? edge.value("fromX").toReal() : edge.value("routeX").toReal();
+                    const qreal y =
+                        vertical ? edge.value("routeY").toReal() : edge.value("fromY").toReal();
+                    ++shared[{x, y}];
+                }
+                QMap<QPair<qreal, qreal>, int> expected;
+                for (auto it = shared.cbegin(); it != shared.cend(); ++it) {
+                    if (it.value() >= 2) {
+                        expected.insert(it.key(), it.value());
+                    }
+                }
+                QMap<QPair<qreal, qreal>, int> junctions;
+                for (const auto& value : model.junctions()) {
+                    const auto junction = value.toMap();
+                    junctions.insert({junction.value("x").toReal(), junction.value("y").toReal()},
+                                     junction.value("branchCount").toInt());
+                }
+                QCOMPARE(junctions, expected);
+            }
         }
 
         void timeline_tab_lists_situations_and_every_state_of_an_event() {
@@ -774,6 +876,7 @@ namespace {
                 }
                 [[nodiscard]] ssa::domain::StageSsaList
                 stageSsas(const ssa::domain::SsaPageRequest&, ssa::domain::SsaStage, std::size_t,
+                          ssa::domain::StageSsaOrder, const std::string&,
                           std::stop_token) const override {
                     return {};
                 }
@@ -932,11 +1035,13 @@ namespace {
             QCOMPARE(
                 fields->data(fields->index(8, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Resp. Programa\xC3\xA7\xC3\xA3o"));
+                // Owner 2026-12-17 (P186): the whole name; was "Resp. Programacao".
+                QString("Respons\xC3\xA1vel Programa\xC3\xA7\xC3\xA3o"));
             QCOMPARE(
                 fields->data(fields->index(9, 0), ssa::presentation::DetailsFieldsModel::LabelRole)
                     .toString(),
-                QString("Resp. Execu\xC3\xA7\xC3\xA3o"));
+                // Owner 2026-12-17 (P186): the whole name; was "Resp. Execucao".
+                QString("Respons\xC3\xA1vel Execu\xC3\xA7\xC3\xA3o"));
             for (int row = 0; row < fields->rowCount(); ++row) {
                 QVERIFY(fields
                             ->data(fields->index(row, 0),
@@ -967,7 +1072,8 @@ namespace {
                                         "descricao_execucao", "anomalia", "data_planilha",
                                         "arquivo_origem"}));
             QCOMPARE(fields->labels(),
-                     QStringList({"No SSA", "Derivada da SSA", "Resp. Execu\xC3\xA7\xC3\xA3o",
+                     QStringList({"No SSA", "Derivada da SSA",
+                                  "Respons\xC3\xA1vel Execu\xC3\xA7\xC3\xA3o",
                                   "Descri\xC3\xA7\xC3\xA3o Execu\xC3\xA7\xC3\xA3o", "Anomalia",
                                   "Data Planilha", "Arquivo"}));
             QSignalSpy labelsSpy(fields, &ssa::presentation::DetailsFieldsModel::labelsChanged);
@@ -1699,6 +1805,70 @@ namespace {
             QVERIFY(restored.ui()->columnFilterHiddenColumns().isEmpty());
             QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().columnFilterHiddenColumns.empty(),
                                      1000);
+        }
+
+        // Owner 2026-12-09 (P181 (3)): the order of the advanced cards and of the per-column lines,
+        // moved by key in Preferencias, saved and restored; "Restaurar padrao" brings back the
+        // default order and shows every card again.
+        void filter_orders_move_by_key_are_saved_and_reset() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<FakeCommands>();
+            auto preferences = std::make_shared<FakePreferences>();
+            const auto cards = ssa::qt::toQStringList(std::vector<std::string>(
+                ssa::domain::ColumnCatalog::advancedFilterCardKeys().begin(),
+                ssa::domain::ColumnCatalog::advancedFilterCardKeys().end()));
+            const auto lines =
+                ssa::qt::toQStringList(ssa::domain::ColumnCatalog::orderedFilterColumnKeys());
+            QStringList movedCards = cards;
+            movedCards.move(movedCards.indexOf("derivation"), 0);
+            QStringList movedLines = lines;
+            movedLines.move(0, movedLines.indexOf("setor_executor"));
+            {
+                ssa::presentation::MainViewModel model(service, commands, preferences);
+                auto* ui = model.ui();
+                QSignalSpy cardsMoved(
+                    ui, &ssa::presentation::UiSettingsViewModel::advancedFilterCardOrderChanged);
+                QSignalSpy linesMoved(
+                    ui, &ssa::presentation::UiSettingsViewModel::columnFilterOrderChanged);
+                QCOMPARE(ui->advancedFilterCardOrder(), cards);
+                QCOMPARE(ui->columnFilterOrder(), lines);
+
+                // An unknown key or a move onto itself changes and saves nothing.
+                ui->moveAdvancedFilterCard("removed_card", "macro");
+                ui->moveAdvancedFilterCard("macro", "macro");
+                ui->moveColumnFilter("situacao", "id");
+                QCOMPARE(cardsMoved.count(), 0);
+                QCOMPARE(linesMoved.count(), 0);
+                QTest::qWait(400);
+                QCOMPARE(preferences->saveCount(), 0);
+
+                // Up (to the place of an earlier key) and down (to a later one).
+                ui->moveAdvancedFilterCard("derivation", cards.front());
+                ui->moveColumnFilter("situacao", "setor_executor");
+                QCOMPARE(ui->advancedFilterCardOrder(), movedCards);
+                QCOMPARE(ui->columnFilterOrder(), movedLines);
+                QCOMPARE(cardsMoved.count(), 1);
+                QCOMPARE(linesMoved.count(), 1);
+                ui->setAdvancedFilterCardShown("macro", false);
+                QTRY_COMPARE_WITH_TIMEOUT(
+                    ssa::qt::toQStringList(preferences->snapshot().columnFilterOrder), movedLines,
+                    1000);
+            }
+
+            ssa::presentation::MainViewModel restored(service, commands, preferences);
+            auto* ui = restored.ui();
+            QCOMPARE(ui->property("advancedFilterCardOrder").toStringList(), movedCards);
+            QCOMPARE(ui->property("columnFilterOrder").toStringList(), movedLines);
+            ui->resetAdvancedFilterCards();
+            ui->resetColumnFilters();
+            QCOMPARE(ui->advancedFilterCardOrder(), cards);
+            QCOMPARE(ui->columnFilterOrder(), lines);
+            QVERIFY(ui->advancedFilterHiddenCards().isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(
+                ssa::qt::toQStringList(preferences->snapshot().advancedFilterCardOrder), cards,
+                1000);
+            QVERIFY(preferences->snapshot().advancedFilterHiddenCards.empty());
         }
 
         void saved_filter_apply_matches_name_case_insensitively() {
@@ -2829,6 +2999,23 @@ namespace {
             QCOMPARE(ui->userThemes().size(), 3);
         }
 
+        // The name field of the theme editor stops at 40 characters (ThemeColorsEditor.qml); the
+        // check counts characters too, so a name with accents (2 bytes each in UTF-8) still fits.
+        void user_theme_name_limit_counts_characters_not_bytes() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<FakePreferences>());
+            auto* ui = model.ui();
+            const QVariantMap colors{{"accent", "#AA0000"}};
+            // 37 + 3 accented letters = 40 characters, 43 bytes.
+            const QString longest =
+                QString(37, u'a') + QString::fromUtf8("\xC3\xA9\xC3\xA7\xC3\xA3");
+            QCOMPARE(ui->saveUserTheme(longest, "nord", colors), QString{});
+            QCOMPARE(ui->saveUserTheme(longest + u'a', "nord", colors),
+                     QStringLiteral("Nome longo demais."));
+        }
+
         // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude
         // reading: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
         // the order of the fields is never touched.
@@ -2874,7 +3061,9 @@ namespace {
             const auto every = DetailsFieldsModel::allLabels();
             QCOMPARE(every.size(),
                      static_cast<qsizetype>(ssa::domain::ColumnCatalog::all().size()) - 1);
-            QVERIFY(every.contains(QString::fromUtf8("Resp. Programa\xC3\xA7\xC3\xA3o")));
+            // Owner 2026-12-17 (P186): the whole name; was "Resp. Programacao".
+            QVERIFY(
+                every.contains(QString::fromUtf8("Respons\xC3\xA1vel Programa\xC3\xA7\xC3\xA3o")));
             QVERIFY(every.contains(QStringLiteral("Derivada da SSA")));
             QVERIFY(!every.contains(QStringLiteral("ID")));
         }

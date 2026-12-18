@@ -431,6 +431,47 @@ class SearchTabsViewModelTests final : public QObject {
         QCOMPARE(fixture.tabs.entries().size(), 2);
     }
 
+    // Owner 2026-12-17 (P188): the best fit of the visible columns applies every width at once,
+    // each within the column limits, and every "Aplicar" of the column window tells the table.
+    void column_flow_applies_many_widths_at_once_and_signals_every_apply() {
+        Fixture fixture;
+        fixture.live.load();
+        QTRY_VERIFY(fixture.tabs.canFreeze());
+        auto* flow = static_cast<ssa::presentation::MainColumnFlowCoordinator*>(
+            fixture.tabs.activeColumnFlow());
+        QVariantMap widths;
+        widths.insert(QStringLiteral("numero_ssa"), 10);
+        widths.insert(QStringLiteral("not_a_column"), 300);
+        QVERIFY(flow->setColumnWidthsAndApply(widths));
+        QCOMPARE(fixture.live.columnWidths().at("numero_ssa"), 80);
+        QVERIFY(!fixture.live.columnWidths().contains("not_a_column"));
+        QVERIFY(!flow->setColumnWidthsAndApply(widths));
+        widths.insert(QStringLiteral("numero_ssa"), 100000);
+        QVERIFY(flow->setColumnWidthsAndApply(widths));
+        QCOMPARE(fixture.live.columnWidths().at("numero_ssa"), 2400);
+
+        QSignalSpy applies(flow,
+                           &ssa::presentation::MainColumnFlowCoordinator::columnSettingsApplied);
+        flow->applyColumnSettings();
+        flow->applyColumnSettings();
+        QCOMPARE(applies.count(), 2);
+    }
+
+    // Owner 2026-12-17 (P188): the best fit measures the texts the page shows in one column.
+    void table_model_gives_the_shown_texts_of_one_column() {
+        Fixture fixture;
+        // The table has rows only with columns to show.
+        fixture.live.applyColumnSettings({"numero_ssa", "situacao"}, {});
+        fixture.live.load();
+        auto* table = fixture.live.tableModel();
+        QTRY_VERIFY(table->rowCount() > 0);
+        const auto texts = table->columnTexts(0);
+        QCOMPARE(texts.size(), table->rowCount());
+        QCOMPARE(texts.front(), table->rowText(0).split(QLatin1Char('\t')).front());
+        QCOMPARE(table->columnTexts(-1), QStringList{});
+        QCOMPARE(table->columnTexts(table->columnCount()), QStringList{});
+    }
+
     // Owner 2026-11-25 (P74): closing used to always jump back to the live tab.
     void closing_a_tab_keeps_the_active_one_or_moves_to_its_left_neighbor() {
         Fixture fixture;

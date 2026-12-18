@@ -13,6 +13,7 @@ import SsaConsultaRapida
 // window frame and the content jumped sideways between tabs.
 Rectangle {
     id: root
+    objectName: "preferencesTableTab"
     required property var viewModel
     // The search tab on screen: its rows per page, the same value the pager shows.
     required property var browse
@@ -35,23 +36,10 @@ Rectangle {
         anchors.margins: Theme.cardPadding
         spacing: Theme.cardGap
 
-        GridLayout {
-            columns: 2
-            columnSpacing: Theme.gap
-            rowSpacing: Theme.gap
-
-            SettingsLabel {
-                text: "Linhas por página"
-            }
-            PageSizeSpinBox {
-                objectName: "preferencesPageSize"
-                browse: root.browse
-                Layout.preferredWidth: Theme.settingsNumberWidth
-            }
-        }
-
         // Owner 2026-12-09: "Colunas visiveis e largura da tabela", the line above the list, is
         // the tip of the box and of the width of each row now (ColumnConfigList.qml).
+        // Owner 2026-12-16 (P181 (2)): filter field on the left and "Linhas por pagina" with the
+        // reduced spin box on the right of the same row.
         ColumnConfigList {
             id: preferencesColumnList
 
@@ -60,6 +48,20 @@ Rectangle {
             // The card already gives the margin.
             contentMargin: 0
             viewModel: root.columns
+            filterTrailing: Component {
+                RowLayout {
+                    spacing: Theme.gap
+
+                    SettingsLabel {
+                        objectName: "preferencesPageSizeLabel"
+                        text: "Linhas por página"
+                    }
+                    PageSizeSpinBox {
+                        objectName: "preferencesPageSize"
+                        browse: root.browse
+                    }
+                }
+            }
         }
 
         RowLayout {

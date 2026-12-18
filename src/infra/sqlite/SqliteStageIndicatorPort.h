@@ -19,9 +19,10 @@ namespace ssa::infra::sqlite {
         stageIndicators(const domain::SsaPageRequest& request, const std::string& observedDate,
                         std::stop_token stopToken = {}) const override;
 
-        [[nodiscard]] domain::StageSsaList stageSsas(const domain::SsaPageRequest& request,
-                                                     domain::SsaStage stage, std::size_t rowLimit,
-                                                     std::stop_token stopToken = {}) const override;
+        [[nodiscard]] domain::StageSsaList stageSsas(
+            const domain::SsaPageRequest& request, domain::SsaStage stage, std::size_t rowLimit,
+            domain::StageSsaOrder order = domain::StageSsaOrder::NumberDescending,
+            const std::string& observedDate = {}, std::stop_token stopToken = {}) const override;
 
       private:
         std::filesystem::path databasePath_;

@@ -4,6 +4,8 @@
 // choice 2026-12-03, not asked to the owner: a click on the SSA number copies it, a double click
 // opens the SSA (in the program when it has the SAM tabs), and the cell menu offers the program
 // and the browser.
+// Owner 2026-12-17 (P188): the header is a HorizontalHeaderView synced to the table; the old
+// Flickable header, moved only by contentX, drifted from the columns the TableView estimated.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -31,7 +33,23 @@ Rectangle {
     readonly property int rowHeight: Theme.densityValue(root.density, 25, 30, 35)
     readonly property int textSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int fallbackColumnWidth: 120
+    readonly property int cellHorizontalMargin: 8
+    readonly property int filterMarkMargin: 3
+    readonly property int reorderHandleWidth: 14
+    readonly property int resizeHandleWidth: 8
+    readonly property int relayoutDelayMs: 33
+    readonly property real bestFitMaxShareOfTable: 0.5
+    readonly property string sortAscSuffix: "  ^"
+    readonly property string sortDescSuffix: "  v"
     readonly property var tableColumns: root.viewModel.tableHeaders
+    // The exact width of all columns: TableView would estimate it (P188), and the scroll bar with it.
+    readonly property real totalColumnsWidth: {
+        const count = root.tableColumns ? root.tableColumns.length : 0;
+        let total = 0;
+        for (let column = 0; column < count; ++column)
+            total += root.columnWidthFor(column);
+        return total;
+    }
     // Single list of centered columns shared by header and cell delegates.
     readonly property var centeredColumnKeys: ["situacao", "derivada_de", "localizacao_codigo", "setor_emissor", "setor_executor", "qtd_derivadas", "data_cadastro", "semana_cadastro", "semana_programada", "semana_executada"]
     property int previewColumnIndex: -1
@@ -44,6 +62,93 @@ Rectangle {
     property string contextColumnKey: ""
     readonly property bool contextCellFilterable: contextCellText.length > 0 && viewModel.filters.columns.canFilterByCell(contextColumnKey)
 
+    function headerLabelFromData(entry) {
+        if (entry === undefined || entry === null)
+            return "";
+        const shortLabel = entry.label !== undefined && entry.label !== null ? String(entry.label) : "";
+        const full = entry.labelFull !== undefined && entry.labelFull !== null ? String(entry.labelFull) : "";
+        return shortLabel.length > 0 ? shortLabel : full;
+    }
+
+    function bestFitWidth(column) {
+        if (root.columnSettings === null || !root.tableColumns || column < 0 || column >= root.tableColumns.length)
+            return root.fallbackColumnWidth;
+        const minWidth = root.columnSettings.minColumnWidth;
+        const halfTable = Math.floor(table.width * root.bestFitMaxShareOfTable);
+        const maxLimit = halfTable > 0 ? Math.min(root.columnSettings.maxColumnWidth, halfTable) : root.columnSettings.maxColumnWidth;
+        const maxWidth = Math.max(minWidth, maxLimit);
+        const headerLabel = root.headerLabelFromData(root.tableColumns[column]);
+        let widest = Math.max(Theme.measurePlainTextWidth(bestFitMeasure, headerLabel + root.sortAscSuffix), Theme.measurePlainTextWidth(bestFitMeasure, headerLabel + root.sortDescSuffix));
+        const maxTextWidth = maxWidth - 2 * root.cellHorizontalMargin;
+        const tableModel = root.viewModel ? root.viewModel.tableModel : null;
+        if (widest < maxTextWidth && tableModel !== null && tableModel !== undefined && typeof tableModel.columnTexts === "function") {
+            const texts = tableModel.columnTexts(column);
+            if (texts) {
+                for (let index = 0; index < texts.length; ++index) {
+                    widest = Math.max(widest, Theme.measurePlainTextWidth(bestFitMeasure, texts[index]));
+                    if (widest >= maxTextWidth)
+                        break;
+                }
+            }
+        }
+        const desired = Math.ceil(widest) + 2 * root.cellHorizontalMargin;
+        return Math.max(minWidth, Math.min(maxWidth, desired));
+    }
+
+    function fitColumn(column) {
+        if (root.columnSettings === null || root.columnFlow === null || !root.tableColumns || column < 0 || column >= root.tableColumns.length)
+            return false;
+        const entry = root.tableColumns[column];
+        const key = entry !== undefined && entry !== null && entry.key !== undefined && entry.key !== null ? String(entry.key) : "";
+        if (key.length === 0)
+            return false;
+        const widths = {};
+        widths[key] = root.bestFitWidth(column);
+        return root.columnFlow.setColumnWidthsAndApply(widths);
+    }
+
+    function fitVisibleColumns() {
+        if (root.columnSettings === null || root.columnFlow === null || !root.tableColumns)
+            return false;
+        const widths = {};
+        let count = 0;
+        for (let column = 0; column < root.tableColumns.length; ++column) {
+            const entry = root.tableColumns[column];
+            const key = entry !== undefined && entry !== null && entry.key !== undefined && entry.key !== null ? String(entry.key) : "";
+            if (key.length === 0)
+                continue;
+            widths[key] = root.bestFitWidth(column);
+            ++count;
+        }
+        if (count === 0)
+            return false;
+        return root.columnFlow.setColumnWidthsAndApply(widths);
+    }
+
+    function realignColumns() {
+        table.forceLayout();
+        header.forceLayout();
+        table.returnToBounds();
+    }
+
+    // The end of a live column resize, released or canceled.
+    function endColumnPreview() {
+        root.previewColumnIndex = -1;
+        root.previewColumnWidth = 0;
+        table.forceLayout();
+    }
+
+    function columnWidthFor(column) {
+        const columns = root.tableColumns;
+        if (!columns || column < 0 || column >= columns.length)
+            return 0;
+        if (column === root.previewColumnIndex)
+            return root.previewColumnWidth;
+        const entry = columns[column];
+        const configuredWidth = entry !== undefined && entry !== null ? entry.width : undefined;
+        return configuredWidth !== undefined && configuredWidth !== null ? configuredWidth : root.fallbackColumnWidth;
+    }
+
     function firstCellCenterForSmoke() {
         const cell = table.itemAtCell(Qt.point(0, 0));
         if (cell === null)
@@ -52,8 +157,9 @@ Rectangle {
     }
 
     function headerCellForSmoke(columnKey) {
-        for (let index = 0; index < headerRepeater.count; ++index) {
-            const cell = headerRepeater.itemAt(index);
+        const count = root.tableColumns ? root.tableColumns.length : 0;
+        for (let column = 0; column < count; ++column) {
+            const cell = header.itemAtCell(Qt.point(column, 0));
             if (cell !== null && cell.objectName === "ssaHeaderCell_" + columnKey)
                 return cell;
         }
@@ -67,6 +173,24 @@ Rectangle {
     activeFocusOnTab: true
     Accessible.role: Accessible.Table
     Accessible.name: "Tabela de SSAs"
+
+    Text {
+        id: bestFitMeasure
+        visible: false
+        textFormat: Text.PlainText
+        font.pixelSize: root.textSize
+        font.bold: false
+        font.weight: Font.Normal
+    }
+
+    Connections {
+        target: root.columnFlow
+        ignoreUnknownSignals: true
+
+        function onColumnSettingsApplied() {
+            root.realignColumns();
+        }
+    }
 
     Keys.onPressed: function (event) {
         if (event.key === Qt.Key_Down) {
@@ -86,7 +210,7 @@ Rectangle {
         }
     }
 
-    Menu {
+    AppMenu {
         id: cellContextMenu
         objectName: "cellContextMenu"
         parent: root
@@ -175,234 +299,244 @@ Rectangle {
 
     Column {
         anchors.fill: parent
-        anchors.margins: 1
+        anchors.margins: Theme.listFrameInset
         spacing: 0
 
-        Flickable {
+        HorizontalHeaderView {
             id: header
+            objectName: "ssaTableHeaderView"
             width: parent.width
             height: root.headerHeight
-            contentWidth: headerRow.width
-            clip: true
+            syncView: table
+            model: root.tableColumns
+            resizableColumns: false
             interactive: false
+            reuseItems: false
+            clip: true
 
-            Row {
-                id: headerRow
-                height: parent.height
-                spacing: 0
+            delegate: Rectangle {
+                id: headerCell
+                objectName: "ssaHeaderCell_" + columnKey
+                property alias contextMenuForSmoke: headerMenu
+                required property int column
+                required property var modelData
+                readonly property var columnData: modelData !== undefined && modelData !== null ? modelData : ({})
+                readonly property bool hasColumnKey: columnData.key !== undefined && columnData.key !== null && columnData.key !== ""
+                readonly property string columnKey: hasColumnKey ? columnData.key : ""
+                readonly property bool centerText: root.centeredColumnKeys.indexOf(columnKey) >= 0
+                readonly property int modelWidth: columnData.width !== undefined && columnData.width !== null ? columnData.width : root.fallbackColumnWidth
+                readonly property string effectiveLabel: root.headerLabelFromData(columnData)
+                property int dragStartWidth: 0
+                property real dragStartX: 0
+                property int previewWidth: modelWidth
+                readonly property bool reorderTarget: root.draggedColumnIndex >= 0 && root.draggedColumnIndex !== column && root.reorderHoverIndex === column
 
-                Repeater {
-                    id: headerRepeater
-                    model: root.tableColumns
+                implicitWidth: modelWidth
+                implicitHeight: root.headerHeight
+                color: reorderTarget ? Theme.accentSoft : Theme.tableHeader
+                border.color: Theme.borderSoft
+                border.width: 0
 
-                    delegate: Rectangle {
-                        id: headerCell
-                        objectName: "ssaHeaderCell_" + columnKey
-                        property alias contextMenuForSmoke: headerMenu
-                        required property int index
-                        required property var modelData
-                        readonly property bool hasColumnKey: modelData.key !== undefined && modelData.key !== null && modelData.key !== ""
-                        readonly property string columnKey: hasColumnKey ? modelData.key : ""
-                        readonly property bool centerText: root.centeredColumnKeys.indexOf(columnKey) >= 0
-                        readonly property int modelWidth: modelData.width !== undefined && modelData.width !== null ? modelData.width : root.fallbackColumnWidth
-                        readonly property string effectiveLabel: {
-                            const shortLabel = modelData.label !== undefined ? modelData.label : "";
-                            const full = modelData.labelFull !== undefined ? modelData.labelFull : "";
-                            return shortLabel.length > 0 ? shortLabel : full;
+                onModelDataChanged: previewWidth = modelWidth
+
+                Text {
+                    anchors.fill: parent
+                    anchors.leftMargin: root.cellHorizontalMargin
+                    anchors.rightMargin: root.cellHorizontalMargin
+                    anchors.topMargin: Theme.spacingSm
+                    anchors.bottomMargin: Theme.spacingSm
+                    text: headerCell.effectiveLabel + (headerCell.columnData.sorted ? (headerCell.columnData.sortAscending ? root.sortAscSuffix : root.sortDescSuffix) : "")
+                    color: Theme.readableText(headerCell.color, Theme.accentStrong)
+                    font.bold: false
+                    font.pixelSize: root.textSize
+                    horizontalAlignment: headerCell.centerText ? Text.AlignHCenter : Text.AlignLeft
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+
+                Text {
+                    visible: headerCell.columnData.filtered === true
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.filterMarkMargin
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "f"
+                    color: Theme.readableText(headerCell.color, Theme.accentStrong)
+                    font.bold: false
+                    font.pixelSize: Math.max(9, root.textSize - 3)
+                }
+
+                // The reorder handle covers the left 14 px: the name shows there too, not while dragging.
+                ToolTip.visible: (headerMouseArea.containsMouse || reorderDragArea.containsMouse) && !reorderDragArea.pressed
+                ToolTip.text: headerCell.columnData.labelFull !== undefined && headerCell.columnData.labelFull.length > 0 ? headerCell.columnData.labelFull : headerCell.effectiveLabel
+                ToolTip.delay: Theme.toolTipDelayMs
+
+                MouseArea {
+                    id: headerMouseArea
+                    anchors.fill: parent
+                    anchors.rightMargin: root.resizeHandleWidth
+                    // P73 (h): the full name tooltip shows on hover, not only while pressed.
+                    hoverEnabled: true
+                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                    onClicked: function (mouse) {
+                        if (mouse.button === Qt.RightButton) {
+                            // Reparent to Overlay.overlay and clamp to window bounds at the click point.
+                            Theme.openPopupAt(headerMenu, Overlay.overlay, headerMouseArea, mouse.x, mouse.y);
+                            return;
                         }
-                        property int dragStartWidth: 0
-                        property real dragStartX: 0
-                        property int previewWidth: modelWidth
-                        readonly property bool reorderTarget: root.draggedColumnIndex >= 0 && root.draggedColumnIndex !== index && root.reorderHoverIndex === index
+                        root.viewModel.sortByColumn(headerCell.column);
+                    }
+                }
 
-                        width: previewWidth
-                        height: header.height
-                        color: reorderTarget ? Theme.accentSoft : Theme.tableHeader
-                        border.color: Theme.borderSoft
-                        border.width: 0
+                Rectangle {
+                    id: reorderHandle
+                    anchors.left: parent.left
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: root.reorderHandleWidth
+                    visible: root.columnFlow !== null && headerCell.hasColumnKey
+                    color: "transparent"
 
-                        onModelDataChanged: previewWidth = modelWidth
-
-                        Text {
-                            anchors.fill: parent
-                            anchors.leftMargin: 8
-                            anchors.rightMargin: 8
-                            anchors.topMargin: 4
-                            anchors.bottomMargin: 4
-                            text: headerCell.effectiveLabel + (headerCell.modelData.sorted ? (headerCell.modelData.sortAscending ? "  ^" : "  v") : "")
-                            color: Theme.readableText(headerCell.color, Theme.accentStrong)
-                            font.bold: false
-                            font.pixelSize: root.textSize
-                            horizontalAlignment: headerCell.centerText ? Text.AlignHCenter : Text.AlignLeft
-                            verticalAlignment: Text.AlignVCenter
-                            elide: Text.ElideRight
+                    MouseArea {
+                        id: reorderDragArea
+                        anchors.fill: parent
+                        cursorShape: Qt.SizeAllCursor
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+                        // The cell under the pointer is the target: a Drag without a moving
+                        // item never reached the DropArea and never dropped.
+                        function headerIndexAt(mouse) {
+                            const pos = reorderDragArea.mapToItem(header.contentItem, mouse.x, mouse.y);
+                            const y = Math.max(0, Math.min(header.height - 1, pos.y));
+                            return header.cellAtPosition(Qt.point(pos.x, y)).x;
                         }
-
-                        Text {
-                            visible: headerCell.modelData.filtered === true
-                            anchors.right: parent.right
-                            anchors.rightMargin: 3
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "f"
-                            color: Theme.readableText(headerCell.color, Theme.accentStrong)
-                            font.bold: false
-                            font.pixelSize: Math.max(9, root.textSize - 3)
+                        onPressed: {
+                            root.draggedColumnIndex = headerCell.column;
+                            root.reorderHoverIndex = headerCell.column;
                         }
-
-                        // The reorder handle covers the left 14 px: the name shows there too, not while dragging.
-                        ToolTip.visible: (headerMouseArea.containsMouse || reorderDragArea.containsMouse) && !reorderDragArea.pressed
-                        ToolTip.text: headerCell.modelData.labelFull !== undefined && headerCell.modelData.labelFull.length > 0 ? headerCell.modelData.labelFull : headerCell.effectiveLabel
-                        ToolTip.delay: 500
-
-                        MouseArea {
-                            id: headerMouseArea
-                            anchors.fill: parent
-                            anchors.rightMargin: 8
-                            // P73 (h): the full name tooltip shows on hover, not only while pressed.
-                            hoverEnabled: true
-                            acceptedButtons: Qt.LeftButton | Qt.RightButton
-                            onClicked: function (mouse) {
-                                if (mouse.button === Qt.RightButton) {
-                                    // Reparent to Overlay.overlay and clamp to window bounds at the click point.
-                                    Theme.openPopupAt(headerMenu, Overlay.overlay, headerMouseArea, mouse.x, mouse.y);
-                                    return;
-                                }
-                                root.viewModel.sortByColumn(headerCell.index);
-                            }
+                        onPositionChanged: function (mouse) {
+                            if (pressed)
+                                root.reorderHoverIndex = headerIndexAt(mouse);
                         }
-
-                        Rectangle {
-                            id: reorderHandle
-                            anchors.left: parent.left
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            width: 14
-                            visible: root.columnFlow !== null && headerCell.hasColumnKey
-                            color: "transparent"
-
-                            MouseArea {
-                                id: reorderDragArea
-                                anchors.fill: parent
-                                cursorShape: Qt.SizeAllCursor
-                                hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton
-                                // The cell under the pointer is the target: a Drag without a moving
-                                // item never reached the DropArea and never dropped.
-                                function headerIndexAt(mouse) {
-                                    const x = reorderDragArea.mapToItem(headerRow, mouse.x, mouse.y).x;
-                                    for (let column = 0; column < headerRepeater.count; ++column) {
-                                        const cell = headerRepeater.itemAt(column);
-                                        if (cell !== null && x >= cell.x && x < cell.x + cell.width)
-                                            return column;
-                                    }
-                                    return -1;
-                                }
-                                onPressed: {
-                                    root.draggedColumnIndex = headerCell.index;
-                                    root.reorderHoverIndex = headerCell.index;
-                                }
-                                onPositionChanged: function (mouse) {
-                                    if (pressed)
-                                        root.reorderHoverIndex = headerIndexAt(mouse);
-                                }
-                                onReleased: function (mouse) {
-                                    const from = root.draggedColumnIndex;
-                                    const target = headerIndexAt(mouse);
-                                    root.draggedColumnIndex = -1;
-                                    root.reorderHoverIndex = -1;
-                                    if (from >= 0 && target >= 0 && target !== from && root.columnFlow !== null)
-                                        root.columnFlow.moveVisibleColumnAndApply(from, target);
-                                }
-                                onCanceled: {
-                                    root.draggedColumnIndex = -1;
-                                    root.reorderHoverIndex = -1;
-                                }
-                            }
+                        onReleased: function (mouse) {
+                            const from = root.draggedColumnIndex;
+                            const target = headerIndexAt(mouse);
+                            root.draggedColumnIndex = -1;
+                            root.reorderHoverIndex = -1;
+                            if (from >= 0 && target >= 0 && target !== from && root.columnFlow !== null)
+                                root.columnFlow.moveVisibleColumnAndApply(from, target);
                         }
-
-                        Menu {
-                            id: headerMenu
-                            objectName: "headerContextMenu_" + headerCell.columnKey
-
-                            MenuItem {
-                                objectName: "filterColumnAction"
-                                property string actionId: "filter_column"
-                                text: "Filtrar coluna"
-                                enabled: headerCell.hasColumnKey
-                                onTriggered: root.viewModel.setFilterPanelFocusColumn(headerCell.columnKey)
-                            }
-                            MenuItem {
-                                objectName: "hideColumnAction"
-                                property string actionId: "hide_column"
-                                text: "Ocultar coluna"
-                                enabled: headerCell.hasColumnKey && root.columnFlow !== null && root.columnFlow.canHideColumn(headerCell.columnKey)
-                                onTriggered: root.columnFlow.setColumnVisibleAndApply(headerCell.columnKey, false)
-                            }
-                            MenuItem {
-                                objectName: "resetSortAction"
-                                property string actionId: "reset_sort"
-                                text: "Limpar ordenação"
-                                enabled: root.viewModel !== null && root.viewModel.sortColumnKey !== undefined && root.viewModel.sortColumnKey !== null && String(root.viewModel.sortColumnKey).length > 0
-                                onTriggered: root.viewModel.resetSort()
-                            }
-                            MenuSeparator {}
-                            MenuItem {
-                                id: headerConfigureColumnsAction
-                                objectName: "headerConfigureColumnsAction"
-                                property string actionId: "configure_columns_from_header"
-                                text: "Configurar colunas"
-                                onTriggered: root.configureColumnsRequested(headerConfigureColumnsAction)
-                            }
+                        onCanceled: {
+                            root.draggedColumnIndex = -1;
+                            root.reorderHoverIndex = -1;
                         }
+                    }
+                }
 
-                        Rectangle {
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            width: 8
-                            visible: root.columnSettings !== null && root.columnFlow !== null && headerCell.hasColumnKey
-                            color: resizeHandle.containsMouse || resizeHandle.pressed ? Theme.accentSoft : "transparent"
+                AppMenu {
+                    id: headerMenu
+                    objectName: "headerContextMenu_" + headerCell.columnKey
 
-                            MouseArea {
-                                id: resizeHandle
-                                anchors.fill: parent
-                                cursorShape: Qt.SizeHorCursor
-                                hoverEnabled: true
-                                acceptedButtons: Qt.LeftButton
+                    MenuItem {
+                        objectName: "filterColumnAction"
+                        property string actionId: "filter_column"
+                        text: "Filtrar coluna"
+                        enabled: headerCell.hasColumnKey
+                        onTriggered: root.viewModel.setFilterPanelFocusColumn(headerCell.columnKey)
+                    }
+                    MenuItem {
+                        objectName: "hideColumnAction"
+                        property string actionId: "hide_column"
+                        text: "Ocultar coluna"
+                        enabled: headerCell.hasColumnKey && root.columnFlow !== null && root.columnFlow.canHideColumn(headerCell.columnKey)
+                        onTriggered: root.columnFlow.setColumnVisibleAndApply(headerCell.columnKey, false)
+                    }
+                    MenuItem {
+                        objectName: "resetSortAction"
+                        property string actionId: "reset_sort"
+                        text: "Limpar ordenação"
+                        enabled: root.viewModel !== null && root.viewModel.sortColumnKey !== undefined && root.viewModel.sortColumnKey !== null && String(root.viewModel.sortColumnKey).length > 0
+                        onTriggered: root.viewModel.resetSort()
+                    }
+                    MenuItem {
+                        objectName: "fitColumnAction"
+                        property string actionId: "fit_column"
+                        text: "Ajustar largura"
+                        enabled: headerCell.hasColumnKey && root.columnSettings !== null && root.columnFlow !== null
+                        onTriggered: root.fitColumn(headerCell.column)
+                    }
+                    MenuItem {
+                        objectName: "fitVisibleColumnsAction"
+                        property string actionId: "fit_visible_columns"
+                        text: "Ajustar colunas visíveis"
+                        enabled: root.columnSettings !== null && root.columnFlow !== null && root.tableColumns !== undefined && root.tableColumns !== null && root.tableColumns.length > 0
+                        onTriggered: root.fitVisibleColumns()
+                    }
+                    MenuItem {
+                        objectName: "realignColumnsAction"
+                        property string actionId: "realign_columns"
+                        text: "Realinhar colunas"
+                        onTriggered: root.realignColumns()
+                    }
+                    MenuSeparator {}
+                    MenuItem {
+                        id: headerConfigureColumnsAction
+                        objectName: "headerConfigureColumnsAction"
+                        property string actionId: "configure_columns_from_header"
+                        text: "Configurar colunas"
+                        onTriggered: root.configureColumnsRequested(headerConfigureColumnsAction)
+                    }
+                }
 
-                                onPressed: function (mouse) {
-                                    headerCell.dragStartWidth = headerCell.width;
-                                    headerCell.dragStartX = resizeHandle.mapToItem(null, mouse.x, mouse.y).x;
-                                    root.previewColumnIndex = headerCell.index;
-                                    root.previewColumnWidth = headerCell.width;
-                                }
-                                onPositionChanged: function (mouse) {
-                                    if (!pressed) {
-                                        return;
-                                    }
-                                    if (root.columnSettings === null) {
-                                        return;
-                                    }
-                                    const currentX = resizeHandle.mapToItem(null, mouse.x, mouse.y).x;
-                                    const bounded = Math.max(root.columnSettings.minColumnWidth, Math.min(root.columnSettings.maxColumnWidth, headerCell.dragStartWidth + (currentX - headerCell.dragStartX)));
-                                    headerCell.previewWidth = bounded;
-                                    root.previewColumnWidth = bounded;
-                                    table.forceLayout();
-                                }
-                                onReleased: {
-                                    if (root.columnFlow !== null && headerCell.hasColumnKey) {
-                                        const changed = root.columnFlow.setColumnWidthAndApply(headerCell.columnKey, headerCell.previewWidth);
-                                        if (!changed) {
-                                            headerCell.previewWidth = headerCell.modelWidth;
-                                        }
-                                    } else {
-                                        headerCell.previewWidth = headerCell.modelWidth;
-                                    }
-                                    root.previewColumnIndex = -1;
-                                    root.previewColumnWidth = 0;
-                                    table.forceLayout();
-                                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    width: root.resizeHandleWidth
+                    visible: root.columnSettings !== null && root.columnFlow !== null && headerCell.hasColumnKey
+                    color: resizeHandle.containsMouse || resizeHandle.pressed ? Theme.accentSoft : "transparent"
+
+                    MouseArea {
+                        id: resizeHandle
+                        anchors.fill: parent
+                        cursorShape: Qt.SizeHorCursor
+                        hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton
+
+                        onPressed: function (mouse) {
+                            headerCell.dragStartWidth = headerCell.width;
+                            headerCell.dragStartX = resizeHandle.mapToItem(null, mouse.x, mouse.y).x;
+                            root.previewColumnIndex = headerCell.column;
+                            root.previewColumnWidth = headerCell.width;
+                        }
+                        onPositionChanged: function (mouse) {
+                            if (!pressed) {
+                                return;
                             }
+                            if (root.columnSettings === null) {
+                                return;
+                            }
+                            const currentX = resizeHandle.mapToItem(null, mouse.x, mouse.y).x;
+                            const bounded = Math.max(root.columnSettings.minColumnWidth, Math.min(root.columnSettings.maxColumnWidth, headerCell.dragStartWidth + (currentX - headerCell.dragStartX)));
+                            headerCell.previewWidth = bounded;
+                            root.previewColumnWidth = bounded;
+                            table.forceLayout();
+                        }
+                        onReleased: {
+                            if (root.columnFlow !== null && headerCell.hasColumnKey) {
+                                const changed = root.columnFlow.setColumnWidthAndApply(headerCell.columnKey, headerCell.previewWidth);
+                                if (!changed) {
+                                    headerCell.previewWidth = headerCell.modelWidth;
+                                }
+                            } else {
+                                headerCell.previewWidth = headerCell.modelWidth;
+                            }
+                            root.endColumnPreview();
+                        }
+                        // Review 2026-12-17 (pi): a drag another item or window took over ends
+                        // without a release; the preview width must not stay applied.
+                        onCanceled: {
+                            headerCell.previewWidth = headerCell.modelWidth;
+                            root.endColumnPreview();
                         }
                     }
                 }
@@ -411,37 +545,34 @@ Rectangle {
 
         TableView {
             id: table
+            objectName: "ssaTableBodyView"
             width: parent.width
             height: Math.max(0, parent.height - header.height)
             model: root.viewModel.tableModel
+            contentWidth: root.totalColumnsWidth
             clip: true
             rowSpacing: 0
             columnSpacing: 0
             boundsBehavior: Flickable.StopAtBounds
             columnWidthProvider: function (column) {
-                if (column < 0 || column >= root.tableColumns.length) {
-                    return 0;
-                }
-                if (column === root.previewColumnIndex) {
-                    return root.previewColumnWidth;
-                }
-                const configuredWidth = root.tableColumns[column].width;
-                return configuredWidth !== undefined && configuredWidth !== null ? configuredWidth : root.fallbackColumnWidth;
+                return root.columnWidthFor(column);
             }
             rowHeightProvider: function (row) {
                 return table.cachedRowHeight;
             }
             readonly property int cachedRowHeight: root.rowHeight
             readonly property int cachedTextSize: root.textSize
-            onContentXChanged: header.contentX = contentX
-            ScrollBar.horizontal: ScrollBar {}
-            ScrollBar.vertical: ScrollBar {}
+            ScrollBar.horizontal: AppScrollBar {}
+            ScrollBar.vertical: AppScrollBar {}
 
             Timer {
                 id: relayoutTimer
-                interval: 33
+                interval: root.relayoutDelayMs
                 repeat: false
-                onTriggered: table.forceLayout()
+                onTriggered: {
+                    table.forceLayout();
+                    header.forceLayout();
+                }
             }
 
             Connections {
@@ -477,13 +608,24 @@ Rectangle {
                 function onDensityChanged() {
                     relayoutTimer.restart();
                 }
+
+                // Review 2026-12-17 (pi): a drag or a preview names a column of the old list.
+                function onTableColumnsChanged() {
+                    root.draggedColumnIndex = -1;
+                    root.reorderHoverIndex = -1;
+                    root.previewColumnIndex = -1;
+                    root.previewColumnWidth = 0;
+                    relayoutTimer.restart();
+                }
             }
 
             delegate: Rectangle {
                 id: cellDelegate
                 required property int row
                 required property int column
-                required property var displayValue
+                // The model object, not the role: the header test's TableModel has no displayValue role.
+                required property var model
+                readonly property var displayValue: model ? model.displayValue : undefined
                 readonly property var columnConfig: root.tableColumns[column] ? root.tableColumns[column] : ({})
                 readonly property bool isStriped: (row % 2) !== 0
                 readonly property bool isSelected: row === root.viewModel.currentRow
@@ -535,8 +677,8 @@ Rectangle {
 
                 Text {
                     anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
+                    anchors.leftMargin: root.cellHorizontalMargin
+                    anchors.rightMargin: root.cellHorizontalMargin
                     text: cellDelegate.cellText
                     textFormat: Text.PlainText
                     color: Theme.readableText(cellDelegate.color, Theme.text)
@@ -559,7 +701,7 @@ Rectangle {
                     readonly property string statusDescription: isStatusCell && root.viewModel.filters ? root.viewModel.filters.statusDescription(cellDelegate.cellText) : ""
                     hoverEnabled: isStatusCell
                     ToolTip.visible: containsMouse && statusDescription.length > 0
-                    ToolTip.delay: 500
+                    ToolTip.delay: Theme.toolTipDelayMs
                     ToolTip.text: cellDelegate.cellText + " - " + statusDescription
                     onClicked: function (mouse) {
                         root.forceActiveFocus();

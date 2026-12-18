@@ -14,6 +14,8 @@ Item {
 
     readonly property int pageSizeWidth: 58
     readonly property int sectorFilterWidth: 104
+    readonly property int sectorFilterLeftPadding: 6
+    readonly property int sectorFilterRightPadding: 18
     readonly property int statusFrameHorizontalPadding: Theme.gap
     readonly property int visibleSpacingCount: quickSectorRetryButton.visible ? 6 : 5
     readonly property real minimumUnscaledWidth: previousButton.implicitWidth + nextButton.implicitWidth + root.pageSizeWidth + statusShortcutFrame.minimumFrameWidth + Math.ceil(sectorLabel.implicitWidth) + root.sectorFilterWidth + (quickSectorRetryButton.visible ? quickSectorRetryButton.implicitWidth : 0) + root.visibleSpacingCount * pagerRow.spacing
@@ -65,8 +67,8 @@ Item {
                 objectName: "statusShortcutFrame"
                 readonly property int shortcutCount: root.filterViewModel.statusShortcutValues.length
                 readonly property real shortcutSpacing: Theme.shortcutSpacing
-                readonly property real preferredShortcutWidth: 48
-                readonly property real minimumShortcutWidth: 38
+                readonly property real preferredShortcutWidth: Theme.statusShortcutPreferredWidth
+                readonly property real minimumShortcutWidth: Theme.statusShortcutMinWidth
                 readonly property real minimumFrameWidth: shortcutCount > 0 ? minimumShortcutWidth * shortcutCount + shortcutSpacing * (shortcutCount - 1) + root.statusFrameHorizontalPadding : 0
                 readonly property real fittedShortcutWidth: shortcutCount > 0 ? Math.max(minimumShortcutWidth, Math.min(preferredShortcutWidth, Math.floor((parent.width - root.statusFrameHorizontalPadding - shortcutSpacing * (shortcutCount - 1)) / shortcutCount))) : preferredShortcutWidth
                 readonly property real fittedContentWidth: shortcutCount > 0 ? fittedShortcutWidth * shortcutCount + shortcutSpacing * (shortcutCount - 1) + root.statusFrameHorizontalPadding : 0
@@ -132,6 +134,7 @@ Item {
                                 ToolTip.visible: hovered || visualFocus
                                 Accessible.name: statusTitle
                                 ToolTip.text: statusTitle + "\n" + (included ? qsTr("Incluindo - clicar exclui") : excluded ? qsTr("Excluindo - clicar remove") : qsTr("Clicar para filtrar"))
+                                ToolTip.delay: Theme.toolTipDelayMs
 
                                 background: Rectangle {
                                     // Included: accent fill. Excluded: invert text/bg colors for
@@ -177,12 +180,13 @@ Item {
             currentIndex: root.filterViewModel.sector.selectorIndex
             displayText: root.filterViewModel.sector.hasMultipleSectorSelections ? "..." : root.filterViewModel.sector.quickSector.length > 0 ? root.filterViewModel.sector.quickSector : "Todos"
             implicitHeight: Theme.controlHeight - 4
-            leftPadding: 6
-            rightPadding: 18
+            leftPadding: root.sectorFilterLeftPadding
+            rightPadding: root.sectorFilterRightPadding
             font.pixelSize: Theme.fontSizeMicro
             font.bold: false
             ToolTip.visible: hovered && root.filterViewModel.sector.optionsError.length > 0
             ToolTip.text: root.filterViewModel.sector.optionsError
+            ToolTip.delay: Theme.toolTipDelayMs
             onActivated: {
                 root.filterViewModel.sector.quickSector = sectorFilter.currentText;
                 root.viewModel.apply();

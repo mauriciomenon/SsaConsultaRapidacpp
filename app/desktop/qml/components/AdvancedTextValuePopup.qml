@@ -25,6 +25,9 @@ Popup {
     signal mixedValuesReplacementRequested(var includeValues, var excludeValues)
 
     readonly property int resolvedWidth: Theme.valuePopupWidth(root.columnKey, root.maxValueLength, Overlay.overlay !== null ? Overlay.overlay.width : 0)
+    // Height kept for everything outside the option list when the popup height is computed: a fixed
+    // estimate, not measured.
+    readonly property int popupChromeHeight: 100
     property string filterText: ""
     property var includeValues: []
     property var excludeValues: []
@@ -39,7 +42,7 @@ Popup {
     modal: false
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    padding: 10
+    padding: Theme.popupPadding
 
     function containsValue(values, value) {
         return values.indexOf(value) >= 0;
@@ -105,9 +108,7 @@ Popup {
     }
 
     function updatePopupPosition() {
-        const chromeHeight = 100;
-        const rowHeight = 22;
-        const requiredHeight = chromeHeight + Math.max(1, root.filteredValues.length) * rowHeight;
+        const requiredHeight = root.popupChromeHeight + Math.max(1, root.filteredValues.length) * Theme.popupOptionRowHeight;
         const preferredHeight = Math.min(requiredHeight, Theme.popupMaxHeight);
         const geometry = root.resolvePopupGeometry(preferredHeight);
         root.x = geometry.x;
@@ -153,11 +154,11 @@ Popup {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 8
+        spacing: Theme.gap
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: Theme.gap
 
             Label {
                 Layout.fillWidth: true
@@ -201,7 +202,7 @@ Popup {
 
         RowLayout {
             Layout.fillWidth: true
-            spacing: 8
+            spacing: Theme.gap
 
             Label {
                 Layout.fillWidth: true
@@ -254,12 +255,12 @@ Popup {
                     id: optionRow
                     required property string modelData
                     width: ListView.view.width
-                    height: 22
-                    spacing: 8
+                    height: Theme.popupOptionRowHeight
+                    spacing: Theme.gap
 
                     Label {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 22
+                        Layout.preferredHeight: Theme.popupOptionRowHeight
                         text: optionRow.modelData
                         textFormat: Text.PlainText
                         color: Theme.text
@@ -269,12 +270,12 @@ Popup {
 
                     Item {
                         Layout.preferredWidth: Theme.choiceColumnWidth
-                        Layout.preferredHeight: 22
+                        Layout.preferredHeight: Theme.popupOptionRowHeight
 
                         AppCheckBox {
                             anchors.centerIn: parent
-                            width: 16
-                            height: 16
+                            width: Theme.checkBoxSize
+                            height: Theme.checkBoxSize
                             spacing: 0
                             text: ""
                             Accessible.name: "Incluir " + optionRow.modelData
@@ -296,12 +297,12 @@ Popup {
 
                     Item {
                         Layout.preferredWidth: Theme.choiceColumnWidth
-                        Layout.preferredHeight: 22
+                        Layout.preferredHeight: Theme.popupOptionRowHeight
 
                         AppCheckBox {
                             anchors.centerIn: parent
-                            width: 16
-                            height: 16
+                            width: Theme.checkBoxSize
+                            height: Theme.checkBoxSize
                             spacing: 0
                             text: ""
                             Accessible.name: "Excluir " + optionRow.modelData

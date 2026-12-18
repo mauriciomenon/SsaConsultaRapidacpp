@@ -1,6 +1,6 @@
 // logAsyncOperationError: writes the exception of a failed background operation to the Qt log,
 // with the diagnostic text when it is a ports::OperationError. failureText: its text, never empty.
-// publicErrorMessage: the text a user may read.
+// publicErrorMessage: the text a user may read. isCancellation: a cancel, not a failure.
 #pragma once
 
 #include "ports/OperationError.h"
@@ -9,8 +9,23 @@
 
 #include <exception>
 #include <string>
+#include <system_error>
 
 namespace ssa::presentation {
+
+    // A background operation that a stop request ended throws std::system_error with
+    // operation_canceled: the operation was canceled, nothing failed (P166 d, copy 40: the
+    // background queries told the two apart in the same two catch blocks).
+    [[nodiscard]] inline bool isCancellation(const std::exception_ptr& error) {
+        try {
+            // cppcheck-suppress missingReturn
+            std::rethrow_exception(error);
+        } catch (const std::system_error& exception) {
+            return exception.code() == std::make_error_code(std::errc::operation_canceled);
+        } catch (...) {
+            return false;
+        }
+    }
 
     // The preferences coordinators decide failure by a non-empty text: an exception with an
     // empty what() would read as success (owner 2026-12-04, exception sweep F3).

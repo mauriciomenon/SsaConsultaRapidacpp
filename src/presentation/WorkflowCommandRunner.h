@@ -40,11 +40,13 @@ namespace ssa::presentation {
         void importExternalFiles(const std::vector<QString>& files,
                                  ports::ImportExecutionOptions execution = {});
         void importDerivations(const std::vector<QString>& files,
-                               ports::ImportExecutionOptions execution = {});
+                               ports::ImportExecutionOptions execution = {},
+                               ports::DerivationsSheetMode mode = ports::DerivationsSheetMode::Add);
         void rescan(ports::RescanMode mode, ports::ImportExecutionOptions execution = {});
         void refreshSam(ports::SamRefreshRequest request);
         void cleanOrphanDerivations();
         void compactDatabase();
+        void checkWriteLock();
         void cancel();
         void shutdown();
 
@@ -65,10 +67,16 @@ namespace ssa::presentation {
         using Operation = std::function<ports::WorkflowResult(
             std::stop_token, const ports::WorkflowProgressCallback&)>;
 
+        // A service operation that takes only the stop token.
+        using ServiceCall =
+            ports::WorkflowResult (application::SsaWorkflowService::*)(std::stop_token) const;
+
         void start(Operation operation);
+        // Starts `call`, or finishes with `notConfigured` when there is no service.
+        void startServiceCall(const ServiceCall& call, const char* notConfigured);
         void forwardProgress(int futureResultIndex);
         void finish();
-        void setState(State state);
+        void setState(State next);
 
         std::shared_ptr<application::SsaWorkflowService> workflows_;
         QFutureWatcher<int> watcher_;

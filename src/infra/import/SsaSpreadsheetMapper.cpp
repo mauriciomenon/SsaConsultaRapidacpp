@@ -54,7 +54,7 @@ namespace ssa::infra::importing {
                 if (key == "id" || key == "arquivo_origem" || key == "data_arquivo_origem" ||
                     key == "data_planilha" || key == "data_criacao_arquivo" ||
                     key == "valores_originais" || key == "status_execucao_prazo" ||
-                    domain::ColumnCatalog::isDerivedCountColumn(key)) {
+                    domain::ColumnCatalog::isComputedColumn(key)) {
                     continue;
                 }
                 auto saved = rowValue(row, key);
@@ -837,7 +837,17 @@ namespace ssa::infra::importing {
             }
             if (valueFor(row, "data_cadastro").empty()) {
                 ++batch.invalidDateRows;
-                if (const auto date = raw.find("data_cadastro"); date != raw.end()) {
+                const auto date = raw.find("data_cadastro");
+                // Only a blank or missing cell is the expected absence (owner P184 "b"); a
+                // malformed date the normalization emptied stays a warning of the file.
+                const bool blankDate = date == raw.end() || !pandasText(date->second);
+                auto state = domain::trimWhitespace(valueFor(row, "situacao"));
+                std::ranges::transform(state, state.begin(), domain::ascii::toUpper);
+                if (blankDate && std::ranges::find(domain::kStatesWithoutRegistrationDate, state) !=
+                                     domain::kStatesWithoutRegistrationDate.end()) {
+                    ++batch.expectedNoDateRows;
+                }
+                if (date != raw.end()) {
                     batch.missingDateWarnings.push_back(valueFor(row, "numero_ssa") + "=" +
                                                         pythonRepr(date->second));
                 }

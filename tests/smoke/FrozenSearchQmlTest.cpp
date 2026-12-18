@@ -1,5 +1,6 @@
 // QtTest smoke tests of frozen search tabs and the cell menu in QML, and exit with a hidden report.
 #include "DesktopSmokeObjectNames.h"
+#include "MeasuredWait.h"
 #include "PresentationSmokeFakes.h"
 
 #include "domain/SsaTypes.h"
@@ -151,7 +152,7 @@ namespace {
             auto& viewModel = harness.viewModel;
             const auto& commands = harness.commands;
             auto* window = harness.window;
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* bar = window->findChild<QQuickItem*>("frozenSearchTabBar");
             QVERIFY(bar != nullptr);
             QVERIFY(!bar->isVisible());
@@ -173,7 +174,9 @@ namespace {
             QCOMPARE(frozenButton->property("text").toString(), QStringLiteral("Pesquisa 1"));
             QVERIFY(frozenButton->property("checked").toBool());
             QVERIFY(!liveButton->property("checked").toBool());
-            for (const auto* name : {"mainImportXlsxButton", "savePreferencesMenuItem"}) {
+            // "Salvar preferencias" left the Filtros menu (owner 2026-12-17, P189 i): the import of
+            // new spreadsheets is the second live-only action checked here.
+            for (const auto* name : {"mainImportXlsxButton", "rescanIncrementalMenuItem"}) {
                 auto* action = window->findChild<QObject*>(name);
                 QVERIFY(action != nullptr);
                 QVERIFY2(!action->property("enabled").toBool(), name);
@@ -242,7 +245,7 @@ namespace {
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto& viewModel = harness.viewModel;
             auto* window = harness.window;
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
             viewModel.browse()->search()->setText(QStringLiteral("Pesquisa C1"));
             viewModel.browse()->search()->apply();
@@ -302,7 +305,7 @@ namespace {
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto& viewModel = harness.viewModel;
             auto* window = harness.window;
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->tableModel()->rowCount(), 1, 5000);
             auto* table = window->findChild<QQuickItem*>("mainSsaTable");
             auto* menu = window->findChild<QObject*>("cellContextMenu");
@@ -365,7 +368,7 @@ namespace {
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto& viewModel = harness.viewModel;
             auto* window = harness.window;
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
             viewModel.tabs()->freeze();
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
@@ -399,7 +402,7 @@ namespace {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto* window = harness.window;
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* input = window->findChild<QQuickItem*>("mainSearchInput");
             auto* group = window->findChild<QQuickItem*>("mainSearchGroup");
             QVERIFY(input != nullptr);
@@ -441,14 +444,14 @@ namespace {
         void closing_main_window_exits_even_with_a_hidden_import_report() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(!harness.viewModel.browse()->status()->loading(), 5000);
             // P49: the import report refuses close (it only hides). Once shown it keeps a
             // platform window, so QCoreApplication::quit() asks it to close and is cancelled.
             auto* report = harness.window->findChild<QQuickWindow*>("workflowProgressDialog");
             QVERIFY(report != nullptr);
             report->show();
-            QTRY_VERIFY_WITH_TIMEOUT(report->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(report->isExposed(), ssa::tests::windowExposeWaitMs());
             QVERIFY(!report->close());
             QVERIFY(!report->isVisible());
             QVERIFY(report->handle() != nullptr);
@@ -473,12 +476,12 @@ namespace {
             QFETCH(bool, dataSetup);
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(!harness.viewModel.browse()->status()->loading(), 5000);
             auto* report = harness.window->findChild<QQuickWindow*>("workflowProgressDialog");
             QVERIFY(report != nullptr);
             report->show();
-            QTRY_VERIFY_WITH_TIMEOUT(report->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(report->isExposed(), ssa::tests::windowExposeWaitMs());
             QVERIFY(!report->close());
 
             QSignalSpy quit(&harness.engine, &QQmlEngine::quit);
@@ -504,7 +507,7 @@ namespace {
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto& viewModel = harness.viewModel;
             auto* window = harness.window;
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* entry = window->findChild<QQuickItem*>("openPreferencesMenuItem");
             auto* helpMenu = window->findChild<QObject*>("helpMenu");
             auto* dialog = window->findChild<QQuickWindow*>("ssaSmokePreferencesDialog");
@@ -557,7 +560,7 @@ namespace {
             QTest::failOnWarning(QRegularExpression(QStringLiteral("cannot insert menu")));
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             QVERIFY(harness.window->findChild<QQuickItem*>("openPreferencesMenuItem") != nullptr);
             harness.window->hide();
         }
@@ -573,7 +576,7 @@ namespace {
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto& viewModel = harness.viewModel;
             const auto& preferences = harness.preferences;
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
                 viewModel.preferenceFlow());
             QVERIFY(flow != nullptr);
@@ -623,7 +626,7 @@ namespace {
             auto& viewModel = harness.viewModel;
             const auto& commands = harness.commands;
             auto* window = harness.window;
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
             viewModel.tabs()->freeze();
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
@@ -658,7 +661,7 @@ namespace {
                 return static_cast<QObject*>(nullptr);
             };
             auto* fileMenu = menuOf("exportResultsMenuItem");
-            auto* samMenu = menuOf("samAutoRefreshMenuItem");
+            auto* samMenu = window->findChild<QObject*>("samMenu");
             auto* filtersMenu = menuOf("exportFiltersMenuItem");
             auto* importMenu = menuOf("openImportDataMenuItem");
             auto* maintenanceMenu = window->findChild<QObject*>("maintenanceMenu");
@@ -690,18 +693,20 @@ namespace {
                          qPrintable(action->objectName() + action->property("text").toString()));
             }
             QVERIFY(!importMenu->property("enabled").toBool());
+            // Owner 2026-12-17 (P189 b, f, h, i): the import entries live only in Importacao; the
+            // SAM menu has no auto-refresh entry and its refresh entry says when refresh is off;
+            // "Salvar preferencias" left the Filtros menu.
+            const QString refreshNowText =
+                viewModel.actions()->workflows()->samRefreshEnabled()
+                    ? QStringLiteral("Atualizar agora")
+                    : QStringLiteral("Atualizar agora (desligado em Prefer\u00EAncias > SAM)");
             for (auto* action :
-                 {entryOf(maintenanceMenu, QStringLiteral("Atualizar dados")),
-                  entryOf(maintenanceMenu, QStringLiteral("Reescaneamento completo")),
-                  entryOf(maintenanceMenu,
-                          QStringLiteral("Contar refer\u00EAncias \u00F3rf\u00E3s")),
-                  named("compactDatabaseMenuItem"), named("cancelAllMenuItem"),
-                  entryOf(samMenu, QStringLiteral("Atualizar agora")),
-                  named("samAutoRefreshMenuItem"),
+                 {named("rescanIncrementalMenuItem"), named("rescanFullMenuItem"),
+                  named("cleanOrphanDerivationsMenuItem"), named("compactDatabaseMenuItem"),
+                  named("cancelAllMenuItem"), entryOf(samMenu, refreshNowText),
                   entryOf(samMenu, QStringLiteral("Configurar atualiza\u00E7\u00E3o")),
                   named("exportFiltersMenuItem"), named("importFiltersMenuItem"),
-                  named("savePreferencesMenuItem"), named("mainFiltersButton"),
-                  named("mainImportXlsxButton")}) {
+                  named("mainFiltersButton"), named("mainImportXlsxButton")}) {
                 QVERIFY(action != nullptr);
                 QVERIFY2(!action->property("enabled").toBool(),
                          qPrintable(action->objectName() + action->property("text").toString()));
@@ -739,7 +744,7 @@ namespace {
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto& viewModel = harness.viewModel;
             auto* window = harness.window;
-            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
             viewModel.ui()->setFiltersVisible(false);
             viewModel.tabs()->freeze();

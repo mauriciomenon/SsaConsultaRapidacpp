@@ -23,9 +23,9 @@ ApplicationWindow {
     readonly property bool samShown: root.samArea !== null && root.samArea.currentIndex >= 0
     // The details panel is destroyed while hidden: the collapsed relations of the session live here.
     property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
+    readonly property int bottomSplitHandleHeight: 9
     // Width of the SAM column, saved (owner 2026-12-08, item 17): a drag or Preferencias sets
     // it; zero keeps the default 50/50 split (Claude recommendation, no owner answer on it).
-    readonly property int splitHandleWidth: 7
     readonly property int samColumnPercent: root.vm.ui.samColumnPercent
     // The share of the split the SAM column takes: the saved whole percent, or the exact share a
     // drag of its handle left (saved rounded), so the column does not jump on the release.
@@ -94,6 +94,10 @@ ApplicationWindow {
     readonly property int bottomPaneMinimumHeight: !root.detailsAtSide ? (root.vm.ui.mainLayout === "today" ? root.paneMinimumHeight : Theme.bottomPaneCompactMinHeight) : root.filtersInBand ? Theme.filterBandMinHeight : mainIndicatorsBlock.implicitHeight
     // Switching or setting up the database relaunches the app, which would cancel these.
     readonly property bool dataOperationRunning: root.vm.actions.workflows.running || root.vm.actions.exports.running
+    readonly property int forceShutdownDialogWidth: 500
+    readonly property int forceShutdownPadding: 20
+    // Owner rule 38: a fixed width never cuts the text.
+    readonly property int forceShutdownContinueWidth: 180
 
     width: 1580
     height: 940
@@ -131,6 +135,7 @@ ApplicationWindow {
     // with the menu palette, the colors the other entries use.
     component CheckMenuItem: MenuItem {
         id: checkItem
+        readonly property int checkMenuBoxSize: 14
         readonly property color ink: checkItem.highlighted ? checkItem.palette.highlightedText : checkItem.palette.text
 
         checkable: true
@@ -150,8 +155,8 @@ ApplicationWindow {
             objectName: "checkMenuItemBox"
             x: checkItem.width - width - checkItem.rightPadding
             y: Math.round((checkItem.height - height) / 2)
-            width: 14
-            height: 14
+            width: checkItem.checkMenuBoxSize
+            height: checkItem.checkMenuBoxSize
             radius: Theme.radius
             color: "transparent"
             border.color: checkItem.ink
@@ -159,8 +164,8 @@ ApplicationWindow {
             Rectangle {
                 visible: checkItem.checked
                 anchors.centerIn: parent
-                width: 8
-                height: 8
+                width: Theme.checkBoxMarkSize
+                height: Theme.checkBoxMarkSize
                 radius: 2
                 color: checkItem.ink
             }
@@ -184,7 +189,7 @@ ApplicationWindow {
         // ajuda").
         Component.onCompleted: insertItem(count - 1, preferencesEntry)
 
-        Menu {
+        AppMenu {
             title: "Arquivo"
 
             MenuItem {
@@ -233,7 +238,7 @@ ApplicationWindow {
             }
         }
 
-        Menu {
+        AppMenu {
             title: "Importação"
             enabled: root.liveActive
 
@@ -256,17 +261,18 @@ ApplicationWindow {
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: fileDialogs.openImportDerivations()
             }
+            // Owner 2026-12-17 (item a): clearer names and confirmation before full reimport.
             MenuItem {
                 objectName: "rescanIncrementalMenuItem"
-                text: "Atualizar dados"
+                text: "Importar planilhas novas"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.rescanIncremental()
             }
             MenuItem {
                 objectName: "rescanFullMenuItem"
-                text: "Reescaneamento completo"
+                text: "Reimportar tudo (recria o banco)"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
-                onTriggered: root.vm.actions.workflows.rescanFull()
+                onTriggered: rescanFullConfirmDialog.open()
             }
             MenuSeparator {}
             MenuItem {
@@ -277,8 +283,9 @@ ApplicationWindow {
             }
         }
 
-        Menu {
+        AppMenu {
             id: samMenu
+            objectName: "samMenu"
             title: "SAM"
 
             Component.onCompleted: {
@@ -314,17 +321,12 @@ ApplicationWindow {
                 onTriggered: root.vm.selectionFlow.openSsa(root.activeBrowse.details.selectedSsaNumber)
             }
             MenuSeparator {}
+            // Owner 2026-12-17 (items f, h): say why refresh is disabled when off; auto-refresh
+            // switch lives only in Preferencias > SAM and the SAM refresh dialog.
             MenuItem {
-                text: "Atualizar agora"
+                text: root.vm.actions.workflows.samRefreshEnabled ? "Atualizar agora" : "Atualizar agora (desligado em Preferências > SAM)"
                 enabled: root.liveActive && root.vm.actions.workflows.samRefreshEnabled && !root.vm.actions.workflows.running
                 onTriggered: root.vm.actions.workflows.refreshSamNow()
-            }
-            CheckMenuItem {
-                objectName: "samAutoRefreshMenuItem"
-                text: "Atualização automática"
-                checked: root.vm.actions.workflows.samAutoRefreshEnabled
-                enabled: root.liveActive && root.vm.actions.workflows.samRefreshEnabled
-                onTriggered: root.vm.actions.workflows.samAutoRefreshEnabled = checked
             }
             MenuItem {
                 text: "Configurar atualização"
@@ -333,7 +335,7 @@ ApplicationWindow {
             }
         }
 
-        Menu {
+        AppMenu {
             title: "Filtros"
 
             MenuItem {
@@ -341,7 +343,7 @@ ApplicationWindow {
                 enabled: root.activeBrowse.canUndoFilters
                 onTriggered: root.activeBrowse.undoFilters()
             }
-            Menu {
+            AppMenu {
                 id: undoFilterMenu
                 title: "Voltar filtros"
                 enabled: root.activeBrowse.canUndoFilters
@@ -394,17 +396,10 @@ ApplicationWindow {
                 enabled: root.liveActive
                 onTriggered: fileDialogs.openImportFilters()
             }
-            MenuSeparator {}
-            MenuItem {
-                objectName: "savePreferencesMenuItem"
-                text: "Salvar preferências"
-                enabled: root.liveActive
-                onTriggered: root.vm.preferenceFlow.savePreferences()
-            }
         }
 
         // Owner 2026-12-03 (A06, A07): the entries say what a click does, with no check mark.
-        Menu {
+        AppMenu {
             id: viewMenu
             objectName: "viewMenu"
             title: "Exibir"
@@ -428,7 +423,7 @@ ApplicationWindow {
             }
             // Owner 2026-12-03: a choice among four, so the chosen one keeps its mark; the group
             // keeps a click on the chosen one from clearing it.
-            Menu {
+            AppMenu {
                 objectName: "mainLayoutMenu"
                 title: "Divisão da tela"
 
@@ -484,7 +479,7 @@ ApplicationWindow {
             }
         }
 
-        Menu {
+        AppMenu {
             title: "Análises"
             // A preparation that found the database in use runs again (stress test 2026-12-10).
             onAboutToShow: {
@@ -501,31 +496,17 @@ ApplicationWindow {
             }
         }
 
-        Menu {
+        // Owner 2026-12-17 (items b, e, i): import copies stay in Importacao only; compact asks
+        // confirmation first; cancel says "Cancelar tudo".
+        AppMenu {
             objectName: "maintenanceMenu"
             title: "Manutenção"
 
             MenuItem {
-                text: "Atualizar dados"
-                enabled: root.liveActive && !root.vm.actions.workflows.running
-                onTriggered: root.vm.actions.workflows.rescanIncremental()
-            }
-            MenuItem {
-                text: "Reescaneamento completo"
-                enabled: root.liveActive && !root.vm.actions.workflows.running
-                onTriggered: root.vm.actions.workflows.rescanFull()
-            }
-            MenuSeparator {}
-            MenuItem {
-                text: "Contar referências órfãs"
-                enabled: root.liveActive && !root.vm.actions.workflows.running
-                onTriggered: root.vm.actions.workflows.cleanOrphanDerivations()
-            }
-            MenuItem {
                 objectName: "compactDatabaseMenuItem"
                 text: "Compactar banco"
                 enabled: root.liveActive && !root.vm.actions.workflows.running
-                onTriggered: root.vm.actions.workflows.compactDatabase()
+                onTriggered: compactDatabaseConfirmDialog.open()
             }
             MenuSeparator {}
             MenuItem {
@@ -536,13 +517,13 @@ ApplicationWindow {
             MenuSeparator {}
             MenuItem {
                 objectName: "cancelAllMenuItem"
-                text: "Cancelar consulta"
+                text: "Cancelar tudo"
                 enabled: root.liveActive && root.vm.canCancelActivity
                 onTriggered: root.vm.requestCancelAll()
             }
         }
 
-        Menu {
+        AppMenu {
             objectName: "helpMenu"
             title: "Ajuda"
 
@@ -590,6 +571,9 @@ ApplicationWindow {
         value: root.width
     }
 
+    // Owner 2026-12-18 (P192): cap the shared attached ToolTip width once at the root window.
+    ToolTipWidthPolicy {}
+
     // P114: unreadable preferences were set aside and the defaults are in use.
     MessageDialog {
         id: startupNoticeDialog
@@ -619,7 +603,7 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: Theme.gap
         spacing: Theme.gap
 
         // Made with the first SAM tab: the bar needs the SAM area. On top while "Consulta" is in
@@ -660,7 +644,6 @@ ApplicationWindow {
             onPreferencesRequested: root.openPreferences()
             onThemeDialogRequested: mainThemeDialog.open()
             onExportRequested: fileDialogs.openExportResults()
-            onSaveFiltersRequested: root.vm.preferenceFlow.savePreferences()
             onExportFiltersRequested: fileDialogs.openExportFilters()
             onImportFiltersRequested: fileDialogs.openImportFilters()
         }
@@ -705,8 +688,8 @@ ApplicationWindow {
             Layout.fillHeight: true
             orientation: Qt.Horizontal
             handle: SplitBar {
-                implicitWidth: root.splitHandleWidth
-                implicitHeight: root.splitHandleWidth
+                implicitWidth: Theme.splitHandleThickness
+                implicitHeight: Theme.splitHandleThickness
                 // A drag of the SAM column saves the share of the split it leaves (owner
                 // 2026-12-10), kept across resizes; a click without drag saves nothing.
                 // A drag of the details column is saved as "Largura detalhes", as below; a click
@@ -734,7 +717,7 @@ ApplicationWindow {
                 SplitView.minimumWidth: root.sideShown && root.filtersInBand ? root.filterPanelMinimumWidth + Theme.gap : 420
                 orientation: Qt.Vertical
                 handle: SplitBar {
-                    implicitHeight: 9
+                    implicitHeight: root.bottomSplitHandleHeight
                     // The height left by a drag is saved (bottom_pane_height); a click that moves
                     // nothing keeps the height it had, following the window or not. With the
                     // details at the right (splits "b" and "b2") the band saves nothing.
@@ -932,7 +915,7 @@ ApplicationWindow {
                 // Owner 2026-12-10: a share of the split, 30% to 70%, 50 for half ("0,50
                 // corresponde a metade ... deixar faixa entre 30% e 70%"); the left side keeps its
                 // own minimum, so a narrow window gives the SAM less than 70%.
-                readonly property real splitRoom: Math.max(0, mainWorkSplitView.width - root.splitHandleWidth)
+                readonly property real splitRoom: Math.max(0, mainWorkSplitView.width - Theme.splitHandleThickness)
                 readonly property real widest: Math.max(0, Math.min(splitRoom * root.vm.ui.samMaximumColumnPercent / 100, splitRoom - mainContentSplitView.SplitView.minimumWidth))
                 SplitView.preferredWidth: Math.round(splitRoom * root.samColumnShare)
                 SplitView.minimumWidth: Math.min(splitRoom * root.vm.ui.samMinimumColumnPercent / 100, widest)
@@ -970,7 +953,6 @@ ApplicationWindow {
             browse: root.activeBrowse
             weekModel: root.vm.actions.currentWeek
             activityController: root.vm
-            implicitHeight: 28
         }
     }
 
@@ -991,14 +973,30 @@ ApplicationWindow {
         viewModel: root.vm
     }
 
+    RescanFullConfirmDialog {
+        id: rescanFullConfirmDialog
+        objectName: "rescanFullConfirmDialog"
+        acceptObjectName: "rescanFullConfirmAcceptButton"
+        cancelObjectName: "rescanFullConfirmCancelButton"
+        onAccepted: root.vm.actions.workflows.rescanFull()
+    }
+
+    CompactDatabaseConfirmDialog {
+        id: compactDatabaseConfirmDialog
+        objectName: "compactDatabaseConfirmDialog"
+        acceptObjectName: "compactDatabaseConfirmAcceptButton"
+        cancelObjectName: "compactDatabaseConfirmCancelButton"
+        onAccepted: root.vm.actions.workflows.compactDatabase()
+    }
+
     Dialog {
         id: forceShutdownDialog
         objectName: "forceShutdownDialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
-        width: 500
-        padding: 20
+        width: root.forceShutdownDialogWidth
+        padding: root.forceShutdownPadding
 
         background: Rectangle {
             color: Theme.panelRaised
@@ -1012,8 +1010,8 @@ ApplicationWindow {
             color: Theme.text
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
-            padding: 20
-            bottomPadding: 8
+            padding: root.forceShutdownPadding
+            bottomPadding: Theme.gap
         }
 
         contentItem: Label {
@@ -1045,7 +1043,7 @@ ApplicationWindow {
 
                 ActionButton {
                     text: "Continuar aguardando"
-                    implicitWidth: 180
+                    implicitWidth: Math.max(root.forceShutdownContinueWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                     onClicked: forceShutdownDialog.close()
                 }
             }

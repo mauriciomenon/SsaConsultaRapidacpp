@@ -46,6 +46,9 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] int fallbackColumnWidth() const;
         Q_INVOKABLE [[nodiscard]] QString ssaNumberAt(int row) const;
         Q_INVOKABLE [[nodiscard]] QString rowText(int row) const;
+        // The shown texts of `column` on this page, for the header's best fit (P188); empty for a
+        // column out of range.
+        Q_INVOKABLE [[nodiscard]] QStringList columnTexts(int column) const;
         [[nodiscard]] const domain::SsaRecord* recordAt(int row) const noexcept;
         [[nodiscard]] QStringList columnKeys() const;
 

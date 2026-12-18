@@ -315,6 +315,135 @@ namespace {
         }
     };
 
+    // The results SpreadsheetImportWorkflowPort gives when its locks are in use.
+    class LockedImportPort final : public ssa::ports::IImportWorkflowPort {
+      public:
+        ssa::ports::WorkflowResult
+        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
+                            std::stop_token = {}) override {
+            ssa::ports::ImportSummary summary;
+            summary.discovered = 1;
+            summary.failed = 1;
+            summary.files.push_back(
+                {.source = "import.xlsx", .status = ssa::ports::ImportFileStatus::Failed});
+            return {
+                ssa::ports::WorkflowStatus::Failed,
+                "import_already_running ignored=0 rejected=0 failed_files=1", false,
+                "QLockFile is held by another process (held by ssa_consulta_rapida, process 42)",
+                summary};
+        }
+        ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
+                                          std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Failed,
+                    "database_write_lock_failed ignored=0 rejected=0 failed_files=0", false,
+                    "sqlite database write lock is held by another process"};
+        }
+    };
+
+    // Locks in use with the holder named: another process on the import, this program on the
+    // rescan (owner 2026-12-17, P185).
+    class HolderLockedImportPort final : public ssa::ports::IImportWorkflowPort {
+      public:
+        ssa::ports::WorkflowResult
+        importExternalFiles(const ssa::ports::ImportExternalFilesRequest&,
+                            std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Failed,
+                    "import_already_running holder_pid=4242 ignored=0 rejected=0 failed_files=1",
+                    false, "QLockFile is held by another process"};
+        }
+        ssa::ports::WorkflowResult rescan(const ssa::ports::RescanRequest&,
+                                          std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::Failed,
+                    "database_write_lock_failed holder_pid=" +
+                        std::to_string(QCoreApplication::applicationPid()) +
+                        " ignored=0 rejected=0 failed_files=0",
+                    false, "sqlite database write lock is held by another process"};
+        }
+    };
+
+    // An orphan check with 3 orphan references (owner 2026-12-17, P189 c).
+    class CountingDerivadasPort final : public ssa::ports::IDerivadasPort {
+      public:
+        [[nodiscard]] bool legacySpreadsheetConverterAvailable() const override {
+            return false;
+        }
+        ssa::ports::WorkflowResult importDerivations(const ssa::ports::ImportDerivationsRequest&,
+                                                     std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+        ssa::ports::WorkflowResult cleanOrphanDerivations(std::stop_token = {}) override {
+            ssa::ports::WorkflowResult result{ssa::ports::WorkflowStatus::NoChanges,
+                                              "orphan derivation check completed"};
+            result.orphanReferences = 3;
+            return result;
+        }
+    };
+
+    // Owner 2026-12-17 (P191): records the mode of each derivadas request; the preview says 25
+    // relations would leave, 7 stay and 2 are new.
+    class ReplacingDerivadasPort final : public ssa::ports::IDerivadasPort {
+      public:
+        static constexpr int kRemoved = 25;
+        std::vector<ssa::ports::DerivationsSheetMode> modes;
+
+        [[nodiscard]] bool legacySpreadsheetConverterAvailable() const override {
+            return false;
+        }
+        ssa::ports::WorkflowResult
+        importDerivations(const ssa::ports::ImportDerivationsRequest& request,
+                          std::stop_token = {}) override {
+            modes.push_back(request.mode);
+            if (request.mode != ssa::ports::DerivationsSheetMode::PreviewReplace) {
+                return {ssa::ports::WorkflowStatus::Succeeded, "derivadas import completed"};
+            }
+            ssa::ports::WorkflowResult result{ssa::ports::WorkflowStatus::NoChanges,
+                                              "derivadas replacement preview"};
+            ssa::ports::WorkflowResult::DerivationsReplacement preview;
+            preview.kept = 7;
+            preview.added = 2;
+            preview.reportsRetired = 3;
+            preview.removedByType = {{"Complementa a", 4}, {"Derivada da", 20}, {"", 1}};
+            for (int index = 0; index < kRemoved; ++index) {
+                preview.removed.emplace_back(std::to_string(202600100 + index),
+                                             std::to_string(202600200 + index));
+            }
+            result.derivationsReplacement = std::move(preview);
+            return result;
+        }
+        ssa::ports::WorkflowResult cleanOrphanDerivations(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+    };
+
+    // A compaction from 3 MB to 1.5 MB (owner 2026-12-17, P189 e); the write lock check answers
+    // lockCheck.
+    class SizingMaintenancePort final : public ssa::ports::IDatabaseMaintenancePort {
+      public:
+        ssa::ports::WorkflowResult lockCheck{ssa::ports::WorkflowStatus::NoChanges,
+                                             "database write lock free"};
+
+        ssa::ports::WorkflowResult checkWriteLock(std::stop_token = {}) override {
+            return lockCheck;
+        }
+        ssa::ports::WorkflowResult resetDatabase(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+        ssa::ports::WorkflowResult resetDatabaseKeepingHistory(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+        ssa::ports::WorkflowResult cleanData(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "unused"};
+        }
+        ssa::ports::WorkflowResult vacuumAnalyze(std::stop_token = {}) override {
+            constexpr std::uintmax_t kMegabyte = 1024U * 1024U;
+            ssa::ports::WorkflowResult result{ssa::ports::WorkflowStatus::Succeeded,
+                                              "vacuum/analyze completed"};
+            result.compaction =
+                ssa::ports::WorkflowResult::CompactionBytes{3 * kMegabyte, 3 * kMegabyte / 2};
+            return result;
+        }
+    };
+
     class WorkflowCommandRunnerTest final : public QObject {
         Q_OBJECT
 
@@ -376,6 +505,49 @@ namespace {
                      QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
             QVERIFY(!model.running());
         }
+        // Owner 2026-12-17 (P184 "b"): undated SSAs in SCC, ASE or ADI stay in the summary count
+        // and leave the file detail and "Erros e avisos"; the other undated ones still warn.
+        void undated_ssas_in_scc_ase_adi_are_counted_but_no_warning() {
+            auto importPort = std::make_shared<ReportImportPort>();
+            ssa::ports::ImportFileResult pending;
+            pending.source = "pendentes.xlsx";
+            pending.status = ssa::ports::ImportFileStatus::Applied;
+            pending.invalidDateRows = 41;
+            pending.expectedNoDateRows = 41;
+            ssa::ports::ImportFileResult query;
+            query.source = "consulta.xlsx";
+            query.status = ssa::ports::ImportFileStatus::Applied;
+            query.invalidDateRows = 10;
+            query.expectedNoDateRows = 6;
+            importPort->summary.files = {pending, query};
+            importPort->summary.invalidDateRows = 51;
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+
+            const auto rows = model.fileReportRows();
+            QCOMPARE(rows.size(), 2);
+            QCOMPARE(rows[0].toMap().value("detail").toString(), QString());
+            QCOMPARE(rows[1].toMap().value("detail").toString(),
+                     QStringLiteral("4 SSAs sem data de cadastro"));
+            // The port also sends a warning of another sheet; only these two files matter here.
+            const auto issues = model.reportIssues().join(QLatin1Char('\n'));
+            QVERIFY2(issues.contains(QStringLiteral("consulta.xlsx: 4 SSAs sem data de cadastro")),
+                     qPrintable(issues));
+            QVERIFY2(!issues.contains(QStringLiteral("pendentes.xlsx")), qPrintable(issues));
+            const auto summaryRows = model.importSummaryRows();
+            const auto undated =
+                std::find_if(summaryRows.cbegin(), summaryRows.cend(), [](const QVariant& item) {
+                    return item.toMap().value("label").toString() ==
+                           QStringLiteral("SSAs sem data de cadastro");
+                });
+            QVERIFY(undated != summaryRows.cend());
+            QCOMPARE(undated->toMap().value("value").toString(), QStringLiteral("51"));
+        }
+
         void report_status_counters_derivadas_errors_and_half_up_size_rounding() {
             auto importPort = std::make_shared<ReportImportPort>();
             const std::array statuses{
@@ -703,6 +875,176 @@ namespace {
             QCOMPARE(errors.count(), 4);
             QCOMPARE(finished.at(1).at(0).toBool(), true);
             QCOMPARE(finished.at(1).at(1).toBool(), false);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Lock review 2026-12-17 (P1-3): a lock in use tells the user what to do, first in the
+        // list; the technical diagnostic stays in the log (import) or after it (rescan).
+        void view_model_tells_what_to_do_when_the_import_locks_are_in_use() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                std::make_shared<LockedImportPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            QCOMPARE(
+                model.reportIssues().front(),
+                QStringLiteral("Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
+                               "em andamento. Espere terminar e tente de novo."));
+            QCOMPARE(finished.at(0).at(0).toBool(), false);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            model.rescanFull();
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 1000);
+            QCOMPARE(model.reportIssues().front(),
+                     QStringLiteral("O banco est\u00E1 em uso por outra grava\u00E7\u00E3o (este "
+                                    "programa ou outra c\u00F3pia aberta). Espere terminar e tente "
+                                    "de novo."));
+            QVERIFY(model.reportIssues().contains(
+                QStringLiteral("sqlite database write lock is held by another process")));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Owner 2026-12-17 (P189 c, e): the status bar says how many orphan references there are
+        // and how big the database files were before and after the compaction.
+        void view_model_success_text_tells_the_orphan_count_and_the_compaction_sizes() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, nullptr, std::make_shared<SizingMaintenancePort>(),
+                std::make_shared<CountingDerivadasPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy results(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
+
+            model.cleanOrphanDerivations();
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 1000);
+            QCOMPARE(model.successMessage(),
+                     QStringLiteral("Contagem conclu\u00EDda: 3 refer\u00EAncias \u00F3rf\u00E3s"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            model.compactDatabase();
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 2, 1000);
+            QCOMPARE(model.successMessage(),
+                     QStringLiteral("Banco compactado: 3,0 MB para 1,5 MB"));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Owner 2026-12-17 ("de banco travado etc tambem ali"): the write lock check says the
+        // database is free, or what to do and who holds it - never the technical code.
+        void view_model_write_lock_check_says_free_or_who_holds_the_database() {
+            auto port = std::make_shared<SizingMaintenancePort>();
+            auto workflows =
+                std::make_shared<ssa::application::SsaWorkflowService>(nullptr, nullptr, port);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy results(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
+            const auto check = [&](const int expectedResults) {
+                model.checkWriteLock();
+                QTRY_COMPARE_WITH_TIMEOUT(results.count(), expectedResults, 1000);
+                QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            };
+
+            check(1);
+            QVERIFY(model.lastSucceeded());
+            QCOMPARE(model.successMessage(),
+                     QStringLiteral("Banco livre: nenhuma grava\u00E7\u00E3o em andamento"));
+
+            port->lockCheck = {ssa::ports::WorkflowStatus::Failed,
+                               "database_write_lock_failed holder_pid=4242"};
+            check(2);
+            QVERIFY(!model.lastSucceeded());
+            QCOMPARE(model.failureMessage(), QStringLiteral("Banco em uso"));
+            QVERIFY(model.lastMessage().startsWith(
+                QStringLiteral("O banco est\u00E1 em uso por outra grava\u00E7\u00E3o")));
+            QVERIFY(model.lastMessage().contains(QStringLiteral("processo 4242")));
+
+            port->lockCheck = {ssa::ports::WorkflowStatus::Failed, "database_sqlite_busy"};
+            check(3);
+            QCOMPARE(model.lastMessage(),
+                     QStringLiteral("O banco est\u00E1 em uso: outro programa grava nele agora "
+                                    "(a vers\u00E3o em Python ou um editor de SQLite). Feche-o e "
+                                    "tente de novo."));
+        }
+
+        // Owner 2026-12-17 (P191): "Substituir relacoes" first shows the counts and the first
+        // relations that would leave, with no progress window (it only reads); the replacement
+        // then asks the port to replace, in a progress window.
+        void view_model_previews_the_relation_report_replacement_before_replacing() {
+            constexpr int kNamedRemoved = 20;
+            auto port = std::make_shared<ReplacingDerivadasPort>();
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, nullptr, nullptr, port);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy previewed(
+                &model,
+                &ssa::presentation::WorkflowCommandViewModel::derivationsReplacementPreviewed);
+            QSignalSpy sessions(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionStarted);
+            const QVariantList files{QUrl::fromLocalFile(QStringLiteral("/tmp/relacoes.xlsx"))};
+
+            model.previewReplaceDerivations(files);
+            QTRY_COMPARE_WITH_TIMEOUT(previewed.count(), 1, 1000);
+            const auto arguments = previewed.takeFirst();
+            QCOMPARE(arguments.at(0).toInt(), 7);
+            QCOMPARE(arguments.at(1).toInt(), 2);
+            QCOMPARE(arguments.at(2).toInt(), ReplacingDerivadasPort::kRemoved);
+            const auto sample = arguments.at(3).toList();
+            QCOMPARE(sample.size(), kNamedRemoved);
+            QCOMPARE(sample.front().toMap().value(QStringLiteral("parent")).toString(),
+                     QStringLiteral("202600100"));
+            QCOMPARE(sample.front().toMap().value(QStringLiteral("child")).toString(),
+                     QStringLiteral("202600200"));
+            QCOMPARE(arguments.at(4).toInt(), 3);
+            // Split by relation type, most first; an edge without type shows as "Sem tipo".
+            const auto byType = arguments.at(5).toList();
+            QCOMPARE(byType.size(), 3);
+            const QStringList expectedTypes{QStringLiteral("Derivada da"),
+                                            QStringLiteral("Complementa a"),
+                                            QStringLiteral("Sem tipo")};
+            const QList<int> expectedCounts{20, 4, 1};
+            for (qsizetype index = 0; index < byType.size(); ++index) {
+                const auto entry = byType.at(index).toMap();
+                QCOMPARE(entry.value(QStringLiteral("type")).toString(), expectedTypes.at(index));
+                QCOMPARE(entry.value(QStringLiteral("count")).toInt(), expectedCounts.at(index));
+            }
+            QCOMPARE(sessions.count(), 0);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            model.replaceDerivations(files);
+            QTRY_COMPARE_WITH_TIMEOUT(sessions.count(), 1, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QCOMPARE(previewed.count(), 0);
+            QVERIFY(port->modes == (std::vector{ssa::ports::DerivationsSheetMode::PreviewReplace,
+                                                ssa::ports::DerivationsSheetMode::Replace}));
+        }
+
+        // Owner 2026-12-17 (P185, "chave por dentro"): the text names the process to close, and
+        // never sends the user to close this program itself.
+        void view_model_names_the_process_that_holds_a_lock() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                std::make_shared<HolderLockedImportPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            QCOMPARE(
+                model.reportIssues().front(),
+                QStringLiteral("Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
+                               "em andamento. Espere terminar e tente de novo. Quem segura a "
+                               "trava \u00E9 o processo 4242; se ele n\u00E3o responder, "
+                               "feche-o no Gerenciador de Tarefas."));
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            model.rescanFull();
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 1000);
+            const auto own = model.reportIssues().front();
+            QVERIFY2(own.endsWith(QStringLiteral(" Quem segura a trava \u00E9 este programa "
+                                                 "(outra tarefa dele).")),
+                     qPrintable(own));
+            QVERIFY(!own.contains(QStringLiteral("Gerenciador de Tarefas")));
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
         }
 

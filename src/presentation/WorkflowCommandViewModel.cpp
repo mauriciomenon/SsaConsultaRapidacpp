@@ -4,6 +4,7 @@
 #include "presentation/BackgroundTask.h"
 #include "qt/FilesystemPath.h"
 
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDebug>
 #include <QDir>
@@ -13,11 +14,13 @@
 #include <QStandardPaths>
 #include <QStringList>
 #include <QUrl>
+#include <QVariantMap>
 
 #include <algorithm>
 #include <array>
 #include <exception>
 #include <optional>
+#include <ranges>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -28,6 +31,9 @@ namespace ssa::presentation {
 
         // Activity journal: Info lines reach logs/ssa.log only (see DesktopLogSink).
         Q_LOGGING_CATEGORY(workflowJournal, "ssa.workflow")
+
+        // Relations that would leave named in the replacement preview; the rest only counted.
+        constexpr std::size_t kReplacementSampleSize = 20;
 
         enum class FileSelectionError { None, EmptySelection, NonLocalFile };
 
@@ -61,6 +67,64 @@ namespace ssa::presentation {
                 return QStringLiteral("consolida\u00E7\u00E3o cancelada");
             }
             return QString::fromStdString(detail);
+        }
+
+        // The process the port named as the holder of a lock in use ("holder_pid=<pid>"), 0 when
+        // none.
+        qint64 lockHolderPid(const std::string& message) {
+            constexpr std::string_view kHolderKey = "holder_pid=";
+            const auto key = message.find(kHolderKey);
+            if (key == std::string::npos) {
+                return 0;
+            }
+            const auto digits = message.substr(key + kHolderKey.size());
+            return QString::fromStdString(digits.substr(0, digits.find(' '))).toLongLong();
+        }
+
+        // Owner 2026-12-17 (P185, "chave por dentro"): who holds the lock. This program itself
+        // (another task of it) must never be sent to the Task Manager.
+        QString lockHolderNote(const std::string& message) {
+            const auto pid = lockHolderPid(message);
+            if (pid <= 0) {
+                return {};
+            }
+            if (pid == QCoreApplication::applicationPid()) {
+                return QStringLiteral(" Quem segura a trava \u00E9 este programa (outra tarefa "
+                                      "dele).");
+            }
+            return QStringLiteral(" Quem segura a trava \u00E9 o processo %1; se ele n\u00E3o "
+                                  "responder, feche-o no Gerenciador de Tarefas.")
+                .arg(pid);
+        }
+
+        // Lock review 2026-12-17 (P1-3, owner: "fail safe para o usuario"): what the user can do
+        // when an import, SAM import or rescan cannot take its locks, and who holds them. Empty for
+        // any other result.
+        QString lockFailureText(const std::string& message) {
+            if (message.starts_with("import_already_running")) {
+                return QStringLiteral(
+                           "Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
+                           "em andamento. Espere terminar e tente de novo.") +
+                       lockHolderNote(message);
+            }
+            if (message.starts_with("database_write_lock_failed")) {
+                return QStringLiteral(
+                           "O banco est\u00E1 em uso por outra grava\u00E7\u00E3o (este programa "
+                           "ou "
+                           "outra c\u00F3pia aberta). Espere terminar e tente de novo.") +
+                       lockHolderNote(message);
+            }
+            if (message.starts_with("database_sqlite_busy")) {
+                return QStringLiteral(
+                    "O banco est\u00E1 em uso: outro programa grava nele agora (a vers\u00E3o "
+                    "em Python ou um editor de SQLite). Feche-o e tente de novo.");
+            }
+            if (message.starts_with("import_lock_failed")) {
+                return QStringLiteral(
+                    "N\u00E3o foi poss\u00EDvel criar a trava da "
+                    "importa\u00E7\u00E3o (permiss\u00E3o ou disco); veja o log.");
+            }
+            return {};
         }
 
         QString importResultMessage(const ports::WorkflowResult& result, QString prefix,
@@ -180,6 +244,12 @@ namespace ssa::presentation {
                    QStringLiteral(" s");
         }
 
+        // Owner 2026-12-17 (P184 "b"): an SSA in SCC, ASE or ADI without data_cadastro stays in
+        // the summary count but is no warning of its file.
+        std::size_t warnedNoDateRows(const ports::ImportFileResult& file) {
+            return file.invalidDateRows - (std::min)(file.expectedNoDateRows, file.invalidDateRows);
+        }
+
         QVariantMap fileReportRow(const ports::ImportFileResult& file) {
             const bool applied = file.status == ports::ImportFileStatus::Applied ||
                                  file.status == ports::ImportFileStatus::NoChanges;
@@ -212,8 +282,8 @@ namespace ssa::presentation {
                                           QStringLiteral("SSA sem descri\u00E7\u00E3o"),
                                           QStringLiteral("SSAs sem descri\u00E7\u00E3o")));
             }
-            if (file.invalidDateRows > 0) {
-                details.push_back(counted(file.invalidDateRows,
+            if (warnedNoDateRows(file) > 0) {
+                details.push_back(counted(warnedNoDateRows(file),
                                           QStringLiteral("SSA sem data de cadastro"),
                                           QStringLiteral("SSAs sem data de cadastro")));
             }
@@ -428,6 +498,22 @@ namespace ssa::presentation {
                        "da"),
                     tr("Falha ao importar derivadas"),
                     tr("Importa\xC3\xA7\xC3\xA3o de derivadas cancelada")};
+        case Operation::PreviewReplaceDerivations:
+            return {tr("Lendo planilha de rela\xC3\xA7\xC3\xB5"
+                       "es..."),
+                    tr("Pr\xC3\xA9via da substitui\xC3\xA7\xC3\xA3o pronta"),
+                    tr("Falha ao ler planilha de rela\xC3\xA7\xC3\xB5"
+                       "es"),
+                    tr("Leitura cancelada")};
+        case Operation::ReplaceDerivations:
+            return {tr("Substituindo rela\xC3\xA7\xC3\xB5"
+                       "es..."),
+                    tr("Rela\xC3\xA7\xC3\xB5"
+                       "es substitu\xC3\xAD"
+                       "das"),
+                    tr("Falha ao substituir rela\xC3\xA7\xC3\xB5"
+                       "es"),
+                    tr("Substitui\xC3\xA7\xC3\xA3o cancelada")};
         case Operation::CleanOrphanDerivations:
             return {tr("Contando refer\xC3\xAAncias \xC3\xB3rf\xC3\xA3s..."),
                     tr("Contagem de refer\xC3\xAAncias \xC3\xB3rf\xC3\xA3s conclu\xC3\xAD"
@@ -437,6 +523,10 @@ namespace ssa::presentation {
         case Operation::CompactDatabase:
             return {tr("Compactando banco..."), tr("Banco compactado"),
                     tr("Falha ao compactar banco"), tr("Compacta\xC3\xA7\xC3\xA3o cancelada")};
+        case Operation::CheckWriteLock:
+            return {tr("Verificando trava do banco..."),
+                    tr("Banco livre: nenhuma grava\xC3\xA7\xC3\xA3o em andamento"),
+                    tr("Banco em uso"), tr("Verifica\xC3\xA7\xC3\xA3o cancelada")};
         case Operation::SamRefresh:
             return {tr("Atualizando dados do SAM..."),
                     tr("Atualiza\xC3\xA7\xC3\xA3o do SAM conclu\xC3\xAD"
@@ -455,7 +545,31 @@ namespace ssa::presentation {
     }
 
     QString WorkflowCommandViewModel::successMessage() const {
-        return messagesForCurrentOperation().success;
+        return resultSuccessMessage_.isEmpty() ? messagesForCurrentOperation().success
+                                               : resultSuccessMessage_;
+    }
+
+    QString WorkflowCommandViewModel::resultSuccessText(const ports::WorkflowResult& result) {
+        constexpr double kBytesPerMegabyte = 1024.0 * 1024.0;
+        if (result.orphanReferences.has_value()) {
+            const auto orphans = static_cast<std::size_t>(*result.orphanReferences);
+            return orphans == 0
+                       ? QStringLiteral(
+                             "Contagem conclu\u00EDda: nenhuma refer\u00EAncia \u00F3rf\u00E3")
+                       : QStringLiteral("Contagem conclu\u00EDda: ") +
+                             counted(orphans, QStringLiteral("refer\u00EAncia \u00F3rf\u00E3"),
+                                     QStringLiteral("refer\u00EAncias \u00F3rf\u00E3s"));
+        }
+        if (result.compaction.has_value()) {
+            static const QLocale locale{QLocale::Portuguese, QLocale::Brazil};
+            const auto megabytes = [](const std::uintmax_t bytes) {
+                return locale.toString(static_cast<double>(bytes) / kBytesPerMegabyte, 'f', 1) +
+                       QStringLiteral(" MB");
+            };
+            return QStringLiteral("Banco compactado: %1 para %2")
+                .arg(megabytes(result.compaction->before), megabytes(result.compaction->after));
+        }
+        return {};
     }
 
     QString WorkflowCommandViewModel::failureMessage() const {
@@ -568,25 +682,48 @@ namespace ssa::presentation {
     }
 
     void WorkflowCommandViewModel::importDerivations(const QVariantList& selectedFiles) {
+        startDerivations(selectedFiles, ports::DerivationsSheetMode::Add);
+    }
+
+    void WorkflowCommandViewModel::previewReplaceDerivations(const QVariantList& selectedFiles) {
+        startDerivations(selectedFiles, ports::DerivationsSheetMode::PreviewReplace);
+    }
+
+    void WorkflowCommandViewModel::replaceDerivations(const QVariantList& selectedFiles) {
+        startDerivations(selectedFiles, ports::DerivationsSheetMode::Replace);
+    }
+
+    void WorkflowCommandViewModel::startDerivations(const QVariantList& selectedFiles,
+                                                    const ports::DerivationsSheetMode mode) {
         if (runner_.running()) {
             return;
         }
 
-        operation_ = Operation::ImportDerivations;
+        operation_ = mode == ports::DerivationsSheetMode::Add ? Operation::ImportDerivations
+                     : mode == ports::DerivationsSheetMode::Replace
+                         ? Operation::ReplaceDerivations
+                         : Operation::PreviewReplaceDerivations;
         std::vector<QString> files;
         const auto parseError = localFilePathsFromUrls(selectedFiles, files);
         if (parseError == FileSelectionError::EmptySelection) {
-            setResult(tr("Falha ao importar derivadas: nenhum arquivo selecionado"), false);
+            setResult(messagesForCurrentOperation().failure + tr(": nenhum arquivo selecionado"),
+                      false);
             return;
         }
         if (parseError == FileSelectionError::NonLocalFile) {
-            setResult(
-                tr("Falha ao importar derivadas: apenas arquivos locais s\xC3\xA3o suportados"),
-                false);
+            setResult(messagesForCurrentOperation().failure +
+                          tr(": apenas arquivos locais s\xC3\xA3o suportados"),
+                      false);
             return;
         }
-        startProgressSession(tr("Importa\xC3\xA7\xC3\xA3o de derivadas em andamento"));
-        runner_.importDerivations(files, importExecutionOptions());
+        // The preview only reads: no progress window for it.
+        if (mode == ports::DerivationsSheetMode::Add) {
+            startProgressSession(tr("Importa\xC3\xA7\xC3\xA3o de derivadas em andamento"));
+        } else if (mode == ports::DerivationsSheetMode::Replace) {
+            startProgressSession(tr("Substitui\xC3\xA7\xC3\xA3o de rela\xC3\xA7\xC3\xB5"
+                                    "es em andamento"));
+        }
+        runner_.importDerivations(files, importExecutionOptions(), mode);
     }
 
     void WorkflowCommandViewModel::checkLegacyDerivadasConverter() {
@@ -617,6 +754,14 @@ namespace ssa::presentation {
         }
         operation_ = Operation::CompactDatabase;
         runner_.compactDatabase();
+    }
+
+    void WorkflowCommandViewModel::checkWriteLock() {
+        if (runner_.running()) {
+            return;
+        }
+        operation_ = Operation::CheckWriteLock;
+        runner_.checkWriteLock();
     }
 
     void WorkflowCommandViewModel::refreshSamNow() {
@@ -875,7 +1020,7 @@ namespace ssa::presentation {
                     hadWarning ||
                     row.value(QStringLiteral("status")).toString() == QStringLiteral("Erro") ||
                     !file.reason.empty() || file.invalidRows > 0 ||
-                    file.invalidDescriptionRows > 0 || file.invalidDateRows > 0 ||
+                    file.invalidDescriptionRows > 0 || warnedNoDateRows(file) > 0 ||
                     file.conflicts > 0 ||
                     (file.derivadas.value_or(ports::ImportDerivadasResult{}).droppedEdges > 0);
                 if (issue) {
@@ -887,6 +1032,11 @@ namespace ssa::presentation {
                 }
             }
             fileReportText_ = exportLines.join(QLatin1Char('\n'));
+        }
+        if (const auto lockText = lockFailureText(result.message);
+            !lockText.isEmpty() && !reportIssues_.contains(lockText)) {
+            reportIssues_.prepend(lockText);
+            emit progressErrorLine(lockText);
         }
         // With a per-file report the technical diagnostic goes to the log and export only.
         const auto diagnostic = QString::fromStdString(result.diagnostic);
@@ -942,7 +1092,35 @@ namespace ssa::presentation {
             setResult(message, false, false, true, dataChanged);
             return;
         }
+        if (result.ok() && result.derivationsReplacement.has_value()) {
+            const auto& preview = *result.derivationsReplacement;
+            QVariantList removedSample;
+            for (const auto& [parent, child] :
+                 preview.removed | std::views::take(kReplacementSampleSize)) {
+                removedSample.push_back(
+                    QVariantMap{{QStringLiteral("parent"), QString::fromStdString(parent)},
+                                {QStringLiteral("child"), QString::fromStdString(child)}});
+            }
+            std::vector<std::pair<std::string, std::size_t>> byType(preview.removedByType.begin(),
+                                                                    preview.removedByType.end());
+            std::ranges::stable_sort(byType, std::ranges::greater{},
+                                     &std::pair<std::string, std::size_t>::second);
+            QVariantList removedByType;
+            for (const auto& [type, count] : byType) {
+                removedByType.push_back(QVariantMap{
+                    {QStringLiteral("type"),
+                     type.empty() ? QStringLiteral("Sem tipo") : QString::fromStdString(type)},
+                    {QStringLiteral("count"), static_cast<int>(count)}});
+            }
+            setResult(messagesForCurrentOperation().success, true);
+            emit derivationsReplacementPreviewed(
+                static_cast<int>(preview.kept), static_cast<int>(preview.added),
+                static_cast<int>(preview.removed.size()), removedSample,
+                static_cast<int>(preview.reportsRetired), removedByType);
+            return;
+        }
         if (result.ok()) {
+            resultSuccessMessage_ = resultSuccessText(result);
             const auto message =
                 importResultMessage(result, successMessage(), progressSessionActive_);
             finishProgressSession(result, message, false);
@@ -953,7 +1131,13 @@ namespace ssa::presentation {
             setResult(message, true, result.warning, false, dataChanged);
             return;
         }
-        const auto message = importResultMessage(result, failureMessage(), progressSessionActive_);
+        auto message = importResultMessage(result, failureMessage(), progressSessionActive_);
+        // Without a progress window (it lists the guidance itself) a lock in use shows what to
+        // do instead of the technical code.
+        if (const auto lockText = lockFailureText(result.message);
+            !progressSessionActive_ && !lockText.isEmpty()) {
+            message = lockText;
+        }
         finishProgressSession(result, message, false);
         emit logEntryRequested(QStringLiteral("Error"), QStringLiteral("Workflow"),
                                QString::fromStdString(result.message),
@@ -966,6 +1150,9 @@ namespace ssa::presentation {
         const bool nowRunning = state != WorkflowCommandRunner::State::Idle;
         const bool nowCanceling = state == WorkflowCommandRunner::State::Canceling;
         if (running_ != nowRunning) {
+            if (nowRunning) {
+                resultSuccessMessage_.clear();
+            }
             running_ = nowRunning;
             emit runningChanged();
         }

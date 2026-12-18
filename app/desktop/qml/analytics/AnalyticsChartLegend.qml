@@ -14,6 +14,8 @@ Item {
     // Every entry as wide as the widest one, so the names line up in columns.
     property bool aligned: false
 
+    // Minimum height of a non-empty legend row so single-line legends keep uniform vertical room.
+    readonly property real minimumLegendHeight: 18
     readonly property real swatchSize: fontSize + 2
     readonly property real alignedEntryWidth: aligned ? widestEntryWidth() : 0
 
@@ -37,9 +39,9 @@ Item {
     // and never shrinks, so the dashboard legends keep their cap (audit 2026-12-01 night, N3).
     readonly property real maximumTextWidth: Math.max(0, Math.min(Theme.chartLegendTextMaxWidth * Math.max(1, fontSize / Theme.fontSizeMicro), width - swatchSize - Theme.spacingSm))
     // Height the legend needs beyond its first row, so the card can grow by exactly that much.
-    readonly property real overflowHeight: Math.max(0, implicitHeight - Math.max(18, entryHeight))
+    readonly property real overflowHeight: Math.max(0, implicitHeight - Math.max(root.minimumLegendHeight, entryHeight))
 
-    implicitHeight: entries.length > 0 ? Math.max(18, legendFlow.childrenRect.height) : 0
+    implicitHeight: entries.length > 0 ? Math.max(root.minimumLegendHeight, legendFlow.childrenRect.height) : 0
     visible: entries.length > 0
     Accessible.role: Accessible.Pane
     Accessible.name: qsTr("Legenda do gráfico")

@@ -4,7 +4,7 @@ import SsaConsultaRapida
 
 // Background of a PNG export (owner, 2026-11-23): light or dark, readable text, nothing else.
 // The exporter draws with the chosen palette instead of the current theme.
-Menu {
+AppMenu {
     id: root
     objectName: "exportBackgroundMenu"
     signal chosen(var colors)

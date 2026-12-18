@@ -342,3 +342,43 @@ Equal snapshots and repeated rows:
   counts it in `multiparent_count` (test "derivadas import keeps every parent of
   a child as Python"). Self-loops are still skipped (test "derivadas import
   skips invalid rows and self loops as Python").
+- Correction (2026-12-17, owner, P189 d; differs from Python on purpose): the
+  edges of relation reports (source `sheet_derivadas`, from "Importar
+  derivadas" and from the "SSAs Derivadas e Relacionadas" sheets a rescan reads)
+  only add up. A report can be partial ("relatorios parciais de relacoes ... nao
+  incluem varios tipos de relacao"), so an edge it lacks is no longer
+  deactivated; before, every load deactivated the sheet edges it did not bring,
+  and the next "Atualizar dados" dropped the edges of an "Importar derivadas"
+  from a file outside docs_entrada. Only the `db_field` source (derivada_de of
+  every SSA row, a complete source) still deactivates what it no longer has.
+  Replacing the relation report edges becomes a separate, explicit action
+  (P191, not built yet). Tests: "derivadas import keeps sheet edges absent from
+  a later import", "derivadas imported from a file outside docs_entrada survive
+  the next incremental rescan", "relations of the SSA reports and of the
+  relation report stay together after a rescan".
+- Addition (2026-12-18, owner 2026-12-17, P191): the separate action exists in
+  the port. `ImportDerivationsRequest::mode` is `Add` (the import above, only
+  adds), `PreviewReplace` (reads the files and the database, writes nothing,
+  and returns in `WorkflowResult::derivationsReplacement` the active relations
+  that stay, the new ones and the (parent, child) relations that would leave:
+  a `sheet_derivadas` edge the files lack that the `derivada_de` field of the
+  SSAs does not keep) or `Replace` (the sync also manages `sheet_derivadas`, so
+  those edges go inactive). No documented rule tells a complete relation report
+  from a partial one, so replacing is the user's explicit choice after the
+  preview. Tests: "derivadas replacement previews what would leave and replaces
+  only the sheet edges". Known limit: "Reimportar tudo" reads every relation
+  report kept in docs_entrada and adds them up, so it brings back the edges a
+  replacement removed. Fixed the same day: only a SAM relation report can
+  replace, and the replacement moves the other reports of docs_entrada and
+  processadas to `docs_entrada/derivadas/substituidos`, which no rescan reads.
+  The preview also counts the relations that would leave by relation type
+  (`relation_raw_label`; an edge stored without type shows as "Sem tipo").
+- Addition (2026-12-18, owner 2026-12-17 "estamos perdendo rastreabilidade",
+  P191 (1)): after a successful import of derivadas each chosen file not yet in
+  docs_entrada is kept there: a relation report under its SAM name ("SSAs
+  Derivadas e Relacionadas*.xlsx") in docs_entrada itself, so the rescans read
+  it again like the reports already there; any other name in
+  `docs_entrada/derivadas`, which the SSA rescan never lists. The same name and
+  bytes are not copied again; another file of the same name gets `_2`, `_3`. A
+  failed copy is a warning of the import, which stays. Test: "derivadas import
+  keeps each chosen file in docs_entrada".

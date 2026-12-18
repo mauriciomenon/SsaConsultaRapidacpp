@@ -9,6 +9,7 @@
 // tabs of one width ("SAM" holds the browser and the refresh, "Outros" the import and the global
 // defaults) and the window as wide as their bar; then seven, with "Analises" (item 18).
 import QtQuick
+import QtQuick.Dialogs
 import QtTest
 import SsaConsultaRapida
 import "../components" as Components
@@ -53,18 +54,36 @@ Item {
         property int detailsPanelWidthPercent: 0
         property var advancedFilterHiddenCards: []
         property var detailsFieldOrder: fieldOrderStub
+        property var advancedFilterCardOrder: []
+        property var advancedFilterMoveCalls: []
+        property int advancedFilterResetCount: 0
         property var detailsCompactFieldOrder: compactFieldOrderStub
         function setAdvancedFilterCardShown(key, shown) {
         }
         function showAllAdvancedFilterCards() {
         }
+        function moveAdvancedFilterCard(fromKey, toKey) {
+            advancedFilterMoveCalls = advancedFilterMoveCalls.concat([fromKey + "->" + toKey]);
+        }
+        function resetAdvancedFilterCards() {
+            advancedFilterResetCount += 1;
+        }
         // The lines of the per-column filters, each change recorded as "<key>:<shown>".
         property var columnFilterHiddenColumns: []
+        property var columnFilterOrder: []
         property var columnFilterCalls: []
+        property var columnFilterMoveCalls: []
+        property int columnFilterResetCount: 0
         function setColumnFilterShown(key, shown) {
             columnFilterCalls = columnFilterCalls.concat([key + ":" + shown]);
         }
         function showAllColumnFilters() {
+        }
+        function moveColumnFilter(fromKey, toKey) {
+            columnFilterMoveCalls = columnFilterMoveCalls.concat([fromKey + "->" + toKey]);
+        }
+        function resetColumnFilters() {
+            columnFilterResetCount += 1;
         }
         // The SAM browser options; the limits are constants of the real model.
         property string samPageMode: "theme"
@@ -181,6 +200,7 @@ Item {
 
     QtObject {
         id: workflowsStub
+        signal derivationsReplacementPreviewed(int kept, int added, int removed, var removedSample, int reportsRetired, var removedByType)
         // Work area of the main window's screen, away from the main window itself.
         property rect area: Qt.rect(100, 50, 1600, 1000)
         property var askedWindow: null
@@ -195,11 +215,36 @@ Item {
         property string samScope: ""
         property int samIntervalMinutes: 30
         property bool running: false
+        property var previewReplaceCalls: []
+        property var replaceDerivationsCalls: []
+        property int rescanFullCount: 0
+        property int compactDatabaseCount: 0
+        property int checkWriteLockCount: 0
+        property var nextReplacementPreview: null
         function availableWindowGeometry(window) {
             askedWindow = window;
             return area;
         }
         function refreshSamNow() {
+        }
+        function previewReplaceDerivations(files) {
+            previewReplaceCalls = previewReplaceCalls.concat([files.slice()]);
+            if (nextReplacementPreview !== null) {
+                const preview = nextReplacementPreview;
+                derivationsReplacementPreviewed(preview.kept, preview.added, preview.removed, preview.removedSample, preview.reportsRetired, preview.removedByType);
+            }
+        }
+        function replaceDerivations(files) {
+            replaceDerivationsCalls = replaceDerivationsCalls.concat([files.slice()]);
+        }
+        function rescanFull() {
+            rescanFullCount += 1;
+        }
+        function compactDatabase() {
+            compactDatabaseCount += 1;
+        }
+        function checkWriteLock() {
+            checkWriteLockCount += 1;
         }
     }
 
@@ -217,6 +262,12 @@ Item {
     QtObject {
         id: browseStub
         property int pageSize: 50
+    }
+
+    Component {
+        id: columnSelectorComponent
+
+        Components.ColumnSelectorPopup {}
     }
 
     Window {
@@ -289,6 +340,13 @@ Item {
             flowStub.importedFrom = [];
             flowStub.savedSections = ({});
             flowStub.userDefaultsChanged();
+            workflowsStub.running = false;
+            workflowsStub.previewReplaceCalls = [];
+            workflowsStub.replaceDerivationsCalls = [];
+            workflowsStub.rescanFullCount = 0;
+            workflowsStub.compactDatabaseCount = 0;
+            workflowsStub.checkWriteLockCount = 0;
+            workflowsStub.nextReplacementPreview = null;
             uiStub.fontSize = "normal";
             dialog.open();
             tryVerify(() => dialog.visible);
@@ -663,7 +721,8 @@ Item {
             verify(inList("preferencesAdvancedCardChoices", "advancedCardChoice-card1").y > first.y);
             compare(inList("preferencesAdvancedCardChoices", "advancedCardChoiceGrid").columns, 2);
             // Owner 2026-12-09 23h53: "Por coluna", and only it, has three columns (it was 2 here).
-            compare(inList("preferencesColumnFilterChoices", "columnFilterChoiceGrid").columns, 3);
+            // P181 (3), owner 2026-12-16: duas colunas
+            compare(inList("preferencesColumnFilterChoices", "columnFilterChoiceGrid").columns, 2);
             dialog.advancedCardChoices = before;
             showTab(0);
         }
@@ -812,6 +871,7 @@ Item {
         // 3, only for the compact fields. Owner 2026-12-10 (P158 h, H3): one box "Campos" with
         // the standard fields and the three compact choices (was a switch and a box of columns
         // open only while the switch was on); the stored values stay.
+        // P181 (4), owner rule 99 2026-12-16: shorter choice texts inside the box.
         function test_compact_columns_choice_writes_the_stored_value() {
             showTab(1);
             const combo = named("detailsFieldsCombo");
@@ -819,9 +879,9 @@ Item {
             uiStub.detailsCompactColumns = 0;
             compare(combo.count, 4);
             compare(combo.textAt(0), "Padrão");
-            compare(combo.textAt(1), "Compactos (automático)");
-            compare(combo.textAt(2), "Compactos (2 colunas)");
-            compare(combo.textAt(3), "Compactos (3 colunas)");
+            compare(combo.textAt(1), "Compacto (auto)");
+            compare(combo.textAt(2), "Compacto (2 colunas)");
+            compare(combo.textAt(3), "Compacto (3 colunas)");
             compare(combo.displayText, "Padrão");
             verify(combo.enabled);
             tryVerify(() => combo.width > 0);
@@ -829,15 +889,15 @@ Item {
             combo.activated(3);
             verify(uiStub.detailsCompactFields);
             compare(uiStub.detailsCompactColumns, 3);
-            compare(combo.displayText, "Compactos (3 colunas)");
+            compare(combo.displayText, "Compacto (3 colunas)");
             combo.activated(2);
             compare(uiStub.detailsCompactColumns, 2);
-            compare(combo.displayText, "Compactos (2 colunas)");
+            compare(combo.displayText, "Compacto (2 colunas)");
             // The box keeps its size on a new choice.
             compare(combo.width, width);
             combo.activated(1);
             compare(uiStub.detailsCompactColumns, 0);
-            compare(combo.displayText, "Compactos (automático)");
+            compare(combo.displayText, "Compacto (auto)");
             combo.activated(0);
             verify(!uiStub.detailsCompactFields);
             compare(combo.displayText, "Padrão");
@@ -886,7 +946,11 @@ Item {
             showTab(6);
             const restoreAll = named("preferencesRestoreEverything");
             const allConfirm = named("preferencesRestoreConfirm");
-            tryVerify(() => restoreAll.visible && restoreAll.width > 0, 5000, "restore everything button");
+            // 2026-12-18 (P191): the tab is placed in the page stack a moment after it shows (the
+            // button moves from y 74 to 225 in the window, also before P191); with the taller Outros
+            // tab the click came before that. Click once the page stack and the tab are laid out.
+            const otherTab = named("preferencesOtherTab");
+            tryVerify(() => restoreAll.visible && restoreAll.width > 0 && !isPolishScheduled(otherTab.parent) && !isPolishScheduled(otherTab.children[0]) && !isPolishScheduled(restoreAll.parent), 5000, "restore everything button");
             mouseClick(restoreAll);
             tryVerify(() => allConfirm.opened && allConfirm.activeFocus, 5000, "restore everything question open");
             keyClick(Qt.Key_Escape);
@@ -925,6 +989,438 @@ Item {
             tryVerify(() => dialog.visible);
             tryCompare(dialog, "x", centeredX);
             tryCompare(dialog, "y", centeredY);
+        }
+
+        // P181 (3), owner 2026-12-16: both filter lists in Preferencias are orderable with the
+        // Tabela row height, no separator lines, up/down arrows calling move by key (hidden rows
+        // included), and "Restaurar padrao" behind RestoreListConfirm.
+        function test_filter_lists_orderable_arrows_restore_and_no_row_lines() {
+            const beforeCards = dialog.advancedCardChoices;
+            const beforeColumns = dialog.columnFilterChoices;
+            const beforeCardOrder = uiStub.advancedFilterCardOrder;
+            const beforeColumnOrder = uiStub.columnFilterOrder;
+            const beforeHiddenCards = uiStub.advancedFilterHiddenCards;
+            try {
+                dialog.advancedCardChoices = [
+                    {
+                        "key": "c0",
+                        "label": "Cartão 0"
+                    },
+                    {
+                        "key": "c1",
+                        "label": "Cartão 1"
+                    },
+                    {
+                        "key": "c2",
+                        "label": "Cartão 2"
+                    }
+                ];
+                dialog.columnFilterChoices = [
+                    {
+                        "key": "f0",
+                        "label": "Coluna 0"
+                    },
+                    {
+                        "key": "f1",
+                        "label": "Coluna 1"
+                    },
+                    {
+                        "key": "f2",
+                        "label": "Coluna 2"
+                    }
+                ];
+                uiStub.advancedFilterCardOrder = ["c0", "c1", "c2"];
+                uiStub.columnFilterOrder = ["f0", "f1", "f2"];
+                // Hidden entry stays movable because the order includes every card.
+                uiStub.advancedFilterHiddenCards = ["c1"];
+                uiStub.advancedFilterMoveCalls = [];
+                uiStub.columnFilterMoveCalls = [];
+
+                showTab(3);
+                const kind = named("preferencesFilterKind");
+                const inList = (listName, objectName) => descendants(named(listName)).find(item => item.objectName === objectName);
+
+                kind.currentIndex = 1;
+                tryVerify(() => inList("preferencesAdvancedCardChoices", "advancedCardChoice-c2") !== undefined, 5000);
+                const row0 = inList("preferencesAdvancedCardChoices", "advancedCardChoice-c0");
+                const row1 = inList("preferencesAdvancedCardChoices", "advancedCardChoice-c1");
+                const row2 = inList("preferencesAdvancedCardChoices", "advancedCardChoice-c2");
+                tryVerify(() => row0.visible && row1.visible && row2.visible, 5000);
+                compare(row0.height, Theme.listRowHeight);
+                compare(row1.height, Theme.listRowHeight);
+                compare(findChild(row0, "columnRowLine"), null);
+                compare(findChild(row0, "fieldOrderRowLine"), null);
+                verify(!inList("preferencesAdvancedCardChoices", "advancedCardUpButton-c0").enabled);
+                verify(!inList("preferencesAdvancedCardChoices", "advancedCardDownButton-c2").enabled);
+                const up1 = inList("preferencesAdvancedCardChoices", "advancedCardUpButton-c1");
+                verify(up1.enabled);
+                up1.clicked();
+                compare(uiStub.advancedFilterMoveCalls, ["c1->c0"]);
+
+                const advRestore = named("advancedCardRestoreDefaultButton");
+                const advConfirm = named("advancedCardRestoreDefaultConfirm");
+                const advResets = uiStub.advancedFilterResetCount;
+                advRestore.clicked();
+                tryVerify(() => advConfirm.opened, 5000);
+                compare(uiStub.advancedFilterResetCount, advResets);
+                findChild(advConfirm, "restoreListCancel").clicked();
+                tryVerify(() => !advConfirm.visible, 5000);
+                compare(uiStub.advancedFilterResetCount, advResets);
+                advRestore.clicked();
+                tryVerify(() => advConfirm.opened, 5000);
+                findChild(advConfirm, "restoreListAccept").clicked();
+                tryVerify(() => !advConfirm.visible, 5000);
+                compare(uiStub.advancedFilterResetCount, advResets + 1);
+
+                kind.currentIndex = 0;
+                tryVerify(() => inList("preferencesColumnFilterChoices", "columnFilterChoice-f2") !== undefined, 5000);
+                const colRow0 = inList("preferencesColumnFilterChoices", "columnFilterChoice-f0");
+                const colUp1 = inList("preferencesColumnFilterChoices", "columnFilterUpButton-f1");
+                tryVerify(() => colRow0.visible && colUp1.visible, 5000);
+                compare(colRow0.height, Theme.listRowHeight);
+                compare(findChild(colRow0, "columnRowLine"), null);
+                colUp1.clicked();
+                compare(uiStub.columnFilterMoveCalls, ["f1->f0"]);
+
+                const colRestore = named("columnFilterRestoreDefaultButton");
+                const colConfirm = named("columnFilterRestoreDefaultConfirm");
+                const colResets = uiStub.columnFilterResetCount;
+                colRestore.clicked();
+                tryVerify(() => colConfirm.opened, 5000);
+                compare(uiStub.columnFilterResetCount, colResets);
+                findChild(colConfirm, "restoreListAccept").clicked();
+                tryVerify(() => !colConfirm.visible, 5000);
+                compare(uiStub.columnFilterResetCount, colResets + 1);
+            } finally {
+                dialog.advancedCardChoices = beforeCards;
+                dialog.columnFilterChoices = beforeColumns;
+                uiStub.advancedFilterCardOrder = beforeCardOrder;
+                uiStub.columnFilterOrder = beforeColumnOrder;
+                uiStub.advancedFilterHiddenCards = beforeHiddenCards;
+                named("preferencesFilterKind").currentIndex = 1;
+                showTab(0);
+            }
+        }
+
+        // P181 (2), owner 2026-12-16: in Tabela the column filter field sits on the left and
+        // "Linhas por pagina" + reduced spin box sit on the right of the same row, with at least
+        // Theme.gap between them and both inside the tab; ColumnSelectorPopup keeps no trailing
+        // item on the right of its filter field.
+        function test_table_top_row_places_filter_left_and_page_size_right() {
+            const savedFontSize = Theme.fontSize;
+            const tabs = named("preferencesTabs");
+            showTab(2);
+            const tab = named("preferencesTableTab");
+            const filterField = named("columnFilterField");
+            const pageSizeLabel = named("preferencesPageSizeLabel");
+            const pageSize = named("preferencesPageSize");
+            try {
+                for (const size of ["small", "normal", "large", "larger"]) {
+                    Theme.fontSize = size;
+                    const wanted = Math.round(800 * Math.max(1, Theme.fontScale));
+                    tryVerify(() => dialog.width === expectedWidth(wanted) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, size + " window");
+                    tryVerify(() => filterField.visible && pageSize.visible && filterField.width > 0 && pageSize.width > 0 && Math.abs(filterField.parent.width - (tab.width - 2 * Theme.cardPadding)) <= 0.5 && !isPolishScheduled(tab) && !isPolishScheduled(filterField.parent.parent) && !isPolishScheduled(filterField.parent) && !isPolishScheduled(pageSize.parent), 5000, size + " table row");
+
+                    const filterTop = filterField.mapToItem(tab, 0, 0).y;
+                    const pageSizeTop = pageSize.mapToItem(tab, 0, 0).y;
+                    verify(Math.abs(filterTop - pageSizeTop) <= 1, size + ": filter y " + filterTop + ", pageSize y " + pageSizeTop);
+
+                    const filterLeft = filterField.mapToItem(tab, 0, 0).x;
+                    const filterRight = filterField.mapToItem(tab, filterField.width, 0).x;
+                    const labelLeft = pageSizeLabel.mapToItem(tab, 0, 0).x;
+                    const labelRight = pageSizeLabel.mapToItem(tab, pageSizeLabel.width, 0).x;
+                    const pageSizeLeft = pageSize.mapToItem(tab, 0, 0).x;
+                    const pageSizeRight = pageSize.mapToItem(tab, pageSize.width, 0).x;
+
+                    verify(labelLeft - filterRight >= Theme.gap, size + ": gap between filter and label " + (labelLeft - filterRight));
+                    verify(pageSizeLeft - labelRight >= Theme.gap, size + ": gap between label and spin box " + (pageSizeLeft - labelRight));
+                    verify(pageSizeLeft - filterRight >= Theme.gap, size + ": spin box left " + pageSizeLeft + ", filter right " + filterRight);
+                    verify(filterLeft >= Theme.cardPadding - 0.5, size + ": filter left " + filterLeft);
+                    verify(pageSizeRight <= tab.width - Theme.cardPadding + 0.5, size + ": pageSize right " + pageSizeRight + " > " + (tab.width - Theme.cardPadding));
+                    verify(pageSize.width < Theme.settingsNumberWidth, size + ": spin box width " + pageSize.width + " not reduced below " + Theme.settingsNumberWidth);
+                    verify(pageSize.width >= pageSize.implicitWidth, size + ": spin box width " + pageSize.width + " narrower than implicit " + pageSize.implicitWidth);
+                    compare(pageSizeLabel.lineCount, 1, size + ": label wrapped");
+                    verify(!pageSizeLabel.truncated, size + ": label truncated");
+                }
+            } finally {
+                Theme.fontSize = savedFontSize;
+                tryVerify(() => dialog.width === expectedWidth(800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
+                showTab(0);
+            }
+
+            dialog.close();
+            tryVerify(() => !dialog.visible, 5000);
+            const popup = createTemporaryObject(columnSelectorComponent, scene, {
+                "viewModel": viewModelStub,
+                "columnFlow": columnFlowStub,
+                "transientParent": mainWindow
+            });
+            verify(popup !== null);
+            try {
+                popup.open();
+                tryVerify(() => popup.visible, 5000, "column selector popup visible");
+                const popupList = findChild(popup, "columnSelectorList");
+                const popupFilter = findChild(popup, "columnFilterField");
+                const popupLoader = findChild(popup, "columnFilterTrailingLoader");
+                verify(popupList !== null && popupFilter !== null && popupLoader !== null);
+                tryVerify(() => popupFilter.visible && popupFilter.width > 0 && !isPolishScheduled(popupFilter.parent), 5000, "popup filter laid out");
+                compare(popupList.filterTrailing, null);
+                verify(!popupLoader.active && !popupLoader.visible && popupLoader.item === null);
+                compare(popupFilter.parent.children.filter(child => child.visible).length, 1);
+                compare(popupFilter.mapToItem(popupList, popupFilter.width, 0).x, popupList.width);
+            } finally {
+                popup.close();
+                tryVerify(() => !popup.visible, 5000);
+            }
+        }
+
+        // Owner 2026-12-17/18 (P191): "Resolucao de problemas" in Preferencias > Outros holds four
+        // shared-width action buttons, tooltips for help, no "Contar" entry, and fits all font sizes.
+        function test_troubleshooting_part_has_four_shared_width_buttons_and_no_contar() {
+            const savedFontSize = Theme.fontSize;
+            const tabs = named("preferencesTabs");
+            showTab(6);
+            const tab = named("preferencesOtherTab");
+            const title = named("preferencesTroubleshootingTitle");
+            const expectedButtons = [["preferencesReplaceDerivations", "Substituir relações..."], ["preferencesRescanFull", "Reimportar tudo..."], ["preferencesCompactDatabase", "Compactar banco..."], ["preferencesCheckWriteLock", "Verificar trava do banco"]];
+            const buttons = expectedButtons.map(entry => named(entry[0]));
+            try {
+                tryVerify(() => title.visible && buttons.every(button => button.visible && button.width > 0) && !isPolishScheduled(buttons[0].parent), 5000);
+                compare(title.text, "Resolução de problemas");
+                verify(title.font.bold);
+                compare(title.font.pixelSize, Theme.fontSizeBody);
+
+                // The attached ToolTip is not readable through an item reference in JavaScript, so
+                // only the texts are checked here.
+                for (let index = 0; index < expectedButtons.length; ++index)
+                    compare(buttons[index].text, expectedButtons[index][1]);
+
+                // "Contar referencias orfas" stays only in the Importacao menu.
+                const tabTexts = descendants(tab).filter(item => typeof item.text === "string").map(item => item.text);
+                verify(!tabTexts.some(text => text.indexOf("Contar") >= 0), "Contar must not appear in Outros");
+
+                // All four buttons disable while a workflow runs.
+                workflowsStub.running = true;
+                for (const button of buttons)
+                    verify(!button.enabled, button.objectName + " should disable while running");
+                workflowsStub.running = false;
+                for (const button of buttons)
+                    verify(button.enabled, button.objectName + " should re-enable when idle");
+
+                // Replacement FileDialog allows only the SAM relation report filter.
+                const replaceFileDialog = named("preferencesReplaceDerivationsFileDialog");
+                compare(replaceFileDialog.fileMode, FileDialog.OpenFiles);
+                compare(replaceFileDialog.nameFilters.length, 1);
+                compare(replaceFileDialog.nameFilters[0], "Relatório de relações do SAM (SSAs Derivadas e Relacionadas*.xlsx)");
+
+                for (const size of ["small", "normal", "large", "larger"]) {
+                    Theme.fontSize = size;
+                    const wanted = Math.round(800 * Math.max(1, Theme.fontScale));
+                    tryVerify(() => {
+                        const expectedShared = Math.ceil(Math.max(...buttons.map(button => button.implicitWidth)));
+                        return dialog.width === expectedWidth(wanted) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs) && !isPolishScheduled(buttons[0].parent) && buttons.every(button => button.width === expectedShared);
+                    }, 5000, size);
+                    const sharedWidth = Math.ceil(Math.max(...buttons.map(button => button.implicitWidth)));
+                    for (const button of buttons) {
+                        compare(button.width, sharedWidth, size + " " + button.objectName);
+                        verify(!button.contentItem.truncated, size + " truncated " + button.objectName);
+                        const right = button.mapToItem(tab, button.width, 0).x;
+                        verify(right <= tab.width - Theme.cardPadding + 0.5, size + " " + button.objectName + " right " + right + " > " + (tab.width - Theme.cardPadding));
+                    }
+                }
+            } finally {
+                Theme.fontSize = savedFontSize;
+                workflowsStub.running = false;
+                tryVerify(() => dialog.width === expectedWidth(800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
+                showTab(0);
+            }
+        }
+
+        // Owner 2026-12-17/18 (P191): previewReplaceDerivations opens the confirmation with counts,
+        // removed-by-type rows in order, 20 scrolling pair rows (numbers only), "e mais N" and retired
+        // report notice; Cancelar calls nothing, Substituir calls replaceDerivations with the same files.
+        function test_replace_derivations_preview_confirmation_accept_and_cancel() {
+            showTab(6);
+            const tab = named("preferencesOtherTab");
+            const confirm = named("preferencesReplaceDerivationsConfirm");
+            const selectedFiles = ["file:///tmp/SSAs Derivadas e Relacionadas - 2026.xlsx"];
+            const samplePairs = [];
+            for (let index = 0; index < 20; ++index) {
+                samplePairs.push({
+                    "parent": String(202600001 + index),
+                    "child": String(202600101 + index)
+                });
+            }
+            const byType = [
+                {
+                    "type": "Derivada da",
+                    "count": 20
+                },
+                {
+                    "type": "Complementa a",
+                    "count": 4
+                },
+                {
+                    "type": "Sem tipo",
+                    "count": 1
+                }
+            ];
+            workflowsStub.nextReplacementPreview = {
+                "kept": 4978,
+                "added": 12,
+                "removed": 25,
+                "removedSample": samplePairs,
+                "reportsRetired": 2,
+                "removedByType": byType
+            };
+
+            try {
+                tryVerify(() => tab.visible && tab.width > 0, 5000);
+                tab.requestDerivationsReplacementPreview(selectedFiles);
+                compare(workflowsStub.previewReplaceCalls.length, 1);
+                compare(workflowsStub.previewReplaceCalls[0], selectedFiles);
+
+                tryVerify(() => confirm.opened && confirm.width > 0 && confirm.height > 0 && !isPolishScheduled(confirm.contentItem), 5000);
+                verify(confirm.x >= 0 && confirm.x + confirm.width <= dialog.width, "x " + confirm.x + " w " + confirm.width + " in " + dialog.width);
+                verify(confirm.y >= 0 && confirm.y + confirm.height <= dialog.height, "y " + confirm.y + " h " + confirm.height + " in " + dialog.height);
+
+                compare(findChild(confirm, "replaceDerivationsTitle").text, "Substituir relações?");
+                compare(findChild(confirm, "replaceDerivationsRemovedLine").text, "Saem 25");
+                compare(findChild(confirm, "replaceDerivationsAddedLine").text, "Entram 12");
+                compare(findChild(confirm, "replaceDerivationsKeptLine").text, "Ficam 4.978");
+
+                const byTypeHeading = findChild(confirm, "replaceDerivationsByTypeHeading");
+                verify(byTypeHeading !== null && byTypeHeading.visible);
+                compare(byTypeHeading.text, "Saem por tipo");
+                const typeRows = descendants(confirm.contentItem).filter(item => item.objectName === "replaceDerivationsTypeRow");
+                compare(typeRows.length, 3);
+                compare(findChild(typeRows[0], "replaceDerivationsTypeName").text, "Derivada da");
+                compare(findChild(typeRows[0], "replaceDerivationsTypeCount").text, "20");
+                compare(findChild(typeRows[1], "replaceDerivationsTypeName").text, "Complementa a");
+                compare(findChild(typeRows[1], "replaceDerivationsTypeCount").text, "4");
+                compare(findChild(typeRows[2], "replaceDerivationsTypeName").text, "Sem tipo");
+                compare(findChild(typeRows[2], "replaceDerivationsTypeCount").text, "1");
+
+                compare(findChild(confirm, "replaceDerivationsParentHeader").text, "SSA mãe");
+                compare(findChild(confirm, "replaceDerivationsChildHeader").text, "SSA filha");
+                const pairRows = descendants(confirm.contentItem).filter(item => item.objectName === "replaceDerivationsPairRow");
+                compare(pairRows.length, 20);
+                for (let index = 0; index < 20; ++index) {
+                    const parentText = findChild(pairRows[index], "replaceDerivationsPairParent").text;
+                    const childText = findChild(pairRows[index], "replaceDerivationsPairChild").text;
+                    compare(parentText, samplePairs[index].parent);
+                    compare(childText, samplePairs[index].child);
+                    verify(parentText.indexOf("->") < 0 && parentText.indexOf("\u2192") < 0);
+                    verify(childText.indexOf("->") < 0 && childText.indexOf("\u2192") < 0);
+                }
+                const flickable = findChild(confirm, "replaceDerivationsPairsFlickable");
+                tryVerify(() => flickable !== null && flickable.clip && flickable.height > 0 && flickable.contentHeight > flickable.height, 5000);
+
+                const morePairs = findChild(confirm, "replaceDerivationsMorePairs");
+                verify(morePairs !== null && morePairs.visible);
+                compare(morePairs.text, "e mais 5");
+
+                const retired = findChild(confirm, "replaceDerivationsReportsRetired");
+                verify(retired !== null && retired.visible);
+                verify(retired.text.indexOf("2 relatórios antigos") >= 0, retired.text);
+                verify(retired.text.indexOf("docs_entrada\\derivadas\\substituidos") >= 0, retired.text);
+
+                const cancelButton = findChild(confirm, "preferencesReplaceDerivationsCancel");
+                const acceptButton = findChild(confirm, "preferencesReplaceDerivationsAccept");
+                verify(cancelButton !== null && acceptButton !== null);
+                compare(cancelButton.text, "Cancelar");
+                compare(acceptButton.text, "Substituir");
+                verify(acceptButton.danger);
+                compare(cancelButton.width, acceptButton.width);
+
+                // Cancelar closes and forgets the files without calling replaceDerivations.
+                cancelButton.clicked();
+                tryVerify(() => !confirm.visible, 5000);
+                compare(workflowsStub.replaceDerivationsCalls.length, 0);
+
+                // Accepting calls replaceDerivations with the exact same selected files.
+                tab.requestDerivationsReplacementPreview(selectedFiles);
+                tryVerify(() => confirm.opened, 5000);
+                acceptButton.clicked();
+                tryVerify(() => !confirm.visible, 5000);
+                compare(workflowsStub.replaceDerivationsCalls.length, 1);
+                compare(workflowsStub.replaceDerivationsCalls[0], selectedFiles);
+
+                // With zero removed and zero retired reports, optional sections stay hidden.
+                workflowsStub.nextReplacementPreview = {
+                    "kept": 10,
+                    "added": 3,
+                    "removed": 0,
+                    "removedSample": [],
+                    "reportsRetired": 0,
+                    "removedByType": []
+                };
+                tab.requestDerivationsReplacementPreview(selectedFiles);
+                tryVerify(() => confirm.opened, 5000);
+                compare(findChild(confirm, "replaceDerivationsRemovedLine").text, "Saem 0");
+                compare(findChild(confirm, "replaceDerivationsAddedLine").text, "Entram 3");
+                compare(findChild(confirm, "replaceDerivationsKeptLine").text, "Ficam 10");
+                verify(!findChild(confirm, "replaceDerivationsByTypeSection").visible);
+                verify(!findChild(confirm, "replaceDerivationsPairsSection").visible);
+                verify(!findChild(confirm, "replaceDerivationsReportsRetired").visible);
+                cancelButton.clicked();
+                tryVerify(() => !confirm.visible, 5000);
+                compare(workflowsStub.replaceDerivationsCalls.length, 1);
+            } finally {
+                if (confirm.opened)
+                    confirm.close();
+                showTab(0);
+            }
+        }
+
+        // Owner 2026-12-17/18 (P191): lock check calls checkWriteLock once with no confirmation;
+        // Reimportar tudo and Compactar banco confirm before calling rescanFull and compactDatabase.
+        function test_troubleshooting_rescan_compact_and_check_write_lock() {
+            showTab(6);
+            const lockButton = named("preferencesCheckWriteLock");
+            const rescanButton = named("preferencesRescanFull");
+            const rescanConfirm = named("preferencesRescanFullConfirmDialog");
+            const compactButton = named("preferencesCompactDatabase");
+            const compactConfirm = named("preferencesCompactDatabaseConfirmDialog");
+            try {
+                tryVerify(() => lockButton.visible && lockButton.width > 0, 5000);
+
+                lockButton.clicked();
+                compare(workflowsStub.checkWriteLockCount, 1);
+                verify(!rescanConfirm.visible && !compactConfirm.visible);
+
+                rescanButton.clicked();
+                tryVerify(() => rescanConfirm.opened, 5000);
+                compare(workflowsStub.rescanFullCount, 0);
+                findChild(rescanConfirm, "preferencesRescanFullConfirmCancel").clicked();
+                tryVerify(() => !rescanConfirm.visible, 5000);
+                compare(workflowsStub.rescanFullCount, 0);
+
+                rescanButton.clicked();
+                tryVerify(() => rescanConfirm.opened, 5000);
+                findChild(rescanConfirm, "preferencesRescanFullConfirmAccept").clicked();
+                tryVerify(() => !rescanConfirm.visible, 5000);
+                compare(workflowsStub.rescanFullCount, 1);
+
+                compactButton.clicked();
+                tryVerify(() => compactConfirm.opened, 5000);
+                compare(workflowsStub.compactDatabaseCount, 0);
+                findChild(compactConfirm, "preferencesCompactDatabaseConfirmCancel").clicked();
+                tryVerify(() => !compactConfirm.visible, 5000);
+                compare(workflowsStub.compactDatabaseCount, 0);
+
+                compactButton.clicked();
+                tryVerify(() => compactConfirm.opened, 5000);
+                findChild(compactConfirm, "preferencesCompactDatabaseConfirmAccept").clicked();
+                tryVerify(() => !compactConfirm.visible, 5000);
+                compare(workflowsStub.compactDatabaseCount, 1);
+            } finally {
+                if (rescanConfirm.opened)
+                    rescanConfirm.close();
+                if (compactConfirm.opened)
+                    compactConfirm.close();
+                showTab(0);
+            }
         }
     }
 }

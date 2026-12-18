@@ -373,7 +373,7 @@ if (-not $SkipTests) {
     }
 }
 
-$commitSha = @(& git -C $repoRoot rev-parse --short=12 HEAD) | Select-Object -First 1
+$commitSha = @(& git -C $repoRoot rev-parse --short HEAD) | Select-Object -First 1
 if ($LASTEXITCODE -ne 0 -or -not $commitSha) {
     throw "Could not resolve Git commit for Windows release publication."
 }

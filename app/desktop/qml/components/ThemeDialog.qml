@@ -15,6 +15,10 @@ Window {
     required property var viewModel
     property string originalTheme: ""
     property string pendingTheme: viewModel ? viewModel.ui.theme : ""
+    readonly property int footerHeight: 48
+    // Owner rule 38: a fixed width never cuts the text.
+    readonly property int cancelButtonWidth: 110
+    readonly property int okButtonWidth: 90
 
     title: "Personalizar tema"
     modality: Qt.ApplicationModal
@@ -64,7 +68,7 @@ Window {
     Rectangle {
         id: dialogPanel
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: Theme.dialogFrameMargin
         color: Theme.panel
         border.color: Theme.border
         border.width: 1
@@ -73,7 +77,7 @@ Window {
         ColumnLayout {
             id: dialogContent
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: Theme.dialogContentMargin
             spacing: Theme.cardGap
 
             Label {
@@ -97,7 +101,7 @@ Window {
 
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 48
+                Layout.preferredHeight: root.footerHeight
                 color: "transparent"
 
                 RowLayout {
@@ -110,12 +114,12 @@ Window {
 
                     ActionButton {
                         text: "Cancelar"
-                        implicitWidth: 110
+                        implicitWidth: Math.max(root.cancelButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         onClicked: root.reject()
                     }
                     ActionButton {
                         text: "OK"
-                        implicitWidth: 90
+                        implicitWidth: Math.max(root.okButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         onClicked: root.accept()
                     }
                 }

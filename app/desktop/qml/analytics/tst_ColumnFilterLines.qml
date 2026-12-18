@@ -103,6 +103,7 @@ Item {
 
         function cleanup() {
             panel.hiddenColumns = [];
+            panel.lineOrder = [];
             panel.revealedKey = "";
         }
 
@@ -291,6 +292,24 @@ Item {
             verify(list.contentY <= line.y && line.y + line.height <= list.contentY + list.height);
         }
 
+        // P190 (3): revealing a hidden line on a focus request polishes the grid before scrolling,
+        // so the newly visible line lands inside the list viewport with focus.
+        function test_a_focus_request_reveals_a_hidden_line_and_brings_it_into_view() {
+            const list = findChild(panel, "columnFilterList");
+            panel.hiddenColumns = ["setor_executor"];
+            verify(!lineAt(2).visible);
+            tryVerify(() => lineAt(0).height > 0 && list.height > 0);
+            panel.height = panel.height - list.height + lineAt(0).height;
+            tryCompare(list, "height", lineAt(0).height);
+            filterStandIn.columnKey = "setor_executor";
+            filterStandIn.focusColumnRequest += 1;
+            const line = lineAt(2);
+            verify(line.visible);
+            tryVerify(() => partOf(2, "columnFilterLineInput").activeFocus);
+            verify(line.y > 0);
+            verify(list.contentY <= line.y && line.y + line.height <= list.contentY + list.height);
+        }
+
         // Owner 2026-12-14: a short name sits right-aligned inside the shared label column,
         // Theme.gap away from its box (Claude choice, not asked to the owner).
         function test_a_short_name_sits_next_to_its_box() {
@@ -332,6 +351,27 @@ Item {
             tryCompare(grid, "labelWidth", expected);
             verify(grid.labelWidth < hiddenWidth);
             tryVerify(() => Math.abs(partOf(0, "columnFilterLineLabel").width - expected) <= 1);
+        }
+
+        // P181 (3): lineOrder puts a later key first on screen, and a focus request from the table
+        // header still focuses the requested column's line at its new position.
+        function test_line_order_moves_later_key_first_and_focus_reaches_its_line() {
+            panel.lineOrder = ["setor_executor", "situacao"];
+            compare(panel.columnChoices.map(choice => choice.key), ["setor_executor", "situacao", "responsavel_execucao"]);
+            compare(panel.shownKeys, ["setor_executor", "situacao", "responsavel_execucao"]);
+            tryVerify(() => lineAt(0).row.key === "setor_executor" && lineAt(0).x === 0 && lineAt(0).y === 0, 5000);
+            compare(partOf(0, "columnFilterLineLabel").text, "Setor executor");
+            compare(lineAt(1).row.key, "situacao");
+            compare(lineAt(2).row.key, "responsavel_execucao");
+
+            filterStandIn.columnKey = "situacao";
+            filterStandIn.focusColumnRequest += 1;
+            tryVerify(() => partOf(1, "columnFilterLineInput").activeFocus, 5000);
+            verify(!partOf(0, "columnFilterLineInput").activeFocus);
+
+            filterStandIn.columnKey = "setor_executor";
+            filterStandIn.focusColumnRequest += 1;
+            tryVerify(() => partOf(0, "columnFilterLineInput").activeFocus, 5000);
         }
     }
 }

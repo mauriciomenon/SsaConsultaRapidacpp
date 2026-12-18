@@ -40,6 +40,18 @@ namespace ssa::presentation {
             return filters;
         }
 
+        // Every filter of the panel except the ones of the requested column.
+        void applyFiltersExcept(const filterpanel::FilterPanelState& state,
+                                domain::DistinctValuesRequest& request) {
+            request.filter.advanced =
+                advancedFiltersExcept(state.advancedFilters(), request.columnKey);
+            for (const auto& [key, value] : state.columnFilters()) {
+                if (key != request.columnKey) {
+                    request.columnFilters.emplace(key, value);
+                }
+            }
+        }
+
     } // namespace
 
     std::optional<domain::DistinctValuesRequest>
@@ -56,12 +68,7 @@ namespace ssa::presentation {
         request.filter.excludeScaSesSte =
             !domain::ColumnCatalog::isStatusExclusionFilterColumn(request.columnKey) &&
             state.excludeScaSesSte();
-        request.filter.advanced = advancedFiltersExcept(state.advancedFilters(), request.columnKey);
-        for (const auto& [key, value] : state.columnFilters()) {
-            if (key != request.columnKey) {
-                request.columnFilters.emplace(key, value);
-            }
-        }
+        applyFiltersExcept(state, request);
         request.limit = kAdvancedDistinctValuesLimit;
         return request;
     }
@@ -71,12 +78,7 @@ namespace ssa::presentation {
         domain::DistinctValuesRequest request;
         request.columnKey = std::string{domain::ColumnCatalog::executorColumnKey()};
         request.filter.excludeScaSesSte = state.excludeScaSesSte();
-        request.filter.advanced = advancedFiltersExcept(state.advancedFilters(), request.columnKey);
-        for (const auto& [key, value] : state.columnFilters()) {
-            if (key != request.columnKey) {
-                request.columnFilters.emplace(key, value);
-            }
-        }
+        applyFiltersExcept(state, request);
         request.limit = kQuickSectorLimit;
         return request;
     }

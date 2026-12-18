@@ -24,12 +24,14 @@ Rectangle {
     readonly property int compactControlHeight: Theme.densityValue(root.density, 24, 28, 32)
     // Owner 2026-12-04: the search field and the applied filters bar have one height.
     readonly property int barHeight: Theme.densityValue(root.density, 30, 34, 38)
+    readonly property int appliedFilterInset: 3
+    readonly property int searchGroupMinWidth: 260
+    readonly property int searchInputMinWidth: 120
     signal newSearchRequested
     signal importRequested
     signal preferencesRequested
     signal themeDialogRequested
     signal exportRequested
-    signal saveFiltersRequested
     signal exportFiltersRequested
     signal importFiltersRequested
     focus: true
@@ -74,7 +76,7 @@ Rectangle {
                 id: searchGroup
                 objectName: "mainSearchGroup"
                 Layout.fillWidth: true
-                Layout.minimumWidth: 260
+                Layout.minimumWidth: root.searchGroupMinWidth
                 Layout.preferredHeight: root.barHeight
                 color: Theme.panelRaised
                 border.color: searchInput.activeFocus ? Theme.accent : Theme.border
@@ -100,7 +102,7 @@ Rectangle {
                         id: searchInput
                         objectName: "mainSearchInput"
                         Layout.fillWidth: true
-                        Layout.minimumWidth: 120
+                        Layout.minimumWidth: root.searchInputMinWidth
                         implicitHeight: root.barHeight - 2
                         text: root.viewModel.search.text
                         placeholderText: "Buscar"
@@ -143,7 +145,7 @@ Rectangle {
                 verticalAlignment: Text.AlignVCenter
                 ToolTip.visible: weekHover.hovered
                 ToolTip.text: "Semana atual"
-                ToolTip.delay: 400
+                ToolTip.delay: Theme.toolTipDelayMs
 
                 HoverHandler {
                     id: weekHover
@@ -153,7 +155,7 @@ Rectangle {
                 // Owner 2026-12-03: the same theme gap on both sides of the SSA count.
                 Layout.leftMargin: Theme.spacingLg
                 Layout.preferredHeight: root.compactControlHeight
-                spacing: 4
+                spacing: Theme.spacingSm
 
                 // Whole-pixel widths: the layout rounds the Row up, so a fractional glyph width
                 // would shift the next control by a pixel on macOS.
@@ -238,7 +240,7 @@ Rectangle {
                 Accessible.name: "Abrir pesquisa em nova aba"
                 ToolTip.visible: hovered
                 ToolTip.text: "Nova aba"
-                ToolTip.delay: 400
+                ToolTip.delay: Theme.toolTipDelayMs
                 onClicked: root.newSearchRequested()
             }
         }
@@ -258,7 +260,7 @@ Rectangle {
             RowLayout {
                 id: appliedFilterRow
                 anchors.fill: parent
-                anchors.margins: 3
+                anchors.margins: root.appliedFilterInset
                 spacing: Theme.gap
 
                 FilterSummaryBar {
@@ -287,15 +289,14 @@ Rectangle {
                     // grows with this height, and the box stayed tall once the tags fit again.
                     Layout.preferredHeight: appliedFilterRow.height - filterSummary.scrollBarReserve
                     Layout.alignment: Qt.AlignVCenter
-                    Layout.preferredWidth: 96
-                    Layout.maximumWidth: 96
+                    Layout.preferredWidth: Theme.filtersButtonWidth
+                    Layout.maximumWidth: Theme.filtersButtonWidth
                     viewModel: root.viewModel
                     filterViewModel: root.filterViewModel
                     preferenceFlow: root.preferenceFlow
                     density: root.density
                     inlineSavedFilters: false
                     onExportRequested: root.exportRequested()
-                    onSaveFiltersRequested: root.saveFiltersRequested()
                     onExportFiltersRequested: root.exportFiltersRequested()
                     onImportFiltersRequested: root.importFiltersRequested()
                 }

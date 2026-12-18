@@ -1,5 +1,6 @@
 // Catch2 tests of the SQLite repository and maintenance: unicode paths, backup, reset, vacuum.
 #include "domain/ColumnCatalog.h"
+#include "domain/PendingAction.h"
 #include "domain/TextFilterToken.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
@@ -17,7 +18,10 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QLockFile>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 
@@ -736,6 +740,120 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository sorts empty values last, numbers kept as text by value and "
+                 "equal values by SSA number") {
+    // Owner 2026-12-17: ascending "Reprogramacoes" showed the empty rows first and "Horas
+    // Programadas" (kept as the SAM text) put 99.5 before 160.
+    executeSql(path, "ALTER TABLE ssa_table ADD COLUMN total_horas_programadas TEXT;"
+                     "UPDATE ssa_table SET num_reprogramacoes = NULL;"
+                     "UPDATE ssa_table SET num_reprogramacoes = 2, total_horas_programadas = '160' "
+                     "WHERE numero_ssa = '202500001';"
+                     "UPDATE ssa_table SET num_reprogramacoes = 2, "
+                     "total_horas_programadas = '99.5' WHERE numero_ssa = '202500003';"
+                     "UPDATE ssa_table SET num_reprogramacoes = 1, total_horas_programadas = '8' "
+                     "WHERE numero_ssa = '202500002';");
+    using Values = std::vector<std::string>;
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    const auto numbers = [&] {
+        Values result;
+        for (const auto& row : repository.page(request).rows) {
+            result.emplace_back(row.valueOf("numero_ssa"));
+        }
+        return result;
+    };
+    request.sort = {.columnKey = "num_reprogramacoes", .ascending = true, .statusLast = false};
+    CHECK(numbers() == Values{"202500002", "202500001", "202500003", "202500000"});
+    request.sort.ascending = false;
+    CHECK(numbers() == Values{"202500003", "202500001", "202500002", "202500000"});
+    request.sort = {
+        .columnKey = "total_horas_programadas", .ascending = false, .statusLast = false};
+    CHECK(numbers() == Values{"202500001", "202500003", "202500002", "202500000"});
+    request.sort.ascending = true;
+    CHECK(numbers() == Values{"202500002", "202500003", "202500001", "202500000"});
+    ssa::domain::DistinctValuesRequest hours;
+    hours.columnKey = "total_horas_programadas";
+    CHECK(repository.distinctValues(hours) == Values{"8", "99.5", "160"});
+
+    // P197: durations kept as the SAM text sort by their minutes, in both formats; a text that
+    // is not a duration ("Fora de Prazo") goes with the empty ones.
+    executeSql(path, "ALTER TABLE ssa_table ADD COLUMN tempo_excedido TEXT;"
+                     "UPDATE ssa_table SET tempo_excedido = 'P1M' WHERE numero_ssa = '202500001';"
+                     "UPDATE ssa_table SET tempo_excedido = '6d 2h : 5mi' "
+                     "WHERE numero_ssa = '202500003';"
+                     "UPDATE ssa_table SET tempo_excedido = 'P25DT1H9M' "
+                     "WHERE numero_ssa = '202500002';"
+                     "UPDATE ssa_table SET tempo_excedido = 'Fora de Prazo' "
+                     "WHERE numero_ssa = '202500000';");
+    request.sort = {.columnKey = "tempo_excedido", .ascending = true, .statusLast = false};
+    CHECK(numbers() == Values{"202500003", "202500002", "202500001", "202500000"});
+    request.sort.ascending = false;
+    CHECK(numbers() == Values{"202500001", "202500002", "202500003", "202500000"});
+}
+
+// Owner 2026-12-17 (P195, "1. b"): the pending action of each SSA, read from the row (contract
+// sam-ssa-analytics.md 4.2, 7, 9.7 and P196), shown, filtered, sorted and listed like a column.
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository reads the pending action of each SSA from its row") {
+    executeSql(path, "ALTER TABLE ssa_table ADD COLUMN situacao_de_desvio TEXT;"
+                     "ALTER TABLE ssa_table ADD COLUMN situacao_da_parcial TEXT;"
+                     "ALTER TABLE ssa_table ADD COLUMN status_execucao_prazo TEXT;"
+                     "ALTER TABLE ssa_table ADD COLUMN data_limite TEXT;"
+                     "INSERT INTO ssa_table(numero_ssa, situacao, situacao_de_desvio, "
+                     "situacao_da_parcial, status_execucao_prazo, data_limite) VALUES "
+                     "('202600001', 'ADI', NULL, NULL, NULL, NULL),"
+                     "('202600002', ' apl ', NULL, NULL, NULL, NULL),"
+                     "('202600003', 'APG', NULL, NULL, NULL, NULL),"
+                     "('202600004', 'AMP', '(AMP)', 'AMP', NULL, NULL),"
+                     "('202600005', 'AAT', NULL, 'AAT', NULL, NULL),"
+                     "('202600006', 'AAT', NULL, NULL, NULL, NULL),"
+                     "('202600007', 'SRP', NULL, NULL, NULL, NULL),"
+                     "('202600008', 'SPG', NULL, NULL, 'Dentro do Prazo', '2020-01-01 10:00:00'),"
+                     "('202600009', 'SPG', NULL, NULL, 'Fora de Prazo', '2099-01-01 10:00:00'),"
+                     "('202600010', 'SPG', NULL, NULL, 'Dentro do Prazo', '2099-01-01 10:00:00'),"
+                     "('202600011', 'SPG', NULL, NULL, 'N\xC3\xA3o Aplica', '2020-01-01 10:00:00'),"
+                     "('202600012', 'SAD', NULL, NULL, NULL, NULL),"
+                     "('202600013', 'SCS', NULL, NULL, NULL, NULL),"
+                     "('202600014', 'STE', NULL, NULL, NULL, NULL);");
+    using Values = std::vector<std::string>;
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 30;
+    request.visibleColumns = {"numero_ssa", "acao_pendente"};
+    request.columnFilters = {{"numero_ssa", "^2026"}};
+    request.sort = {.columnKey = "numero_ssa", .ascending = true, .statusLast = false};
+    const auto actions = [&] {
+        Values result;
+        for (const auto& row : repository.page(request).rows) {
+            result.emplace_back(row.valueOf("acao_pendente"));
+        }
+        return result;
+    };
+    // 004 has both marks: deviation wins. 006 has neither. 010 is on time; 011 does not apply.
+    CHECK(actions() == Values{"Aprova\xC3\xA7\xC3\xA3o da emiss\xC3\xA3o", "Planejamento",
+                              "Programa\xC3\xA7\xC3\xA3o", "Desvio de programa\xC3\xA7\xC3\xA3o",
+                              "Execu\xC3\xA7\xC3\xA3o parcial", "", "Reprograma\xC3\xA7\xC3\xA3o",
+                              "Execu\xC3\xA7\xC3\xA3o atrasada", "Execu\xC3\xA7\xC3\xA3o atrasada",
+                              "", "", "Aprova\xC3\xA7\xC3\xA3o da execu\xC3\xA7\xC3\xA3o",
+                              "Cancelamento", ""});
+
+    request.columnFilters["acao_pendente"] = "=Execu\xC3\xA7\xC3\xA3o atrasada";
+    CHECK(repository.count(request) == 2);
+    request.columnFilters.erase("acao_pendente");
+
+    // Sorted by it: the empty ones last, also in ascending order.
+    request.sort = {.columnKey = "acao_pendente", .ascending = true, .statusLast = false};
+    const auto sorted = actions();
+    REQUIRE(sorted.size() == 14);
+    CHECK(sorted.front() == "Aprova\xC3\xA7\xC3\xA3o da emiss\xC3\xA3o");
+    CHECK(sorted[9].empty() == false);
+    CHECK(sorted[10].empty());
+
+    ssa::domain::DistinctValuesRequest values;
+    values.columnKey = "acao_pendente";
+    CHECK(repository.distinctValues(values).size() == ssa::domain::kPendingActionCategories.size());
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository ignores the case of accented letters as Python casefold") {
     executeSql(path, "UPDATE ssa_table SET descricao_ssa = 'manuten\xC3\xA7\xC3\xA3o preventiva' "
                      "WHERE numero_ssa = '202500003';");
@@ -897,6 +1015,103 @@ TEST_CASE("sqlite maintenance stops promptly while locked and remains reusable")
     REQUIRE(repository.count({}) == 4);
     REQUIRE(maintenance.resetDatabase().status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(repository.count({}) == 0);
+}
+
+// Lock review 2026-12-17 (P2-1): a writer the user started waits for another writer of the
+// program (the analytics preparation at start) instead of failing at once.
+TEST_CASE("sqlite maintenance waits for a database write lock released in a moment") {
+    const SqliteFixture fixture;
+    auto heldLock = std::make_unique<ssa::infra::sqlite::SqliteDatabaseWriteLock>(fixture.path);
+    REQUIRE(heldLock->acquired());
+    std::thread holder([&heldLock] {
+        std::this_thread::sleep_for(std::chrono::milliseconds{300});
+        heldLock.reset();
+    });
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+
+    const auto result = maintenance.resetDatabase();
+    holder.join();
+
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 0);
+}
+
+TEST_CASE("sqlite maintenance cancel ends the wait for a held database write lock") {
+    const SqliteFixture fixture;
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.path);
+    REQUIRE(heldLock.acquired());
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+    std::stop_source stopSource;
+    auto operation = std::async(std::launch::async,
+                                [&] { return maintenance.resetDatabase(stopSource.get_token()); });
+
+    REQUIRE(operation.wait_for(std::chrono::milliseconds{50}) == std::future_status::timeout);
+    stopSource.request_stop();
+    REQUIRE(operation.wait_for(std::chrono::milliseconds{500}) == std::future_status::ready);
+    REQUIRE(operation.get().status == ssa::ports::WorkflowStatus::Canceled);
+    REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
+}
+
+// cubic review of PR #22: with another writer holding the lock, the wait ends at its deadline
+// instead of running on.
+TEST_CASE("database write lock gives up at the end of its wait while another writer holds it") {
+    constexpr std::chrono::milliseconds kShortWait{200};
+    const SqliteFixture fixture;
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.path);
+    REQUIRE(heldLock.acquired());
+    const auto started = std::chrono::steady_clock::now();
+
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock lock(fixture.path, kShortWait);
+    const auto waited = std::chrono::steady_clock::now() - started;
+
+    REQUIRE_FALSE(lock.acquired());
+    REQUIRE(lock.error() == QLockFile::LockFailedError);
+    REQUIRE(waited >= kShortWait);
+    REQUIRE(waited < ssa::infra::sqlite::kWriterLockWait);
+}
+
+// cubic review of PR #22: the maintenance that waited the whole kWriterLockWait fails, says why
+// and leaves the database as it was.
+TEST_CASE("sqlite maintenance fails and keeps the database when the write lock stays held") {
+    const SqliteFixture fixture;
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.path);
+    REQUIRE(heldLock.acquired());
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+    const auto started = std::chrono::steady_clock::now();
+
+    const auto result = maintenance.resetDatabase();
+
+    REQUIRE(std::chrono::steady_clock::now() - started >= ssa::infra::sqlite::kWriterLockWait);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(result.diagnostic == "sqlite database write lock is held by another process");
+    REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
+}
+
+// Lock review 2026-12-17 (P3-1): a crash leaves the lock file behind; the next writer takes it
+// over because its owner process is gone (stale lock time 0: Qt checks the process id).
+TEST_CASE("database write lock takes over the lock of a process that died") {
+    const SqliteFixture fixture;
+    const auto lockPath = ssa::qt::toQString(
+        ssa::infra::sqlite::SqliteDatabaseWriteLock::pathForDatabase(fixture.path));
+    QByteArray content;
+    {
+        QLockFile genuine(lockPath);
+        REQUIRE(genuine.tryLock());
+        QFile written(lockPath);
+        REQUIRE(written.open(QIODevice::ReadOnly));
+        content = written.readAll();
+    }
+    // A genuine record of this host and boot whose owner process id does not exist.
+    content.replace(0, content.indexOf('\n'), "2147483644");
+    {
+        QFile crashed(lockPath);
+        REQUIRE(crashed.open(QIODevice::WriteOnly));
+        REQUIRE(crashed.write(content) == content.size());
+    }
+
+    const ssa::infra::sqlite::SqliteDatabaseWriteLock lock(fixture.path);
+
+    REQUIRE(lock.acquired());
 }
 
 TEST_CASE("sqlite reset clears every SSA table and keeps the history only when asked") {
@@ -1070,6 +1285,73 @@ TEST_CASE("sqlite derivadas port counts orphan derivadas and keeps the SAM colum
     const auto after = repository.recordBySsaNumber(ssa::domain::SsaNumber{"202500003"});
     REQUIRE(after.has_value());
     REQUIRE(after->valueOf("derivada_de") == "202400001");
+}
+
+// Owner 2026-12-17 (P189 c): the count reaches the status bar as a number, not only in the text.
+TEST_CASE("sqlite orphan check gives the count of orphan references as a number") {
+    const SqliteFixture fixture;
+    ssa::infra::sqlite::SqliteDerivadasPort derivadasPort(fixture.path,
+                                                          unavailableLegacyConverter());
+
+    const auto result = derivadasPort.cleanOrphanDerivations();
+
+    REQUIRE(result.orphanReferences == std::optional<std::int64_t>{1});
+    REQUIRE_FALSE(result.compaction.has_value());
+}
+
+// Owner 2026-12-17 (P189 e): "Compactar banco" shows the size of the database files before and
+// after; a database with free pages gets smaller.
+TEST_CASE("sqlite vacuum reports the database bytes before and after") {
+    const SqliteFixture fixture;
+    executeSql(fixture.path, R"SQL(
+        CREATE TABLE filler(payload BLOB);
+        WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+        INSERT INTO filler SELECT randomblob(1000) FROM n;
+        DROP TABLE filler;
+    )SQL");
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+
+    const auto result = maintenance.vacuumAnalyze();
+
+    INFO(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(result.compaction.has_value());
+    CAPTURE(result.compaction->before, result.compaction->after);
+    REQUIRE(result.compaction->before > result.compaction->after);
+    REQUIRE(result.compaction->after > 0);
+    REQUIRE_FALSE(result.orphanReferences.has_value());
+}
+
+// Owner 2026-12-17 ("de banco travado etc tambem ali"): the write lock check tells a free
+// database, the program's write lock with the process that holds it, and a SQLite write lock of
+// another connection; the lock is free again after each check.
+TEST_CASE("sqlite write lock check tells free, the lock holder and a sqlite writer") {
+    const SqliteFixture fixture;
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+    const auto idle = maintenance.checkWriteLock();
+    REQUIRE(idle.status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(idle.message == "database write lock free");
+
+    {
+        const ssa::infra::sqlite::SqliteDatabaseWriteLock heldLock(fixture.path);
+        REQUIRE(heldLock.acquired());
+        const auto held = maintenance.checkWriteLock();
+        REQUIRE(held.status == ssa::ports::WorkflowStatus::Failed);
+        REQUIRE(held.message == "database_write_lock_failed holder_pid=" +
+                                    std::to_string(QCoreApplication::applicationPid()));
+    }
+    {
+        ssa::infra::sqlite::SqliteConnection writer(fixture.path,
+                                                    ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+        REQUIRE(sqlite3_exec(writer.handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) ==
+                SQLITE_OK);
+        const auto busy = maintenance.checkWriteLock();
+        REQUIRE(busy.status == ssa::ports::WorkflowStatus::Failed);
+        REQUIRE(busy.message == "database_sqlite_busy");
+        REQUIRE(sqlite3_exec(writer.handle(), "ROLLBACK", nullptr, nullptr, nullptr) == SQLITE_OK);
+    }
+    REQUIRE(maintenance.checkWriteLock().status == ssa::ports::WorkflowStatus::NoChanges);
+    REQUIRE(ssa::infra::sqlite::SqliteDatabaseWriteLock(fixture.path).acquired());
 }
 
 TEST_CASE("sqlite database without derivada_de lists SSAs and fails the derivation reads cleanly") {

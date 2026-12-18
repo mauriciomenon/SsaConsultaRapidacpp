@@ -1,6 +1,7 @@
 // QtTest smoke tests of the main window QML: help, theme, details pane and window, menus, settings.
 #include "BuildInfo.h"
 #include "HelpText.h"
+#include "MeasuredWait.h"
 #include "PresentationSmokeFakes.h"
 
 #include "DesktopSmokeObjectNames.h"
@@ -174,7 +175,9 @@ namespace {
             return QStringLiteral("cannot call %1").arg(QLatin1StringView{openMethod});
         }
         auto* dialog = qobject_cast<QQuickWindow*>(waitForVisibleWindow(title));
-        if (dialog == nullptr || !QTest::qWaitFor([dialog] { return dialog->isExposed(); }, 1000) ||
+        if (dialog == nullptr ||
+            !QTest::qWaitFor([dialog] { return dialog->isExposed(); },
+                             ssa::tests::windowExposeWaitMs()) ||
             !QQuickTest::qWaitForPolish(dialog)) {
             return QStringLiteral("window %1 did not show").arg(title);
         }
@@ -289,8 +292,10 @@ namespace {
                 window->resize(size);
             }
             window->show();
-            return QTest::qWaitFor([window] { return window->isExposed(); }, 1000) ? window
-                                                                                   : nullptr;
+            return QTest::qWaitFor([window] { return window->isExposed(); },
+                                   ssa::tests::windowExposeWaitMs())
+                       ? window
+                       : nullptr;
         }
     };
 
@@ -378,7 +383,8 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(preferencesDialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(),
+                                     ssa::tests::windowExposeWaitMs());
             auto* tabs = findVisualChild(*preferencesDialog->contentItem(),
                                          QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
@@ -528,7 +534,7 @@ namespace {
             const auto center = button->mapToItem(
                 window->contentItem(), QPointF{button->width() / 2.0, button->height() / 2.0});
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
 
             // The column of the colors box: the title row and the grid of colors.
             const auto* grid = dialog->findChild<QQuickItem*>(QStringLiteral("themeColorsGrid"));
@@ -696,7 +702,8 @@ namespace {
                     QStringLiteral("ssaSmokePreferencesDialog")));
             QVERIFY(preferencesDialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(preferencesDialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(preferencesDialog->isExposed(),
+                                     ssa::tests::windowExposeWaitMs());
             auto* tabs =
                 preferencesDialog->findChild<QQuickItem*>(QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
@@ -798,6 +805,100 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(pane->height(), splitHeight() - 180 - 7, 1000);
             QVERIFY(graph->height() < graphModel->graphHeight());
             qInfo() << "graph pane with 40 children" << pane->height() << "split" << splitHeight();
+        }
+
+        // Owner 2026-12-17 (P183): the node menu shows its whole texts with the SSA number, and
+        // the graph header opens the SSA of the window in the SAM (program and browser).
+        void details_window_graph_opens_the_ssa_and_the_node_menu_is_not_cut() {
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            ssa::presentation::MainViewModel viewModel(
+                service, std::make_shared<ssa::tests::presentation_smoke::FakeCommands>(),
+                std::make_shared<ssa::tests::presentation_smoke::FakePreferences>());
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show({1180, 760});
+            QVERIFY(window != nullptr);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 1000);
+            QVERIFY(QMetaObject::invokeMethod(window, "openDetailsWindow"));
+            auto* detailsWindow = qobject_cast<QQuickWindow*>(
+                waitForVisibleWindow(QStringLiteral("Detalhes da SSA")));
+            QVERIFY(detailsWindow != nullptr);
+            const auto closeWindow =
+                qScopeGuard([detailsWindow] { QMetaObject::invokeMethod(detailsWindow, "close"); });
+            auto* windowDetails = qobject_cast<ssa::presentation::DetailsViewModel*>(
+                detailsWindow->property("detailsViewModel").value<QObject*>());
+            QVERIFY(windowDetails != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(!windowDetails->relationLoading(), 1000);
+            // The window opened without a row; show one SSA, as a double click does.
+            windowDetails->setRecord(ssa::domain::SsaRecord{
+                {{"numero_ssa", "202617866"}, {"situacao", "SPG"}, {"descricao_ssa", "Teste"}}});
+            QTRY_COMPARE_WITH_TIMEOUT(windowDetails->selectedSsaNumber(),
+                                      QStringLiteral("202617866"), 1000);
+            const auto number = windowDetails->selectedSsaNumber();
+
+            auto* openSam =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("graphOpenSamButton"));
+            auto* openExternal =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("graphOpenExternalButton"));
+            auto* pngButton =
+                detailsWindow->findChild<QQuickItem*>(QStringLiteral("graphPngButton"));
+            QVERIFY(openSam != nullptr && openExternal != nullptr && pngButton != nullptr);
+            QCOMPARE(openSam->property("symbol").toString(), QStringLiteral("globe"));
+            QCOMPARE(openExternal->property("symbol").toString(), QStringLiteral("external"));
+            QCOMPARE(openExternal->width(), pngButton->width());
+            QSignalSpy samRequests(detailsWindow, SIGNAL(openSsaRequested(QString)));
+            QSignalSpy externalRequests(detailsWindow, SIGNAL(openSsaExternalRequested(QString)));
+            // The node menu drops its browser item when the window opens without the internal
+            // browser; the menu check below counts its items from this.
+            const bool browserAtCreation =
+                detailsWindow->property("internalBrowserAvailable").toBool();
+
+            // With the internal browser both open, each in its place.
+            QVERIFY(detailsWindow->setProperty("internalBrowserAvailable", true));
+            QTRY_VERIFY_WITH_TIMEOUT(openSam->isVisible() && openSam->isEnabled(), 1000);
+            QCOMPARE(openSam->property("hint").toString(),
+                     QStringLiteral("Abrir SSA %1 no programa").arg(number));
+            QCOMPARE(openExternal->property("hint").toString(),
+                     QStringLiteral("Abrir SSA %1 no navegador externo").arg(number));
+            QVERIFY(QMetaObject::invokeMethod(openSam, "clicked"));
+            QVERIFY(QMetaObject::invokeMethod(openExternal, "clicked"));
+            QCOMPARE(samRequests.count(), 1);
+            QCOMPARE(samRequests.front().front().toString(), number);
+            QCOMPARE(externalRequests.count(), 1);
+            QCOMPARE(externalRequests.front().front().toString(), number);
+            // Without it only the browser one shows, named as the node menu names it.
+            QVERIFY(detailsWindow->setProperty("internalBrowserAvailable", false));
+            QTRY_VERIFY_WITH_TIMEOUT(!openSam->isVisible(), 1000);
+            QVERIFY(openExternal->isVisible());
+            QCOMPARE(openExternal->property("hint").toString(),
+                     QStringLiteral("Abrir SSA %1 no SAM").arg(number));
+
+            // The node menu is as wide as its longest text with the SSA number in it. With the
+            // internal browser on, its first item carries the longer "no programa" text.
+            QVERIFY(detailsWindow->setProperty("internalBrowserAvailable", true));
+            auto* nodeMenu =
+                detailsWindow->findChild<QObject*>(QStringLiteral("detailsGraphNodeMenu"));
+            QVERIFY(nodeMenu != nullptr);
+            QCOMPARE(nodeMenu->property("count").toInt(), browserAtCreation ? 2 : 1);
+            QVERIFY(nodeMenu->setProperty("ssaNumber", QStringLiteral("202617866")));
+            QVERIFY(QMetaObject::invokeMethod(nodeMenu, "open"));
+            QTRY_VERIFY_WITH_TIMEOUT(nodeMenu->property("opened").toBool(), 1000);
+            const auto menuWidth = nodeMenu->property("width").toReal();
+            const auto padding = nodeMenu->property("leftPadding").toReal() +
+                                 nodeMenu->property("rightPadding").toReal();
+            const int count = nodeMenu->property("count").toInt();
+            for (int index = 0; index < count; ++index) {
+                QQuickItem* item = nullptr;
+                QVERIFY(QMetaObject::invokeMethod(
+                    nodeMenu, "itemAt", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, index)));
+                QVERIFY(item != nullptr);
+                QVERIFY2(menuWidth >= item->implicitWidth() + padding,
+                         qPrintable(item->property("text").toString() + " " +
+                                    QString::number(item->implicitWidth()) + " > " +
+                                    QString::number(menuWidth)));
+            }
+            QVERIFY(QMetaObject::invokeMethod(nodeMenu, "close"));
         }
 
         void database_switch_menus_wait_for_a_running_workflow() {
@@ -1114,7 +1215,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(orderDialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(orderDialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(orderDialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(orderDialog->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* preferencesTabs =
                 findVisualChild(*orderDialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(preferencesTabs != nullptr);
@@ -1936,7 +2037,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
 
             // Every option sits in one of eight tabs (2026-12-03, owner A33: "Padroes globais"
             // joined the six; owner 2026-12-08, item 17: "Navegador do SAM" is the eighth); the
@@ -1985,7 +2086,7 @@ namespace {
 
             // 2026-12-03 (owner A29): in Preferences a "Todos" box replaces "Mostrar todos".
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(list->isVisible() && list->height() > 0, 1000);
             auto* showAll = findVisualChild(*list, QStringLiteral("advancedCardChoiceAll"));
             QVERIFY(showAll != nullptr);
@@ -2015,7 +2116,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
             const auto clickAt = [dialog](const QQuickItem& item, const QPointF& point) {
@@ -2073,7 +2174,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
             // Tab 4, "SAM", since 2026-12-09.
@@ -2123,7 +2224,7 @@ namespace {
                 QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             auto* tabs = findVisualChild(*dialog->contentItem(), QStringLiteral("preferencesTabs"));
             QVERIFY(tabs != nullptr);
             const QDir folder(QCoreApplication::applicationDirPath());
@@ -2173,7 +2274,7 @@ namespace {
             samWindow->close();
 
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             // The window is as wide as its tab bar, as before the boxes changed.
             QCOMPARE(dialog->width(), dialogWidth);
             QCOMPARE(dialog->width(), dialog->minimumWidth());
@@ -2281,7 +2382,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
             // The smallest window is the hard case.
             dialog->resize(dialog->minimumSize());
             QTRY_COMPARE_WITH_TIMEOUT(dialog->size(), dialog->minimumSize(), 1000);
@@ -2396,7 +2497,7 @@ namespace {
                 mainWindow->findChild<QQuickWindow*>(QStringLiteral("ssaSmokePreferencesDialog"));
             QVERIFY(dialog != nullptr);
             QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
-            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(dialog->isExposed(), ssa::tests::windowExposeWaitMs());
 
             // Moved and then resized: bound to the screen center, the window jumped back to it
             // on every resize.
@@ -2901,7 +3002,7 @@ namespace {
                                        viewModel.actions()->currentWeek()->value();
             QTRY_COMPARE_WITH_TIMEOUT(quickWindow->title(), expectedTitle, 1000);
             quickWindow->show();
-            QTRY_VERIFY_WITH_TIMEOUT(quickWindow->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(quickWindow->isExposed(), ssa::tests::windowExposeWaitMs());
             const auto menuBarItemFor = [&](const QString& text) {
                 for (auto* item : quickWindow->findChildren<QQuickItem*>()) {
                     if (item->isVisible() && item->property("text").toString() == text &&
@@ -3042,7 +3143,9 @@ namespace {
             QVERIFY(applyFilters != nullptr);
             QVERIFY(exportFilters != nullptr);
             QVERIFY(importFilters != nullptr);
-            QVERIFY(savePreferences != nullptr);
+            // Owner 2026-12-17 (P189 i): "Salvar preferencias" left the Filtros menu (the
+            // preferences save by themselves); was `savePreferences != nullptr`.
+            QVERIFY(savePreferences == nullptr);
             QVERIFY(toggleDetails != nullptr);
             QVERIFY(compactDatabase != nullptr);
             QVERIFY(cancelAll != nullptr);
@@ -3078,7 +3181,14 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(
                 !viewModel.actions()->workflows()->property("running").toBool(), 1000);
 
+            // Owner 2026-12-17 (P189 a): "Reimportar tudo" asks first; the rescan starts on accept.
             QVERIFY(QMetaObject::invokeMethod(rescanFull, "triggered"));
+            auto* rescanFullConfirm =
+                mainWindow->findChild<QObject*>(QStringLiteral("rescanFullConfirmDialog"));
+            QVERIFY(rescanFullConfirm != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(rescanFullConfirm->property("visible").toBool(), 1000);
+            QCOMPARE(importPort->requests().size(), std::size_t{1});
+            QVERIFY(QMetaObject::invokeMethod(rescanFullConfirm, "accept"));
             QTRY_COMPARE_WITH_TIMEOUT(importPort->requests().size(), std::size_t{2}, 1000);
             QCOMPARE(importPort->requests().back().mode, ssa::ports::RescanMode::Full);
             QTRY_VERIFY_WITH_TIMEOUT(
@@ -3094,6 +3204,13 @@ namespace {
             clickItem(*maintenanceMenuBarItem);
             QTRY_VERIFY_WITH_TIMEOUT(compactDatabase->isVisible(), 1000);
             clickItem(*compactDatabase);
+            // Owner 2026-12-17 (P189 e): "Compactar banco" asks first; it runs on accept.
+            auto* compactConfirm =
+                mainWindow->findChild<QObject*>(QStringLiteral("compactDatabaseConfirmDialog"));
+            QVERIFY(compactConfirm != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(compactConfirm->property("visible").toBool(), 1000);
+            QCOMPARE(maintenancePort->vacuumAnalyzeCalls(), std::size_t{0});
+            QVERIFY(QMetaObject::invokeMethod(compactConfirm, "accept"));
             QTRY_COMPARE_WITH_TIMEOUT(maintenancePort->vacuumAnalyzeCalls(), std::size_t{1}, 1000);
 
             const bool initialDetailsVisible = viewModel.ui()->detailsVisible();
@@ -3110,9 +3227,9 @@ namespace {
             // runner landed them inside the wait below. Let them settle so the menu action is
             // measured as exactly one more save.
             QTest::qWait(1500);
-            const int savesBeforeMenu = preferences->saveCount();
-            QVERIFY(QMetaObject::invokeMethod(savePreferences, "triggered"));
-            QTRY_COMPARE_WITH_TIMEOUT(preferences->saveCount(), savesBeforeMenu + 1, 1000);
+            // Owner 2026-12-17 (P189 i): no manual "Salvar preferencias" entry any more; the
+            // details toggle above saved by itself (was: the menu entry gave one more save).
+            QVERIFY(preferences->saveCount() > 0);
 
             QVERIFY(QMetaObject::invokeMethod(installationGuide, "triggered"));
             QTRY_COMPARE_WITH_TIMEOUT(commands->commands().size(), std::size_t{1}, 1000);
@@ -3678,8 +3795,11 @@ namespace {
             QCOMPARE(qmlWarnings.count(), 0);
         }
 
-        // The check entry left after A06 ("Atualizacao automatica" in the SAM menu) starts its
-        // label where a plain entry starts and draws its box inside the row, after the text.
+        // The check entries left after A06 start their label where a plain entry starts and draw
+        // their box inside the row, after the text. Since the SAM menu lost "Atualizacao
+        // automatica" (owner 2026-12-17, P189 h) they are the "Divisao da tela" choices, a
+        // submenu with no plain entry: the label offset inside the row is compared with the plain
+        // details entry of Exibir.
         void check_menu_entry_box_sits_inside_the_row_after_the_text() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -3689,33 +3809,54 @@ namespace {
             const MainWindowHarness harness(viewModel);
             QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
             QVERIFY(harness.show({1180, 760}) != nullptr);
-            auto* checkable = harness.mainWindow->findChild<QQuickItem*>(
-                QStringLiteral("samAutoRefreshMenuItem"));
-            QVERIFY(checkable != nullptr);
-            auto* samMenu = qvariant_cast<QObject*>(checkable->property("menu"));
-            QVERIFY(samMenu != nullptr);
-            QQuickItem* plain = nullptr;
-            QVERIFY(QMetaObject::invokeMethod(samMenu, "itemAt", Q_RETURN_ARG(QQuickItem*, plain),
-                                              Q_ARG(int, 0)));
-            QVERIFY(plain != nullptr);
-            QCOMPARE(plain->property("text").toString(), QStringLiteral("Abrir SAM"));
-            QVERIFY(QMetaObject::invokeMethod(samMenu, "popup"));
+            auto* checkable =
+                harness.mainWindow->findChild<QQuickItem*>(QStringLiteral("mainLayoutTodayItem"));
+            auto* plain =
+                harness.mainWindow->findChild<QQuickItem*>(QStringLiteral("toggleDetailsMenuItem"));
+            QVERIFY(checkable != nullptr && plain != nullptr);
+            QCOMPARE(checkable->property("text").toString(),
+                     QStringLiteral("Detalhes e filtros embaixo"));
+            auto* layoutMenu = qvariant_cast<QObject*>(checkable->property("menu"));
+            auto* viewMenu = qvariant_cast<QObject*>(plain->property("menu"));
+            QVERIFY(layoutMenu != nullptr && viewMenu != nullptr);
+            // Where the text starts, from the left edge of its own row.
+            const auto textOffset = [](const QQuickItem& entry) {
+                const auto* text = entry.property("contentItem").value<QQuickItem*>();
+                return text == nullptr ? -1.0
+                                       : text->mapToScene(QPointF{}).x() +
+                                             text->property("leftPadding").toReal() -
+                                             entry.mapToScene(QPointF{}).x();
+            };
+            QVERIFY(QMetaObject::invokeMethod(viewMenu, "popup"));
+            QTRY_VERIFY_WITH_TIMEOUT(plain->isVisible() && plain->width() > 0, 1000);
+            const auto plainOffset = textOffset(*plain);
+            QVERIFY(plainOffset >= 0);
+            // A submenu opens from its entry in the open parent menu (popup() on the submenu
+            // alone leaves it closed).
+            QQuickItem* layoutEntry = nullptr;
+            for (int index = 0; index < viewMenu->property("count").toInt(); ++index) {
+                QQuickItem* item = nullptr;
+                QMetaObject::invokeMethod(viewMenu, "itemAt", Q_RETURN_ARG(QQuickItem*, item),
+                                          Q_ARG(int, index));
+                if (item != nullptr && item->property("subMenu").value<QObject*>() == layoutMenu) {
+                    layoutEntry = item;
+                }
+            }
+            QVERIFY(layoutEntry != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(layoutEntry, "triggered"));
             QTRY_VERIFY_WITH_TIMEOUT(checkable->isVisible() && checkable->width() > 0, 1000);
 
             const auto* label = checkable->property("contentItem").value<QQuickItem*>();
-            const auto* plainLabel = plain->property("contentItem").value<QQuickItem*>();
-            QVERIFY(label != nullptr && plainLabel != nullptr);
-            const auto textLeft = [](const QQuickItem& text) {
-                return text.mapToScene(QPointF{}).x() + text.property("leftPadding").toReal();
-            };
-            QCOMPARE(textLeft(*label), textLeft(*plainLabel));
+            QVERIFY(label != nullptr);
+            QCOMPARE(textOffset(*checkable), plainOffset);
 
             const auto* box = findVisualChild(*checkable, QStringLiteral("checkMenuItemBox"));
             QVERIFY(box != nullptr);
             QVERIFY(box->x() >= label->x() + label->property("contentWidth").toReal());
             QVERIFY(box->x() + box->width() <= checkable->width());
             QVERIFY(box->y() >= 0 && box->y() + box->height() <= checkable->height());
-            QVERIFY(QMetaObject::invokeMethod(samMenu, "close"));
+            QVERIFY(QMetaObject::invokeMethod(layoutMenu, "close"));
+            QVERIFY(QMetaObject::invokeMethod(viewMenu, "close"));
         }
 
         // Owner 2026-12-03 (A05, A07): Exibir holds the details, the filters, the split of the
@@ -3763,12 +3904,12 @@ namespace {
                 QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
                 const auto& mainWindow = harness.mainWindow;
                 auto* viewMenu = mainWindow->findChild<QObject*>(QStringLiteral("viewMenu"));
-                auto* samEntry =
-                    mainWindow->findChild<QObject*>(QStringLiteral("samAutoRefreshMenuItem"));
+                // The SAM menu is found by its name since its auto-refresh entry left (owner
+                // 2026-12-17, P189 h).
+                auto* samMenu = mainWindow->findChild<QObject*>(QStringLiteral("samMenu"));
                 auto* fileEntry =
                     mainWindow->findChild<QObject*>(QStringLiteral("exportResultsMenuItem"));
-                QVERIFY(viewMenu != nullptr && samEntry != nullptr && fileEntry != nullptr);
-                auto* samMenu = qvariant_cast<QObject*>(samEntry->property("menu"));
+                QVERIFY(viewMenu != nullptr && samMenu != nullptr && fileEntry != nullptr);
                 auto* fileMenu = qvariant_cast<QObject*>(fileEntry->property("menu"));
                 QVERIFY(samMenu != nullptr && fileMenu != nullptr);
 
@@ -3794,24 +3935,39 @@ namespace {
                 }
                 QCOMPARE(texts(*viewMenu).last(), QStringLiteral("Abrir pesquisa em nova aba"));
 
-                QStringList expectedSam{QStringLiteral("Abrir SAM"),
-                                        QStringLiteral("Abrir SSA selecionada"),
-                                        QString(),
-                                        QStringLiteral("Atualizar agora"),
-                                        QStringLiteral("Atualiza\u00E7\u00E3o autom\u00E1tica"),
-                                        QStringLiteral("Configurar atualiza\u00E7\u00E3o")};
-                if (samTabs) {
-                    // Owner 2026-12-07 (P153): the program first, the system browser named.
-                    expectedSam = {QStringLiteral("Abrir SAM no programa"),
-                                   QStringLiteral("Abrir SAM no navegador externo"),
-                                   QStringLiteral("Abrir SSA selecionada no programa"),
-                                   QStringLiteral("Abrir SSA selecionada no navegador externo"),
-                                   QString(),
-                                   QStringLiteral("Atualizar agora"),
-                                   QStringLiteral("Atualiza\u00E7\u00E3o autom\u00E1tica"),
-                                   QStringLiteral("Configurar atualiza\u00E7\u00E3o")};
-                }
-                QCOMPARE(texts(*samMenu), expectedSam);
+                // Owner 2026-12-17 (P189 f, h): no auto-refresh entry (Preferencias > SAM and the
+                // refresh dialog keep the switch); "Atualizar agora" says where refresh is turned
+                // on while it is off.
+                auto* workflows = viewModel.actions()->workflows();
+                const auto refreshNowText = [&] {
+                    return workflows->samRefreshEnabled()
+                               ? QStringLiteral("Atualizar agora")
+                               : QStringLiteral(
+                                     "Atualizar agora (desligado em Prefer\u00EAncias > SAM)");
+                };
+                const auto expectedSamTexts = [&] {
+                    QStringList expected{QStringLiteral("Abrir SAM"),
+                                         QStringLiteral("Abrir SSA selecionada"), QString(),
+                                         refreshNowText(),
+                                         QStringLiteral("Configurar atualiza\u00E7\u00E3o")};
+                    if (samTabs) {
+                        // Owner 2026-12-07 (P153): the program first, the system browser named.
+                        expected = {QStringLiteral("Abrir SAM no programa"),
+                                    QStringLiteral("Abrir SAM no navegador externo"),
+                                    QStringLiteral("Abrir SSA selecionada no programa"),
+                                    QStringLiteral("Abrir SSA selecionada no navegador externo"),
+                                    QString(),
+                                    refreshNowText(),
+                                    QStringLiteral("Configurar atualiza\u00E7\u00E3o")};
+                    }
+                    return expected;
+                };
+                QCOMPARE(texts(*samMenu), expectedSamTexts());
+                QVERIFY(!texts(*samMenu).contains(
+                    QStringLiteral("Atualiza\u00E7\u00E3o autom\u00E1tica")));
+                // The entry text follows the switch both ways.
+                workflows->setSamRefreshEnabled(!workflows->samRefreshEnabled());
+                QTRY_COMPARE_WITH_TIMEOUT(texts(*samMenu), expectedSamTexts(), 1000);
                 QVERIFY(!texts(*fileMenu).contains(QStringLiteral("Abrir pesquisa em nova aba")));
             }
         }
@@ -4300,6 +4456,159 @@ namespace {
             viewModel.ui()->setFiltersVisible(false);
             QTRY_COMPARE_WITH_TIMEOUT(filters->property("text").toString(),
                                       QStringLiteral("Exibir filtros"), 1000);
+        }
+
+        // Owner 2026-12-17 (item g): every menu of the main menu bar and every submenu widens to
+        // fit its items without truncating any item's contentItem at the 1180x760 window.
+        void menu_bar_menus_and_submenus_show_every_item_without_truncation() {
+            constexpr QSize kWindowSize{1180, 760};
+            constexpr int kWaitTimeoutMs = 1000;
+            constexpr int kMinimumMenuCount = 8;
+            constexpr int kMinimumSubmenuCount = 2;
+
+            auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto commands = std::make_shared<ssa::tests::presentation_smoke::FakeCommands>();
+            auto preferences = std::make_shared<ssa::tests::presentation_smoke::FakePreferences>();
+            auto samSite = std::make_shared<const EverySsaSamSite>();
+            auto samSavedFiles = std::make_shared<DiscardingSamSavedFiles>();
+            ssa::presentation::MainViewModel viewModel(
+                service, commands, preferences, nullptr, nullptr, nullptr, nullptr, nullptr,
+                nullptr, nullptr, nullptr, {}, true, nullptr, nullptr, samSite, samSavedFiles);
+            const MainWindowHarness harness(viewModel);
+            QVERIFY2(harness.mainWindow != nullptr, qPrintable(harness.error));
+            auto* window = harness.show(kWindowSize);
+            QVERIFY(window != nullptr);
+
+            // Populate filter undo history so "Voltar filtros" has items to inspect too.
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->status()->loading(), kWaitTimeoutMs);
+            viewModel.browse()->search()->setText(QStringLiteral("filtro 1"));
+            viewModel.browse()->search()->apply();
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.browse()->canUndoFilters() &&
+                                         viewModel.browse()->filterUndoDepth() >= 1,
+                                     kWaitTimeoutMs);
+
+            const auto findTextItem = [](QQuickItem& rootItem) -> QQuickItem* {
+                QList<QQuickItem*> pending{&rootItem};
+                while (!pending.isEmpty()) {
+                    auto* current = pending.takeFirst();
+                    if (current->metaObject()->indexOfProperty("truncated") >= 0) {
+                        return current;
+                    }
+                    pending.append(current->childItems());
+                }
+                return nullptr;
+            };
+
+            std::vector<QQuickItem*> barItems;
+            for (auto* item : window->findChildren<QQuickItem*>()) {
+                if (item->isVisible() && item->inherits("QQuickMenuBarItem") &&
+                    item->property("menu").value<QObject*>() != nullptr) {
+                    barItems.push_back(item);
+                }
+            }
+            std::ranges::sort(barItems, {}, [window](const QQuickItem* item) {
+                return item->mapToItem(window->contentItem(), QPointF{}).x();
+            });
+            QVERIFY2(barItems.size() >= static_cast<std::size_t>(kMinimumMenuCount),
+                     qPrintable(QString::number(barItems.size())));
+
+            int checkedMenus = 0;
+            int checkedSubmenus = 0;
+            int checkedItems = 0;
+            const qreal maxAllowedWidth = kWindowSize.width() / 2;
+
+            // A submenu opens from its entry in the open parent menu (popup() on the submenu
+            // alone leaves it closed): parentMenu and entry are null for a menu of the bar.
+            const auto verifyMenu = [&](auto& self, QObject& menu, const QString& label,
+                                        QObject* parentMenu, QQuickItem* entry) -> void {
+                if (parentMenu != nullptr && entry != nullptr) {
+                    QVERIFY2(QMetaObject::invokeMethod(parentMenu, "popup"), qPrintable(label));
+                    QTRY_VERIFY2_WITH_TIMEOUT(parentMenu->property("opened").toBool(),
+                                              qPrintable(label), kWaitTimeoutMs);
+                    QVERIFY2(QMetaObject::invokeMethod(entry, "triggered"), qPrintable(label));
+                } else {
+                    QVERIFY2(QMetaObject::invokeMethod(&menu, "popup"), qPrintable(label));
+                }
+                QTRY_VERIFY2_WITH_TIMEOUT(menu.property("opened").toBool(), qPrintable(label),
+                                          kWaitTimeoutMs);
+                QVERIFY(QQuickTest::qWaitForPolish(window));
+
+                const qreal menuWidth = menu.property("width").toReal();
+                const qreal padding =
+                    menu.property("leftPadding").toReal() + menu.property("rightPadding").toReal();
+                QVERIFY2(menuWidth > 0.0 && menuWidth <= maxAllowedWidth,
+                         qPrintable(QStringLiteral("%1 width=%2 max=%3")
+                                        .arg(label)
+                                        .arg(menuWidth)
+                                        .arg(maxAllowedWidth)));
+
+                std::vector<std::tuple<QObject*, QQuickItem*, QString>> submenus;
+                const int count = menu.property("count").toInt();
+                QVERIFY2(count > 0, qPrintable(label));
+                for (int index = 0; index < count; ++index) {
+                    QQuickItem* item = nullptr;
+                    QVERIFY(QMetaObject::invokeMethod(
+                        &menu, "itemAt", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, index)));
+                    QVERIFY(item != nullptr);
+                    if (!item->inherits("QQuickMenuItem")) {
+                        continue;
+                    }
+                    const QString itemText = item->property("text").toString();
+                    const QString itemPath = label + QStringLiteral(" > ") + itemText;
+                    QTRY_VERIFY2_WITH_TIMEOUT(item->isVisible() && item->width() > 0.0,
+                                              qPrintable(itemPath), kWaitTimeoutMs);
+                    QVERIFY2(menuWidth >= item->implicitWidth() + padding,
+                             qPrintable(QStringLiteral("%1 implicit=%2 padding=%3 menu=%4")
+                                            .arg(itemPath)
+                                            .arg(item->implicitWidth())
+                                            .arg(padding)
+                                            .arg(menuWidth)));
+                    auto* contentItem = item->property("contentItem").value<QQuickItem*>();
+                    QVERIFY2(contentItem != nullptr, qPrintable(itemPath));
+                    auto* textItem = findTextItem(*contentItem);
+                    QVERIFY2(textItem != nullptr, qPrintable(itemPath));
+                    QVERIFY2(!textItem->property("truncated").toBool(),
+                             qPrintable(QStringLiteral("%1 truncated (menu=%2 implicit=%3)")
+                                            .arg(itemPath)
+                                            .arg(menuWidth)
+                                            .arg(item->implicitWidth())));
+                    ++checkedItems;
+                    if (auto* subMenu = item->property("subMenu").value<QObject*>()) {
+                        submenus.emplace_back(subMenu, item, itemPath);
+                    }
+                }
+                ++checkedMenus;
+
+                QVERIFY(QMetaObject::invokeMethod(&menu, "close"));
+                QTRY_VERIFY_WITH_TIMEOUT(!menu.property("visible").toBool(), kWaitTimeoutMs);
+                if (parentMenu != nullptr) {
+                    QVERIFY(QMetaObject::invokeMethod(parentMenu, "close"));
+                    QTRY_VERIFY_WITH_TIMEOUT(!parentMenu->property("visible").toBool(),
+                                             kWaitTimeoutMs);
+                }
+
+                for (const auto& [subMenu, subEntry, subLabel] : submenus) {
+                    ++checkedSubmenus;
+                    self(self, *subMenu, subLabel, &menu, subEntry);
+                    if (QTest::currentTestFailed()) {
+                        return;
+                    }
+                }
+            };
+
+            for (auto* barItem : barItems) {
+                auto* menu = barItem->property("menu").value<QObject*>();
+                QVERIFY(menu != nullptr);
+                verifyMenu(verifyMenu, *menu, barItem->property("text").toString(), nullptr,
+                           nullptr);
+                if (QTest::currentTestFailed()) {
+                    return;
+                }
+            }
+            QVERIFY(checkedMenus >= kMinimumMenuCount + kMinimumSubmenuCount);
+            QVERIFY(checkedSubmenus >= kMinimumSubmenuCount);
+            QVERIFY(checkedItems > 0);
         }
     };
 

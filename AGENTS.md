@@ -212,6 +212,13 @@ Aplicar a TODO popup/dropdown do projeto:
   entre 1 e 3; na bateria, no minimo 2,5. Sem o runner (CI de Linux e macOS, ctest direto) vale a base. O teste
   `ssa_slow_gui_timeouts_applied` falha se algum dos 7 ficar sem `TIMEOUT` (nome trocado ou include fora de ordem).
   Conferir o limite aplicado: `ctest --test-dir <build> --show-only=json-v1`, campo `TIMEOUT`.
+  Nota 2026-12-17 (P194): a espera pela janela aparecer dentro dos testes de tela tambem segue a velocidade medida:
+  `ssa::tests::windowExposeWaitMs()` (`tests/smoke/MeasuredWait.h`, base de 5000 ms vezes `SSA_TEST_SPEED_PERCENT`,
+  que o runner exporta para os testes); nao usar numero solto em `isExposed()`.
+- (Dono 2026-12-17, niveis de teste, "de acordo") Rapido: `scripts\lazy_scripts\test-windows.ps1 -Quick` (sem os 7
+  lentos de tela, o resto em paralelo; medido 2026-12-17: 611 testes em 151 s contra 1014 s da suite inteira) a cada
+  mudanca; da area:
+  `-Regex`/`-Label`; completo: sem parametro, uma vez antes do push e do pacote.
 - (Dono 2026-12-14) Teste ou assert removido falha no CI (job `trava-remocao-testes`,
   `scripts/checks/trava_remocao_testes.py`) e no hook `trava-remocao-testes` do pre-commit, a menos que a ordem do dono
   esteja em `docs/development/approved-test-removals.md` (nome antigo `test_guard`: `docs/development/rules-history.md`).
@@ -246,6 +253,9 @@ Aplicar a TODO popup/dropdown do projeto:
   rodar `$env:PATH = "C:\Program Files\Git\bin;$env:PATH"` na mesma sessao. Sem isso os hooks cppcheck e qmllint
   falham com o aviso de `scripts/dev-build-dir.sh` (antes passavam sem checar nada); dentro do `git commit` o Git ja
   poe o bash dele na frente.
+- Nota 2026-12-17: o hook `qmlformat` chama o `qmlformat` do PATH, e o PATH padrao do PowerShell do dono nao tem a
+  pasta do Qt (`Get-Command qmlformat` vazio, conferido 2026-12-17 13h5x). Antes de um `git commit` com `.qml`, rodar
+  tambem `$env:PATH = "C:\Qt\6.12.1\msvc2022_64\bin;$env:PATH"` na mesma sessao.
 - `semgrep --config=p/c --config=p/security-audit`
 - `gitleaks dir . --redact --exit-code 1`
 - `detect-secrets-hook --baseline .secrets.baseline <arquivos alterados>`

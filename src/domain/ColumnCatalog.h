@@ -71,6 +71,14 @@ namespace ssa::domain {
         // The same for the lines of the per-column filters, in orderedFilterColumnKeys() order.
         [[nodiscard]] static std::vector<std::string>
         normalizedHiddenColumnFilters(const std::vector<std::string>& keys);
+        // Owner 2026-12-09 (P181 (3)): a saved order of the advanced filter cards. Its known cards
+        // come first, once each, in the saved order; the cards missing from it follow in
+        // advancedFilterCardKeys() order. An empty list gives that default order.
+        [[nodiscard]] static std::vector<std::string>
+        normalizedAdvancedFilterCardOrder(const std::vector<std::string>& keys);
+        // The same for the lines of the per-column filters, over orderedFilterColumnKeys().
+        [[nodiscard]] static std::vector<std::string>
+        normalizedColumnFilterOrder(const std::vector<std::string>& keys);
         // The same for the details fields the user chose not to show (every column but the row
         // id), in catalog order.
         [[nodiscard]] static std::vector<std::string>
@@ -96,6 +104,14 @@ namespace ssa::domain {
         [[nodiscard]] static bool isQuickSectorFilterColumn(std::string_view key);
         [[nodiscard]] static bool isStatusExclusionFilterColumn(std::string_view key);
         [[nodiscard]] static bool isReprogrammingColumn(std::string_view key);
+        // A column read from the row or its relations and never stored: the derived count and the
+        // pending action (P195). Outside the table schema, the import and the field ranks.
+        [[nodiscard]] static bool isComputedColumn(std::string_view key);
+        // A Text column of durations kept as the SAM text; sorted by their minutes (SQL function
+        // ssa_duration_minutes, registered by every SqliteConnection).
+        [[nodiscard]] static bool isDurationTextColumn(std::string_view key);
+        // A Text column whose values are numbers kept as the SAM text; sorted by value.
+        [[nodiscard]] static bool isNumericTextColumn(std::string_view key);
         [[nodiscard]] static bool isDerivedCountColumn(std::string_view key);
         [[nodiscard]] static bool isCanonicalStorageKey(std::string_view key);
         // Storage-only metadata the import writer adds to ssa_table (slice 4: who owns each

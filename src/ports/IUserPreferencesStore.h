@@ -120,6 +120,11 @@ namespace ssa::ports {
         std::vector<std::string> advancedFilterHiddenCards;
         // Owner 2026-12-06: the same for the lines of the per-column filters (optional key).
         std::vector<std::string> columnFilterHiddenColumns;
+        // Owner 2026-12-09 (P181 (3)): the order of the advanced filter cards and of the lines of
+        // the per-column filters, hidden ones included; empty means the default order (optional
+        // keys).
+        std::vector<std::string> advancedFilterCardOrder;
+        std::vector<std::string> columnFilterOrder;
         std::string theme{"ssa-dark"};
         std::string density{"compact"};
         // Owner 2026-12-03 (A25): one of kFontSizeValues.
@@ -191,8 +196,9 @@ namespace ssa::ports {
         "details_hidden_fields",   "details_compact_hidden_fields"};
     inline constexpr std::array<std::string_view, 4> kTableSectionKeys{
         "page_size", "visible_columns", "sort_column_key", "sort_ascending"};
-    inline constexpr std::array<std::string_view, 2> kAdvancedFiltersSectionKeys{
-        "advanced_filter_hidden_cards", "column_filter_hidden_columns"};
+    inline constexpr std::array<std::string_view, 4> kAdvancedFiltersSectionKeys{
+        "advanced_filter_hidden_cards", "column_filter_hidden_columns",
+        "advanced_filter_card_order", "column_filter_order"};
     inline constexpr std::array<std::string_view, 1> kImportSectionKeys{"import_execution"};
     // Owner 2026-12-08 (item 17) asked for the Navegador do SAM tab; its own section of options is
     // Claude choice (X6 recommendation 5), not asked to the owner.
@@ -254,6 +260,8 @@ namespace ssa::ports {
         } else if (section.name == "advanced_filters") {
             to.advancedFilterHiddenCards = from.advancedFilterHiddenCards;
             to.columnFilterHiddenColumns = from.columnFilterHiddenColumns;
+            to.advancedFilterCardOrder = from.advancedFilterCardOrder;
+            to.columnFilterOrder = from.columnFilterOrder;
         } else if (section.name == "import") {
             to.importExecution = from.importExecution;
         } else if (section.name == "sam_browser") {

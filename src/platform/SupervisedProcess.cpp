@@ -14,12 +14,11 @@
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <set>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #ifdef Q_OS_WIN
-#include <vector>
 #include <windows.h>
 #else
 #include <cerrno>
@@ -69,77 +68,56 @@ namespace ssa::platform {
             std::optional<std::chrono::steady_clock::time_point> emptySince;
         };
 
-        std::vector<std::shared_ptr<RegisteredTreeEntry>> processRegistry;
+        // The job object of a process tree.
+        using ProcessTreeHandle = HANDLE;
 
-        class RegisteredProcessTree final {
-          public:
-            explicit RegisteredProcessTree(const HANDLE job) {
-                const auto entry = std::make_shared<RegisteredTreeEntry>();
-                HANDLE duplicate = nullptr;
-                if (job == nullptr ||
-                    DuplicateHandle(GetCurrentProcess(), job, GetCurrentProcess(), &duplicate, 0,
-                                    FALSE, DUPLICATE_SAME_ACCESS) == 0) {
-                    return;
-                }
-                entry_ = entry;
-                entry_->job = duplicate;
-                const std::scoped_lock lock(processRegistryMutex);
-                processRegistry.push_back(entry_);
+        // None when the job is missing or cannot be duplicated.
+        std::shared_ptr<RegisteredTreeEntry> newTreeEntry(const HANDLE job) {
+            auto entry = std::make_shared<RegisteredTreeEntry>();
+            HANDLE duplicate = nullptr;
+            if (job == nullptr ||
+                DuplicateHandle(GetCurrentProcess(), job, GetCurrentProcess(), &duplicate, 0, FALSE,
+                                DUPLICATE_SAME_ACCESS) == 0) {
+                return nullptr;
             }
-
-            ~RegisteredProcessTree() {
-                if (!entry_ || retained_) {
-                    return;
-                }
-                const std::scoped_lock lock(processRegistryMutex);
-                std::erase(processRegistry, entry_);
-            }
-
-            RegisteredProcessTree(const RegisteredProcessTree&) = delete;
-            RegisteredProcessTree& operator=(const RegisteredProcessTree&) = delete;
-
-            [[nodiscard]] bool valid() const {
-                return entry_ != nullptr;
-            }
-
-            // Only a tree that did not stop is kept, so new starts stay closed until
-            // forceStopAll verifies that every kept tree drained.
-            void retain() {
-                retained_ = true;
-                const std::scoped_lock lock(processRegistryMutex);
-                forceStopFailed.store(true, std::memory_order_relaxed);
-            }
-
-          private:
-            std::shared_ptr<RegisteredTreeEntry> entry_;
-            bool retained_ = false;
-        };
-
-        bool retainFailedProcessTree(const HANDLE job) {
-            RegisteredProcessTree failedTree{job};
-            if (!failedTree.valid()) {
-                return false;
-            }
-            failedTree.retain();
-            return true;
+            entry->job = duplicate;
+            return entry;
         }
 #else
         struct RegisteredTreeEntry final {
             qint64 processGroup = 0;
         };
 
-        std::set<std::shared_ptr<RegisteredTreeEntry>> processRegistry;
+        // The process group of a process tree.
+        using ProcessTreeHandle = qint64;
+
+        // None without a process group.
+        std::shared_ptr<RegisteredTreeEntry> newTreeEntry(const qint64 processGroup) {
+            if (processGroup <= 0) {
+                return nullptr;
+            }
+            auto entry = std::make_shared<RegisteredTreeEntry>();
+            entry->processGroup = processGroup;
+            return entry;
+        }
+#endif
+
+        // A function-local static: no non-POD object built before main (clazy
+        // non-pod-global-static).
+        std::vector<std::shared_ptr<RegisteredTreeEntry>>& processRegistry() {
+            static std::vector<std::shared_ptr<RegisteredTreeEntry>> registry;
+            return registry;
+        }
 
         class RegisteredProcessTree final {
           public:
-            explicit RegisteredProcessTree(const qint64 processGroup) {
-                if (processGroup <= 0) {
+            explicit RegisteredProcessTree(const ProcessTreeHandle tree)
+                : entry_(newTreeEntry(tree)) {
+                if (!entry_) {
                     return;
                 }
-                entry_ = std::make_shared<RegisteredTreeEntry>();
-                entry_->processGroup = processGroup;
                 const std::scoped_lock lock(processRegistryMutex);
-                processRegistry.insert(entry_);
+                processRegistry().push_back(entry_);
             }
 
             ~RegisteredProcessTree() {
@@ -147,7 +125,7 @@ namespace ssa::platform {
                     return;
                 }
                 const std::scoped_lock lock(processRegistryMutex);
-                processRegistry.erase(entry_);
+                std::erase(processRegistry(), entry_);
             }
 
             RegisteredProcessTree(const RegisteredProcessTree&) = delete;
@@ -170,15 +148,14 @@ namespace ssa::platform {
             bool retained_ = false;
         };
 
-        bool retainFailedProcessTree(const qint64 processGroup) {
-            RegisteredProcessTree failedTree{processGroup};
+        bool retainFailedProcessTree(const ProcessTreeHandle tree) {
+            RegisteredProcessTree failedTree{tree};
             if (!failedTree.valid()) {
                 return false;
             }
             failedTree.retain();
             return true;
         }
-#endif
 
         class ProcessStartRegistration final {
           public:
@@ -650,7 +627,7 @@ namespace ssa::platform {
         bool stopped = true;
 #ifdef Q_OS_WIN
         const auto observationTime = std::chrono::steady_clock::now();
-        for (auto entry = processRegistry.begin(); entry != processRegistry.end();) {
+        for (auto entry = processRegistry().begin(); entry != processRegistry().end();) {
 #ifdef SSA_SUPERVISED_PROCESS_TESTING
             const auto signaled = !stopFailureForTesting.load(std::memory_order_relaxed) &&
                                   TerminateJobObject((*entry)->job, 1) != 0;
@@ -672,11 +649,11 @@ namespace ssa::platform {
             } else if (observationTime - *(*entry)->emptySince < kPollInterval) {
                 ++entry;
             } else {
-                entry = processRegistry.erase(entry);
+                entry = processRegistry().erase(entry);
             }
         }
 #else
-        for (auto entry = processRegistry.begin(); entry != processRegistry.end();) {
+        for (auto entry = processRegistry().begin(); entry != processRegistry().end();) {
             const auto processGroup = (*entry)->processGroup;
 #ifdef SSA_SUPERVISED_PROCESS_TESTING
             const auto injectedFailure = stopFailureForTesting.load(std::memory_order_relaxed);
@@ -690,14 +667,14 @@ namespace ssa::platform {
             if (treeActive(processGroup)) {
                 ++entry;
             } else {
-                entry = processRegistry.erase(entry);
+                entry = processRegistry().erase(entry);
             }
         }
 #endif
         if (!stopped) {
             forceStopFailed.store(true, std::memory_order_relaxed);
         }
-        const bool drained = processStartsInFlight == 0 && processRegistry.empty() &&
+        const bool drained = processStartsInFlight == 0 && processRegistry().empty() &&
                              !untrackedStopFailure.load(std::memory_order_relaxed);
         if (drained) {
             return ForceStopRequestStatus::Drained;
@@ -713,7 +690,7 @@ namespace ssa::platform {
         while (true) {
             if (requestForceStopAll() == ForceStopRequestStatus::Drained) {
                 const std::scoped_lock lock(processRegistryMutex);
-                if (processStartsInFlight != 0 || !processRegistry.empty()) {
+                if (processStartsInFlight != 0 || !processRegistry().empty()) {
                     continue;
                 }
                 forceStopRequested.store(false, std::memory_order_relaxed);
@@ -744,7 +721,7 @@ namespace ssa::platform {
 
         std::size_t registeredTreeCount() {
             const std::scoped_lock lock(processRegistryMutex);
-            return processRegistry.size();
+            return processRegistry().size();
         }
 
         void setUntrackedStopFailure(const bool enabled) {

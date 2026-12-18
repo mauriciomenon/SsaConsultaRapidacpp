@@ -17,6 +17,18 @@
 #include <utility>
 
 namespace ssa::presentation {
+    namespace {
+        // The chosen files of an import, as the workflow requests take them.
+        std::vector<std::filesystem::path> filePaths(const std::vector<QString>& files) {
+            std::vector<std::filesystem::path> paths;
+            paths.reserve(files.size());
+            for (const auto& path : files) {
+                paths.emplace_back(qt::toFileSystemPath(path));
+            }
+            return paths;
+        }
+    } // namespace
+
     WorkflowCommandRunner::WorkflowCommandRunner(
         std::shared_ptr<application::SsaWorkflowService> workflows, QObject* parent)
         : QObject(parent), workflows_(std::move(workflows)) {
@@ -79,10 +91,7 @@ namespace ssa::presentation {
 
         ports::ImportExternalFilesRequest request;
         request.execution = execution;
-        request.files.reserve(files.size());
-        for (const auto& path : files) {
-            request.files.emplace_back(qt::toFileSystemPath(path));
-        }
+        request.files = filePaths(files);
         auto workflows = workflows_;
         start([workflows = std::move(workflows), request = std::move(request)](
                   const std::stop_token& stopToken,
@@ -93,7 +102,8 @@ namespace ssa::presentation {
     }
 
     void WorkflowCommandRunner::importDerivations(const std::vector<QString>& files,
-                                                  ports::ImportExecutionOptions execution) {
+                                                  ports::ImportExecutionOptions execution,
+                                                  const ports::DerivationsSheetMode mode) {
         if (running() || shuttingDown_) {
             return;
         }
@@ -105,10 +115,8 @@ namespace ssa::presentation {
 
         ports::ImportDerivationsRequest request;
         request.execution = execution;
-        request.files.reserve(files.size());
-        for (const auto& path : files) {
-            request.files.emplace_back(qt::toFileSystemPath(path));
-        }
+        request.mode = mode;
+        request.files = filePaths(files);
         auto workflows = workflows_;
         start([workflows = std::move(workflows), request = std::move(request)](
                   const std::stop_token& stopToken,
@@ -160,65 +168,61 @@ namespace ssa::presentation {
     }
 
     void WorkflowCommandRunner::cleanOrphanDerivations() {
-        if (running() || shuttingDown_) {
-            return;
-        }
-        if (!workflows_) {
-            emit this->finished({ports::WorkflowStatus::Failed,
-                                 "orphan derivation cleanup workflow is not configured"});
-            return;
-        }
-
-        auto workflows = workflows_;
-        start([workflows = std::move(workflows)](const std::stop_token& stopToken,
-                                                 const ports::WorkflowProgressCallback&) {
-            return workflows->cleanOrphanDerivations(stopToken);
-        });
+        startServiceCall(&application::SsaWorkflowService::cleanOrphanDerivations,
+                         "orphan derivation cleanup workflow is not configured");
     }
 
     void WorkflowCommandRunner::compactDatabase() {
+        startServiceCall(&application::SsaWorkflowService::vacuumAnalyze,
+                         "compact database workflow is not configured");
+    }
+
+    void WorkflowCommandRunner::checkWriteLock() {
+        startServiceCall(&application::SsaWorkflowService::checkWriteLock,
+                         "write lock check workflow is not configured");
+    }
+
+    void WorkflowCommandRunner::startServiceCall(const ServiceCall& call,
+                                                 const char* notConfigured) {
         if (running() || shuttingDown_) {
             return;
         }
         if (!workflows_) {
-            emit this->finished(
-                {ports::WorkflowStatus::Failed, "compact database workflow is not configured"});
+            emit this->finished({ports::WorkflowStatus::Failed, notConfigured});
             return;
         }
-
-        auto workflows = workflows_;
-        start([workflows = std::move(workflows)](const std::stop_token& stopToken,
-                                                 const ports::WorkflowProgressCallback&) {
-            return workflows->vacuumAnalyze(stopToken);
+        start([workflows = workflows_, call](const std::stop_token& stopToken,
+                                             const ports::WorkflowProgressCallback&) {
+            return std::invoke(call, *workflows, stopToken);
         });
     }
 
     void WorkflowCommandRunner::start(Operation operation) {
-        const auto state = std::make_shared<ResultState>();
-        resultState_ = state;
+        const auto shared = std::make_shared<ResultState>();
+        resultState_ = shared;
         stopSource_ = std::stop_source{};
         const auto stopToken = stopSource_.get_token();
         setState(State::Running);
         watcher_.setFuture(QtConcurrent::run(
             QThreadPool::globalInstance(),
-            [state, operation = std::move(operation), stopToken](QPromise<int>& promise) {
+            [shared, operation = std::move(operation), stopToken](QPromise<int>& promise) {
                 try {
                     const ports::WorkflowProgressCallback progress =
-                        [state, &promise](const ports::WorkflowProgress& update) {
+                        [shared, &promise](const ports::WorkflowProgress& update) {
                             int resultIndex = 0;
                             {
-                                const std::scoped_lock lock(state->mutex);
-                                state->progress.push_back(update);
-                                resultIndex = static_cast<int>(state->progress.size() - 1);
+                                const std::scoped_lock lock(shared->mutex);
+                                shared->progress.push_back(update);
+                                resultIndex = static_cast<int>(shared->progress.size() - 1);
                             }
                             promise.addResult(resultIndex);
                         };
                     auto result = operation(stopToken, progress);
-                    const std::scoped_lock lock(state->mutex);
-                    state->result = std::move(result);
+                    const std::scoped_lock lock(shared->mutex);
+                    shared->result = std::move(result);
                 } catch (...) {
-                    const std::scoped_lock lock(state->mutex);
-                    state->error = std::current_exception();
+                    const std::scoped_lock lock(shared->mutex);
+                    shared->error = std::current_exception();
                     logAsyncOperationError("Workflow failed:", std::current_exception());
                 }
             }));
@@ -291,12 +295,12 @@ namespace ssa::presentation {
         setState(State::Idle);
     }
 
-    void WorkflowCommandRunner::setState(const State state) {
-        if (state_ == state) {
+    void WorkflowCommandRunner::setState(const State next) {
+        if (state_ == next) {
             return;
         }
         const bool wasRunning = running();
-        state_ = state;
+        state_ = next;
         emit stateChanged(state_);
         if (wasRunning != running()) {
             emit runningChanged(running());

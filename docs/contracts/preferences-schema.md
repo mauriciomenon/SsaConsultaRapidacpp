@@ -110,6 +110,9 @@ Current fields:
     wrong-typed or out-of-range value reads as its default, and a wrong-typed one is named in
     ignoredKeys (`UserPreferencesJsonCodec.cpp:809-815`, was :782-788; the wrong-typed name comes from `appendWrongTypeKeys`, :737-753). In sam_browser, sam_column_width above
     is sam_column_percent since 2026-12-10 (bullet of 2026-12-10 in the sam_browser keys below).
+    [2026-12-18] advanced_filters has four keys since P181 (3): also advanced_filter_card_order and
+    column_filter_order (bullets of 2026-12-18 below), so "Restaurar padrao", "meu padrao" and
+    "Descartar" of the section carry the two filter orders.
   - "Restaurar tudo" first copies the file beside itself as `<name>.backup-<yyyyMMdd-HHmmss>.json`,
     under the same lock file as a save; a copy that already exists is never overwritten. If the
     copy fails, or there is no file, nothing changes. Then the five sections take the code
@@ -144,6 +147,14 @@ Current fields:
   [correcao 2026-12-09: do dono e so o "Campos..." nos filtros por coluna como nos avancados; a
   secao `advanced_filters` onde a chave mora foi escolha do agente (Claude), nao do dono; fonte:
   .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:145 (D08)]
+- [2026-12-18] `advanced_filter_card_order` and `column_filter_order`: optional ordered lists of
+  the advanced filter cards and of the per-column filter lines, hidden ones included, in the order
+  the user chose in Preferencias > Filtros avancados (owner 2026-12-09 and 2026-12-16, P181 (3):
+  "reorganizar filtros avancados (a ordem deles) alem da opcao de exibir ou nao"; no schema
+  version change). Both belong to the `advanced_filters` section, which now has four keys; the
+  section holding them is a Claude choice, as for `column_filter_hidden_columns`. Empty or missing
+  means the default order (`ColumnCatalog::advancedFilterCardKeys` and
+  `ColumnCatalog::orderedFilterColumnKeys`).
 - `sort_column_key`: column key used by the current table sort.
 - `sort_ascending`: boolean direction for the current table sort.
 - `visible_columns`: ordered list of column keys.
@@ -286,6 +297,14 @@ Current fields:
   `ColumnCatalog::orderedFilterColumnKeys` (the per-column filter lines: every catalog column but
   `id` and the derived count, `situacao` first) and written in that order. A line with an active
   filter, or the line a column header asked to filter, is shown even when listed.
+- [2026-12-18] `advanced_filter_card_order` and `column_filter_order` are reconciled on load and
+  on save (`ColumnCatalog::normalizedAdvancedFilterCardOrder` and
+  `normalizedColumnFilterOrder`): the known keys of the saved list come first, once each, in the
+  saved order; unknown keys, repeated keys and non-string entries are dropped; the cards or lines
+  missing from the list follow in default order, so a card added by a later version always shows.
+  An order equal to the default is written as `[]`, so a later change of the default order reaches
+  a user who never reordered. A value that is not a list reads as the default order and is named
+  in `ignoredKeys`. Older builds ignore the keys.
 - `reprogramming_equals` is accepted only while reading legacy schema 12 documents. When
   `reprogramming_values` is empty, its value is migrated to that field. Values take priority over
   the legacy field and `only_reprogrammed`; new documents never write `reprogramming_equals`.

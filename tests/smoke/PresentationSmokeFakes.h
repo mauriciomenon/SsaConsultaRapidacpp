@@ -447,6 +447,10 @@ namespace ssa::tests::presentation_smoke {
             return nextResult_;
         }
 
+        ssa::ports::WorkflowResult checkWriteLock(std::stop_token = {}) override {
+            return {ssa::ports::WorkflowStatus::NoChanges, "database write lock free"};
+        }
+
         [[nodiscard]] std::size_t vacuumAnalyzeCalls() const {
             const std::scoped_lock lock(mutex_);
             return vacuumAnalyzeCalls_;

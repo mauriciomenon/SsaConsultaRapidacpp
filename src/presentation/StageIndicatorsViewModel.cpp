@@ -21,6 +21,10 @@ namespace ssa::presentation {
 
     namespace {
 
+        // Owner 2026-12-17 (P157): the card of a search without rows says "Sem dados", as the
+        // list (was "sem dado"); never 0 (contract sam-ssa-analytics.md 6.3).
+        constexpr const char* kNoRowsText = "Sem dados";
+
         struct StageTexts final {
             const char* family;
             const char* caption;
@@ -53,6 +57,15 @@ namespace ssa::presentation {
                                         : QStringLiteral("%1 atrasadas").arg(*indicator.late);
         }
 
+        // Owner 2026-12-17 (P196): the wait after a partial execution, in the words of the SAM
+        // report R07 ("Pendentes com execucao parcial"); empty on the cards without that line.
+        QString partialText(const domain::StageIndicator& indicator) {
+            if (!indicator.value || !indicator.partial) {
+                return {};
+            }
+            return QStringLiteral("%1 com execu\u00E7\u00E3o parcial").arg(*indicator.partial);
+        }
+
         domain::SsaPageRequest filtersOf(domain::SsaPageRequest request) {
             request.pageIndex = 0;
             request.pageSize = domain::kDefaultRequestPageSize;
@@ -68,7 +81,8 @@ namespace ssa::presentation {
                 rows.push_back(QVariantMap{
                     {QStringLiteral("number"), QString::fromStdString(entry.number)},
                     {QStringLiteral("location"), QString::fromStdString(entry.location)},
-                    {QStringLiteral("description"), QString::fromStdString(entry.description)}});
+                    {QStringLiteral("description"), QString::fromStdString(entry.description)},
+                    {QStringLiteral("overdue"), entry.overdue}});
             }
             return rows;
         }
@@ -240,6 +254,36 @@ namespace ssa::presentation {
             qWarning() << "StageIndicatorsViewModel::loadSsaList: no card" << card;
             return;
         }
+        ssaListCard_ = card;
+        ssaListOrder_ = domain::StageSsaOrder::WorstCase;
+        querySsaList();
+    }
+
+    void StageIndicatorsViewModel::sortSsaList(const QString& column) {
+        using Order = domain::StageSsaOrder;
+        if (column == QStringLiteral("number")) {
+            ssaListOrder_ = ssaListOrder_ == Order::NumberAscending ? Order::NumberDescending
+                                                                    : Order::NumberAscending;
+        } else if (column == QStringLiteral("location")) {
+            ssaListOrder_ = ssaListOrder_ == Order::LocationAscending ? Order::LocationDescending
+                                                                      : Order::LocationAscending;
+        } else {
+            qWarning() << "StageIndicatorsViewModel::sortSsaList: no column" << column;
+            return;
+        }
+        if (ssaListCard_ >= 0) {
+            querySsaList();
+        }
+    }
+
+    void StageIndicatorsViewModel::sortSsaListByWorstCase() {
+        ssaListOrder_ = domain::StageSsaOrder::WorstCase;
+        if (ssaListCard_ >= 0) {
+            querySsaList();
+        }
+    }
+
+    void StageIndicatorsViewModel::querySsaList() {
         listStopSource_.request_stop();
         listStopSource_ = {};
         // The list of another card never shows while this one loads.
@@ -258,17 +302,42 @@ namespace ssa::presentation {
         keepWaitingFor(listWatcher_.future());
         listWatcher_.setFuture(QtConcurrent::run(
             // The search the cards counted, so the list matches the number shown.
+            // The day the cards measured "atrasadas" to, so the marks match the card.
             [port = port_, request = countedFilters_.value_or(requestSource_()),
-             stage = domain::kStageDefinitions.at(static_cast<std::size_t>(card)).stage,
+             stage = domain::kStageDefinitions.at(static_cast<std::size_t>(ssaListCard_)).stage,
+             order = ssaListOrder_,
+             observedDate = (countedDay_.isValid() ? countedDay_ : QDate::currentDate())
+                                .toString(Qt::ISODate)
+                                .toStdString(),
              token = listStopSource_.get_token()]() -> LoadedList {
-                return runOrFail(
-                    "StageIndicatorsViewModel::loadSsaList", token,
-                    LoadedList{{}, 0, QStringLiteral("Falha ao carregar a lista")}, [&] {
-                        const auto list =
-                            port->stageSsas(request, stage, domain::kStageSsaListLimit, token);
-                        return LoadedList{ssaRows(list), list.total, {}};
-                    });
+                return runOrFail("StageIndicatorsViewModel::loadSsaList", token,
+                                 LoadedList{{}, 0, QStringLiteral("Falha ao carregar a lista")},
+                                 [&] {
+                                     const auto list =
+                                         port->stageSsas(request, stage, domain::kStageSsaListLimit,
+                                                         order, observedDate, token);
+                                     return LoadedList{ssaRows(list), list.total, {}};
+                                 });
             }));
+    }
+
+    QString StageIndicatorsViewModel::ssaListSortColumn() const {
+        switch (ssaListOrder_) {
+        case domain::StageSsaOrder::NumberAscending:
+        case domain::StageSsaOrder::NumberDescending:
+            return QStringLiteral("number");
+        case domain::StageSsaOrder::LocationAscending:
+        case domain::StageSsaOrder::LocationDescending:
+            return QStringLiteral("location");
+        case domain::StageSsaOrder::WorstCase:
+            break;
+        }
+        return {};
+    }
+
+    bool StageIndicatorsViewModel::ssaListSortAscending() const {
+        return ssaListOrder_ == domain::StageSsaOrder::NumberAscending ||
+               ssaListOrder_ == domain::StageSsaOrder::LocationAscending;
     }
 
     void StageIndicatorsViewModel::refreshIfFiltersChanged() {
@@ -363,10 +432,11 @@ namespace ssa::presentation {
             rows.push_back(QVariantMap{
                 {QStringLiteral("state"), QString::fromLatin1(state)},
                 {QStringLiteral("family"), QString::fromUtf8(texts.family)},
-                {QStringLiteral("value"),
-                 indicator.value ? QString::number(*indicator.value) : QStringLiteral("sem dado")},
+                {QStringLiteral("value"), indicator.value ? QString::number(*indicator.value)
+                                                          : QString::fromLatin1(kNoRowsText)},
                 {QStringLiteral("caption"), caption},
                 {QStringLiteral("late"), lateText(indicator, rule)},
+                {QStringLiteral("partial"), partialText(indicator)},
                 {QStringLiteral("lateCount"),
                  lateCounted ? QVariant::fromValue<qlonglong>(*indicator.late) : QVariant{}},
                 {QStringLiteral("trend"), trend}});

@@ -44,6 +44,7 @@ TabBar {
             rightPadding: searchTab.index > 0 ? Theme.spacingSm : Theme.cardPadding
             ToolTip.visible: searchTab.hovered && !closeButton.hovered
             ToolTip.text: searchTab.modelData.tooltip
+            ToolTip.delay: Theme.toolTipDelayMs
             onClicked: {
                 root.switching();
                 root.tabs.select(searchTab.index);

@@ -354,7 +354,9 @@ Where rules 1 to 15 were recorded:
     orange limits of 5% and 15% have no owner sentence on record and are not a rule here.
 71. Split handles are visible: a bar darker than the window with a lighter middle line, accent colors
     while hovered or dragged (owner 2026-12-04; docs/handoff/historico/round-status-ate-2026-12-14.md:690 (was ROUND_STATUS.md:721), was :713, :702, :687 and :511;
-    docs/contracts/gui-behavior.md:196-199, was :182-185).
+    docs/contracts/gui-behavior.md:196-199, was :182-185). Owner 2026-12-17: the accent colors were
+    too strong; hovered or dragged, the bar takes the discreet tone of the scroll bar handle when the
+    mouse is over it (palette.mid at 0.75), with no change of size.
 72. Theme colors in Aparencia (owner order of 2026-12-09, still open): related color rows together, a
     box with the hex beside each color, the hex under the mouse, a right click copies it, a built-in
     theme is never overwritten, a changed color always offers saving (.clawness/handoff.md:8-10).

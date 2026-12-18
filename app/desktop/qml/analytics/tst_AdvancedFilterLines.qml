@@ -419,15 +419,16 @@ Item {
             compare(emissionStart.ToolTip.text, "Emissão (AnoSemana)");
         }
 
-        // An applied filter gives the box the look of an included state shortcut
-        // (PagerQuickFilters.qml): accent fill, strong accent border, readable text; the text is
-        // still the name.
+        // P193, owner decision 2026-12-17: only the highlight border marks an applied filter;
+        // fill and text stay the same as a free box, and border.width becomes Theme.appliedBorderWidth.
         function verifyLook(box, applied, plainText) {
-            const fill = applied ? Theme.accent : Theme.panelRaised;
+            const fill = Theme.panelRaised;
             const border = applied ? Theme.accentStrong : Theme.border;
-            const text = applied ? Theme.readableText(Theme.accent, Theme.accentText) : plainText;
+            const borderWidth = applied ? Theme.appliedBorderWidth : Theme.borderWidth;
+            const text = plainText;
             verify(Qt.colorEqual(box.background.color, fill), box.objectName + " fill " + box.background.color);
             verify(Qt.colorEqual(box.background.border.color, border), box.objectName + " border " + box.background.border.color);
+            compare(box.background.border.width, borderWidth, box.objectName + " border width");
             verify(Qt.colorEqual(box.contentItem.color, text), box.objectName + " text " + box.contentItem.color);
         }
 
@@ -449,17 +450,71 @@ Item {
             derivationModel.derivationMode = "all";
             verifyLook(derivationBox, false, Theme.mutedText);
 
-            // A week field takes the look while its own bound is applied.
+            // P193, owner decision 2026-12-17: a week field takes only the highlight border while
+            // its own bound is applied, keeping the free fill and text color.
             const start = findChild(emissionCard, "issueWeekStartField");
             const end = findChild(emissionCard, "issueWeekEndField");
-            verify(Qt.colorEqual(start.background.color, Theme.accent));
+            verify(Qt.colorEqual(start.background.color, Theme.panelRaised));
             verify(Qt.colorEqual(start.background.border.color, Theme.accentStrong));
-            verify(Qt.colorEqual(start.color, Theme.readableText(Theme.accent, Theme.accentText)));
+            compare(start.background.border.width, Theme.appliedBorderWidth);
+            verify(Qt.colorEqual(start.color, Theme.text));
             weekModel.issueWeekStartFilter = "";
             verify(Qt.colorEqual(start.background.color, Theme.panelRaised));
             verify(Qt.colorEqual(start.background.border.color, Theme.border));
+            compare(start.background.border.width, Theme.borderWidth);
             verify(Qt.colorEqual(start.color, Theme.text));
-            verify(Qt.colorEqual(end.background.color, Theme.accent));
+            verify(Qt.colorEqual(end.background.color, Theme.panelRaised));
+            verify(Qt.colorEqual(end.background.border.color, Theme.accentStrong));
+            compare(end.background.border.width, Theme.appliedBorderWidth);
+        }
+
+        // P193, owner decision 2026-12-17: applied wins over focus (2 px accentStrong), focused
+        // free keeps 1 px accent, and toggling applied never moves the text inside the box.
+        function test_applied_border_wins_over_focus_and_text_does_not_move() {
+            const textBox = findChild(textCard, "advancedValueSelector_situacao");
+            const weekStart = findChild(emissionCard, "issueWeekStartField");
+            verify(textBox !== null && weekStart !== null);
+            try {
+                const freeBoxRect = Qt.rect(textBox.contentItem.x, textBox.contentItem.y, textBox.contentItem.width, textBox.contentItem.height);
+                textBox.forceActiveFocus();
+                tryVerify(() => textBox.activeFocus, 5000, "text box focused");
+                verify(Qt.colorEqual(textBox.background.color, Theme.panelRaised));
+                verify(Qt.colorEqual(textBox.background.border.color, Theme.accent));
+                compare(textBox.background.border.width, Theme.borderWidth);
+                verify(Qt.colorEqual(textBox.contentItem.color, Theme.mutedText));
+
+                textCard.textFilter = "=APV";
+                verify(textBox.activeFocus);
+                verify(Qt.colorEqual(textBox.background.color, Theme.panelRaised));
+                verify(Qt.colorEqual(textBox.background.border.color, Theme.accentStrong));
+                compare(textBox.background.border.width, Theme.appliedBorderWidth);
+                verify(Qt.colorEqual(textBox.contentItem.color, Theme.mutedText));
+                compare(textBox.contentItem.x, freeBoxRect.x);
+                compare(textBox.contentItem.y, freeBoxRect.y);
+                compare(textBox.contentItem.width, freeBoxRect.width);
+                compare(textBox.contentItem.height, freeBoxRect.height);
+
+                weekModel.issueWeekStartFilter = "";
+                weekStart.forceActiveFocus();
+                tryVerify(() => weekStart.activeFocus, 5000, "week start focused");
+                const freeWeekPadding = [weekStart.leftPadding, weekStart.rightPadding, weekStart.topPadding, weekStart.bottomPadding];
+                verify(Qt.colorEqual(weekStart.background.color, Theme.panelRaised));
+                verify(Qt.colorEqual(weekStart.background.border.color, Theme.accent));
+                compare(weekStart.background.border.width, Theme.borderWidth);
+                verify(Qt.colorEqual(weekStart.color, Theme.text));
+
+                weekModel.issueWeekStartFilter = "202601";
+                verify(weekStart.activeFocus);
+                verify(Qt.colorEqual(weekStart.background.color, Theme.panelRaised));
+                verify(Qt.colorEqual(weekStart.background.border.color, Theme.accentStrong));
+                compare(weekStart.background.border.width, Theme.appliedBorderWidth);
+                verify(Qt.colorEqual(weekStart.color, Theme.text));
+                compare([weekStart.leftPadding, weekStart.rightPadding, weekStart.topPadding, weekStart.bottomPadding], freeWeekPadding);
+            } finally {
+                textBox.focus = false;
+                weekStart.focus = false;
+                scene.forceActiveFocus();
+            }
         }
 
         // The grid has no label column: a card holds the controls floor plus the widest name in
@@ -677,12 +732,8 @@ Item {
         // Owner 2026-12-16: cards without the "..." button reserve its column so their control
         // ends at the same x as a text card's value box in the same grid column, while keeping
         // their left edge at the start of the card and the clear button in the last column.
-        function test_cards_without_more_button_align_right_edge_with_text_card() {
-            derivationModel.derivationMode = "all";
-            weekModel.issueWeekStartFilter = "";
-            weekModel.issueWeekEndFilter = "";
-            weekModel.executionWeekStartFilter = "";
-            weekModel.executionWeekEndFilter = "";
+        // A 1000 px grid of six text cards and the five fixed cards, in cardOrder when given.
+        function sixTextCardGrid(cardOrder) {
             const rows = ["situacao", "status_prazo", "localizacao", "anomalia", "setor_emissor", "setor_executor"].map(key => ({
                         "key": key,
                         "label": key,
@@ -694,14 +745,25 @@ Item {
                         "operatorLabel": "="
                     }));
             rows.operatorModes = textCard.operatorModes;
-            const grid = createTemporaryObject(gridComponent, scene, {
+            return createTemporaryObject(gridComponent, scene, {
                 "width": 1000,
                 "filterViewModel": filterModel,
                 "textFilters": rows,
                 "advanced": advancedModel,
-                "hiddenCards": []
+                "hiddenCards": [],
+                "cardOrder": cardOrder
             });
+        }
+
+        function test_cards_without_more_button_align_right_edge_with_text_card() {
+            derivationModel.derivationMode = "all";
+            weekModel.issueWeekStartFilter = "";
+            weekModel.issueWeekEndFilter = "";
+            weekModel.executionWeekStartFilter = "";
+            weekModel.executionWeekEndFilter = "";
+            const grid = sixTextCardGrid([]);
             verify(grid !== null);
+            const rows = grid.textFilters;
             tryVerify(() => grid.cardItems.length === rows.length + 5 && grid.columns >= 2 && grid.cardItems.every(card => card.width > 0), 5000, "grid cards laid out");
 
             for (const [cardKey, boxName] of [["derivation", "derivationModeSelector"], ["macro", "macroSelector"], ["week_emission", "issueWeekEndField"], ["week_execution", "executionWeekEndField"]]) {
@@ -737,6 +799,39 @@ Item {
             tryVerify(() => activeTextClear.visible && activeDerivationClear.visible, 5000, "clear buttons visible when active");
             tryVerify(() => Math.abs(activeDerivationBox.mapToItem(scene, activeDerivationBox.width, 0).x - activeTextBox.mapToItem(scene, activeTextBox.width, 0).x) <= 1, 5000, "active derivation right edge matches active text card");
             tryVerify(() => Math.abs(activeDerivationClear.mapToItem(scene, 0, 0).x - activeTextClear.mapToItem(scene, 0, 0).x) <= 1, 5000, "active derivation clear button stays in the last column");
+        }
+
+        // P181 (3): cardOrder places "derivation" at (0, 0) and the macro row grows wherever
+        // "macro" lands when the macro report is shown.
+        function test_card_order_puts_derivation_first_and_macro_row_grows_wherever_it_lands() {
+            const grid = sixTextCardGrid(["derivation", "macro"]);
+            verify(grid !== null);
+            const rows = grid.textFilters;
+            try {
+                tryVerify(() => grid.cardItems.length === rows.length + 5 && grid.columns >= 2, 5000, "cards laid out");
+                compare(grid.cardItems[0].key, "derivation");
+                compare(grid.shownKeys[0], "derivation");
+                compare(grid.cardItems[1].key, "macro");
+                const derivationInGrid = grid.cardItems[0];
+                const macroInGrid = grid.cardItems[1];
+                tryVerify(() => derivationInGrid.x === 0 && derivationInGrid.y === 0, 5000, "derivation at (0, 0)");
+
+                macroModel.reportError = "falha";
+                tryVerify(() => grid.macroReportShown && derivationInGrid.height === grid.macroCellHeight && macroInGrid.height === grid.macroCellHeight, 5000, "row 0 grows when macro is in row 0");
+                const secondRowFirst = grid.cardItems[grid.columns];
+                tryVerify(() => secondRowFirst.height === Theme.filterRowHeight && secondRowFirst.y === grid.macroCellHeight + Theme.gap, 5000, "row 1 sits below tall row 0");
+
+                // Move macro to the start of row 1: row 0 shrinks back and row 1 grows instead.
+                const rowZeroPrefix = ["derivation"].concat(["situacao", "status_prazo", "localizacao", "anomalia", "setor_emissor"].slice(0, grid.columns - 1));
+                grid.cardOrder = rowZeroPrefix.concat(["macro"]);
+                tryVerify(() => grid.shownKeys[grid.columns] === "macro", 5000, "macro moved to row 1");
+                tryVerify(() => derivationInGrid.x === 0 && derivationInGrid.y === 0 && derivationInGrid.height === Theme.filterRowHeight, 5000, "row 0 compact again");
+                tryVerify(() => macroInGrid.x === 0 && macroInGrid.y === Theme.filterRowHeight + Theme.gap && macroInGrid.height === grid.macroCellHeight, 5000, "row 1 tall with macro");
+                const rowTwoFirst = grid.cardItems[2 * grid.columns];
+                tryVerify(() => rowTwoFirst.y === Theme.filterRowHeight + Theme.gap + grid.macroCellHeight + Theme.gap, 5000, "row 2 sits below tall row 1");
+            } finally {
+                macroModel.reportError = "";
+            }
         }
     }
 }

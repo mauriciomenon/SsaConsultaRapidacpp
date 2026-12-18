@@ -38,6 +38,7 @@ namespace ssa::infra::importing {
             const std::string& xml;
             const std::string& relationshipId;
         };
+        struct OpenedWorkbook;
 
         [[nodiscard]] static std::vector<std::string>
         parseSharedStrings(const std::string& xml, const std::stop_token& stopToken);

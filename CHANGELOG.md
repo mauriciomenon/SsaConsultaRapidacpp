@@ -4,6 +4,133 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.113 - 2026-12-18 (tag `v0.9.113`; notas em `docs/release-notes-v0.9.113.md`)
+
+### Alterado
+
+- Ajuda > Sobre e o nome dos pacotes Windows e Debian mostram o mesmo commit, abreviado como o git o
+  escreve (`git rev-parse --short`, hoje 8 caracteres); antes o Sobre mostrava os 40 caracteres e o nome
+  do arquivo 12.
+- Preferencias > Outros, parte "Resolucao de problemas": "Substituir relacoes..." (so o relatorio de relacoes do
+  SAM; antes mostra quantas relacoes saem, entram e ficam, as que saem por tipo de relacao e as primeiras delas; os
+  relatorios de relacoes antigos vao para docs_entrada\derivadas\substituidos, entao "Reimportar tudo" nao traz de
+  volta o que saiu), "Reimportar tudo...", "Compactar banco..." e "Verificar trava do banco" (diz na barra de status
+  se o banco esta livre ou qual processo grava nele; uma trava deixada por um programa que fechou e liberada).
+- Filtros avancados: um filtro aplicado fica marcado so pela borda de destaque, com 2 px (o foco tem 1 px); fundo e
+  texto do quadro ficam iguais aos dos quadros livres, tambem nos campos de semana. No tema ayu-light a cor dessa
+  borda ficou um pouco mais escura para ter contraste de 3:1 com o quadro, como nos outros temas.
+- Preferencias > Tabela: "Linhas por pagina" fica a direita da caixa de pesquisa das colunas, na mesma linha, com a
+  caixa so da largura que os valores pedem (antes ficava numa linha propria, bem larga). Preferencias > Detalhes,
+  "Campos": "Compacto (auto)", "Compacto (2 colunas)" e "Compacto (3 colunas)" (antes "Compactos (automatico)"...).
+- Preferencias > Filtros avancados: as duas listas ("Por coluna" e "Avancados") mudam a ordem das linhas e dos
+  quadros do painel de filtros, com a mesma linha da aba Tabela (caixa, alca para arrastar, setas), sem as linhas
+  separadoras, em duas colunas, e "Restaurar padrao" (pergunta antes) volta a ordem original e mostra todos. A ordem
+  fica salva nas preferencias. "Por coluna" passou de 3 para 2 colunas para caber a alca e as setas.
+- Importacao > Importar derivadas: o arquivo escolhido fica guardado em docs_entrada (o relatorio
+  "SSAs Derivadas e Relacionadas" na propria pasta, que as proximas releituras leem de novo; outro
+  nome em docs_entrada\derivadas); o mesmo arquivo nao e copiado duas vezes. Antes so o banco
+  guardava as relacoes, sem o arquivo de origem.
+- Lista que abre ao clicar num card de etapa: um pequeno quadrado vermelho a esquerda marca as SSAs
+  atrasadas da Execucao (a mesma regra do numero "atrasadas" do card); a lista abre pelo pior caso
+  (Execucao: as atrasadas primeiro, cada parte pela data limite mais antiga; as outras etapas pela
+  data de cadastro mais antiga; sem data no fim); clicar em "SSA" ou "Localizacao" ordena de A a Z e de novo de Z a A, com uma seta
+  pequena no titulo da coluna; clicar no nome da etapa volta ao pior caso. A coluna Localizacao
+  fica da largura do codigo de localizacao (8 caracteres) mais uma margem, mais estreita que antes;
+  quando o titulo "Localizacao" com a seta de ordenacao e mais largo, a coluna fica da largura dele.
+- Cards de etapa e a lista de um card numa busca sem linhas: "Sem dados" (o card dizia "sem dado" e
+  a lista "Nenhuma SSA nesta etapa.").
+- Grafo de derivadas da janela de detalhes: o menu do botao direito de um no mostra o texto inteiro
+  com o numero da SSA (antes cortava); dois botoes novos ao lado de "Copiar SVG" e "Salvar PNG"
+  abrem a SSA da janela no SAM do programa e no navegador externo (sem o navegador interno, so o
+  segundo).
+- Importacao: SSA sem data de cadastro em SCC, ASE ou ADI continua contada no Resumo, mas nao entra
+  mais em "Erros e avisos" nem no detalhe do arquivo; as outras sem data seguem como aviso.
+- Preferencias, aba Detalhes: "Largura detalhes (px)" e "Proporcao detalhes (%)", com a unidade no
+  nome e sem o texto depois da caixa; o espaco entre as duas metades da aba nao encolhe mais.
+- Nomes das colunas: as 25 colunas de nome abreviado ("Sem. Cad.", "Resp. Execucao", "Total
+  Reprog."...) ganharam o nome inteiro ("Semana de Cadastro", "Responsavel Execucao", "Total de
+  Reprogramacoes"...), que aparece na coluna de descricao de "Alterar colunas visiveis" e das
+  Preferencias, nos detalhes, nos filtros por coluna e na dica do titulo; o titulo da lista e o CSV
+  seguem com o nome curto. A lista de campos das Preferencias > Detalhes fica da largura do maior
+  nome, ate metade da lista.
+- Menu do botao direito no titulo de uma coluna da lista: "Ajustar largura" (a coluna fica da
+  largura do maior texto da pagina e do titulo), "Ajustar colunas visiveis" e "Realinhar colunas";
+  a largura ajustada fica entre 80 px e metade da largura da tabela. "Aplicar" na janela de colunas
+  tambem realinha, mesmo sem mudar a lista.
+- Barras de rolagem da lista: area de pegar maior e barra mais grossa com o mouse em cima ou ao
+  arrastar; em repouso ficam como antes.
+- "Contar referencias orfas" mostra o numero na barra de status; "Compactar banco" mostra o tamanho
+  dos arquivos do banco antes e depois.
+- Coluna nova "Acao pendente" (titulo "Acao Pend."): o que cada SSA precisa, pelos relatorios do
+  SAM: aprovacao da emissao, planejamento, programacao, desvio de programacao, execucao parcial,
+  reprogramacao, execucao atrasada, aprovacao da execucao ou cancelamento; vazia quando nada
+  falta. Calculada na leitura (o banco nao muda); filtra, ordena e lista valores como as outras.
+  Card "Acao pendente" nos filtros avancados e macro "Precisa de acao", que marca todas as
+  categorias de uma vez.
+- Card Programacao: "em desvio" conta so as SSAs que o SAM marca em desvio de programacao (campo
+  "Situacao Desvio"); as que esperam depois de uma execucao parcial (campo "Situacao Parcial")
+  ganharam uma linha propria, "N com execucao parcial". Antes as duas entravam em "em desvio" (no
+  banco de 2026-12-17: 1917 em desvio e 2020 com execucao parcial, de 3977).
+- Nomes curtos no titulo de mais 13 colunas ("Sit. Espera", "Horas Prog.", "Data Lim.", "Data
+  Prog.", "Inicio Reprog.", "Tot. Reprog."...); o nome inteiro continua na descricao de "Alterar
+  colunas visiveis", nos detalhes e na dica do titulo. O CSV exportado usa o nome curto, como as outras
+  colunas.
+- Lista de SSAs: ao ordenar por uma coluna, os valores vazios ficam no fim nos dois sentidos (antes,
+  em ordem crescente, "Reprogramacoes" mostrava 7026 linhas vazias primeiro); valores iguais seguem
+  o numero da SSA, e uma pagina nao repete nem pula linhas; horas e totais guardados como texto
+  ("Horas Programadas", "TPE/TEX/TPO", "Exec. Parcial") ordenam pelo valor (160 depois de 99.5), na
+  lista e nos valores do filtro. "Tempo Disponivel", "Tempo Total" e "Tempo Excedido" ordenam pela
+  duracao ("2a, 10m, 24d 7h : 28mi" e "P7M8DT10H58M"); "Fora de Prazo" vai com os vazios.
+- Lista que abre ao clicar num card de etapa: a descricao nao mostra mais o texto inteiro ao passar o
+  mouse (a dica ocupava a largura da tela e cobria as linhas de baixo).
+- Menus: "Atualizar dados" virou "Importar planilhas novas" e "Reescaneamento completo" virou
+  "Reimportar tudo (recria o banco)", que pede confirmacao antes de comecar; as entradas de
+  importacao ficam so no menu Importacao (sairam da Manutencao); "Compactar banco" pede
+  confirmacao; "Cancelar consulta" virou "Cancelar tudo". Menu SAM: sem a caixa "Atualizacao
+  automatica" (fica em Preferencias > SAM e no dialogo da atualizacao); com a atualizacao
+  desligada, a entrada diz "Atualizar agora (desligado em Preferencias > SAM)". Menu e botao
+  Filtros: sem "Salvar preferencias" (as preferencias ja se salvam sozinhas). Todo menu fica da
+  largura do maior item, ate metade da janela, sem cortar o texto.
+
+### Corrigido
+
+- Relacoes de SSA: uma carga de relatorio de relacoes (planilha "SSAs Derivadas e Relacionadas" ou
+  "Importar derivadas") nao desliga mais as relacoes que ela nao trouxe; um relatorio pode ser
+  parcial. Antes, o "Atualizar dados" seguinte apagava as relacoes importadas por "Importar
+  derivadas" de um arquivo fora de docs_entrada.
+- Lista de SSAs: os titulos das colunas ficam sobre as suas colunas tambem com muitas colunas, depois
+  de rolar ate o fim e depois de incluir colunas (antes se separavam centenas de pixels ate reabrir
+  o programa); a barra de rolagem horizontal tem o tamanho e a posicao exatos.
+- Separadores das areas: com o mouse em cima ou ao arrastar, ficam no tom discreto da barra de
+  rolagem em vez das cores de destaque; o tamanho nao muda.
+- Travas de gravacao: importacao, importacao do SAM, reescaneamento, Atualizar derivadas e a
+  manutencao do banco esperam ate 5 s por outra gravacao do proprio programa (o preparo das Analises
+  ao abrir) em vez de falhar na hora; Cancelar encerra a espera. Quando a trava de uma importacao ou
+  de um reescaneamento continua presa, o relatorio diz o que fazer ("Outra importacao ou
+  reescaneamento ja esta em andamento" ou "O banco esta em uso por outra gravacao"), e o log diz
+  qual programa e qual processo seguram a trava. A mensagem na tela tambem diz o processo que segura
+  a trava e, se for outro programa, que pode ser fechado no Gerenciador de Tarefas quando nao
+  responde; se for o proprio programa, diz que e outra tarefa dele.
+- "Filtrar por esta coluna" no titulo de uma coluna escondida dos filtros por coluna: a linha que
+  aparece fica inteira na area visivel, com o cursor nela (a posicao passou a ser calculada depois
+  de o painel se reorganizar, nao num momento seguinte).
+- Lista que abre ao clicar num card de etapa: as colunas das linhas comecam no mesmo ponto que os
+  titulos (antes ficavam 1 px a direita).
+- Temas seus (Preferencias > Aparencia): um nome com acentos ate 40 letras, o que o campo deixa
+  digitar, e salvo; antes "Salvar" respondia "Nome longo demais." quando os acentos passavam o nome
+  de 40 bytes.
+- Tamanho da fonte "Maior" (Preferencias > Aparencia): "Cancelamento solicitado" (janela de
+  progresso) e "Atualizar painel" (Analises) aparecem inteiros; antes terminavam em "...". Botoes
+  de largura fixa passam a ficar no minimo do tamanho do proprio texto; nos outros tamanhos de
+  fonte nada muda.
+- Dicas (texto ao passar o mouse): no maximo 520 px de largura, com o texto quebrando entre palavras
+  (antes uma dica longa atravessava a janela inteira); todas esperam o mesmo tempo para aparecer,
+  400 ms (antes 0, 300, 400 ou 500 ms conforme o lugar).
+- Filtros avancados: o nome do campo no card nao encosta mais na seta da caixa.
+- Lista que abre ao clicar num card de etapa: os titulos "SSA" e "Localizacao" e o nome da etapa
+  tambem ordenam pelo teclado (Tab ate o titulo, Enter ou Espaco), e leitores de tela os anunciam
+  como botoes.
+
 ## 0.9.112 - 2026-12-16 (tag `v0.9.112`; notas em `docs/release-notes-v0.9.112.md`)
 
 ### Alterado

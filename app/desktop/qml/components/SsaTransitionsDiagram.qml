@@ -19,6 +19,9 @@ Item {
     // imageWriter(context, image, path, done): the app writes the PNG on a worker
     // (Theme.writeGrabbedImage).
     property var imageWriter: null
+    readonly property int transitionSpacing: 6
+    readonly property int arrowColumnWidth: 96
+    readonly property int arrowGlyphSize: 22
     signal copyTextRequested(string text)
 
     // PNG at twice the size, drawn with the chosen palette by a copy of the diagram placed out of
@@ -41,15 +44,17 @@ Item {
         required property string when
         // P1: "hora do relatorio", or empty when `when` is the span between two snapshots.
         property string source
+        readonly property int contentMargin: 6
+        readonly property int cardHeight: 52
         Layout.fillWidth: true
-        Layout.preferredHeight: 52
+        Layout.preferredHeight: card.cardHeight
         color: card.colors.surface
         border.color: card.colors.border
         radius: Theme.radius
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 6
+            anchors.margins: card.contentMargin
             spacing: 2
 
             Label {
@@ -76,15 +81,15 @@ Item {
         // P145 (1): build row delegates only while shown on screen; the off-screen export loader
         // is active only during savePng() and sets renderRows: true so the PNG is never empty.
         property bool renderRows: body.visible
-        height: diagramRows.implicitHeight + 16
+        height: diagramRows.implicitHeight + 2 * Theme.gap
         color: body.colors.panel
 
         ColumnLayout {
             id: diagramRows
-            x: 8
-            y: 8
-            width: parent.width - 16
-            spacing: 8
+            x: Theme.gap
+            y: Theme.gap
+            width: parent.width - 2 * Theme.gap
+            spacing: Theme.gap
 
             Repeater {
                 objectName: "transitionRepeater"
@@ -95,7 +100,7 @@ Item {
                     required property var modelData
                     objectName: "transitionRow"
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: root.transitionSpacing
 
                     StateCard {
                         colors: body.colors
@@ -105,14 +110,14 @@ Item {
                         source: transitionRow.modelData.fromSource ?? ""
                     }
                     ColumnLayout {
-                        Layout.preferredWidth: 96
+                        Layout.preferredWidth: root.arrowColumnWidth
                         spacing: 0
 
                         Label {
                             Layout.alignment: Qt.AlignHCenter
                             text: String.fromCharCode(0x2192) // right arrow
                             color: body.colors.accent
-                            font.pixelSize: 22
+                            font.pixelSize: root.arrowGlyphSize
                         }
                         Label {
                             Layout.alignment: Qt.AlignHCenter
@@ -137,7 +142,7 @@ Item {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 4
+        spacing: Theme.spacingSm
 
         RowLayout {
             Layout.fillWidth: true
@@ -207,7 +212,7 @@ Item {
         id: exportLoader
         property var fileUrl
         // Out of sight: a grab renders the item even where the window does not show it.
-        x: -100000
+        x: Theme.offscreenExportX
         active: false
         sourceComponent: DiagramBody {
             objectName: "transitionsExportDiagram"

@@ -50,9 +50,12 @@ Rectangle {
             AdvancedCardChoiceList {
                 objectName: "preferencesColumnFilterChoices"
                 allAsCheckBox: true
+                orderable: true
                 // Owner 2026-12-09: "em filtros por coluna em settings somente ali pode ser 3
                 // colunas"; "Avancados" below keeps its two.
-                columnCount: 3
+                // Owner 2026-12-16 (P181 (3)): changed to 2 columns ("adotar o layout de duas
+                // colunas") so each row fits the Tabela handle and order arrows.
+                columnCount: 2
                 columnFilters: true
                 ui: root.viewModel.ui
                 cards: root.columnChoices
@@ -63,6 +66,7 @@ Rectangle {
                 objectName: "preferencesAdvancedCardChoices"
                 // Owner 2026-12-03 (A29): a "Todos" box at the top marks every card, no button below.
                 allAsCheckBox: true
+                orderable: true
                 columnCount: 2
                 ui: root.viewModel.ui
                 cards: root.cards

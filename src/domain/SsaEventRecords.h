@@ -82,8 +82,6 @@ namespace ssa::domain {
     // object of strings and nulls. The map keeps the keys in code point order.
     [[nodiscard]] std::string
     pythonJsonObject(const std::map<std::string, std::optional<std::string>>& entries);
-    // One JSON string literal with the same ensure_ascii escaping.
-    void appendPythonJsonString(std::string& out, std::string_view text);
 
     // Python _persist_ssa_event_records batch: records normalized and deduplicated by
     // (numero_ssa, record_type, record_order, payload_json), keeping the best event_rank.

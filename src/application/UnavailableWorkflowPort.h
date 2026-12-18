@@ -30,6 +30,7 @@ namespace ssa::application {
         [[nodiscard]] bool legacySpreadsheetConverterAvailable() const override;
         [[nodiscard]] ports::WorkflowResult
         cleanOrphanDerivations(std::stop_token stopToken = {}) override;
+        [[nodiscard]] ports::WorkflowResult checkWriteLock(std::stop_token stopToken = {}) override;
 
       private:
         [[nodiscard]] static ports::WorkflowResult unavailable(const char* operation);

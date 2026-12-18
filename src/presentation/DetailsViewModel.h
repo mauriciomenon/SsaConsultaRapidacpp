@@ -47,7 +47,7 @@ namespace ssa::presentation {
                                   QObject* parent = nullptr);
         ~DetailsViewModel() override;
 
-        [[nodiscard]] QString title() const;
+        [[nodiscard]] const QString& title() const;
         [[nodiscard]] DetailsFieldsModel* fields();
         [[nodiscard]] int fieldCount() const;
         void setRecord(const domain::SsaRecord& record);
@@ -59,13 +59,13 @@ namespace ssa::presentation {
         [[nodiscard]] bool canSelectPreviousRelation() const;
         [[nodiscard]] bool relationLoading() const;
         [[nodiscard]] QString relationError() const;
-        [[nodiscard]] QString selectedSsa() const;
-        [[nodiscard]] QString selectedSsaNumber() const;
+        [[nodiscard]] const QString& selectedSsa() const;
+        [[nodiscard]] const QString& selectedSsaNumber() const;
         [[nodiscard]] QVariantList relations() const;
         [[nodiscard]] int relationCount() const;
         [[nodiscard]] DerivadasGraphModel* graphModel();
         [[nodiscard]] bool hasActiveOperations() const;
-        void cancel();
+        void cancel() const;
 
       public slots:
         void selectNextRelation();
@@ -107,8 +107,8 @@ namespace ssa::presentation {
         void startRelationQuery(const QString& ssaNumber, RelationQueryKind kind,
                                 bool preserveRelationChain = false);
         void finishRelationQuery(std::uint64_t operationId);
-        void stopRelationQueries();
-        void stopRelationRecordQueries();
+        void stopRelationQueries() const;
+        void stopRelationRecordQueries() const;
         void discardPendingRecordLoad();
         void pruneCompletedQueries();
         void setCurrentRelationIndex(int index);

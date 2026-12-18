@@ -266,28 +266,40 @@ namespace ssa::query {
             if (metric != domain::AnalyticsMetric::PendingDeadline) {
                 return "'not_applicable_or_unknown'";
             }
-            // Same rule as domain::classifyDeadline; char(227) and char(195) are the accented A of
-            // "Nao Aplica" (UPPER only folds ASCII).
+            // Same rule and state lists as domain::classifyDeadline. The accented "Nao Aplica"
+            // stays in its two forms: UPPER only folds ASCII.
             const std::string state = "UPPER(TRIM(COALESCE(\"deadline_source_state\", '')))";
-            return "CASE WHEN " + state +
-                   " IN ('FORA DE PRAZO', 'EXCEED TIME') THEN 'overdue' "
-                   "WHEN " +
-                   state +
-                   " IN ('NAO SE APLICA', 'NAO APLICA', 'N' || char(227) || 'O APLICA', "
-                   "'N' || char(195) || 'O APLICA') THEN 'not_applicable_or_unknown' "
+            return "CASE WHEN " + state + " IN (" + quotedSqlList(domain::kOverdueDeadlineStates) +
+                   ") THEN 'overdue' WHEN " + state + " IN (" +
+                   quotedSqlList(domain::kNotApplicableDeadlineStates) +
+                   ") THEN 'not_applicable_or_unknown' "
                    "WHEN \"deadline_offset_days\" < 0 THEN 'overdue' "
                    "WHEN \"deadline_offset_days\" BETWEEN 0 AND ? THEN 'warning' "
                    "WHEN \"deadline_offset_days\" > ? THEN 'on_time' "
                    "WHEN \"deadline_offset_days\" IS NULL AND " +
-                   state +
-                   " IN ('DENTRO DO PRAZO', 'IN TIME') THEN 'on_time_status' "
-                   "ELSE 'not_applicable_or_unknown' END";
+                   state + " IN (" + quotedSqlList(domain::kOnTimeDeadlineStates) +
+                   ") THEN 'on_time_status' ELSE 'not_applicable_or_unknown' END";
         }
 
-        void appendCohortBindings(const domain::AnalyticsRequest& request,
+        void appendPeriodBindings(const domain::AnalyticsRequest& request,
                                   std::vector<std::string>& bindings) {
             bindings.push_back(std::to_string(domain::toIsoYearWeek(request.period.first)));
             bindings.push_back(std::to_string(domain::toIsoYearWeek(request.period.last)));
+        }
+
+        // Period bounds of an event metric, applied on the source table so SQLite can use the
+        // week indexes; the period bindings follow the two placeholders.
+        void appendEventWeekFilter(std::ostringstream& sql, const domain::AnalyticsRequest& request,
+                                   const std::string& week, std::vector<std::string>& bindings) {
+            if (request.metric == domain::AnalyticsMetric::Registered ||
+                request.metric == domain::AnalyticsMetric::Issued) {
+                sql << " AND " << quoteColumnIdentifier("semana_cadastro") << " BETWEEN ? AND ?"
+                    << " AND " << week << " IS NOT NULL";
+            } else {
+                sql << " AND " << week << " BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)"
+                    << " AND " << week << " IS NOT NULL";
+            }
+            appendPeriodBindings(request, bindings);
         }
 
         SqlQuery buildEventSeries(const domain::AnalyticsRequest& request,
@@ -298,12 +310,9 @@ namespace ssa::query {
             const auto membership = eventMembershipSql(request.metric);
             const auto sector = sectorColumn(request);
             const auto bucket = bucketExpression("\"event_iso_week\"", request.grain);
-            const auto periodFirst = std::to_string(domain::toIsoYearWeek(request.period.first));
-            const auto periodLast = std::to_string(domain::toIsoYearWeek(request.period.last));
 
             std::vector<std::string> bindings;
             std::ostringstream sql;
-            // Period bounds apply on the source table so SQLite can use week indexes.
             // Bindings follow placeholder order: sourceFilter first, then period.
             sql << "WITH event_rows AS (SELECT " << week << " AS \"event_iso_week\", "
                 << analyticsDivisionSql(sector) << " AS \"division\", "
@@ -320,16 +329,7 @@ namespace ssa::query {
                 bindings.insert(bindings.end(), sourceFilter.bindings.begin(),
                                 sourceFilter.bindings.end());
             }
-            if (request.metric == domain::AnalyticsMetric::Registered ||
-                request.metric == domain::AnalyticsMetric::Issued) {
-                sql << " AND " << quoteColumnIdentifier("semana_cadastro") << " BETWEEN ? AND ?"
-                    << " AND " << week << " IS NOT NULL";
-            } else {
-                sql << " AND " << week << " BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)"
-                    << " AND " << week << " IS NOT NULL";
-            }
-            bindings.push_back(periodFirst);
-            bindings.push_back(periodLast);
+            appendEventWeekFilter(sql, request, week, bindings);
             appendStateFilter(sql, request.states, bindings);
             sql << "), classified_rows AS (SELECT \"event_iso_week\", \"division\", \"sector\", "
                    "\"person\", \"registration_iso_week\", \"ssa_number\", ";
@@ -337,7 +337,7 @@ namespace ssa::query {
                 sql << "'unknown'";
             } else {
                 sql << registrationCohortExpression();
-                appendCohortBindings(request, bindings);
+                appendPeriodBindings(request, bindings);
             }
             sql << " AS \"registration_cohort\" FROM event_rows) ";
             sql << "SELECT " << bucket << " AS \"bucket_key\", "
@@ -427,7 +427,7 @@ namespace ssa::query {
                 << deadlineClassExpression(request.metric)
                 << " AS \"deadline_class\" FROM stock_rows) ";
             bindings.push_back(personRoleKey(request.personRole));
-            appendCohortBindings(request, bindings);
+            appendPeriodBindings(request, bindings);
             if (request.metric == domain::AnalyticsMetric::PendingDeadline) {
                 if (!request.warningWindowDays.has_value()) {
                     throw std::logic_error("validated deadline analytics lacks a warning window");
@@ -470,17 +470,8 @@ namespace ssa::query {
             if (!membership.empty()) {
                 sql << " AND " << membership;
             }
-            if (request.metric == domain::AnalyticsMetric::Registered ||
-                request.metric == domain::AnalyticsMetric::Issued) {
-                sql << " AND " << quoteColumnIdentifier("semana_cadastro") << " BETWEEN ? AND ?"
-                    << " AND " << week << " IS NOT NULL";
-            } else {
-                sql << " AND " << week << " BETWEEN CAST(? AS INTEGER) AND CAST(? AS INTEGER)"
-                    << " AND " << week << " IS NOT NULL";
-            }
-            std::vector<std::string> bindings{
-                std::to_string(domain::toIsoYearWeek(request.period.first)),
-                std::to_string(domain::toIsoYearWeek(request.period.last))};
+            std::vector<std::string> bindings;
+            appendEventWeekFilter(sql, request, week, bindings);
             // Owner 2026-12-08 (questionnaire item 24): the lists and the person areas read the
             // rows the chart counts, so the same current states as buildEventSeries.
             appendStateFilter(sql, request.states, bindings);

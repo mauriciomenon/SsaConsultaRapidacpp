@@ -3,7 +3,9 @@
 
 #include "infra/sqlite/SqliteConnection.h"
 
+#include "domain/SamDuration.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
+#include "ports/IWorkflowPorts.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
@@ -54,6 +56,23 @@ namespace ssa::infra::sqlite {
                                 SQLITE_TRANSIENT);
         }
 
+        // ssa_duration_minutes(x): the minutes of a duration SAM writes as text, only to sort
+        // (domain::samDurationMinutes, P197); NULL for any other text.
+        void durationMinutes(sqlite3_context* context, const int, sqlite3_value** arguments) {
+            if (sqlite3_value_type(arguments[0]) == SQLITE_NULL) {
+                sqlite3_result_null(context);
+                return;
+            }
+            const auto* text = reinterpret_cast<const char*>(sqlite3_value_text(arguments[0]));
+            const auto minutes = domain::samDurationMinutes(
+                {text, static_cast<std::size_t>(sqlite3_value_bytes(arguments[0]))});
+            if (minutes) {
+                sqlite3_result_double(context, *minutes);
+            } else {
+                sqlite3_result_null(context);
+            }
+        }
+
         void closeHandle(sqlite3*& db) {
             if (db == nullptr) {
                 return;
@@ -70,6 +89,19 @@ namespace ssa::infra::sqlite {
                           << '\n';
             }
             db = nullptr;
+        }
+
+        // A one-argument deterministic function of the program; a failure closes the handle.
+        void registerFunction(sqlite3*& db, const char* name,
+                              void (*function)(sqlite3_context*, int, sqlite3_value**)) {
+            if (sqlite3_create_function_v2(
+                    db, name, 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS, nullptr,
+                    function, nullptr, nullptr, nullptr) != SQLITE_OK) {
+                const std::string message = sqlite3_errmsg(db);
+                closeHandle(db);
+                throw std::runtime_error("cannot register sqlite function " + std::string{name} +
+                                         ": " + message);
+            }
         }
 
         bool isCanceledResult(const int rc, const std::atomic_bool* busyCancellationObserved) {
@@ -125,13 +157,8 @@ namespace ssa::infra::sqlite {
             throw std::runtime_error("cannot open sqlite database: null handle");
         }
         sqlite3_busy_timeout(db_, static_cast<int>(busyTimeout.count()));
-        if (sqlite3_create_function_v2(
-                db_, "ssa_fold", 1, SQLITE_UTF8 | SQLITE_DETERMINISTIC | SQLITE_INNOCUOUS, nullptr,
-                &foldCase, nullptr, nullptr, nullptr) != SQLITE_OK) {
-            const std::string message = sqlite3_errmsg(db_);
-            closeHandle(db_);
-            throw std::runtime_error("cannot register sqlite function ssa_fold: " + message);
-        }
+        registerFunction(db_, "ssa_fold", &foldCase);
+        registerFunction(db_, "ssa_duration_minutes", &durationMinutes);
         if (mode == SqliteOpenMode::QueryOnly &&
             sqlite3_exec(db_, "PRAGMA query_only=ON", nullptr, nullptr, nullptr) != SQLITE_OK) {
             const std::string message = sqlite3_errmsg(db_);
@@ -445,6 +472,21 @@ namespace ssa::infra::sqlite {
 
     bool isDatabaseLocked(const ports::OperationError& error) noexcept {
         return (error.nativeCode() & 0xFF) == SQLITE_BUSY;
+    }
+
+    ports::WorkflowResult workflowResultForError(const std::exception& error,
+                                                 const ports::WorkflowResult& canceled,
+                                                 ports::WorkflowResult (*failed)(std::string)) {
+        if (const auto* systemError = dynamic_cast<const std::system_error*>(&error)) {
+            if (systemError->code() == std::make_error_code(std::errc::operation_canceled)) {
+                return canceled;
+            }
+            return failed(error.what());
+        }
+        if (const auto* operationError = dynamic_cast<const ports::OperationError*>(&error)) {
+            return failed(operationError->diagnostic());
+        }
+        return failed(error.what());
     }
 
     bool tableExists(sqlite3* db, const std::string& name,

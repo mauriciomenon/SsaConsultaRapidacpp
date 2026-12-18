@@ -68,8 +68,9 @@ namespace ssa::presentation {
             return value ? QVariant{*value} : QVariant{};
         }
 
-        QVariantMap calendarMonthMap(const int year, const int month) {
-            const auto period = domain::calendarMonthPeriod(year, month);
+        // Selection of the period picker: the month it names and the weeks it covers.
+        QVariantMap selectionMap(const QVariant& year, const QVariant& month,
+                                 const domain::AnalyticsPeriod& period) {
             return {{QStringLiteral("year"), year},
                     {QStringLiteral("month"), month},
                     {QStringLiteral("firstYear"), period.first.year},
@@ -78,14 +79,31 @@ namespace ssa::presentation {
                     {QStringLiteral("lastWeek"), period.last.week}};
         }
 
+        QVariantMap calendarMonthMap(const int year, const int month) {
+            return selectionMap(year, month, domain::calendarMonthPeriod(year, month));
+        }
+
         QVariantMap isoReferenceMonthMap(const int year, const int month) {
-            const auto period = domain::isoReferenceMonthPeriod(year, month);
-            return {{QStringLiteral("year"), year},
-                    {QStringLiteral("month"), month},
-                    {QStringLiteral("firstYear"), period.first.year},
-                    {QStringLiteral("firstWeek"), period.first.week},
-                    {QStringLiteral("lastYear"), period.last.year},
-                    {QStringLiteral("lastWeek"), period.last.week}};
+            return selectionMap(year, month, domain::isoReferenceMonthPeriod(year, month));
+        }
+
+        struct CurrentIsoWeek {
+            domain::IsoWeek week;
+            domain::IsoReferenceMonth month;
+        };
+
+        // The ISO week of today and the reference month that holds it.
+        std::optional<CurrentIsoWeek> currentIsoWeek() {
+            const auto week =
+                domain::isoWeekForDate(QDate::currentDate().toString(Qt::ISODate).toStdString());
+            if (!week.has_value()) {
+                return std::nullopt;
+            }
+            const auto month = domain::isoReferenceMonthParts(*week);
+            if (!month.has_value()) {
+                return std::nullopt;
+            }
+            return CurrentIsoWeek{*week, *month};
         }
 
         std::pair<int, int> previousMonth(const int year, const int month) {
@@ -824,43 +842,24 @@ namespace ssa::presentation {
         if (!selection.has_value()) {
             return currentMonthSelection();
         }
-        return {{QStringLiteral("year"), selection->first.year},
-                {QStringLiteral("month"), 0},
-                {QStringLiteral("firstYear"), selection->first.year},
-                {QStringLiteral("firstWeek"), selection->first.week},
-                {QStringLiteral("lastYear"), selection->last.year},
-                {QStringLiteral("lastWeek"), selection->last.week}};
+        return selectionMap(selection->first.year, 0, {selection->first, selection->last});
     }
 
     QVariantMap ActivityAnalyticsViewModel::currentIsoWeekSelection() const {
-        const auto currentWeek =
-            domain::isoWeekForDate(QDate::currentDate().toString(Qt::ISODate).toStdString());
-        if (!currentWeek.has_value()) {
+        const auto current = currentIsoWeek();
+        if (!current.has_value()) {
             return currentMonthSelection();
         }
-        const auto monthParts = domain::isoReferenceMonthParts(*currentWeek);
-        if (!monthParts.has_value()) {
-            return currentMonthSelection();
-        }
-        return {{QStringLiteral("year"), monthParts->year},
-                {QStringLiteral("month"), monthParts->month},
-                {QStringLiteral("firstYear"), currentWeek->year},
-                {QStringLiteral("firstWeek"), currentWeek->week},
-                {QStringLiteral("lastYear"), currentWeek->year},
-                {QStringLiteral("lastWeek"), currentWeek->week}};
+        return selectionMap(current->month.year, current->month.month,
+                            {current->week, current->week});
     }
 
     QVariantMap ActivityAnalyticsViewModel::currentIsoMonthSelection() const {
-        const auto currentWeek =
-            domain::isoWeekForDate(QDate::currentDate().toString(Qt::ISODate).toStdString());
-        if (!currentWeek.has_value()) {
+        const auto current = currentIsoWeek();
+        if (!current.has_value()) {
             return currentMonthSelection();
         }
-        const auto monthParts = domain::isoReferenceMonthParts(*currentWeek);
-        if (!monthParts.has_value()) {
-            return currentMonthSelection();
-        }
-        const auto previous = previousMonth(monthParts->year, monthParts->month);
+        const auto previous = previousMonth(current->month.year, current->month.month);
         return isoReferenceMonthMap(previous.first, previous.second);
     }
 
@@ -868,13 +867,9 @@ namespace ssa::presentation {
         const auto lastComplete = currentIsoMonthSelection();
         const domain::IsoWeek last{lastComplete.value(QStringLiteral("lastYear")).toInt(),
                                    lastComplete.value(QStringLiteral("lastWeek")).toInt()};
-        const auto period = domain::referenceMonthHistoryPeriod(last, 12);
-        return {{QStringLiteral("year"), lastComplete.value(QStringLiteral("year"))},
-                {QStringLiteral("month"), lastComplete.value(QStringLiteral("month"))},
-                {QStringLiteral("firstYear"), period.first.year},
-                {QStringLiteral("firstWeek"), period.first.week},
-                {QStringLiteral("lastYear"), period.last.year},
-                {QStringLiteral("lastWeek"), period.last.week}};
+        return selectionMap(lastComplete.value(QStringLiteral("year")),
+                            lastComplete.value(QStringLiteral("month")),
+                            domain::referenceMonthHistoryPeriod(last, 12));
     }
 
     QVariantList ActivityAnalyticsViewModel::isoYearCalendar(const int year) try {
@@ -882,18 +877,14 @@ namespace ssa::presentation {
         months.reserve(12);
         for (int month = 1; month <= 12; ++month) {
             const auto period = domain::isoReferenceMonthPeriod(year, month);
-            months.push_back(QVariantMap{{QStringLiteral("year"), year},
-                                         {QStringLiteral("month"), month},
-                                         {QStringLiteral("firstYear"), period.first.year},
-                                         {QStringLiteral("firstWeek"), period.first.week},
-                                         {QStringLiteral("lastYear"), period.last.year},
-                                         {QStringLiteral("lastWeek"), period.last.week},
-                                         {QStringLiteral("firstWeekLabel"),
-                                          QString::fromStdString(domain::formatIsoYearWeekDisplay(
-                                              period.first.year, period.first.week))},
-                                         {QStringLiteral("lastWeekLabel"),
-                                          QString::fromStdString(domain::formatIsoYearWeekDisplay(
-                                              period.last.year, period.last.week))}});
+            auto entry = selectionMap(year, month, period);
+            entry.insert(QStringLiteral("firstWeekLabel"),
+                         QString::fromStdString(domain::formatIsoYearWeekDisplay(
+                             period.first.year, period.first.week)));
+            entry.insert(QStringLiteral("lastWeekLabel"),
+                         QString::fromStdString(
+                             domain::formatIsoYearWeekDisplay(period.last.year, period.last.week)));
+            months.push_back(entry);
         }
         return months;
     } catch (const std::exception& error) {
@@ -1209,20 +1200,15 @@ namespace ssa::presentation {
                     const std::scoped_lock lock(state->mutex);
                     state->result = std::move(result);
                     state->canceled = stopToken.stop_requested();
-                } catch (const std::system_error& error) {
+                } catch (...) {
+                    const auto error = std::current_exception();
                     const std::scoped_lock lock(state->mutex);
-                    if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
+                    if (isCancellation(error)) {
                         state->canceled = true;
                     } else {
-                        state->error = std::current_exception();
-                        logAsyncOperationError("Activity analytics query failed:",
-                                               std::current_exception());
+                        state->error = error;
+                        logAsyncOperationError("Activity analytics query failed:", error);
                     }
-                } catch (...) {
-                    const std::scoped_lock lock(state->mutex);
-                    state->error = std::current_exception();
-                    logAsyncOperationError("Activity analytics query failed:",
-                                           std::current_exception());
                 }
             }));
     }

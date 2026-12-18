@@ -22,6 +22,7 @@ namespace ssa::presentation {
         } else if (savePreferences_) {
             savePreferences_();
         }
+        emit columnSettingsApplied();
     }
 
     void MainColumnFlowCoordinator::resetColumnSettings() {
@@ -34,20 +35,43 @@ namespace ssa::presentation {
 
     bool MainColumnFlowCoordinator::setColumnWidthAndApply(const QString& columnKey,
                                                            const int width) {
-        const auto key = columnKey.toStdString();
-        if (!columns_.columnWidths().contains(key)) {
-            return false;
-        }
+        return applyWidths({{columnKey.toStdString(), width}});
+    }
 
+    bool MainColumnFlowCoordinator::setColumnWidthsAndApply(const QVariantMap& widths) {
+        std::map<std::string, int> changes;
+        for (auto width = widths.cbegin(); width != widths.cend(); ++width) {
+            bool isNumber = false;
+            const int value = width.value().toInt(&isNumber);
+            if (isNumber) {
+                changes[width.key().toStdString()] = value;
+            }
+        }
+        return applyWidths(changes);
+    }
+
+    bool MainColumnFlowCoordinator::applyWidths(const std::map<std::string, int>& changes) {
+        const auto knownWidths = columns_.columnWidths();
         auto appliedColumnWidths = browse_.columnWidths();
-        const int boundedWidth =
-            std::clamp(width, columns_.minColumnWidth(), columns_.maxColumnWidth());
-        const auto previousWidth = appliedColumnWidths.find(key);
-        if (previousWidth != appliedColumnWidths.end() && previousWidth->second == boundedWidth) {
+        bool changed = false;
+        for (const auto& [key, width] : changes) {
+            if (!knownWidths.contains(key)) {
+                continue;
+            }
+            const int boundedWidth =
+                std::clamp(width, columns_.minColumnWidth(), columns_.maxColumnWidth());
+            const auto previousWidth = appliedColumnWidths.find(key);
+            if (previousWidth != appliedColumnWidths.end() &&
+                previousWidth->second == boundedWidth) {
+                continue;
+            }
+            appliedColumnWidths[key] = boundedWidth;
+            changed = true;
+        }
+        if (!changed) {
             return false;
         }
 
-        appliedColumnWidths[key] = boundedWidth;
         browse_.applyColumnSettings(browse_.visibleColumns(), appliedColumnWidths);
         columns_.applyPreferences(browse_.visibleColumns(), browse_.columnWidths());
         if (saveAppliedColumns_) {

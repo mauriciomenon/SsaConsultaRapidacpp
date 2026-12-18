@@ -23,6 +23,13 @@ FilterCard {
     readonly property string label: "Macro"
     readonly property bool filterActive: root.macro.selectedMacro.length > 0
     readonly property real nameImplicitWidth: macroSelector.nameImplicitWidth
+    // Fixed column widths and row height shared by the macro report header and list rows.
+    readonly property int reportGroupColumnWidth: 92
+    readonly property int reportWeekColumnWidth: 58
+    readonly property int reportCountColumnWidth: 42
+    readonly property int reportRowHeight: 18
+    readonly property int reportBlockSpacing: 3
+    readonly property int reportColumnSpacing: 6
 
     width: cardWidth
     height: cardHeight
@@ -61,7 +68,7 @@ FilterCard {
 
     ColumnLayout {
         anchors.fill: parent
-        spacing: 3
+        spacing: root.reportBlockSpacing
 
         // One line: the macro, the report summary and the clear button (owner mockup, AreasLab
         // section 9); "Grafico" moved down to the header of the report rows. The box names the
@@ -106,7 +113,7 @@ FilterCard {
                 // The graph-only macro shows its failure only here, about 9 characters wide.
                 ToolTip.visible: reportSummaryHover.hovered && reportSummary.truncated
                 ToolTip.text: reportSummary.text
-                ToolTip.delay: 0
+                ToolTip.delay: Theme.toolTipDelayMs
 
                 HoverHandler {
                     id: reportSummaryHover
@@ -141,10 +148,10 @@ FilterCard {
 
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 6
+                spacing: root.reportColumnSpacing
 
                 Label {
-                    Layout.preferredWidth: 92
+                    Layout.preferredWidth: root.reportGroupColumnWidth
                     text: "Setor/Div"
                     textFormat: Text.PlainText
                     color: Theme.text
@@ -152,7 +159,7 @@ FilterCard {
                     elide: Text.ElideRight
                 }
                 Label {
-                    Layout.preferredWidth: 58
+                    Layout.preferredWidth: root.reportWeekColumnWidth
                     text: "Semana"
                     textFormat: Text.PlainText
                     color: Theme.text
@@ -177,7 +184,7 @@ FilterCard {
                     onClicked: root.openGraph()
                 }
                 Label {
-                    Layout.preferredWidth: 42
+                    Layout.preferredWidth: root.reportCountColumnWidth
                     text: "SSAs"
                     textFormat: Text.PlainText
                     color: Theme.text
@@ -212,11 +219,11 @@ FilterCard {
                     objectName: "macroReportRow"
                     required property var modelData
                     width: ListView.view.width
-                    height: 18
-                    spacing: 6
+                    height: root.reportRowHeight
+                    spacing: root.reportColumnSpacing
 
                     Label {
-                        Layout.preferredWidth: 92
+                        Layout.preferredWidth: root.reportGroupColumnWidth
                         text: reportRow.modelData.group
                         textFormat: Text.PlainText
                         color: Theme.text
@@ -224,7 +231,7 @@ FilterCard {
                         elide: Text.ElideRight
                     }
                     Label {
-                        Layout.preferredWidth: 58
+                        Layout.preferredWidth: root.reportWeekColumnWidth
                         text: reportRow.modelData.week
                         textFormat: Text.PlainText
                         color: Theme.text
@@ -239,7 +246,7 @@ FilterCard {
                         elide: Text.ElideRight
                     }
                     Label {
-                        Layout.preferredWidth: 42
+                        Layout.preferredWidth: root.reportCountColumnWidth
                         horizontalAlignment: Text.AlignRight
                         text: reportRow.modelData.count
                         textFormat: Text.PlainText

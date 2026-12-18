@@ -28,7 +28,7 @@ Popup {
     modal: false
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    padding: 10
+    padding: Theme.popupPadding
 
     function resolvePopupGeometry(preferredWidth, preferredHeight) {
         const overlayRoot = Overlay.overlay;

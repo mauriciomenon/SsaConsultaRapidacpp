@@ -35,9 +35,19 @@ namespace ssa::infra::sqlite {
             return "UPPER(TRIM(COALESCE(situacao, ''))) IN (" + list + ")";
         }
 
-        std::string countWhere(const std::span<const std::string_view> codes) {
-            return "COUNT(CASE WHEN " + stateIn(codes) + " THEN 1 END)";
+        std::string countWhere(const std::span<const std::string_view> codes,
+                               const std::string& alsoTrue = {}) {
+            return "COUNT(CASE WHEN " + stateIn(codes) +
+                   (alsoTrue.empty() ? "" : " AND " + alsoTrue) + " THEN 1 END)";
         }
+
+        std::string filled(const std::string_view column) {
+            return "TRIM(COALESCE(" + std::string{column} + ", '')) <> ''";
+        }
+
+        // The columns of the aggregate before the stages: rows, deviation (R02) and the wait
+        // after a partial execution (R07; P196).
+        constexpr int kFirstStageColumn = 3;
 
         void bindFrom(SqliteStatement& statement, const int first,
                       const std::vector<std::string>& bindings) {
@@ -63,6 +73,24 @@ namespace ssa::infra::sqlite {
             throw std::invalid_argument("unknown SSA stage");
         }
 
+        // The "Status prazo" text and the offset of the analytics projection (data_limite minus
+        // the observed day, bound as the first parameter; NULL without a date): the two inputs
+        // of domain::classifyDeadline (contract 9.7).
+        constexpr std::string_view kDeadlineInputsSql =
+            "TRIM(COALESCE(status_execucao_prazo, '')), CASE WHEN "
+            "julianday(NULLIF(TRIM(COALESCE(data_limite, '')), '')) IS NULL THEN NULL ELSE "
+            "CAST(julianday(TRIM(data_limite)) - julianday(?) AS INTEGER) END";
+
+        // The class of the deadline inputs read at `column` and `column + 1`. The warning window
+        // only splits the classes that are not overdue.
+        domain::DeadlineClass deadlineClassAt(const SqliteStatement& statement, const int column) {
+            const auto offset =
+                sqlite3_column_type(statement.handle(), column + 1) == SQLITE_NULL
+                    ? std::optional<int>{}
+                    : std::optional<int>{static_cast<int>(statement.columnInt64(column + 1))};
+            return domain::classifyDeadline(statement.columnText(column), offset, 0);
+        }
+
         // The rows of `codes` that the "Status prazo" rule of the program
         // (domain::classifyDeadline, contract 9.7) calls overdue; empty when no row has a known
         // class.
@@ -71,34 +99,51 @@ namespace ssa::infra::sqlite {
                                                  const std::string& observedDate,
                                                  const std::stop_token& stopToken,
                                                  const std::atomic_bool* cancel) {
-            // The offset of the analytics projection: data_limite minus the observed day.
-            SqliteStatement deadlines(
-                db,
-                "SELECT TRIM(COALESCE(status_execucao_prazo, '')), CASE WHEN "
-                "julianday(NULLIF(TRIM(COALESCE(data_limite, '')), '')) IS NULL THEN NULL ELSE "
-                "CAST(julianday(TRIM(data_limite)) - julianday(?) AS INTEGER) END, COUNT(*) FROM "
-                "(" +
-                    rows.sql + ") WHERE " + stateIn(codes) + " GROUP BY 1, 2",
-                cancel);
+            SqliteStatement deadlines(db,
+                                      "SELECT " + std::string{kDeadlineInputsSql} +
+                                          ", COUNT(*) FROM (" + rows.sql + ") WHERE " +
+                                          stateIn(codes) + " GROUP BY 1, 2",
+                                      cancel);
             deadlines.bindTextOneBased(1, observedDate);
             bindFrom(deadlines, 2, rows.bindings);
             std::int64_t overdue = 0;
             bool known = false;
             while (deadlines.step()) {
                 throwIfCanceled(stopToken);
-                const auto offset =
-                    sqlite3_column_type(deadlines.handle(), 1) == SQLITE_NULL
-                        ? std::optional<int>{}
-                        : std::optional<int>{static_cast<int>(deadlines.columnInt64(1))};
-                // The warning window only splits the classes that are not overdue.
-                const auto deadlineClass =
-                    domain::classifyDeadline(deadlines.columnText(0), offset, 0);
+                const auto deadlineClass = deadlineClassAt(deadlines, 0);
                 known = known || deadlineClass != domain::DeadlineClass::NotApplicableOrUnknown;
                 if (deadlineClass == domain::DeadlineClass::Overdue) {
                     overdue += deadlines.columnInt64(2);
                 }
             }
             return known ? std::optional{overdue} : std::nullopt;
+        }
+
+        // A date column as a day number, NULL when empty or not a date.
+        std::string dayOf(const std::string_view column) {
+            return "julianday(NULLIF(TRIM(COALESCE(" + std::string{column} + ", '')), ''))";
+        }
+
+        // ORDER BY of a card's list (domain::StageSsaOrder). The worst case of an overdue stage
+        // is the oldest deadline; of the others, the oldest registration. Ties: SSA number.
+        // Owner 2026-12-17 (questionnaire P182 item 2, "Atrasadas primeiro"): stageSsas then moves
+        // the overdue rows of that order to the top, as only classifyDeadline tells them apart.
+        std::string listOrderBy(const domain::StageSsaOrder order, const bool overdueStage) {
+            switch (order) {
+            case domain::StageSsaOrder::WorstCase: {
+                const auto day = dayOf(overdueStage ? "data_limite" : "data_cadastro");
+                return day + " IS NULL, " + day + ", numero_ssa";
+            }
+            case domain::StageSsaOrder::NumberAscending:
+                return "numero_ssa";
+            case domain::StageSsaOrder::NumberDescending:
+                return "numero_ssa DESC";
+            case domain::StageSsaOrder::LocationAscending:
+                return "COALESCE(localizacao_codigo, '') COLLATE NOCASE, numero_ssa";
+            case domain::StageSsaOrder::LocationDescending:
+                return "COALESCE(localizacao_codigo, '') COLLATE NOCASE DESC, numero_ssa";
+            }
+            throw std::invalid_argument("unknown stage list order");
         }
 
         // The sidecar holds the projection schema this build writes.
@@ -192,7 +237,11 @@ namespace ssa::infra::sqlite {
         bool hasRows = false;
         {
             SqliteReadTransaction transaction(connection.handle(), stopToken, cancel);
-            std::string projection = "COUNT(*), " + countWhere(domain::kDeviationCodes);
+            const auto deviationMarked = filled(domain::kDeviationMarkColumnKey);
+            std::string projection =
+                "COUNT(*), " + countWhere(domain::kDeviationCodes, deviationMarked) + ", " +
+                countWhere(domain::kDeviationCodes, "NOT " + deviationMarked + " AND " +
+                                                        filled(domain::kPartialMarkColumnKey));
             for (const auto& definition : domain::kStageDefinitions) {
                 projection += ", " + countWhere(definition.codes);
             }
@@ -212,13 +261,14 @@ namespace ssa::infra::sqlite {
                 if (!hasRows) {
                     continue;
                 }
-                const auto value = totals.columnInt64(static_cast<int>(index) + 2);
+                const auto value = totals.columnInt64(static_cast<int>(index) + kFirstStageColumn);
                 indicator.value = value;
                 switch (definition.lateRule) {
                 case domain::StageLateRule::None:
                     break;
                 case domain::StageLateRule::Deviation:
                     indicator.late = totals.columnInt64(1);
+                    indicator.partial = totals.columnInt64(2);
                     break;
                 case domain::StageLateRule::Overdue:
                     indicator.late =
@@ -254,10 +304,10 @@ namespace ssa::infra::sqlite {
         return indicators;
     }
 
-    domain::StageSsaList
-    SqliteStageIndicatorPort::stageSsas(const domain::SsaPageRequest& request,
-                                        const domain::SsaStage stage, const std::size_t rowLimit,
-                                        const std::stop_token stopToken) const {
+    domain::StageSsaList SqliteStageIndicatorPort::stageSsas(
+        const domain::SsaPageRequest& request, const domain::SsaStage stage,
+        const std::size_t rowLimit, const domain::StageSsaOrder order,
+        const std::string& observedDate, const std::stop_token stopToken) const {
         const auto definition =
             std::ranges::find(domain::kStageDefinitions, stage, &domain::StageDefinition::stage);
         if (definition == domain::kStageDefinitions.end()) {
@@ -267,31 +317,61 @@ namespace ssa::infra::sqlite {
         if (rowLimit == 0) {
             throw std::invalid_argument("stage SSA list limit must be above zero");
         }
-        // The rows stageIndicators counts, narrowed by the same predicate as the stage's count,
-        // in the browse order without a sort. COUNT(*) OVER () is taken before LIMIT: every SSA
-        // of the card, also past the limit.
+        // Only the stage with the "Status prazo" rule marks overdue rows (P182 (2)).
+        const bool overdueStage = definition->lateRule == domain::StageLateRule::Overdue;
+        // Its worst case puts the overdue rows first (owner 2026-12-17), so the limit is applied
+        // after reading the stage's rows, not in the SQL.
+        const bool overdueFirst = overdueStage && order == domain::StageSsaOrder::WorstCase;
+        // The rows stageIndicators counts, narrowed by the same predicate as the stage's count.
+        // COUNT(*) OVER () is taken before LIMIT: every SSA of the card, also past the limit.
+        std::string columns = "numero_ssa, localizacao_codigo, descricao_ssa, situacao";
+        if (overdueStage) {
+            columns += ", status_execucao_prazo, data_limite";
+        } else if (order == domain::StageSsaOrder::WorstCase) {
+            columns += ", data_cadastro";
+        }
         const query::SqlQueryBuilder builder;
-        const auto rows = builder.buildSnapshotRows(
-            request, "numero_ssa, localizacao_codigo, descricao_ssa, situacao");
+        const auto rows = builder.buildSnapshotRows(request, columns);
         throwIfCanceled(stopToken);
         SqliteConnection connection(databasePath_);
         SqliteBusyHandler busy(connection.handle(), stopToken, kMainWindowReadBusyWait);
         SqliteProgressHandler progress(connection.handle(), stopToken);
-        SqliteStatement statement(connection.handle(),
-                                  "SELECT numero_ssa, localizacao_codigo, descricao_ssa, COUNT(*) "
-                                  "OVER () FROM (" +
-                                      rows.sql + ") WHERE " + stateIn(definition->codes) +
-                                      " ORDER BY numero_ssa DESC LIMIT ?",
-                                  busy.cancellationObserved());
-        bindFrom(statement, 1, rows.bindings);
-        statement.bindInt64OneBased(static_cast<int>(rows.bindings.size()) + 1,
-                                    static_cast<long long>(rowLimit));
+        SqliteStatement statement(
+            connection.handle(),
+            "SELECT numero_ssa, localizacao_codigo, descricao_ssa, " +
+                (overdueStage ? std::string{kDeadlineInputsSql} : std::string{"'', NULL"}) +
+                ", COUNT(*) OVER () FROM (" + rows.sql + ") WHERE " + stateIn(definition->codes) +
+                " ORDER BY " + listOrderBy(order, overdueStage) + (overdueFirst ? "" : " LIMIT ?"),
+            busy.cancellationObserved());
+        int parameter = 1;
+        if (overdueStage) {
+            statement.bindTextOneBased(parameter++, observedDate);
+        }
+        bindFrom(statement, parameter, rows.bindings);
+        if (!overdueFirst) {
+            statement.bindInt64OneBased(parameter + static_cast<int>(rows.bindings.size()),
+                                        static_cast<long long>(rowLimit));
+        }
+        // Columns of the SELECT above: number, location, description, the two deadline inputs
+        // (status at kDeadlineColumn, offset after it) and the total.
+        constexpr int kNumberColumn = 0;
+        constexpr int kLocationColumn = 1;
+        constexpr int kDescriptionColumn = 2;
+        constexpr int kDeadlineColumn = 3;
+        constexpr int kTotalColumn = 5;
         domain::StageSsaList list;
         while (statement.step()) {
             throwIfCanceled(stopToken);
-            list.rows.push_back(
-                {statement.columnText(0), statement.columnText(1), statement.columnText(2)});
-            list.total = statement.columnInt64(3);
+            list.rows.push_back({statement.columnText(kNumberColumn),
+                                 statement.columnText(kLocationColumn),
+                                 statement.columnText(kDescriptionColumn),
+                                 overdueStage && deadlineClassAt(statement, kDeadlineColumn) ==
+                                                     domain::DeadlineClass::Overdue});
+            list.total = statement.columnInt64(kTotalColumn);
+        }
+        if (overdueFirst) {
+            std::ranges::stable_partition(list.rows, &domain::StageSsa::overdue);
+            list.rows.resize(std::min(list.rows.size(), rowLimit));
         }
         return list;
     }

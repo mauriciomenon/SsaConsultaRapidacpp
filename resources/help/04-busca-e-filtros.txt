@@ -15,6 +15,7 @@ Botao direito numa celula da tabela: Filtrar igual substitui o filtro da coluna 
 Filtros avancados
 
 Use semana e ano, derivacao, somente reprogramadas e textos avancados. A consulta e executada no banco e mostra somente a pagina atual.
+Um filtro aplicado fica com a borda destacada. Em Preferencias > Filtros avancados se escolhe quais quadros e linhas aparecem e em que ordem (setas ou arrastar pela alca); Restaurar padrao volta a ordem original.
 
 Historico
 

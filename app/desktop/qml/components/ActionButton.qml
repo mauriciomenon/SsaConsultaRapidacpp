@@ -7,8 +7,9 @@ Button {
     id: control
     property bool danger: false
     property bool secondary: false
+    readonly property int colorChangeMs: 90
     implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
-    padding: 10
+    padding: Theme.controlTextPadding
     leftPadding: padding
     rightPadding: padding
     topPadding: 0
@@ -37,7 +38,7 @@ Button {
         radius: Theme.radius
         Behavior on color {
             ColorAnimation {
-                duration: 90
+                duration: control.colorChangeMs
             }
         }
     }

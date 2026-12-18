@@ -120,16 +120,14 @@ namespace ssa::presentation {
                     result->maxValueLength =
                         service->maxValueLength(requestCopy.columnKey, stopToken);
                 }
-            } catch (const std::system_error& error) {
-                if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
+            } catch (...) {
+                const auto error = std::current_exception();
+                if (isCancellation(error)) {
                     result->canceled = true;
                 } else {
-                    result->error = std::current_exception();
-                    logAsyncOperationError("Column value query failed:", std::current_exception());
+                    result->error = error;
+                    logAsyncOperationError("Column value query failed:", error);
                 }
-            } catch (...) {
-                result->error = std::current_exception();
-                logAsyncOperationError("Column value query failed:", std::current_exception());
             }
         }));
     }

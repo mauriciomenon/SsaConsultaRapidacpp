@@ -19,6 +19,7 @@
 #include "infra/sqlite/SqliteActivityAnalyticsProjection.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
+#include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
 #include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteMaintenancePort.h"
@@ -30,6 +31,7 @@
 #include "query/SqlQueryBuilder.h"
 
 #include <QByteArray>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -2494,6 +2496,105 @@ TEST_CASE("spreadsheet import workflow rejects a second instance before discover
     requireClassificationMessage(result);
     REQUIRE(std::filesystem::exists(workbook));
     REQUIRE_FALSE(std::filesystem::exists(dbPath));
+}
+
+// Owner 2026-12-17 (P185, "chave por dentro"): the result names the process that holds the
+// import lock, for the screen to say which one to close.
+TEST_CASE("spreadsheet import workflow names the process that holds the import lock") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    QLockFile heldLock(ssa::qt::toQString(root / ".ssa_import.lock"));
+    heldLock.setStaleLockTime(0);
+    REQUIRE(heldLock.tryLock(0));
+    std::filesystem::create_directories(inputDirectory);
+    createSparseFile(inputDirectory / "pending.xlsx", 0);
+    Port port(inputDirectory, root / "data" / "ssas.db", importColumns());
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    CAPTURE(result.message);
+    REQUIRE(result.message.starts_with("import_already_running holder_pid=" +
+                                       std::to_string(QCoreApplication::applicationPid()) + " "));
+}
+
+// P185 (owner 2026-12-17, lock review): a crash leaves the import lock file behind; the next import
+// takes it over because its owner process is gone, instead of reporting another import running.
+TEST_CASE("spreadsheet import workflow takes over the import lock of a process that died") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    std::filesystem::create_directories(inputDirectory);
+    const auto lockPath = ssa::qt::toQString(root / ".ssa_import.lock");
+    QByteArray content;
+    {
+        QLockFile genuine(lockPath);
+        REQUIRE(genuine.tryLock());
+        QFile written(lockPath);
+        REQUIRE(written.open(QIODevice::ReadOnly));
+        content = written.readAll();
+    }
+    // A genuine record of this host and boot whose owner process id does not exist.
+    content.replace(0, content.indexOf('\n'), "2147483644");
+    {
+        QFile crashed(lockPath);
+        REQUIRE(crashed.open(QIODevice::WriteOnly));
+        REQUIRE(crashed.write(content) == content.size());
+    }
+    Port port(inputDirectory, root / "data" / "ssas.db", importColumns());
+
+    const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+    CAPTURE(result.message);
+    REQUIRE_FALSE(result.message.starts_with("import_already_running"));
+    REQUIRE_FALSE(result.message.starts_with("import_lock_failed"));
+}
+
+// cubic review of PR #22: a cancel during the wait for either lock ends the import as canceled,
+// for the import and for the chosen file, and leaves the database alone.
+TEST_CASE(
+    "spreadsheet import workflow cancel during a lock wait marks the import and file canceled") {
+    constexpr std::chrono::milliseconds kStillWaiting{50};
+    constexpr std::chrono::milliseconds kCancelReach{500};
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto inputDirectory = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    const auto workbook = root / "pending.xlsx";
+    createSparseFile(workbook, 0);
+    QLockFile corpusLock(ssa::qt::toQString(root / ".ssa_import.lock"));
+    corpusLock.setStaleLockTime(0);
+    std::unique_ptr<ssa::infra::sqlite::SqliteDatabaseWriteLock> databaseLock;
+    SECTION("the import lock is held") {
+        REQUIRE(corpusLock.tryLock(0));
+    }
+    SECTION("the database write lock is held") {
+        databaseLock = std::make_unique<ssa::infra::sqlite::SqliteDatabaseWriteLock>(dbPath);
+        REQUIRE(databaseLock->acquired());
+    }
+    Port port(inputDirectory, dbPath, importColumns());
+    std::stop_source stopSource;
+    auto operation = std::async(std::launch::async, [&] {
+        return port.importExternalFiles({.files = {workbook}}, stopSource.get_token());
+    });
+
+    REQUIRE(operation.wait_for(kStillWaiting) == std::future_status::timeout);
+    stopSource.request_stop();
+    REQUIRE(operation.wait_for(kCancelReach) == std::future_status::ready);
+    const auto result = operation.get();
+
+    CAPTURE(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->files.size() == 1);
+    REQUIRE(result.importSummary->files[0].status == ssa::ports::ImportFileStatus::Canceled);
+    REQUIRE(std::filesystem::exists(workbook));
+    REQUIRE_FALSE(std::filesystem::exists(dbPath));
+    if (databaseLock) {
+        // The import lock it took while waiting for the database is released again.
+        REQUIRE(corpusLock.tryLock(0));
+    }
 }
 
 #ifdef _WIN32

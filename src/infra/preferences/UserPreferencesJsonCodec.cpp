@@ -19,6 +19,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -396,6 +397,14 @@ namespace ssa::infra::preferences {
             return visibleColumns;
         }
 
+        // Owner 2026-12-09 (P181 (3)): an order equal to the default is written as [], so a later
+        // change of the default order reaches a user who never reordered.
+        QJsonArray filterOrderToJson(const std::vector<std::string>& order,
+                                     const std::ranges::input_range auto& defaultOrder) {
+            return std::ranges::equal(order, defaultOrder) ? QJsonArray{}
+                                                           : visibleColumnsToJson(order);
+        }
+
         QJsonObject columnWidthsToJson(const std::map<std::string, int>& widths) {
             QJsonObject columnWidths;
             for (const auto& [key, width] : widths) {
@@ -644,6 +653,14 @@ namespace ssa::infra::preferences {
             root.insert("column_filter_hidden_columns",
                         visibleColumnsToJson(domain::ColumnCatalog::normalizedHiddenColumnFilters(
                             snapshot.columnFilterHiddenColumns)));
+            root.insert("advanced_filter_card_order",
+                        filterOrderToJson(domain::ColumnCatalog::normalizedAdvancedFilterCardOrder(
+                                              snapshot.advancedFilterCardOrder),
+                                          domain::ColumnCatalog::advancedFilterCardKeys()));
+            root.insert("column_filter_order",
+                        filterOrderToJson(domain::ColumnCatalog::normalizedColumnFilterOrder(
+                                              snapshot.columnFilterOrder),
+                                          domain::ColumnCatalog::orderedFilterColumnKeys()));
         }
 
         void writeColumnPreferences(QJsonObject& root,
@@ -819,6 +836,10 @@ namespace ssa::infra::preferences {
                 readKeyList(root, QLatin1StringView{"advanced_filter_hidden_cards"}));
         snapshot.columnFilterHiddenColumns = domain::ColumnCatalog::normalizedHiddenColumnFilters(
             readKeyList(root, QLatin1StringView{"column_filter_hidden_columns"}));
+        snapshot.advancedFilterCardOrder = domain::ColumnCatalog::normalizedAdvancedFilterCardOrder(
+            readKeyList(root, QLatin1StringView{"advanced_filter_card_order"}));
+        snapshot.columnFilterOrder = domain::ColumnCatalog::normalizedColumnFilterOrder(
+            readKeyList(root, QLatin1StringView{"column_filter_order"}));
         snapshot.savedFilters = readSavedFilters(root);
         snapshot.userThemes = readUserThemes(root, snapshot.ignoredKeys);
         snapshot.samRefresh = readSamRefreshPreferences(root);

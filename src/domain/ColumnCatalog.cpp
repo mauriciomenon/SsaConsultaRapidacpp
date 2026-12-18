@@ -2,6 +2,7 @@
 #include "domain/ColumnCatalog.h"
 
 #include "domain/AsciiText.h"
+#include "domain/PendingAction.h"
 
 #include "domain/TextFilterToken.h"
 
@@ -21,8 +22,12 @@ namespace ssa::domain {
 
         using enum ColumnType;
 
-        // Storage-only metadata: never offered by the visual/filter catalog.
-        const ColumnDef kOriginalValuesColumn{"valores_originais", Text, false};
+        // Storage-only metadata: never offered by the visual/filter catalog. A function-local
+        // static: no non-POD object built before main (clazy non-pod-global-static).
+        const ColumnDef& originalValuesColumn() {
+            static const ColumnDef column{"valores_originais", Text, false};
+            return column;
+        }
 
         constexpr std::string_view kStatusColumnKey = "situacao";
         constexpr std::string_view kExecutorColumnKey = "setor_executor";
@@ -65,6 +70,17 @@ namespace ssa::domain {
             "semana_cadastro", "semana_programada", "semana_executada"};
         constexpr std::array<std::string_view, 2> kReprogrammingColumnKeys{
             "num_reprogramacoes", "total_de_reprogramacoes"};
+        // Numbers the import keeps as the SAM text (hours with a decimal point, the partial
+        // count): stored as they came, read as numbers to sort (owner 2026-12-17: "horas
+        // programadas" sorted 99.5 before 160).
+        constexpr std::array<std::string_view, 8> kNumericTextColumnKeys{
+            "total_horas_programadas",   "execucao_parcial",          "total_tempo_tpe_planejado",
+            "total_tempo_tex_planejado", "total_tempo_tpo_planejado", "total_tempo_tpe_executada",
+            "total_tempo_tex_executada", "total_tempo_tpo_executada"};
+        // Durations the import keeps as the SAM text ("2a, 10m, 24d 7h : 28mi", "P7M8DT10H58M"):
+        // sorted by their minutes (domain/SamDuration.h, P197).
+        constexpr std::array<std::string_view, 3> kDurationTextColumnKeys{
+            "tempo_disponivel", "tempo_total", "tempo_excedido"};
         constexpr std::array<std::string_view, 15> kDefaultVisibleColumnKeys{{
             "numero_ssa",
             "situacao",
@@ -117,7 +133,7 @@ namespace ssa::domain {
             "data_planilha",
             "arquivo_origem",
         }};
-        constexpr std::array<std::string_view, 11> kAdvancedFilterKeys{{
+        constexpr std::array<std::string_view, 12> kAdvancedFilterKeys{{
             "setor_emissor",
             "setor_executor",
             "situacao",
@@ -129,100 +145,110 @@ namespace ssa::domain {
             "anomalia",
             "situacao_espera",
             "situacao_da_parcial",
+            "acao_pendente",
         }};
 
-        const std::array<ColumnDef, 85> kColumns{{
-            {"id", Integer, false},
-            {"numero_ssa", Text, true},
-            {"situacao", Text, true},
-            {"localizacao_codigo", Text, true},
-            {"setor_emissor", Text, true},
-            {"setor_executor", Text, true},
-            {"qtd_derivadas", Integer, false},
-            {"descricao_ssa", Text, true},
-            {"data_cadastro", DateText, false},
-            {"derivada_de", Text, true},
-            {"semana_cadastro", Integer, true},
-            {"descricao_localizacao", Text, true},
-            {"equipamento", Text, true},
-            {"descricao_execucao", Text, true},
-            {"solicitante", Text, true},
-            {"responsavel_programacao", Text, true},
-            {"responsavel_execucao", Text, true},
-            {"servico_origem", Text, true},
-            {"sistema_origem", Text, true},
-            {"arquivo_origem", Text, true},
-            {"data_planilha", DateText, false},
-            {"grau_prioridade_emissao", Text, true},
-            {"grau_prioridade_planejamento", Text, true},
-            {"execucao_simples", Text, false},
-            {"semana_programada", Integer, true},
-            {"prazo_limite", DateText, false},
-            {"status_execucao_prazo", Text, false},
-            {"tempo_disponivel", Text, false},
-            {"data_limite", DateText, false},
-            {"tempo_excedido", Text, false},
-            {"desde", DateTimeText, false},
-            {"tempo_total", Text, false},
-            {"desde_1", DateTimeText, false},
-            {"total_tempo_tpe_planejado", Text, false},
-            {"total_tempo_tex_planejado", Text, false},
-            {"total_tempo_tpo_planejado", Text, false},
-            {"total_horas_programadas", Text, false},
-            {"total_tempo_tpe_executada", Text, false},
-            {"semana_executada", Integer, true},
-            {"num_reprogramacoes", Integer, false},
-            {"execucao_parcial", Text, false},
-            {"anomalia", Text, true},
-            {"registros_espera", Text, false},
-            {"num_reprobaciones", Integer, false},
-            {"situacao_espera", Text, true},
-            {"numero_desvios", Integer, false},
-            {"ate", DateTimeText, false},
-            {"justificativa", Text, true},
-            {"total_tempo_tex_executada", Text, false},
-            {"parciais", Text, false},
-            {"situacao_da_parcial", Text, false},
-            {"ate_1", DateTimeText, false},
-            {"ate_2", DateTimeText, false},
-            {"desde_2", DateTimeText, false},
-            {"total_tempo_tpo_executada", Text, false},
-            {"atividade_especial", Text, true},
-            {"equipamento_retirado", Text, false},
-            {"sn_retirado", Text, false},
-            {"destino", Text, true},
-            {"equipamento_instalado", Text, false},
-            {"sn_instalado", Text, false},
-            {"sn_extra", Text, false},
-            {"origem", Text, true},
-            {"desativacao_da_localizacao", Text, false},
-            {"instalacao_estimada", Text, false},
-            {"executado", Text, false},
-            {"concluido", Text, false},
-            {"data_inicio_programada", DateText, false},
-            {"data_programacao", DateText, false},
-            {"data_inicio_reprogramada", DateText, false},
-            {"data_reprogramacao", DateText, false},
-            {"situacao_reprogramacao", Text, true},
-            {"total_de_reprogramacoes", Integer, false},
-            {"situacao_de_desvio", Text, true},
-            {"numero_ssa_relacionada_1", Text, true},
-            {"numero_ssa_relacionada_2", Text, true},
-            {"numero_ssa_relacionada_3", Text, true},
-            {"setor_emissor_relacionado_1", Text, true},
-            {"setor_emissor_relacionado_2", Text, true},
-            {"setor_executor_relacionado_1", Text, true},
-            {"setor_executor_relacionado_2", Text, true},
-            {"situacao_relacionada_1", Text, true},
-            {"situacao_relacionada_2", Text, true},
-            {"relacao", Text, true},
-            {"data_arquivo_origem", DateText, false},
-        }};
+        // A function-local static: no non-POD object built before main (clazy
+        // non-pod-global-static).
+        const std::array<ColumnDef, 86>& columnDefs() {
+            static const std::array<ColumnDef, 86> columns{{
+                {"id", Integer, false},
+                {"numero_ssa", Text, true},
+                {"situacao", Text, true},
+                {"localizacao_codigo", Text, true},
+                {"setor_emissor", Text, true},
+                {"setor_executor", Text, true},
+                {"qtd_derivadas", Integer, false},
+                {"descricao_ssa", Text, true},
+                {"data_cadastro", DateText, false},
+                {"derivada_de", Text, true},
+                {"semana_cadastro", Integer, true},
+                {"descricao_localizacao", Text, true},
+                {"equipamento", Text, true},
+                {"descricao_execucao", Text, true},
+                {"solicitante", Text, true},
+                {"responsavel_programacao", Text, true},
+                {"responsavel_execucao", Text, true},
+                {"servico_origem", Text, true},
+                {"sistema_origem", Text, true},
+                {"arquivo_origem", Text, true},
+                {"data_planilha", DateText, false},
+                {"grau_prioridade_emissao", Text, true},
+                {"grau_prioridade_planejamento", Text, true},
+                {"execucao_simples", Text, false},
+                {"semana_programada", Integer, true},
+                {"prazo_limite", DateText, false},
+                {"status_execucao_prazo", Text, false},
+                {"tempo_disponivel", Text, false},
+                {"data_limite", DateText, false},
+                {"tempo_excedido", Text, false},
+                {"desde", DateTimeText, false},
+                {"tempo_total", Text, false},
+                {"desde_1", DateTimeText, false},
+                {"total_tempo_tpe_planejado", Text, false},
+                {"total_tempo_tex_planejado", Text, false},
+                {"total_tempo_tpo_planejado", Text, false},
+                {"total_horas_programadas", Text, false},
+                {"total_tempo_tpe_executada", Text, false},
+                {"semana_executada", Integer, true},
+                {"num_reprogramacoes", Integer, false},
+                {"execucao_parcial", Text, false},
+                {"anomalia", Text, true},
+                {"registros_espera", Text, false},
+                {"num_reprobaciones", Integer, false},
+                {"situacao_espera", Text, true},
+                {"numero_desvios", Integer, false},
+                {"ate", DateTimeText, false},
+                {"justificativa", Text, true},
+                {"total_tempo_tex_executada", Text, false},
+                {"parciais", Text, false},
+                {"situacao_da_parcial", Text, false},
+                {"ate_1", DateTimeText, false},
+                {"ate_2", DateTimeText, false},
+                {"desde_2", DateTimeText, false},
+                {"total_tempo_tpo_executada", Text, false},
+                {"atividade_especial", Text, true},
+                {"equipamento_retirado", Text, false},
+                {"sn_retirado", Text, false},
+                {"destino", Text, true},
+                {"equipamento_instalado", Text, false},
+                {"sn_instalado", Text, false},
+                {"sn_extra", Text, false},
+                {"origem", Text, true},
+                {"desativacao_da_localizacao", Text, false},
+                {"instalacao_estimada", Text, false},
+                {"executado", Text, false},
+                {"concluido", Text, false},
+                {"data_inicio_programada", DateText, false},
+                {"data_programacao", DateText, false},
+                {"data_inicio_reprogramada", DateText, false},
+                {"data_reprogramacao", DateText, false},
+                {"situacao_reprogramacao", Text, true},
+                {"total_de_reprogramacoes", Integer, false},
+                {"situacao_de_desvio", Text, true},
+                {"numero_ssa_relacionada_1", Text, true},
+                {"numero_ssa_relacionada_2", Text, true},
+                {"numero_ssa_relacionada_3", Text, true},
+                {"setor_emissor_relacionado_1", Text, true},
+                {"setor_emissor_relacionado_2", Text, true},
+                {"setor_executor_relacionado_1", Text, true},
+                {"setor_executor_relacionado_2", Text, true},
+                {"situacao_relacionada_1", Text, true},
+                {"situacao_relacionada_2", Text, true},
+                {"relacao", Text, true},
+                {"data_arquivo_origem", DateText, false},
+                // Owner 2026-12-17 (P195): read from the row, never stored
+                // (domain/PendingAction.h).
+                {std::string{kPendingActionColumnKey}, Text, false},
+            }};
+            return columns;
+        }
 
         template <typename Predicate> std::vector<std::string> keysMatching(Predicate predicate) {
+            const auto& columns = columnDefs();
             std::vector<std::string> result;
-            result.reserve(kColumns.size());
-            for (const auto& column : kColumns) {
+            result.reserve(columns.size());
+            for (const auto& column : columns) {
                 if (predicate(column)) {
                     result.push_back(column.key);
                 }
@@ -233,8 +259,8 @@ namespace ssa::domain {
         const std::unordered_map<std::string_view, ColumnDef>& columnByKey() {
             static const std::unordered_map<std::string_view, ColumnDef> columns = [] {
                 std::unordered_map<std::string_view, ColumnDef> result;
-                result.reserve(kColumns.size());
-                for (const auto& column : kColumns) {
+                result.reserve(columnDefs().size());
+                for (const auto& column : columnDefs()) {
                     if (!ColumnCatalog::isCanonicalStorageKey(column.key)) {
                         throw std::logic_error("column catalog contains a non-canonical key");
                     }
@@ -242,7 +268,7 @@ namespace ssa::domain {
                         throw std::logic_error("column catalog contains a duplicate key");
                     }
                 }
-                result.emplace(kOriginalValuesColumn.key, kOriginalValuesColumn);
+                result.emplace(originalValuesColumn().key, originalValuesColumn());
                 return result;
             }();
             return columns;
@@ -274,10 +300,31 @@ namespace ssa::domain {
             return found;
         }
 
+        // The entries of order named in saved, once each, in the order of saved; then the other
+        // entries of order. Unknown keys of saved are dropped.
+        std::vector<std::string> savedOrderThenDefault(const std::ranges::input_range auto& order,
+                                                       const std::vector<std::string>& saved) {
+            std::vector<std::string> result;
+            const auto appendOnce = [&result](const std::string_view key) {
+                if (std::ranges::find(result, key) == result.end()) {
+                    result.emplace_back(key);
+                }
+            };
+            for (const auto& key : saved) {
+                if (std::ranges::find(order, key) != std::ranges::end(order)) {
+                    appendOnce(key);
+                }
+            }
+            for (const auto& key : order) {
+                appendOnce(key);
+            }
+            return result;
+        }
+
     } // namespace
 
     std::span<const ColumnDef> ColumnCatalog::all() {
-        return kColumns;
+        return columnDefs();
     }
 
     std::vector<ColumnDef> ColumnCatalog::schemaColumns() {
@@ -292,10 +339,10 @@ namespace ssa::domain {
 
     std::vector<ColumnDef> ColumnCatalog::storageColumns() {
         std::vector<ColumnDef> result;
-        std::ranges::copy_if(kColumns, std::back_inserter(result), [](const ColumnDef& column) {
-            return !ColumnCatalog::isDerivedCountColumn(column.key);
+        std::ranges::copy_if(columnDefs(), std::back_inserter(result), [](const ColumnDef& column) {
+            return !ColumnCatalog::isComputedColumn(column.key);
         });
-        result.push_back(kOriginalValuesColumn);
+        result.push_back(originalValuesColumn());
         return result;
     }
 
@@ -308,7 +355,7 @@ namespace ssa::domain {
     }
 
     std::vector<std::string> ColumnCatalog::visibleKeysOrDefault(std::vector<std::string> keys) {
-        std::erase(keys, kOriginalValuesColumn.key);
+        std::erase(keys, originalValuesColumn().key);
         if (keys.empty()) {
             keys = defaultVisibleKeys();
         }
@@ -335,7 +382,7 @@ namespace ssa::domain {
         };
         for (auto& key : keys) {
             // The row id and valores_originais are never shown as details fields.
-            if (key != "id" && key != kOriginalValuesColumn.key && contains(key)) {
+            if (key != "id" && key != originalValuesColumn().key && contains(key)) {
                 appendOnce(std::move(key));
             }
         }
@@ -377,6 +424,16 @@ namespace ssa::domain {
     std::vector<std::string>
     ColumnCatalog::normalizedHiddenColumnFilters(const std::vector<std::string>& keys) {
         return keysInOrder(orderedFilterColumnKeys(), keys);
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedAdvancedFilterCardOrder(const std::vector<std::string>& keys) {
+        return savedOrderThenDefault(advancedFilterCardKeys(), keys);
+    }
+
+    std::vector<std::string>
+    ColumnCatalog::normalizedColumnFilterOrder(const std::vector<std::string>& keys) {
+        return savedOrderThenDefault(orderedFilterColumnKeys(), keys);
     }
 
     std::vector<std::string>
@@ -473,6 +530,18 @@ namespace ssa::domain {
 
     bool ColumnCatalog::isReprogrammingColumn(const std::string_view key) {
         return std::ranges::find(kReprogrammingColumnKeys, key) != kReprogrammingColumnKeys.end();
+    }
+
+    bool ColumnCatalog::isDurationTextColumn(const std::string_view key) {
+        return std::ranges::find(kDurationTextColumnKeys, key) != kDurationTextColumnKeys.end();
+    }
+
+    bool ColumnCatalog::isComputedColumn(const std::string_view key) {
+        return isDerivedCountColumn(key) || key == kPendingActionColumnKey;
+    }
+
+    bool ColumnCatalog::isNumericTextColumn(const std::string_view key) {
+        return std::ranges::find(kNumericTextColumnKeys, key) != kNumericTextColumnKeys.end();
     }
 
     bool ColumnCatalog::isDerivedCountColumn(const std::string_view key) {

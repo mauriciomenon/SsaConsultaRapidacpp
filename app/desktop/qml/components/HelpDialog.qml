@@ -30,7 +30,7 @@ Window {
 
     Rectangle {
         anchors.fill: parent
-        anchors.margins: 10
+        anchors.margins: Theme.dialogFrameMargin
         color: Theme.panel
         border.color: Theme.border
         border.width: 1
@@ -38,7 +38,7 @@ Window {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: 14
+            anchors.margins: Theme.dialogContentMargin
             spacing: Theme.cardGap
 
             Label {

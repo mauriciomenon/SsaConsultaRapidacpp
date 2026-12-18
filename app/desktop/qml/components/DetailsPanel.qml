@@ -31,6 +31,7 @@ Rectangle {
     readonly property bool relationsPresent: root.viewModel.relationCount > 0 || root.viewModel.relationLoading || root.viewModel.relationError.length > 0
     readonly property int labelTextSize: Theme.densityValue(root.density, 12, 13, 14)
     readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
+    readonly property int blockSpacing: 3
     // Compact (owner 2026-12-08, questionnaire 13): one label width for every cell, the widest
     // label, with no cap and never wrapped. It comes from the text measure alone, never from the
     // cell width: the smallest cell is built from it (no binding loop). The labels measured are
@@ -301,7 +302,7 @@ Rectangle {
         // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): 8 px between the list border
         // and the field names, as in SsaDetailsWindow.qml.
         anchors.margins: Theme.gap
-        spacing: 3
+        spacing: root.blockSpacing
 
         Loader {
             objectName: "detailsRelationsTop"

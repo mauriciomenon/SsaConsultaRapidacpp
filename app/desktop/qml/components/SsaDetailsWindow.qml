@@ -19,7 +19,8 @@ ApplicationWindow {
     property var fieldOrder: null
     // Field keys the user chose not to show (user preference); null keeps the model's list.
     property var hiddenFields: null
-    readonly property int splitHandleSize: 7
+    readonly property int graphPaneMinHeight: 210
+    readonly property int infoPaneMinHeight: 180
     signal copyTextRequested(string text)
     // Owner 2026-12-09: a right click on a field or on a node of the graph opens the SSA in the SAM.
     property bool internalBrowserAvailable: false
@@ -69,7 +70,7 @@ ApplicationWindow {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 8
+        anchors.margins: Theme.gap
         spacing: Theme.gap
 
         SplitView {
@@ -78,8 +79,8 @@ ApplicationWindow {
             Layout.fillHeight: true
             orientation: Qt.Vertical
             handle: SplitBar {
-                implicitWidth: root.splitHandleSize
-                implicitHeight: root.splitHandleSize
+                implicitWidth: Theme.splitHandleThickness
+                implicitHeight: Theme.splitHandleThickness
             }
 
             Rectangle {
@@ -88,8 +89,8 @@ ApplicationWindow {
                 // Item 12 (d): the pane height that shows the whole diagram without scrolling.
                 readonly property real diagramHeight: graphColumn.anchors.margins * 2 + graphHeader.implicitHeight + graphSummary.implicitHeight + graphColumn.spacing * 2 + (root.detailsViewModel ? root.detailsViewModel.graphModel.graphHeight : 0)
                 // Never below the old 290 px nor taking the SSA information below its minimum.
-                SplitView.preferredHeight: Math.max(290, Math.min(detailsSplit.height - infoPane.SplitView.minimumHeight - root.splitHandleSize, graphPane.diagramHeight))
-                SplitView.minimumHeight: 210
+                SplitView.preferredHeight: Math.max(290, Math.min(detailsSplit.height - infoPane.SplitView.minimumHeight - Theme.splitHandleThickness, graphPane.diagramHeight))
+                SplitView.minimumHeight: root.graphPaneMinHeight
                 color: Theme.panel
                 border.color: Theme.border
                 radius: Theme.radius
@@ -98,8 +99,8 @@ ApplicationWindow {
                 ColumnLayout {
                     id: graphColumn
                     anchors.fill: parent
-                    anchors.margins: 8
-                    spacing: 4
+                    anchors.margins: Theme.gap
+                    spacing: Theme.spacingSm
 
                     RowLayout {
                         id: graphHeader
@@ -127,6 +128,24 @@ ApplicationWindow {
                             hint: "Salvar PNG"
                             enabled: root.detailsViewModel && root.detailsViewModel.graphModel.nodeCount > 0 && !derivadasGraph.exporting
                             onClicked: graphExportMenu.openUnder(graphPngButton)
+                        }
+
+                        // Owner 2026-12-17 (P183): open the current SSA in the SAM (in-app and browser).
+                        IconButton {
+                            objectName: "graphOpenSamButton"
+                            symbol: "globe"
+                            hint: "Abrir SSA " + root.currentSsaNumber() + " no programa"
+                            visible: root.internalBrowserAvailable
+                            enabled: root.currentSsaNumber().length > 0
+                            onClicked: root.openSsaRequested(root.currentSsaNumber())
+                        }
+
+                        IconButton {
+                            objectName: "graphOpenExternalButton"
+                            symbol: "external"
+                            hint: root.internalBrowserAvailable ? "Abrir SSA " + root.currentSsaNumber() + " no navegador externo" : "Abrir SSA " + root.currentSsaNumber() + " no SAM"
+                            enabled: root.currentSsaNumber().length > 0
+                            onClicked: root.openSsaExternalRequested(root.currentSsaNumber())
                         }
                     }
 
@@ -158,7 +177,8 @@ ApplicationWindow {
                     }
 
                     // Owner 2026-12-09: the open menu of a node of the graph, as the table one.
-                    Menu {
+                    // Owner 2026-12-17 (item g): AppMenu widens to fit its items up to half the window.
+                    AppMenu {
                         id: nodeMenu
                         objectName: "detailsGraphNodeMenu"
                         property string ssaNumber: ""
@@ -197,7 +217,7 @@ ApplicationWindow {
                 id: infoPane
                 objectName: "detailsWindowInfoPane"
                 SplitView.fillHeight: true
-                SplitView.minimumHeight: 180
+                SplitView.minimumHeight: root.infoPaneMinHeight
                 color: Theme.panel
                 border.color: Theme.border
                 radius: Theme.radius
@@ -208,7 +228,7 @@ ApplicationWindow {
                     // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): 8 px between the
                     // list border and the field names, as in DetailsPanel.qml.
                     anchors.margins: Theme.gap
-                    spacing: 4
+                    spacing: Theme.spacingSm
 
                     BrowserTabBar {
                         id: windowTabs

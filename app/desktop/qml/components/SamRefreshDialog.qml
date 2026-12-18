@@ -27,7 +27,7 @@ Window {
 
     Rectangle {
         anchors.fill: parent
-        anchors.margins: Theme.cardGap
+        anchors.margins: Theme.dialogFrameMargin
         color: Theme.panel
         border.color: Theme.border
         border.width: 1

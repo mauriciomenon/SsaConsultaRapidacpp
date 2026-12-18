@@ -50,6 +50,9 @@ namespace ssa::infra::importing {
         std::size_t invalidNumberRows{0};
         std::size_t invalidDescriptionRows{0};
         std::size_t invalidDateRows{0};
+        // Of invalidDateRows, the SSAs in SCC, ASE or ADI (owner 2026-12-17, P184 "b"): counted,
+        // but not a warning of the file.
+        std::size_t expectedNoDateRows{0};
         std::size_t mappedColumns{0};
         SpreadsheetMappingStatus mappingStatus{SpreadsheetMappingStatus::HeaderNotRecognized};
     };

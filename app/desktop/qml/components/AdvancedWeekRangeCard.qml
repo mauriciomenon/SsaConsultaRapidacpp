@@ -51,14 +51,20 @@ FilterCard {
         root.rangeEndDraft = root.week[root.weekPrefix + "EndFilter"];
     }
 
-    // A field whose bound is applied takes the look of an included state shortcut
-    // (PagerQuickFilters.qml): accent fill, strong accent border and readable text.
+    // Owner 2026-12-17 (P193): only the highlight border marks an applied week bound; fill and
+    // text stay as a free field, and the 2 px width separates applied from the 1 px focus border.
     function fieldBorder(valid, control) {
         if (!valid)
             return Theme.danger;
         if (control.applied)
             return Theme.accentStrong;
         return control.activeFocus ? Theme.accent : Theme.border;
+    }
+
+    function fieldBorderWidth(valid, control) {
+        if (!valid)
+            return Theme.borderWidth;
+        return control.applied ? Theme.appliedBorderWidth : Theme.borderWidth;
     }
 
     function submit() {
@@ -107,17 +113,16 @@ FilterCard {
             Layout.preferredHeight: Theme.filterRowHeight
             placeholderText: "De"
             text: root.rangeStartDraft
-            color: rangeStartField.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.text
             inputMethodHints: Qt.ImhDigitsOnly
             ToolTip.visible: rangeStartField.hovered
             ToolTip.text: root.fieldTip
-            ToolTip.delay: 0
+            ToolTip.delay: Theme.toolTipDelayMs
             onTextEdited: root.rangeStartDraft = text
             onAccepted: root.submit()
             background: Rectangle {
-                color: rangeStartField.applied ? Theme.accent : Theme.panelRaised
+                color: rangeStartField.enabled ? Theme.panelRaised : Theme.rowAlt
                 border.color: root.fieldBorder(rangeStartField.text.length === 0 || root.week.isYearWeekValid(rangeStartField.text), rangeStartField)
-                border.width: 1
+                border.width: root.fieldBorderWidth(rangeStartField.text.length === 0 || root.week.isYearWeekValid(rangeStartField.text), rangeStartField)
                 radius: Theme.radius
             }
         }
@@ -131,17 +136,16 @@ FilterCard {
             Layout.preferredHeight: Theme.filterRowHeight
             placeholderText: "Até"
             text: root.rangeEndDraft
-            color: rangeEndField.applied ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.text
             inputMethodHints: Qt.ImhDigitsOnly
             ToolTip.visible: rangeEndField.hovered
             ToolTip.text: root.fieldTip
-            ToolTip.delay: 0
+            ToolTip.delay: Theme.toolTipDelayMs
             onTextEdited: root.rangeEndDraft = text
             onAccepted: root.submit()
             background: Rectangle {
-                color: rangeEndField.applied ? Theme.accent : Theme.panelRaised
+                color: rangeEndField.enabled ? Theme.panelRaised : Theme.rowAlt
                 border.color: root.fieldBorder(rangeEndField.text.length === 0 || root.week.isYearWeekValid(rangeEndField.text), rangeEndField)
-                border.width: 1
+                border.width: root.fieldBorderWidth(rangeEndField.text.length === 0 || root.week.isYearWeekValid(rangeEndField.text), rangeEndField)
                 radius: Theme.radius
             }
         }

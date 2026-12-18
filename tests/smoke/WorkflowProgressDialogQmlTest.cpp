@@ -1,4 +1,5 @@
 // QtTest smoke tests of the workflow progress dialog QML: progress, cancel, placement, report.
+#include "MeasuredWait.h"
 #include "application/SsaWorkflowService.h"
 #include "infra/export/AtomicTextFileWriter.h"
 #include "ports/IWorkflowPorts.h"
@@ -435,6 +436,33 @@ ApplicationWindow {
             QCOMPARE(harness.find("workflowProgressBar")->property("value").toInt(), 100);
         }
 
+        // Owner rule 38 (text is never cut): at the largest font size the cancel button shows
+        // "Cancelamento solicitado" whole (measured 2026-12-18: 169 px of text in 160), and its
+        // width does not jump when its text changes.
+        void cancel_button_shows_its_longest_text_whole_at_the_largest_font() {
+            FakeWorkflowViewModel workflow;
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            auto* theme = harness.engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme);
+            QVERIFY(theme->setProperty("fontSize", QStringLiteral("larger")));
+            workflow.start();
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isVisible(), ssa::tests::windowExposeWaitMs());
+            auto* cancel = qobject_cast<QQuickItem*>(harness.find("workflowProgressCancelButton"));
+            QVERIFY(cancel);
+            const auto widthBefore = cancel->width();
+            QVERIFY(QMetaObject::invokeMethod(cancel, "clicked"));
+            QCOMPARE(cancel->property("text").toString(),
+                     QStringLiteral("Cancelamento solicitado"));
+            const auto* label = cancel->property("contentItem").value<QQuickItem*>();
+            QVERIFY(label);
+            QVERIFY2(!label->property("truncated").toBool(),
+                     qPrintable(QStringLiteral("text %1 px in a button of %2 px")
+                                    .arg(label->implicitWidth())
+                                    .arg(cancel->width())));
+            QCOMPARE(cancel->width(), widthBefore);
+        }
+
         void window_opens_centered_on_its_owner() {
             FakeWorkflowViewModel workflow;
             DialogHarness harness(&workflow, 1300, 800);
@@ -443,7 +471,7 @@ ApplicationWindow {
             QVERIFY(owner);
             owner->setPosition(80, 100);
             workflow.start();
-            QTRY_VERIFY(harness.window->isExposed());
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             // Owner 2026-12-16 ("deveria permitir o uso normal"): no transient parent, so the main
             // window can come in front during an import; it still opens centered on it. Until
             // then this line pinned transientParent() == owner.
@@ -459,7 +487,7 @@ ApplicationWindow {
             DialogHarness harness(&workflow);
             QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
             workflow.start();
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(
                 workflow.screenGeometry.contains(harness.window->frameGeometry()), 1000);
             const auto available = workflow.availableWindowGeometry(harness.window);
@@ -599,8 +627,11 @@ ApplicationWindow {
                      closeButton->property("effectiveBackground"));
             QCOMPARE(exportButton->property("effectiveForeground"),
                      closeButton->property("effectiveForeground"));
-            QVERIFY(exportButton->property("implicitWidth").toReal() <
-                    closeButton->property("implicitWidth").toReal());
+            QVERIFY2(exportButton->property("implicitWidth").toReal() <
+                         closeButton->property("implicitWidth").toReal(),
+                     qPrintable(QStringLiteral("Exportar %1 px, Fechar %2 px")
+                                    .arg(exportButton->property("implicitWidth").toReal())
+                                    .arg(closeButton->property("implicitWidth").toReal())));
             QVERIFY(exportButton->property("width").toReal() <
                     closeButton->property("width").toReal());
             QVERIFY(exportButton->property("height").toReal() <
@@ -817,7 +848,7 @@ ApplicationWindow {
             workflow.finish(true, false, QStringLiteral("Importacao parcial concluida"),
                             QStringLiteral("22 arquivos examinados; 1 rejeitado"));
             harness.window->resize(windowWidth, windowHeight);
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             QCOMPARE(harness.window->size(), QSize(windowWidth, windowHeight));
             harness.settle();
             QVERIFY(QDir{}.mkpath(directory));
@@ -862,7 +893,7 @@ ApplicationWindow {
                 QVERIFY(harness.window->setProperty("logExpanded", true));
             }
             harness.window->resize(1280, 650);
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             harness.settle();
             QVERIFY(!harness.window->grabWindow().isNull());
             std::array<double, 5> samples{};

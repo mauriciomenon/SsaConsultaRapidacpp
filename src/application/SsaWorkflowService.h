@@ -32,6 +32,7 @@ namespace ssa::application {
         resetDatabaseKeepingHistory(std::stop_token stopToken = {}) const;
         [[nodiscard]] ports::WorkflowResult cleanData(std::stop_token stopToken = {}) const;
         [[nodiscard]] ports::WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) const;
+        [[nodiscard]] ports::WorkflowResult checkWriteLock(std::stop_token stopToken = {}) const;
         [[nodiscard]] ports::WorkflowResult
         importDerivations(const ports::ImportDerivationsRequest& request,
                           std::stop_token stopToken = {}) const;

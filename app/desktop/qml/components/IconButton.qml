@@ -33,7 +33,7 @@ ToolButton {
     Accessible.name: hint
     ToolTip.visible: hovered && hint.length > 0
     ToolTip.text: hint
-    ToolTip.delay: 400
+    ToolTip.delay: Theme.toolTipDelayMs
 
     background: Rectangle {
         color: control.fill

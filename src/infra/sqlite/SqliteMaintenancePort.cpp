@@ -13,8 +13,11 @@
 
 #include <sqlite3.h>
 
+#include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <string>
+#include <system_error>
 #include <utility>
 
 namespace ssa::infra::sqlite {
@@ -33,6 +36,20 @@ namespace ssa::infra::sqlite {
         ports::WorkflowResult failed(std::string diagnostic) {
             return {ports::WorkflowStatus::Failed, "sqlite maintenance failed", false,
                     std::move(diagnostic)};
+        }
+
+        // Bytes of the files a compaction rewrites: the database, the analytics file and the
+        // import database (P189 e); a file that does not exist counts 0.
+        std::uintmax_t databaseFilesBytes(const std::filesystem::path& databasePath) {
+            std::uintmax_t total = 0;
+            for (const auto& file :
+                 {databasePath, SqliteActivityAnalyticsProjection::sidecarPath(databasePath),
+                  SqliteImportRegistry::sidecarPath(databasePath)}) {
+                std::error_code error;
+                const auto size = std::filesystem::file_size(file, error);
+                total += error ? 0 : size;
+            }
+            return total;
         }
 
     } // namespace
@@ -99,15 +116,54 @@ namespace ssa::infra::sqlite {
     }
 
     ports::WorkflowResult SqliteMaintenancePort::vacuumAnalyze(const std::stop_token stopToken) {
-        return runCommittedMaintenance({}, stopToken, "vacuum/analyze completed",
-                                       SqliteWriteBegin::Deferred);
+        const auto before = databaseFilesBytes(databasePath_);
+        auto result = runCommittedMaintenance({}, stopToken, "vacuum/analyze completed",
+                                              SqliteWriteBegin::Deferred);
+        if (result.ok()) {
+            result.compaction =
+                ports::WorkflowResult::CompactionBytes{before, databaseFilesBytes(databasePath_)};
+        }
+        return result;
+    }
+
+    ports::WorkflowResult SqliteMaintenancePort::checkWriteLock(const std::stop_token stopToken) {
+        // No wait anywhere: the check tells the state now.
+        constexpr std::chrono::milliseconds kNoBusyWait{0};
+        try {
+            if (stopToken.stop_requested()) {
+                return canceled();
+            }
+            const SqliteDatabaseWriteLock writeLock(databasePath_);
+            if (!writeLock.acquired()) {
+                return {ports::WorkflowStatus::Failed,
+                        lockFailureMessage("database_write_lock_failed", writeLock.holder().pid),
+                        false, writeLock.diagnosticWithHolder()};
+            }
+            // A program that writes without the lock above (another copy of SQLite, the Python
+            // program) holds SQLite's own write lock: BEGIN IMMEDIATE answers busy at once.
+            SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite, kNoBusyWait);
+            const int beginRc =
+                sqlite3_exec(connection.handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr);
+            if (beginRc == SQLITE_BUSY || beginRc == SQLITE_LOCKED) {
+                return {ports::WorkflowStatus::Failed, "database_sqlite_busy", false,
+                        "sqlite write lock is held by another connection"};
+            }
+            if (beginRc != SQLITE_OK || sqlite3_exec(connection.handle(), "ROLLBACK", nullptr,
+                                                     nullptr, nullptr) != SQLITE_OK) {
+                return failed("write lock check failed: " +
+                              std::string{sqlite3_errmsg(connection.handle())});
+            }
+            return {ports::WorkflowStatus::NoChanges, "database write lock free"};
+        } catch (const std::exception& error) {
+            return workflowResultForError(error, canceled(), failed);
+        }
     }
 
     ports::WorkflowResult SqliteMaintenancePort::runCommittedMaintenance(
         const MutationSql& mutationSql, const std::stop_token& stopToken,
         const char* successMessage, const SqliteWriteBegin begin) {
         try {
-            const SqliteDatabaseWriteLock writeLock(databasePath_);
+            const SqliteDatabaseWriteLock writeLock(databasePath_, kWriterLockWait, stopToken);
             if (!writeLock.acquired()) {
                 return stopToken.stop_requested() ? canceled()
                                                   : failed(std::string{writeLock.diagnostic()});
@@ -185,15 +241,8 @@ namespace ssa::infra::sqlite {
                                  std::move(result->diagnostic));
             }
             return succeeded(successMessage);
-        } catch (const std::system_error& error) {
-            if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
-                return canceled();
-            }
-            return failed(error.what());
-        } catch (const ports::OperationError& error) {
-            return failed(error.diagnostic());
         } catch (const std::exception& error) {
-            return failed(error.what());
+            return workflowResultForError(error, canceled(), failed);
         }
     }
 

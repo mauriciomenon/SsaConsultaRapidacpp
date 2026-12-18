@@ -34,7 +34,7 @@ ScrollView {
             font.bold: true
             // Owner 2026-12-09: one report at a time; a tip, not a sentence on the panel.
             ToolTip.visible: headerHover.hovered
-            ToolTip.delay: 400
+            ToolTip.delay: Theme.toolTipDelayMs
             ToolTip.text: "Um relatório por vez: vários em paralelo podem dar timeout em um deles e perder tudo."
 
             HoverHandler {
@@ -84,7 +84,7 @@ ScrollView {
                             font.bold: row.modelData.main
                             // Owner 2026-12-09: how to run it on the SAM page, as a tip.
                             ToolTip.visible: titleHover.hovered && row.modelData.note.length > 0
-                            ToolTip.delay: 400
+                            ToolTip.delay: Theme.toolTipDelayMs
                             ToolTip.text: row.modelData.note
 
                             HoverHandler {

@@ -18,15 +18,18 @@ Dialog {
     property string xlsxSummary: "Nenhuma planilha selecionada"
     readonly property bool requiresSourceDatabase: viewModel.action === 1 || viewModel.action === 3
     readonly property bool requiresXlsx: viewModel.action === 2 || viewModel.action === 3
+    // Owner rule 38: a fixed width never cuts the text.
+    readonly property int cancelButtonWidth: 170
+    readonly property int pickButtonWidth: 150
 
     parent: Overlay.overlay
     anchors.centerIn: parent
     modal: true
     focus: true
     closePolicy: forceRequired || viewModel.running ? Popup.NoAutoClose : Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    width: Math.min(760, parent.width - 32)
-    height: Math.min(560, parent.height - 32)
-    padding: 16
+    width: Math.min(760, parent.width - 2 * Theme.spacingLg)
+    height: Math.min(560, parent.height - 2 * Theme.spacingLg)
+    padding: Theme.spacingLg
     title: "Configurar dados"
 
     function actionTitle(action) {
@@ -74,8 +77,8 @@ Dialog {
         font.family: Theme.fontFamily
         font.bold: true
         font.pixelSize: Theme.fontSizeTitle
-        padding: 16
-        bottomPadding: 8
+        padding: Theme.spacingLg
+        bottomPadding: Theme.gap
     }
 
     contentItem: Item {
@@ -109,7 +112,7 @@ Dialog {
 
             ColumnLayout {
                 anchors.centerIn: parent
-                width: Math.min(420, parent.width - 32)
+                width: Math.min(420, parent.width - 2 * Theme.spacingLg)
                 spacing: Theme.gap
 
                 BusyIndicator {
@@ -132,7 +135,7 @@ Dialog {
                     Layout.alignment: Qt.AlignHCenter
                     text: "Cancelar operação"
                     enabled: root.viewModel.canCancel
-                    implicitWidth: 170
+                    implicitWidth: Math.max(root.cancelButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                     onClicked: root.viewModel.cancel()
                 }
             }
@@ -343,7 +346,7 @@ Dialog {
                     ActionButton {
                         text: "Escolher pasta..."
                         enabled: destinationCustomRadio.checked
-                        implicitWidth: 150
+                        implicitWidth: Math.max(root.pickButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                         onClicked: destinationFolderDialog.open()
                     }
                 }
@@ -391,7 +394,7 @@ Dialog {
 
                         ActionButton {
                             text: "Escolher banco..."
-                            implicitWidth: 150
+                            implicitWidth: Math.max(root.pickButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                             onClicked: sourceDbDialog.open()
                         }
                     }
@@ -425,7 +428,7 @@ Dialog {
 
                         ActionButton {
                             text: "Escolher XLSX..."
-                            implicitWidth: 150
+                            implicitWidth: Math.max(root.pickButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                             onClicked: xlsxDialog.open()
                         }
                     }

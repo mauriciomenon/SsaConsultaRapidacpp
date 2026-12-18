@@ -87,11 +87,12 @@ TabBar {
                     text: String.fromCharCode(0xd7)
                     flat: true
                     focusPolicy: Qt.NoFocus
-                    implicitWidth: 20
-                    implicitHeight: 20
+                    implicitWidth: Theme.iconBoxSmall
+                    implicitHeight: Theme.iconBoxSmall
                     Accessible.name: "Fechar " + samTab.title
                     ToolTip.visible: hovered
                     ToolTip.text: "Fechar aba"
+                    ToolTip.delay: Theme.toolTipDelayMs
                     onClicked: root.area.closeTab(samTab.index)
                 }
             }

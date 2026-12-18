@@ -81,7 +81,7 @@ Rectangle {
         id: tableFlick
 
         anchors.fill: parent
-        anchors.margins: 1
+        anchors.margins: Theme.listFrameInset
         contentWidth: Math.max(width, root.tableWidth)
         contentHeight: tableColumn.implicitHeight
         boundsBehavior: Flickable.StopAtBounds

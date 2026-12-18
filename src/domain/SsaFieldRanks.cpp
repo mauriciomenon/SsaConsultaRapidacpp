@@ -103,7 +103,7 @@ namespace ssa::domain {
         // columns the table stores are ranked (not a stray key, nor the derived count).
         return key != "id" && key != "valores_originais" && key != "campos_rank" &&
                key != "derivada_de" && key != "data_criacao_arquivo" &&
-               ColumnCatalog::contains(key) && !ColumnCatalog::isDerivedCountColumn(key);
+               ColumnCatalog::contains(key) && !ColumnCatalog::isComputedColumn(key);
     }
 
     std::vector<std::string> SsaFieldRanks::ownedFields(const SsaImportPolicy::Values& row) {

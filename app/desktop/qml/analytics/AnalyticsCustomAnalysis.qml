@@ -140,9 +140,9 @@ Item {
     readonly property bool warningMissing: requiresWarning && !hasWarning
     // "Gerar grafico" also waits for the lists of a year or week still being stepped.
     readonly property bool canAnalyze: listsReady && !typedPeriodLists.running && !chartLoading && !peopleRequiredAndNone && !warningMissing && unknownStateCodes.length === 0
-    readonly property real compactControlScale: root.width < 900 ? 0.92 : 1.0
+    readonly property real compactControlScale: root.width < Theme.analyticsCompactWidth ? Theme.analyticsCompactScale : 1.0
     // Owner 2026-12-09: use Theme spacing tokens instead of loose pixel literals.
-    readonly property int compactControlSpacing: root.width < 900 ? Math.max(Theme.spacingSm, Theme.gap - 2) : Theme.gap
+    readonly property int compactControlSpacing: root.width < Theme.analyticsCompactWidth ? Theme.analyticsCompactSpacing : Theme.gap
     readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Março"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
     // Owner 2026-12-09 ("utilizar a abreviacao do mes"): Mes inicial and Mes final show these.
     readonly property var monthAbbreviations: [qsTr("Jan"), qsTr("Fev"), qsTr("Mar"), qsTr("Abr"), qsTr("Mai"), qsTr("Jun"), qsTr("Jul"), qsTr("Ago"), qsTr("Set"), qsTr("Out"), qsTr("Nov"), qsTr("Dez")]
@@ -328,6 +328,7 @@ Item {
         visible: missing
         ToolTip.visible: hintShown
         ToolTip.text: hint
+        ToolTip.delay: Theme.toolTipDelayMs
         Accessible.role: Accessible.AlertMessage
         Accessible.name: hint
 
@@ -576,8 +577,8 @@ Item {
             anchors.left: parent.left
             anchors.leftMargin: Theme.gap
             anchors.verticalCenter: parent.verticalCenter
-            width: 16
-            height: 16
+            width: Theme.checkBoxSize
+            height: Theme.checkBoxSize
             radius: Theme.radius
             color: selectionOption.checked ? Theme.accent : Theme.panel
             border.color: selectionOption.checked ? Theme.accentStrong : Theme.border
@@ -585,8 +586,8 @@ Item {
             Rectangle {
                 visible: selectionOption.checked
                 anchors.centerIn: parent
-                width: 8
-                height: 8
+                width: Theme.checkBoxMarkSize
+                height: Theme.checkBoxMarkSize
                 radius: 2
                 color: Theme.readableText(optionIndicator.color, Theme.accentText)
             }
@@ -1922,7 +1923,7 @@ Item {
                                 // While a code is unknown the outline says so instead.
                                 ToolTip.visible: hovered && root.supportsStateFilter && root.unknownStateCodes.length === 0
                                 ToolTip.text: root.stateFilterHelp
-                                ToolTip.delay: 500
+                                ToolTip.delay: Theme.toolTipDelayMs
                                 onTextEdited: root.setStateFilterText(text)
                                 onEditingFinished: root.commitStateFilter()
 
@@ -1978,7 +1979,7 @@ Item {
                             Accessible.name: qsTr("Janela de alerta em dias da análise customizada")
                             // Lot F: it changes this analysis only; the saved one is set in the Painel.
                             ToolTip.visible: hovered && !root.warningMissing
-                            ToolTip.delay: 500
+                            ToolTip.delay: Theme.toolTipDelayMs
                             ToolTip.text: qsTr("Vale só para esta análise; a janela salva é definida no Painel")
                             // Only "Prazo das pendentes" reads it; a new value drops the chart
                             // drawn with the old one (audit 2026-12-01 night, A5).
@@ -2736,7 +2737,7 @@ Item {
         focus: true
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         // Owner 2026-12-09: spacing from Theme tokens instead of loose pixel literals.
-        padding: Theme.cardGap
+        padding: Theme.popupPadding
         onAboutToShow: stateChooser.updateGeometry()
         // The lists follow the picked states (owner item 24). Claude reading: the picks are one
         // edit, so the lists follow them when the list closes.

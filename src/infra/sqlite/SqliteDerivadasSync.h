@@ -10,8 +10,10 @@
 
 #include <atomic>
 #include <cstddef>
+#include <map>
 #include <stop_token>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ssa::infra::importing {
@@ -26,8 +28,24 @@ namespace ssa::infra::sqlite {
         // Files without parent/child columns nor parse evidence: the sync refuses to write.
         std::vector<std::string> unrecognizedFiles;
         bool sheetFilesPassed{false};
+        // Owner 2026-12-17 (P191, "Substituir relacoes pela planilha"): the files are the whole
+        // relation report, so the sheet edges they lack go inactive. False only adds (P189 d).
+        bool replaceSheetEdges{false};
 
         void add(const importing::DerivadasSourceResult& source, const std::string& fileName);
+    };
+
+    // What a sync with replaceSheetEdges would change, read without writing (P191 preview).
+    struct DerivadasReplacementPreview final {
+        // Active relations that stay, and relations of the files not active yet.
+        std::size_t kept{0};
+        std::size_t added{0};
+        // Active relations that would leave: a sheet edge the files lack that the derivada_de
+        // field of the SSAs does not keep. Sorted by pair.
+        std::vector<std::pair<std::string, std::string>> removed;
+        // How many of `removed` each relation type of the report has ("Derivada da",
+        // "Complementa a", ...); an edge stored without type counts under "".
+        std::map<std::string, std::size_t> removedByType;
     };
 
     struct DerivadasSyncReport final {
@@ -49,5 +67,10 @@ namespace ssa::infra::sqlite {
     synchronizeDerivadas(sqlite3* db, const DerivadasSyncInput& input,
                          const std::atomic_bool* busyCancellationObserved,
                          const std::stop_token& stopToken);
+
+    // Reads only; a database without the derivadas tables has nothing to keep or remove.
+    [[nodiscard]] DerivadasReplacementPreview
+    previewSheetReplacement(sqlite3* db, const DerivadasSyncInput& input,
+                            const std::atomic_bool* busyCancellationObserved);
 
 } // namespace ssa::infra::sqlite

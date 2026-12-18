@@ -4,6 +4,7 @@
 
 #include "domain/ColumnCatalog.h"
 
+#include <array>
 #include <compare>
 #include <cstddef>
 #include <map>
@@ -14,6 +15,12 @@
 #include <vector>
 
 namespace ssa::domain {
+
+    // Owner 2026-12-17 (P184 "b"): an SSA without data_cadastro in one of these states is counted
+    // but is no warning of its file (the only states without the date in the database that day:
+    // SCC 850, ADI 35, ASE 12).
+    inline constexpr std::array<std::string_view, 3> kStatesWithoutRegistrationDate{"SCC", "ASE",
+                                                                                    "ADI"};
 
     class SsaImportPolicy final {
       public:

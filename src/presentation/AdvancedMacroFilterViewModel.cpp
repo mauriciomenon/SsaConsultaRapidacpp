@@ -2,6 +2,7 @@
 #include "presentation/AdvancedMacroFilterViewModel.h"
 
 #include "domain/ColumnCatalog.h"
+#include "domain/PendingAction.h"
 #include "domain/SsaDerivationMode.h"
 #include "domain/SsaTypes.h"
 #include "domain/TextFilterToken.h"
@@ -9,6 +10,7 @@
 #include "presentation/AsyncOperationErrorLog.h"
 
 #include <QDate>
+#include <QStringList>
 #include <QVariantMap>
 #include <QtConcurrentRun>
 
@@ -26,6 +28,24 @@ namespace ssa::presentation {
         constexpr auto kBaixar = "ssas_para_baixar";
         constexpr auto kExecutadasSetor = "ssas_executadas_setor";
         constexpr auto kExecutadasDivisao = "ssas_executadas_divisao";
+        // Owner 2026-12-17 (P195, "1. b"): every SSA that needs an action, by the "Acao
+        // pendente" card; it stays selected while the card holds every category, as Baixar.
+        constexpr auto kPrecisaAcao = "precisa_de_acao";
+
+        QString pendingActionKey() {
+            return QString::fromUtf8(domain::kPendingActionColumnKey);
+        }
+
+        // "=Aprovacao da emissao,=Planejamento,...": the card's "igual a" terms, one per category.
+        QString pendingActionFilterExpression() {
+            QStringList terms;
+            for (const auto& category : domain::kPendingActionCategories) {
+                terms.push_back(QLatin1Char('=') +
+                                QString::fromUtf8(category.label.data(),
+                                                  static_cast<qsizetype>(category.label.size())));
+            }
+            return terms.join(QLatin1Char(','));
+        }
 
         // Execution weeks (semana_executada only) the report counts. Analytics restricts
         // Executed rows by STE/SES membership and this range, so the macro report never loads
@@ -175,6 +195,8 @@ namespace ssa::presentation {
                           {"value", QString::fromLatin1(kExecutadasSetor)}},
               QVariantMap{{"label", tr("SSA Executadas Divis\xC3\xA3o")},
                           {"value", QString::fromLatin1(kExecutadasDivisao)}},
+              QVariantMap{{"label", tr("Precisa de a\xC3\xA7\xC3\xA3o")},
+                          {"value", QString::fromLatin1(kPrecisaAcao)}},
           } {}
 
     AdvancedMacroFilterViewModel::~AdvancedMacroFilterViewModel() {
@@ -189,21 +211,28 @@ namespace ssa::presentation {
         return options_;
     }
 
-    QString AdvancedMacroFilterViewModel::selectedMacro() const {
+    const QString& AdvancedMacroFilterViewModel::selectedMacro() const {
         return selectedMacro_;
     }
 
     void AdvancedMacroFilterViewModel::setSelectedMacro(const QString& value) {
         const auto normalized = value.trimmed();
-        // Baixar stays selected after it applies, so a repeated pick must reapply it.
-        if (selectedMacro_ == normalized && normalized != QString::fromLatin1(kBaixar)) {
+        // Baixar and Precisa de acao stay selected after they apply, so a repeated pick must
+        // reapply them.
+        const bool staysSelected = normalized == QString::fromLatin1(kBaixar) ||
+                                   normalized == QString::fromLatin1(kPrecisaAcao);
+        if (selectedMacro_ == normalized && !staysSelected) {
             return;
         }
         selectedMacro_ = normalized;
         emit changed();
-        if (selectedMacro_ == QString::fromLatin1(kBaixar)) {
+        if (staysSelected) {
             stopReportOperations();
-            applyBaixarPreset();
+            if (selectedMacro_ == QString::fromLatin1(kBaixar)) {
+                applyBaixarPreset();
+            } else {
+                advancedState_.setTextFilter(pendingActionKey(), pendingActionFilterExpression());
+            }
             clearReport();
             emit filterStateChanged();
             emit reportChanged();
@@ -220,18 +249,26 @@ namespace ssa::presentation {
             stopReportOperations();
             latestReportOperationId_ = 0;
             clearReport();
-            // Clearing the macro removes what Baixar wrote, like the "x" of the other cards.
-            if (baixarPresetActive()) {
+            // Clearing the macro removes what Baixar or Precisa de acao wrote, like the "x" of the
+            // other cards.
+            const bool baixar = baixarPresetActive();
+            const bool pendingAction = pendingActionPresetActive();
+            if (baixar) {
                 advancedState_.removeTextFilter(statusKey());
                 advancedState_.setDerivationMode(QString::fromUtf8(
                     domain::derivationModeKey(domain::DerivationFilterMode::All)));
+            }
+            if (pendingAction) {
+                advancedState_.removeTextFilter(pendingActionKey());
+            }
+            if (baixar || pendingAction) {
                 emit filterStateChanged();
             }
             emit reportChanged();
         }
     }
 
-    QString AdvancedMacroFilterViewModel::reportTitle() const {
+    const QString& AdvancedMacroFilterViewModel::reportTitle() const {
         return reportTitle_;
     }
 
@@ -302,7 +339,7 @@ namespace ssa::presentation {
         return reportLoading_;
     }
 
-    QString AdvancedMacroFilterViewModel::reportError() const {
+    const QString& AdvancedMacroFilterViewModel::reportError() const {
         return reportError_;
     }
 
@@ -311,14 +348,16 @@ namespace ssa::presentation {
                                    [](const auto& operation) { return !operation->completed; });
     }
 
-    void AdvancedMacroFilterViewModel::cancel() {
+    void AdvancedMacroFilterViewModel::cancel() const {
         stopReportOperations();
     }
 
-    // Baixar is the only macro that stays selected; it is read back from the filters, so clear,
-    // undo, saved filters and preferences move the combo with them.
+    // Baixar and Precisa de acao are the macros that stay selected; they are read back from the
+    // filters, so clear, undo, saved filters and preferences move the combo with them.
     void AdvancedMacroFilterViewModel::refreshFromState() {
-        const auto derived = baixarPresetActive() ? QString::fromLatin1(kBaixar) : QString{};
+        const auto derived = baixarPresetActive()          ? QString::fromLatin1(kBaixar)
+                             : pendingActionPresetActive() ? QString::fromLatin1(kPrecisaAcao)
+                                                           : QString{};
         if (selectedMacro_ == derived) {
             return;
         }
@@ -340,6 +379,13 @@ namespace ssa::presentation {
                        domain::ColumnCatalog::downloadableStatusFilterExpression())) &&
                advancedState_.derivationMode() == QString::fromUtf8(domain::derivationModeKey(
                                                       domain::DerivationFilterMode::ClosedDerived));
+    }
+
+    bool AdvancedMacroFilterViewModel::pendingActionPresetActive() const {
+        return domain::sameTextFilterTokens(
+            domain::parseTextFilterTokens(
+                advancedState_.textFilter(pendingActionKey()).toStdString()),
+            domain::parseTextFilterTokens(pendingActionFilterExpression().toStdString()));
     }
 
     void AdvancedMacroFilterViewModel::applyBaixarPreset() {
@@ -396,18 +442,15 @@ namespace ssa::presentation {
                     std::scoped_lock lock(state->mutex);
                     state->result = std::move(result);
                     state->canceled = stopToken.stop_requested();
-                } catch (const std::system_error& error) {
+                } catch (...) {
+                    const auto error = std::current_exception();
                     std::scoped_lock lock(state->mutex);
-                    if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
+                    if (isCancellation(error)) {
                         state->canceled = true;
                     } else {
-                        state->error = std::current_exception();
-                        logAsyncOperationError("Macro report failed:", std::current_exception());
+                        state->error = error;
+                        logAsyncOperationError("Macro report failed:", error);
                     }
-                } catch (...) {
-                    std::scoped_lock lock(state->mutex);
-                    state->error = std::current_exception();
-                    logAsyncOperationError("Macro report failed:", std::current_exception());
                 }
             }));
     } catch (const std::exception& error) {
@@ -484,7 +527,7 @@ namespace ssa::presentation {
         QMetaObject::invokeMethod(this, [this] { pruneCompletedReports(); }, Qt::QueuedConnection);
     }
 
-    void AdvancedMacroFilterViewModel::stopReportOperations() {
+    void AdvancedMacroFilterViewModel::stopReportOperations() const {
         for (const auto& operation : reportOperations_) {
             if (!operation->completed) {
                 operation->stopSource.request_stop();

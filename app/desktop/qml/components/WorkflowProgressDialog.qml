@@ -10,6 +10,17 @@ import SsaConsultaRapida
 ApplicationWindow {
     id: root
     required property var workflowViewModel
+    // Maximum share of the report table width taken by fixed status/counter columns,
+    // leaving the remainder for the file name column.
+    readonly property real fixedColumnsMaxWidthRatio: 0.76
+    // Maximum height of the issues list relative to the dialog height so the file table keeps room.
+    readonly property real issuesMaxHeightRatio: 0.17
+    // Owner rule 38: a fixed width never cuts the text.
+    readonly property int headerButtonWidth: 84
+    readonly property int logPreferredHeight: 120
+    readonly property int cancelButtonWidth: 180
+    readonly property int closeButtonWidth: 100
+    readonly property string cancelRequestedText: "Cancelamento solicitado"
     property string operationLabel: ""
     property string statusText: ""
     property string currentFileName: ""
@@ -152,7 +163,7 @@ ApplicationWindow {
     }
     // The filename owns the remaining space; numeric columns share header metrics.
     function columnWidth(index, viewWidth) {
-        const scale = Math.min(1, viewWidth * 0.76 / root.fixedColumnsWidth);
+        const scale = Math.min(1, viewWidth * root.fixedColumnsMaxWidthRatio / root.fixedColumnsWidth);
         return index === 1 ? viewWidth - root.fixedColumnsWidth * scale : root.columnSizes[index] * scale;
     }
     function visibleText(value) {
@@ -263,15 +274,15 @@ ApplicationWindow {
             color: Theme.text
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
-            padding: 16
-            bottomPadding: 8
+            padding: Theme.spacingLg
+            bottomPadding: Theme.gap
             elide: Text.ElideRight
         }
         ActionButton {
             objectName: "workflowProgressCopyButton"
             Layout.topMargin: Theme.gap
             text: "Copiar"
-            implicitWidth: 84
+            implicitWidth: Math.max(root.headerButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -282,7 +293,7 @@ ApplicationWindow {
             objectName: "workflowProgressExportButton"
             Layout.topMargin: Theme.gap
             text: "Exportar"
-            implicitWidth: 84
+            implicitWidth: Math.max(root.headerButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -294,10 +305,10 @@ ApplicationWindow {
         }
         ActionButton {
             objectName: "workflowProgressHelpButton"
-            Layout.rightMargin: 16
+            Layout.rightMargin: Theme.spacingLg
             Layout.topMargin: Theme.gap
             text: root.helpVisible ? "Voltar" : "Ajuda"
-            implicitWidth: 84
+            implicitWidth: Math.max(root.headerButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
             implicitHeight: Math.max(28, Theme.controlHeight - Theme.gap)
             Layout.maximumWidth: implicitWidth
             Layout.maximumHeight: implicitHeight
@@ -319,7 +330,7 @@ ApplicationWindow {
     ColumnLayout {
         id: mainColumn
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.margins: Theme.spacingLg
         spacing: Theme.gap
         Label {
             objectName: "workflowProgressStatus"
@@ -496,7 +507,7 @@ ApplicationWindow {
                     clip: true
                     ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 1
+                        anchors.margins: Theme.listFrameInset
                         spacing: 0
                         Rectangle {
                             objectName: "workflowProgressTableHeader"
@@ -603,7 +614,7 @@ ApplicationWindow {
                                 }
                                 ToolTip.visible: rowHover.hovered
                                 ToolTip.text: root.visibleText(fileRow.rowData.fileName + (fileRow.rowData.detail.length > 0 ? "\n" + fileRow.rowData.detail : ""))
-                                ToolTip.delay: 400
+                                ToolTip.delay: Theme.toolTipDelayMs
                                 Accessible.role: Accessible.Row
                                 Accessible.name: root.visibleText(fileRow.rowData.fileName + " " + fileRow.rowData.status)
                             }
@@ -622,7 +633,7 @@ ApplicationWindow {
                     id: issuesView
                     objectName: "workflowProgressErrors"
                     Layout.fillWidth: true
-                    Layout.preferredHeight: Math.min(contentHeight, root.height * 0.17)
+                    Layout.preferredHeight: Math.min(contentHeight, root.height * root.issuesMaxHeightRatio)
                     visible: root.issueRows.length > 0 && !root.logExpanded && !root.helpVisible
                     // P144: no rows while hidden. During a run the list is hidden (the log is
                     // open) and each warning line replaces the whole array, with no cap.
@@ -666,7 +677,7 @@ ApplicationWindow {
             parent: root.terminal ? rightColumn : mainColumn
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.preferredHeight: 120
+            Layout.preferredHeight: root.logPreferredHeight
             visible: root.logExpanded && !root.helpVisible
             model: ListModel {
                 id: outputModel
@@ -699,24 +710,32 @@ ApplicationWindow {
         }
     }
     footer: Item {
-        implicitHeight: cancelButton.implicitHeight + 16
+        implicitHeight: cancelButton.implicitHeight + Theme.spacingLg
+        // P155: hidden Text lays the label out as the button draws it; TextMetrics measured short.
+        Text {
+            id: cancelRequestedLabel
+            visible: false
+            textFormat: Text.PlainText
+            font: cancelButton.font
+            text: root.cancelRequestedText
+        }
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 16
-            anchors.rightMargin: 16
+            anchors.leftMargin: Theme.spacingLg
+            anchors.rightMargin: Theme.spacingLg
             spacing: Theme.gap
             ActionButton {
                 id: cancelButton
                 objectName: "workflowProgressCancelButton"
-                text: root.cancelRequested ? "Cancelamento solicitado" : "Cancelar"
+                text: root.cancelRequested ? root.cancelRequestedText : "Cancelar"
                 enabled: !root.terminal && !root.cancelRequested && root.workflowViewModel.canCancel
                 visible: !root.terminal
-                implicitWidth: 180
+                implicitWidth: Math.max(root.cancelButtonWidth, Math.ceil(cancelRequestedLabel.implicitWidth) + leftPadding + rightPadding)
                 onClicked: {
                     if (root.terminal || root.cancelRequested)
                         return;
                     root.cancelRequested = true;
-                    root.statusText = "Cancelamento solicitado";
+                    root.statusText = root.cancelRequestedText;
                     root.workflowViewModel.cancel();
                 }
             }
@@ -726,7 +745,7 @@ ApplicationWindow {
             ActionButton {
                 objectName: "workflowProgressCloseButton"
                 text: "Fechar"
-                implicitWidth: 100
+                implicitWidth: Math.max(root.closeButtonWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
                 onClicked: root.close()
             }
         }

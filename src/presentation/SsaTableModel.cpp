@@ -171,6 +171,18 @@ namespace ssa::presentation {
         return values.join(QStringLiteral("\t"));
     }
 
+    QStringList SsaTableModel::columnTexts(const int column) const {
+        if (!hasColumn(column)) {
+            return {};
+        }
+        QStringList texts;
+        texts.reserve(static_cast<qsizetype>(rows_.size()));
+        for (std::size_t row = 0; row < rows_.size(); ++row) {
+            texts.push_back(displayCache_.value(row, static_cast<std::size_t>(column)).toString());
+        }
+        return texts;
+    }
+
     bool SsaTableModel::hasColumn(const int column) const {
         if (column < 0) {
             return false;

@@ -3,9 +3,12 @@
 
 #include "domain/AsciiText.h"
 
+#include "domain/ActivityAnalyticsTypes.h"
 #include "domain/ColumnCatalog.h"
+#include "domain/PendingAction.h"
 
 #include <algorithm>
+#include <array>
 #include <ranges>
 #include <sstream>
 #include <stdexcept>
@@ -35,12 +38,76 @@ namespace ssa::query {
         return domain::ascii::uppercase(std::string{value});
     }
 
-    std::string closedStatusSqlList() {
-        std::string closedCodes;
-        for (const auto code : domain::ColumnCatalog::closedStatusCodes()) {
-            closedCodes += (closedCodes.empty() ? "'" : ", '") + std::string{code} + "'";
+    std::string quotedSqlList(const std::span<const std::string_view> values) {
+        std::string list;
+        for (const auto value : values) {
+            std::string literal;
+            for (const char ch : value) {
+                literal += ch == '\'' ? std::string{"''"} : std::string{ch};
+            }
+            list += (list.empty() ? "'" : ", '") + literal + "'";
         }
-        return closedCodes;
+        return list;
+    }
+
+    std::string closedStatusSqlList() {
+        return quotedSqlList(domain::ColumnCatalog::closedStatusCodes());
+    }
+
+    namespace {
+
+        std::string filledSql(const std::string_view key) {
+            return "TRIM(COALESCE(" + quoteColumnIdentifier(std::string{key}) + ", '')) <> ''";
+        }
+
+        // domain::classifyDeadline (contract 9.7) with no warning window, measured to today in
+        // local time (the plant's time, as the Execucao card measures it): the offset is whole
+        // days of data_limite minus today, cut toward zero as SqliteStageIndicatorPort cuts it.
+        std::string overdueDeadlineSql() {
+            const auto state =
+                "UPPER(TRIM(COALESCE(" + quoteColumnIdentifier("status_execucao_prazo") + ", '')))";
+            const auto limit = quoteColumnIdentifier("data_limite");
+            return "(" + state + " IN (" + quotedSqlList(domain::kOverdueDeadlineStates) +
+                   ") OR (" + state + " NOT IN (" +
+                   quotedSqlList(domain::kNotApplicableDeadlineStates) +
+                   ") AND CAST(julianday(NULLIF(TRIM(COALESCE(" + limit +
+                   ", '')), '')) - julianday(date('now', 'localtime')) AS INTEGER) < 0))";
+        }
+
+        std::string pendingActionExpression() {
+            const auto state =
+                "UPPER(TRIM(COALESCE(" + quoteColumnIdentifier("situacao") + ", '')))";
+            const auto deviationMarked = filledSql(domain::kDeviationMarkColumnKey);
+            std::string sql = "CASE";
+            for (const auto& category : domain::kPendingActionCategories) {
+                sql += " WHEN " + state + " IN (" + quotedSqlList(category.codes) + ")";
+                switch (category.rule) {
+                case domain::PendingActionRule::Codes:
+                    break;
+                case domain::PendingActionRule::DeviationMarked:
+                    sql += " AND " + deviationMarked;
+                    break;
+                case domain::PendingActionRule::PartialOnly:
+                    sql += " AND NOT " + deviationMarked + " AND " +
+                           filledSql(domain::kPartialMarkColumnKey);
+                    break;
+                case domain::PendingActionRule::Overdue:
+                    sql += " AND " + overdueDeadlineSql();
+                    break;
+                }
+                sql += " THEN " + quotedSqlList(std::array{category.label});
+            }
+            return sql + " END";
+        }
+
+    } // namespace
+
+    std::string columnValueExpression(const std::string& key) {
+        if (key == domain::kPendingActionColumnKey) {
+            static const std::string expression = "(" + pendingActionExpression() + ")";
+            return expression;
+        }
+        return quoteColumnIdentifier(key);
     }
 
     std::string statusLastSortExpression() {

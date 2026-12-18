@@ -16,7 +16,6 @@ Item {
     property real savedFiltersMaximumWidth: 0
     property bool inlineSavedFilters: true
     signal exportRequested
-    signal saveFiltersRequested
     signal exportFiltersRequested
     signal importFiltersRequested
 
@@ -24,6 +23,11 @@ Item {
     implicitHeight: controls.implicitHeight
 
     readonly property int savedFilterCount: preferenceFlow === null ? 0 : preferenceFlow.savedFilters.length
+    readonly property int savedFilterTagSpacing: 5
+    readonly property int tagContentSpacing: 3
+    readonly property int tagLabelMargin: 6
+    readonly property int overflowButtonSize: 22
+    readonly property int saveFilterDialogWidth: 360
     // Cache visible count once per strip or filter change instead of scanning in every tag delegate.
     readonly property int visibleSavedFilters: visibleSavedFilterCount()
 
@@ -33,14 +37,14 @@ Item {
 
     function visibleSavedFilterCount() {
         const availableWidth = savedFilterStrip.width;
-        const overflowWidth = 22;
+        const overflowWidth = root.overflowButtonSize;
         let usedWidth = 0;
         let visibleCount = 0;
         for (let index = 0; index < savedFilterCount; ++index) {
             const filter = preferenceFlow.savedFilters[index];
             const filterName = filter.name !== undefined ? String(filter.name) : "";
-            const spacing = visibleCount > 0 ? 5 : 0;
-            const reserveOverflow = index < savedFilterCount - 1 ? overflowWidth + 5 : 0;
+            const spacing = visibleCount > 0 ? root.savedFilterTagSpacing : 0;
+            const reserveOverflow = index < savedFilterCount - 1 ? overflowWidth + root.savedFilterTagSpacing : 0;
             const nextWidth = usedWidth + spacing + savedFilterChipWidth(filterName) + reserveOverflow;
             if (nextWidth > availableWidth)
                 break;
@@ -72,16 +76,17 @@ Item {
             id: filterMenuButton
             objectName: "mainFiltersButton"
             text: "Filtros"
-            implicitWidth: 96
+            implicitWidth: Theme.filtersButtonWidth
             Layout.fillHeight: true
             Layout.preferredHeight: Theme.densityValue(root.density, 26, Theme.controlHeight, 34)
             ToolTip.visible: hovered
             ToolTip.text: "Filtros"
+            ToolTip.delay: Theme.toolTipDelayMs
             Accessible.name: "Filtros"
             // Open in Overlay.overlay and clamp to window bounds below the button.
             onClicked: Theme.openPopupAt(filterMenu, Overlay.overlay, filterMenuButton, 0, filterMenuButton.height)
 
-            Menu {
+            AppMenu {
                 id: filterMenu
                 objectName: "mainFiltersMenu"
 
@@ -124,10 +129,6 @@ Item {
                 }
                 MenuSeparator {}
                 MenuItem {
-                    text: "Salvar Preferências"
-                    onTriggered: root.saveFiltersRequested()
-                }
-                MenuItem {
                     text: "Exportar Filtros"
                     onTriggered: root.exportFiltersRequested()
                 }
@@ -155,7 +156,7 @@ Item {
             Row {
                 id: savedFilterTags
                 height: parent.height
-                spacing: 5
+                spacing: root.savedFilterTagSpacing
 
                 // P144: no tags while the strip is hidden (the main window keeps it hidden).
                 Repeater {
@@ -170,7 +171,7 @@ Item {
                         readonly property color effectiveBackground: savedFilterMouse.containsMouse ? Theme.accentSoft : Theme.panelRaised
                         visible: index < root.visibleSavedFilters
                         implicitWidth: root.savedFilterChipWidth(filterName)
-                        implicitHeight: 26
+                        implicitHeight: Theme.chipHeight
                         padding: 0
                         hoverEnabled: true
                         activeFocusOnTab: true
@@ -187,7 +188,7 @@ Item {
 
                         ToolTip.visible: hovered && filterName.length > 0
                         ToolTip.text: filterName
-                        ToolTip.delay: 0
+                        ToolTip.delay: Theme.toolTipDelayMs
 
                         background: Rectangle {
                             color: savedFilterTag.effectiveBackground
@@ -196,12 +197,12 @@ Item {
                         }
 
                         contentItem: RowLayout {
-                            spacing: 3
+                            spacing: root.tagContentSpacing
 
                             Label {
                                 id: tagLabel
                                 Layout.fillWidth: true
-                                Layout.leftMargin: 6
+                                Layout.leftMargin: root.tagLabelMargin
                                 text: savedFilterTag.filterName
                                 textFormat: Text.PlainText
                                 color: Theme.readableText(savedFilterTag.effectiveBackground, Theme.text)
@@ -241,14 +242,15 @@ Item {
                     id: savedFilterOverflowButton
                     objectName: "savedFilterOverflowButton"
                     visible: root.visibleSavedFilters < root.savedFilterCount
-                    width: 22
-                    height: 22
+                    width: root.overflowButtonSize
+                    height: root.overflowButtonSize
                     text: "..."
                     padding: 0
                     font.pixelSize: Theme.fontSizeMicro
                     font.bold: false
                     ToolTip.visible: hovered
                     ToolTip.text: "Mais filtros salvos"
+                    ToolTip.delay: Theme.toolTipDelayMs
                     Accessible.name: "Mais filtros salvos"
                     // Open in Overlay.overlay to escape savedFilterStrip clip and clamp to window bounds.
                     onClicked: Theme.openPopupAt(savedFilterOverflowMenu, Overlay.overlay, savedFilterOverflowButton, 0, savedFilterOverflowButton.height)
@@ -259,7 +261,7 @@ Item {
                         radius: Theme.radius
                     }
 
-                    Menu {
+                    AppMenu {
                         id: savedFilterOverflowMenu
                         objectName: "savedFilterOverflowMenu"
 
@@ -299,7 +301,7 @@ Item {
         modal: true
         standardButtons: Dialog.Ok | Dialog.Cancel
         anchors.centerIn: Overlay.overlay
-        width: 360
+        width: root.saveFilterDialogWidth
 
         contentItem: ColumnLayout {
             spacing: Theme.gap

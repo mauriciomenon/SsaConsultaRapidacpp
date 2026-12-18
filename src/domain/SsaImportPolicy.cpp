@@ -2,6 +2,7 @@
 #include "domain/SsaImportPolicy.h"
 
 #include "domain/AsciiText.h"
+#include "domain/JsonString.h"
 #include "domain/SsaTypes.h"
 #include "domain/WhitespaceTrim.h"
 
@@ -141,85 +142,15 @@ namespace ssa::domain {
         }
 
         // json.dumps(sort_keys=True, ensure_ascii=True, separators=(",", ":")).
-        void appendJsonString(std::string& out, const std::string& text,
-                              const bool ensureAscii = true) {
-            static constexpr std::string_view kHex = "0123456789abcdef";
-            const auto escape = [&out](const std::uint32_t codePoint) {
-                out += "\\u";
-                for (int shift = 12; shift >= 0; shift -= 4) {
-                    out += kHex[(codePoint >> shift) & 0xFU];
-                }
-            };
-            out += '"';
-            for (std::size_t index = 0; index < text.size();) {
-                const auto byte = static_cast<unsigned char>(text[index]);
-                if (byte < 0x80U) {
-                    switch (byte) {
-                    case '"':
-                        out += "\\\"";
-                        break;
-                    case '\\':
-                        out += "\\\\";
-                        break;
-                    case '\n':
-                        out += "\\n";
-                        break;
-                    case '\r':
-                        out += "\\r";
-                        break;
-                    case '\t':
-                        out += "\\t";
-                        break;
-                    case '\b':
-                        out += "\\b";
-                        break;
-                    case '\f':
-                        out += "\\f";
-                        break;
-                    default:
-                        if (byte < 0x20U || (ensureAscii && byte == 0x7FU)) {
-                            escape(byte);
-                        } else {
-                            out += static_cast<char>(byte);
-                        }
-                    }
-                    ++index;
-                    continue;
-                }
-                if (!ensureAscii) {
-                    out += text[index++];
-                    continue;
-                }
-                const std::size_t length = byte >= 0xF0U ? 4 : byte >= 0xE0U ? 3 : 2;
-                std::uint32_t codePoint = byte & (length == 4   ? 0x07U
-                                                  : length == 3 ? 0x0FU
-                                                                : 0x1FU);
-                for (std::size_t offset = 1; offset < length && index + offset < text.size();
-                     ++offset) {
-                    codePoint = (codePoint << 6) |
-                                (static_cast<unsigned char>(text[index + offset]) & 0x3FU);
-                }
-                if (codePoint > 0xFFFFU) {
-                    codePoint -= 0x10000U;
-                    escape(0xD800U | (codePoint >> 10));
-                    escape(0xDC00U | (codePoint & 0x3FFU));
-                } else {
-                    escape(codePoint);
-                }
-                index += length;
-            }
-            out += '"';
-        }
-
         std::string canonicalJson(const std::map<std::string, std::string>& row) {
             std::string json = "{";
             for (const auto& [key, value] : row) {
                 if (json.size() > 1) {
                     json += ',';
                 }
-                appendJsonString(json, key);
+                appendJsonString(json, key, true);
                 json += ':';
-                appendJsonString(json, value);
+                appendJsonString(json, value, true);
             }
             return json + "}";
         }

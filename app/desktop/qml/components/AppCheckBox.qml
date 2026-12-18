@@ -5,7 +5,7 @@ import SsaConsultaRapida
 
 CheckBox {
     id: root
-    spacing: 8
+    spacing: Theme.gap
     font.family: Theme.fontFamily
     font.pixelSize: Theme.fontSizeBody
     font.weight: Font.Normal
@@ -24,9 +24,9 @@ CheckBox {
         x: 0
         // On a whole pixel: half a pixel, with an odd height, blurred the top and bottom lines.
         y: Math.round((root.height - height) / 2)
-        width: 16
-        height: 16
-        radius: 4
+        width: Theme.checkBoxSize
+        height: Theme.checkBoxSize
+        radius: Theme.radius
         border.color: Theme.border
         border.width: 1
         color: root.checked ? Theme.accent : Theme.panel
@@ -34,8 +34,8 @@ CheckBox {
         Rectangle {
             visible: root.checked
             anchors.centerIn: parent
-            width: 8
-            height: 8
+            width: Theme.checkBoxMarkSize
+            height: Theme.checkBoxMarkSize
             radius: 2
             color: Theme.accentText
         }

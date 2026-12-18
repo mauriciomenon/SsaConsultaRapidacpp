@@ -30,6 +30,7 @@ FilterCard {
     // Card id (ColumnCatalog::advancedFilterCardKeys) and title, as the card selector lists it.
     readonly property string key: "reprogramming"
     readonly property string label: "Reprogramações"
+    readonly property int reprogrammingValueMinWidth: 60
     readonly property bool filterActive: root.derivation.onlyReprogrammed || root.derivation.reprogrammingValues.length > 0
     readonly property real nameImplicitWidth: valueSelector.nameImplicitWidth
     property var reprogrammingValueOptions: []
@@ -88,7 +89,7 @@ FilterCard {
             leftPadding: 0
             rightPadding: 0
             indicator: null
-            popup.width: 96
+            popup.width: Theme.operatorPopupWidth
             model: root.derivation.reprogrammingModeOptions
             currentIndex: Math.max(0, root.derivation.reprogrammingModeOptions.indexOf(root.derivation.reprogrammingMode))
             displayText: currentText === "lte" ? "\u2264" : currentText === "gte" ? "\u2265" : "="
@@ -103,7 +104,7 @@ FilterCard {
             }
             ToolTip.visible: hovered
             ToolTip.text: "Operador: = Igual / <= Menor ou igual / >= Maior ou igual"
-            ToolTip.delay: 0
+            ToolTip.delay: Theme.toolTipDelayMs
         }
 
         // Value combo: Todas com Reprog. | distinct values from DB. The box names the field; the
@@ -113,7 +114,7 @@ FilterCard {
             objectName: "reprogrammingValueSelector"
             // The abbreviation of "Todas com Reprog." below.
             fieldShortName: "Reprog."
-            Layout.minimumWidth: 60
+            Layout.minimumWidth: root.reprogrammingValueMinWidth
             Layout.fillWidth: true
             Layout.preferredWidth: Math.max(80, root.width * 0.32)
             Layout.preferredHeight: Theme.filterRowHeight

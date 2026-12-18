@@ -8,9 +8,11 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <optional>
 #include <stop_token>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ssa::ports {
@@ -47,6 +49,9 @@ namespace ssa::ports {
         std::size_t invalidNumberRows = 0;
         std::size_t invalidDescriptionRows = 0;
         std::size_t invalidDateRows = 0;
+        // Of invalidDateRows, the SSAs in SCC, ASE or ADI (owner 2026-12-17, P184 "b"): they
+        // stay in the summary count and are no warning of the file.
+        std::size_t expectedNoDateRows = 0;
         std::size_t inserts = 0;
         std::size_t updates = 0;
         std::size_t verified = 0;
@@ -105,6 +110,30 @@ namespace ssa::ports {
         std::optional<ImportSummary> importSummary;
         // Opt in only when every warning is informational; unknown warnings still block setup.
         bool informationalWarningOnly = false;
+        // Owner 2026-12-17 (P189 c): the SSAs whose derivada_de names an SSA outside the
+        // database; set by the orphan check only, for the status bar.
+        std::optional<std::int64_t> orphanReferences;
+        // Owner 2026-12-17 (P189 e): bytes of the database files before and after a compaction.
+        struct CompactionBytes {
+            std::uintmax_t before = 0;
+            std::uintmax_t after = 0;
+        };
+        std::optional<CompactionBytes> compaction;
+        // Owner 2026-12-17 (P191): the preview of "Substituir relacoes pela planilha" - active
+        // relations that stay, relations of the files not active yet, and the (parent, child)
+        // relations that would leave, sorted.
+        struct DerivationsReplacement {
+            std::size_t kept = 0;
+            std::size_t added = 0;
+            std::vector<std::pair<std::string, std::string>> removed;
+            // Other relation reports of docs_entrada and processadas that the replacement moves
+            // to docs_entrada/derivadas/substituidos, so "Reimportar tudo" no longer reads them.
+            std::size_t reportsRetired = 0;
+            // How many of `removed` each relation type of the report has; "" = stored without
+            // type.
+            std::map<std::string, std::size_t> removedByType;
+        };
+        std::optional<DerivationsReplacement> derivationsReplacement;
 
         [[nodiscard]] bool ok() const {
             return status == WorkflowStatus::Succeeded || status == WorkflowStatus::NoChanges;
@@ -168,10 +197,16 @@ namespace ssa::ports {
         WorkflowProgressCallback progress;
     };
 
+    // Owner 2026-12-17 (P191): "Importar derivadas" only adds relations (P189 d); "Substituir
+    // relacoes pela planilha" first previews what would leave (writes nothing), then replaces the
+    // relation report edges with the ones of the files.
+    enum class DerivationsSheetMode { Add, PreviewReplace, Replace };
+
     struct ImportDerivationsRequest {
         std::vector<std::filesystem::path> files;
         ImportExecutionOptions execution;
         WorkflowProgressCallback progress;
+        DerivationsSheetMode mode = DerivationsSheetMode::Add;
     };
 
     struct SamArtifact {
@@ -277,6 +312,11 @@ namespace ssa::ports {
         resetDatabaseKeepingHistory(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult cleanData(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) = 0;
+        // Owner 2026-12-17 ("de banco travado etc tambem ali"): whether another writer holds the
+        // database - the program's write lock (message database_write_lock_failed with its
+        // holder) or a SQLite write lock of another program (database_sqlite_busy) - else
+        // NoChanges. Writes nothing; a write lock left by a process that died is taken over.
+        [[nodiscard]] virtual WorkflowResult checkWriteLock(std::stop_token stopToken = {}) = 0;
     };
 
     class IDerivadasPort {

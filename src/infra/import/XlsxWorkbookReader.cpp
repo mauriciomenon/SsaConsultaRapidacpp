@@ -733,37 +733,81 @@ namespace ssa::infra::importing {
 
     } // namespace
 
+    // The package of one workbook and the parts every sheet reads: the sheet list, the
+    // relationships, the shared strings, the styles and the 1904 date flag. Each reader loads
+    // them in its own order (readRelationships, readSharedParts), so a workbook with two faults,
+    // or a cancel between two parts, ends with the same error as before they shared this.
+    struct XlsxWorkbookReader::OpenedWorkbook {
+        std::filesystem::path filePath;
+        XlsxPackage package;
+        std::string workbookXml;
+        std::vector<WorkbookSheet> sheets;
+        std::string relationships;
+        std::vector<std::string> sharedStrings;
+        std::vector<bool> durationStyles;
+        std::vector<bool> dateStyles;
+        bool date1904 = false;
+
+        OpenedWorkbook(const std::filesystem::path& path, const std::stop_token& stopToken,
+                       const std::function<void()>& afterFirstChunkRead)
+            : filePath(path), package(path, stopToken, afterFirstChunkRead),
+              workbookXml(package.textEntry("xl/workbook.xml", true, stopToken)),
+              sheets(workbookSheets(workbookXml, stopToken)) {}
+
+        void readRelationships(const std::stop_token& stopToken) {
+            relationships = package.textEntry("xl/_rels/workbook.xml.rels", true, stopToken);
+        }
+
+        void readSharedParts(const std::stop_token& stopToken) {
+            sharedStrings = parseSharedStrings(
+                package.textEntry("xl/sharedStrings.xml", false, stopToken), stopToken);
+            dateStyles = parseDateStyles(package.textEntry("xl/styles.xml", false, stopToken),
+                                         stopToken, durationStyles);
+            date1904 = usesDate1904(workbookXml, stopToken);
+        }
+
+        [[nodiscard]] std::string worksheetEntry(const WorkbookSheet& sheet,
+                                                 const std::stop_token& stopToken) const {
+            return worksheetEntryForRelationship({relationships, sheet.relationshipId}, stopToken);
+        }
+
+        // Source fields of a sheet table, without rows.
+        [[nodiscard]] SpreadsheetTable sheetMetadata(const WorkbookSheet& sheet) const {
+            SpreadsheetTable table;
+            table.sourcePath = filePath;
+            table.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
+            table.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
+            table.sheetName = sheet.name;
+            table.contentSha256 = package.contentSha256();
+            return table;
+        }
+
+        [[nodiscard]] SpreadsheetTable readTable(const WorkbookSheet& sheet,
+                                                 const std::string& entry,
+                                                 const std::stop_token& stopToken) {
+            const auto sheetXml = package.textEntry(entry, true, stopToken);
+            auto table = sheetMetadata(sheet);
+            parseSheetRowChunks(
+                sheetXml, sharedStrings, dateStyles, durationStyles, date1904, kMaxWorksheetRows,
+                [&](SpreadsheetTable chunk, const bool, const bool) { table = std::move(chunk); },
+                table, stopToken);
+            return table;
+        }
+    };
+
     SpreadsheetTable
     XlsxWorkbookReader::readFirstSheet(const std::filesystem::path& filePath,
                                        const std::stop_token& stopToken,
                                        const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
-        XlsxPackage package(filePath, stopToken, afterFirstChunkRead);
-        const auto workbook = package.textEntry("xl/workbook.xml", true, stopToken);
-        const auto sheets = workbookSheets(workbook, stopToken);
+        OpenedWorkbook workbook(filePath, stopToken, afterFirstChunkRead);
         throwIfImportCanceled(stopToken);
-        const auto relationships = package.textEntry("xl/_rels/workbook.xml.rels", true, stopToken);
-        const auto worksheetEntry = worksheetEntryForRelationship(
-            {relationships, sheets.front().relationshipId}, stopToken);
-        const auto sharedStrings = parseSharedStrings(
-            package.textEntry("xl/sharedStrings.xml", false, stopToken), stopToken);
-        std::vector<bool> durationStyles;
-        const auto dateStyles = parseDateStyles(
-            package.textEntry("xl/styles.xml", false, stopToken), stopToken, durationStyles);
-        const bool date1904 = usesDate1904(workbook, stopToken);
+        workbook.readRelationships(stopToken);
+        const auto& sheet = workbook.sheets.front();
+        const auto entry = workbook.worksheetEntry(sheet, stopToken);
+        workbook.readSharedParts(stopToken);
         throwIfImportCanceled(stopToken);
-        const auto sheetXml = package.textEntry(worksheetEntry, true, stopToken);
-        SpreadsheetTable table;
-        table.sourcePath = filePath;
-        table.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
-        table.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
-        table.sheetName = sheets.front().name;
-        table.contentSha256 = package.contentSha256();
-        parseSheetRowChunks(
-            sheetXml, sharedStrings, dateStyles, durationStyles, date1904, kMaxWorksheetRows,
-            [&](SpreadsheetTable chunk, const bool, const bool) { table = std::move(chunk); },
-            table, stopToken);
-        return table;
+        return workbook.readTable(sheet, entry, stopToken);
     }
 
     std::vector<SpreadsheetTable>
@@ -771,35 +815,15 @@ namespace ssa::infra::importing {
                                    const std::stop_token& stopToken,
                                    const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
-        XlsxPackage package(filePath, stopToken, afterFirstChunkRead);
-        const auto workbook = package.textEntry("xl/workbook.xml", true, stopToken);
-        const auto sheets = workbookSheets(workbook, stopToken);
-        const auto relationships = package.textEntry("xl/_rels/workbook.xml.rels", true, stopToken);
-        const auto sharedStrings = parseSharedStrings(
-            package.textEntry("xl/sharedStrings.xml", false, stopToken), stopToken);
-        std::vector<bool> durationStyles;
-        const auto dateStyles = parseDateStyles(
-            package.textEntry("xl/styles.xml", false, stopToken), stopToken, durationStyles);
-        const bool date1904 = usesDate1904(workbook, stopToken);
-
+        OpenedWorkbook workbook(filePath, stopToken, afterFirstChunkRead);
+        workbook.readRelationships(stopToken);
+        workbook.readSharedParts(stopToken);
         std::vector<SpreadsheetTable> tables;
-        tables.reserve(sheets.size());
-        for (const auto& sheet : sheets) {
+        tables.reserve(workbook.sheets.size());
+        for (const auto& sheet : workbook.sheets) {
             throwIfImportCanceled(stopToken);
-            const auto worksheetEntry =
-                worksheetEntryForRelationship({relationships, sheet.relationshipId}, stopToken);
-            const auto sheetXml = package.textEntry(worksheetEntry, true, stopToken);
-            SpreadsheetTable table;
-            table.sourcePath = filePath;
-            table.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
-            table.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
-            table.sheetName = sheet.name;
-            table.contentSha256 = package.contentSha256();
-            parseSheetRowChunks(
-                sheetXml, sharedStrings, dateStyles, durationStyles, date1904, kMaxWorksheetRows,
-                [&](SpreadsheetTable chunk, const bool, const bool) { table = std::move(chunk); },
-                table, stopToken);
-            tables.push_back(std::move(table));
+            tables.push_back(
+                workbook.readTable(sheet, workbook.worksheetEntry(sheet, stopToken), stopToken));
         }
         return tables;
     }
@@ -810,29 +834,21 @@ namespace ssa::infra::importing {
                                              const std::stop_token& stopToken,
                                              const std::function<void()>& afterFirstChunkRead) {
         throwIfImportCanceled(stopToken);
-        XlsxPackage package(filePath, stopToken, afterFirstChunkRead);
-        const auto workbook = package.textEntry("xl/workbook.xml", true, stopToken);
-        const auto sheets = workbookSheets(workbook, stopToken);
-        const auto relationships = package.textEntry("xl/_rels/workbook.xml.rels", true, stopToken);
-        const auto sharedStrings = parseSharedStrings(
-            package.textEntry("xl/sharedStrings.xml", false, stopToken), stopToken);
-        std::vector<bool> durationStyles;
-        const auto dateStyles = parseDateStyles(
-            package.textEntry("xl/styles.xml", false, stopToken), stopToken, durationStyles);
-        const bool date1904 = usesDate1904(workbook, stopToken);
-        for (const auto& sheet : sheets) {
+        OpenedWorkbook workbook(filePath, stopToken, afterFirstChunkRead);
+        workbook.readRelationships(stopToken);
+        workbook.readSharedParts(stopToken);
+        for (const auto& sheet : workbook.sheets) {
             throwIfImportCanceled(stopToken);
-            const auto worksheetEntry =
-                worksheetEntryForRelationship({relationships, sheet.relationshipId}, stopToken);
-            SpreadsheetTable metadata;
-            metadata.sourcePath = filePath;
-            metadata.sourceModifiedTimestamp = package.sourceSnapshot().modifiedTimestamp();
-            metadata.sourceCreatedTimestamp = package.sourceSnapshot().createdTimestamp();
-            metadata.sheetName = sheet.name;
-            metadata.contentSha256 = package.contentSha256();
-            SheetRowsParser parser{sharedStrings, dateStyles, durationStyles, date1904,
-                                   rowsPerChunk,  consume,    metadata,       stopToken};
-            package.streamTextEntry(
+            const auto worksheetEntry = workbook.worksheetEntry(sheet, stopToken);
+            SheetRowsParser parser{workbook.sharedStrings,
+                                   workbook.dateStyles,
+                                   workbook.durationStyles,
+                                   workbook.date1904,
+                                   rowsPerChunk,
+                                   consume,
+                                   workbook.sheetMetadata(sheet),
+                                   stopToken};
+            workbook.package.streamTextEntry(
                 worksheetEntry, true, [&](const std::string_view chunk) { parser.addData(chunk); },
                 stopToken);
             parser.finish();

@@ -13,6 +13,7 @@ param(
     [int]$SpeedPercent = 0,
     [string]$BuildDir = "",
     [string[]]$CtestExtraArgs = @(),
+    [switch]$Quick,
     [switch]$Help
 )
 
@@ -38,6 +39,8 @@ if ($Help) {
     Write-Output "                    Default: measured with a short reference test, floor 250 on battery, ceiling 300."
     Write-Output "  -BuildDir         Optional. Build folder to test instead of the one of the preset (CI)."
     Write-Output "  -CtestExtraArgs   Optional. More ctest arguments, for example -T Test (CI)."
+    Write-Output "  -Quick            Optional. Leaves out the slow GUI tests and runs the rest in parallel (a check"
+    Write-Output "                    for each change); the full suite still runs before a push or a package."
     return
 }
 
@@ -73,6 +76,16 @@ if (-not (Test-Path -LiteralPath $slowListPath)) {
     throw "Missing $slowListPath; build again with scripts\lazy_scripts\build-windows.ps1 -Preset $Preset."
 }
 $slowTests = @(Get-Content -LiteralPath $slowListPath)
+if ($Quick) {
+    # Owner 2026-12-17 (test levels: quick, the area, full; "de acordo"): the quick level leaves out the slow GUI tests
+    # and runs the rest in parallel. Measured 2026-12-17 on 8 processors (4 jobs): 611 tests in 151 s; the full
+    # suite took 1014 s one at a time and 859 s with the same 4 jobs.
+    $quickJobs = [Math]::Max(2, [int]([Environment]::ProcessorCount / 2))
+    # The pattern goes in its own variable: in @("-E", "a" + "b") the comma binds first.
+    $slowPattern = "^(" + ($slowTests -join '|') + ")$"
+    $selection += @("-E", $slowPattern)
+    $CtestExtraArgs += @("-j", "$quickJobs")
+}
 $selected = & ctest --test-dir $buildDir -N @selection | Select-String -Pattern 'Test\s+#\d+: (.+?)\s*$' |
     ForEach-Object { $_.Matches[0].Groups[1].Value }
 $slowSelected = @($selected | Where-Object { $_ -in $slowTests })

@@ -24,11 +24,15 @@ namespace ssa::ports {
                         std::stop_token stopToken = {}) const = 0;
 
         // The SSAs that the card of `stage` counts in stageIndicators for the same `request`,
-        // in the order of the browse without a sort (newest SSA number first), at most
-        // `rowLimit` of them; `total` counts them all.
+        // in `order`, at most `rowLimit` of them; `total` counts them all. The default order is
+        // the one before 2026-12-17 (newest SSA number first); the screen asks for WorstCase.
+        // `observedDate` (YYYY-MM-DD) is the day the overdue mark is measured to, as in
+        // stageIndicators; empty, only the "Status prazo" text decides.
         [[nodiscard]] virtual domain::StageSsaList
         stageSsas(const domain::SsaPageRequest& request, domain::SsaStage stage,
-                  std::size_t rowLimit, std::stop_token stopToken = {}) const = 0;
+                  std::size_t rowLimit,
+                  domain::StageSsaOrder order = domain::StageSsaOrder::NumberDescending,
+                  const std::string& observedDate = {}, std::stop_token stopToken = {}) const = 0;
     };
 
 } // namespace ssa::ports

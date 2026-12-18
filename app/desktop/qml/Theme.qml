@@ -365,7 +365,9 @@ QtObject {
                 accent: "#7fb3d5",
                 accentText: "#17232b",
                 accentSoft: "#e6eef4",
-                accentStrong: "#5d92b8",
+                // P193 2026-12-18: was #5d92b8 (2.63:1 against panelRaised); the applied filter border
+                // needs 3:1 in every theme, so the same hue a little darker (3.02:1).
+                accentStrong: "#5687ab",
                 link: "#406f91",
                 danger: "#de8383",
                 dangerSoft: "#f1e7e8",
@@ -994,11 +996,21 @@ QtObject {
     readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
     readonly property int radius: 4
     readonly property int radiusSoft: 6
+    // Owner 2026-12-17 (P193): an applied advanced filter is marked only by its highlight border,
+    // 2 px wide so it stays distinct from the 1 px focus border where accent equals accentStrong.
+    readonly property int borderWidth: 1
+    readonly property int appliedBorderWidth: 2
     readonly property int gap: 8
     readonly property int cardGap: 10
     readonly property int cardPadding: 12 // between the border of a card and what it holds
     readonly property int controlHeight: 30
     readonly property int detailsLabelWidth: 190
+    // Owner 2026-12-17 (P186): the short column name in ColumnConfigList keeps its 210 px (was a
+    // loose number there); the whole name beside it fills the rest.
+    readonly property int columnConfigLabelWidth: 210
+    // Owner 2026-12-17 (P188, a hard limit "ate de ataques"): the most characters a width
+    // measurement reads from one text (best fit, details field names).
+    readonly property int maxMeasuredLabelChars: 1000
     // Owner 2026-12-16 (P179 (2)): two standard box widths across every Preferencias tab
     // (regular for number, yes/no and compact choices; wide for Aparencia and Analises).
     readonly property int settingsBoxWidth: Math.round(186 * Math.max(1, fontScale))
@@ -1025,6 +1037,17 @@ QtObject {
     // the row, so no label is cut while there is room (a longer one wraps).
     function detailsLabelColumnWidth(metrics, labels, rowWidth) {
         return Math.min(detailsLabelFullWidth(metrics, labels), Math.floor(rowWidth * 0.4));
+    }
+
+    // Measures plain text width with a hidden Text/Label item, capping input length for safety.
+    function measurePlainTextWidth(probeItem, text) {
+        if (text === undefined || text === null)
+            return 0;
+        const value = String(text);
+        if (value.length === 0)
+            return 0;
+        probeItem.text = value.length > maxMeasuredLabelChars ? value.slice(0, maxMeasuredLabelChars) : value;
+        return probeItem.implicitWidth;
     }
     readonly property int relationNodeMinWidth: 92
     readonly property int relationNodeHeight: 40
@@ -1064,9 +1087,11 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int spacingSm: 4
     readonly property int spacingMd: gap // 8 - alias of the canonical gap
-    readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar
+    readonly property int spacingLg: 2 * gap // 16 - comfort room between groups of a bar; also the padding of a dialog (title, body, footer)
+    readonly property int listFrameInset: 1 // inset inside a 1 px bordered list or table frame
     readonly property int filterPanelMargin: 10 // inner margin shared by Avancados and Por coluna, owner 2026-12-14
     readonly property int listColumnGap: spacingLg * 4 // 64 - gap between side-by-side list columns, owner 2026-12-09 and 2026-12-14
+    readonly property int controlTextPadding: 10 // horizontal text inset inside inputs, combos and buttons
 
     // ---------------------------------------------------------------------------
     // ControlHeights - unified row/control heights. Ends the 26 vs 28 vs 24
@@ -1076,6 +1101,7 @@ QtObject {
     readonly property int chipHeight: 26 // summary tag at normal density
     readonly property int chipHeightCompact: 24 // summary tag when >= 2 chips
     readonly property int statusShortcutHeight: 24 // status shortcut button
+    readonly property int splitHandleThickness: 7 // thickness of a split view handle bar
 
     // ---------------------------------------------------------------------------
     // IconButton - owner 2026-12-03: every icon button is one of these two squares,
@@ -1084,6 +1110,8 @@ QtObject {
     readonly property int iconBox: 26 // beside inputs and in bars, at normal density
     readonly property int iconBoxSmall: 20 // inside a tab, a chip or a dense row
     readonly property int iconSize: 16 // the drawing, in both boxes
+    readonly property int checkBoxSize: 16 // outer square of a check box
+    readonly property int checkBoxMarkSize: 8 // inner mark of a checked check box
     readonly property int tabHeight: controlHeight // browser-style tab
     readonly property int tabSpacing: 2 // between browser-style tabs (SAM and search tabs)
     readonly property int chipFontSize: fontSizeBody // applied filter text, with one chip or many
@@ -1099,6 +1127,10 @@ QtObject {
     readonly property real withoutDataOpacity: 0.55 // checked item the lists do not have
     readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
     readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
+    readonly property int toolTipDelayMs: 400 // hover delay before showing a standard tooltip
+    readonly property int analyticsCompactWidth: 900 // tab width below which analytics period controls switch to compact mode
+    readonly property real analyticsCompactScale: 0.92 // width multiplier for analytics period controls below analyticsCompactWidth
+    readonly property int analyticsCompactSpacing: Math.max(spacingSm, gap - 2) // spacing between analytics period controls below analyticsCompactWidth
 
     // ---------------------------------------------------------------------------
     // PopupMetrics - widths/heights/margins for value popups.
@@ -1114,13 +1146,16 @@ QtObject {
     // show the full sentence) has a fixed width here.
     // ---------------------------------------------------------------------------
     readonly property int popupMargin: 8 // edge margin when clamping to window
+    readonly property int popupPadding: 10 // inner padding of value and selector popups
     readonly property int popupAnomaliaWidth: 520 // anomalia (up to 78 chars) - fixed minimum
+    readonly property int toolTipMaxWidth: popupAnomaliaWidth // widest tooltip; the text wraps between words past it (owner 2026-12-18, P192): the width of the long-text value popup
     // Upper bound for standard code/name popups. The actual width is resolved
     // from the runtime maximum value length by valuePopupWidth().
     readonly property int popupNameValueWidth: Math.min(popupAnomaliaWidth, Math.max(popupMultiSelectMinWidth, 43 * popupGlyphWidthPx + popupMultiSelectMinWidth - 90))
     readonly property int popupMaxHeight: 360 // hard cap so popups fit small windows
     readonly property int popupPreferredHeight: 360 // preferred multi-select height
     readonly property int popupMinContentHeight: 120 // min height for list popups (multi-select)
+    readonly property int popupOptionRowHeight: 22 // height of one option row in value-filter popups
     // Average glyph width for fontSizeMicro (11px). Measured from the SSA
     // data: a 43-char name renders ~284px wide, so ~6.6px/char at this font.
     readonly property real popupGlyphWidthPx: 6.6
@@ -1129,7 +1164,7 @@ QtObject {
     // Minimum width of the multi-select popup so its fixed content always fits:
     // value label (~90) + Incluir column (choiceColumnWidth) + Excluir column
     // (choiceColumnWidth) + spacing (3 gaps) + popup padding (2*10).
-    readonly property int popupMultiSelectMinWidth: 90 + choiceColumnWidth * 2 + 8 * 3 + 10 * 2
+    readonly property int popupMultiSelectMinWidth: 90 + choiceColumnWidth * 2 + 8 * 3 + popupPadding * 2
     // Limpar and Aplicar action buttons in the multi-select popup share one
     // width so the header stays balanced.
     readonly property int popupActionButtonWidth: 64
@@ -1137,7 +1172,14 @@ QtObject {
     readonly property int stageSsaListPopupMinWidth: 320
     readonly property int stageSsaListPopupMaxWidth: 680
     readonly property int stageSsaListNumberWidth: 96
-    readonly property int stageSsaListLocationWidth: 112
+    // Owner 2026-12-17 (P182): overdue square column, sort chevron and fixed-length location column.
+    // The sizes below and the sample are Claude choices, not asked to the owner (shown to him in
+    // the questionnaire of 2026-12-17).
+    readonly property int stageSsaListStatusWidth: 14 // fixed first column for the stage SSA status square
+    readonly property int stageSsaListStatusSquareSize: 8 // side of the small status square inside the status column
+    readonly property int stageSsaListSortArrowSize: 12 // small chevron icon after a sorted column header
+    readonly property string stageSsaListLocationSample: "M000M000" // fixed 8-char location code sample (widest format letters)
+    readonly property int stageSsaListLocationPadding: gap // breathing room after the fixed-width location column
 
     // ---------------------------------------------------------------------------
     // FilterMetrics - geometry of the advanced filter cards. Replaces literals
@@ -1178,6 +1220,7 @@ QtObject {
     readonly property int summaryClearButtonOffset: 12 // clearance after the clear button
     readonly property int summaryTagSpacing: 6 // spacing between summary tags
     readonly property int summaryLeftMargin: 4
+    readonly property int filtersButtonWidth: 96 // width of the Filtros button and its slot in the search bar
     // Frame border: normal vs thicker when any exclusion (!) is active.
     // Border is drawn inside the bar bounds so status-shortcut spacing is untouched.
     readonly property int summaryBorderWidth: 1
@@ -1196,6 +1239,8 @@ QtObject {
     readonly property int themeDialogPreferredHeight: 460
     readonly property int themeDialogMinWidth: 520
     readonly property int themeDialogMinHeight: 420
+    readonly property int dialogFrameMargin: 10 // margin from a dialog window edge to its outer panel
+    readonly property int dialogContentMargin: 14 // margin from a dialog panel border to its inner content
 
     // Clamp a preferred dimension to the available desktop area, leaving room
     // for windowEdgeMargin on both sides.
@@ -1209,6 +1254,8 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int shortcutSpacing: 3
     readonly property int shortcutGap: 2 // popup y offset below the strip
+    readonly property int statusShortcutPreferredWidth: 48 // preferred width of one status shortcut button
+    readonly property int statusShortcutMinWidth: 38 // minimum width of one status shortcut button before compact scale
     // Owner 2026-12-15 (questionnaire item 4): single-step scale for PagerQuickFilters when the
     // whole row (page arrows, page-size spin box, all 26 status shortcuts at 38 px minimum and
     // the sector filter) would clip. At Main.minimumWidth (1180 px), Main (16 px) and
@@ -1219,6 +1266,16 @@ QtObject {
     // that worst case (1148 / 0.82 = 1400 px, 1144 / 0.82 = 1395.1 px; 0.83 gives 1383.1 px).
     // 0.84 (first value) still cut "STE" with the retry button shown (popup-smoke-1180 capture).
     readonly property real pagerRowCompactScale: 0.82
+
+    // ---------------------------------------------------------------------------
+    // ScrollBarMetrics - owner 2026-12-17 (P187, "ambos"): keep the discreet 6 px
+    // Fusion handle at rest, widen the transparent grab padding around it, and grow
+    // the handle while hovered or pressed. The active handle thickness (10 px) and
+    // grab padding (5 px) are Claude choices, not asked to the owner.
+    // ---------------------------------------------------------------------------
+    readonly property int scrollBarHandleThickness: 6
+    readonly property int scrollBarHandleActiveThickness: 10
+    readonly property int scrollBarGrabPadding: 5
 
     readonly property var themeOptions: ["system", "ssa-dark", "classico", "mint-light", "paper", "solarized-light", "windows7", "catppuccin", "dark", "dracula", "grayscale", "gruvbox", "nord", "solarized-dark", "tokyo-night", "ayu-light", "ayu-mirage", "flexoki-dark", "flexoki-light", "kanagawa", "kanagawa-dragon", "rose-pine", "rose-pine-moon", "rose-pine-dawn", "primer-dark", "primer-light", "oxocarbon-light", "grayscalepy", "windows7py", "classicopy", "gruvboxpy", "darkpy", "draculapy", "solarized-darkpy", "solarized-lightpy", "mint-lightpy", "paperpy", "tokyo-nightpy", "catppuccinpy", "nordpy"]
 
@@ -1267,6 +1324,8 @@ QtObject {
         dialog.selectedFile = suggestedExportFile(baseName, suffix);
         dialog.open();
     }
+
+    readonly property int offscreenExportX: -100000 // off-screen x for image export clones
 
     // Saves an image grabbed in QML. The app passes writer (C++ ChartImageExport: encodes and
     // writes on a worker, owner 2026-12-04); QML tests have no writer, so the grab result saves

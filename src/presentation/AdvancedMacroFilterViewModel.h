@@ -56,19 +56,19 @@ namespace ssa::presentation {
         ~AdvancedMacroFilterViewModel() override;
 
         [[nodiscard]] const QVariantList& options() const;
-        [[nodiscard]] QString selectedMacro() const;
+        [[nodiscard]] const QString& selectedMacro() const;
         void setSelectedMacro(const QString& value);
-        [[nodiscard]] QString reportTitle() const;
+        [[nodiscard]] const QString& reportTitle() const;
         [[nodiscard]] QString reportText() const;
         [[nodiscard]] const QVariantList& reportRows() const;
         [[nodiscard]] const QVariantMap& reportChart() const;
         [[nodiscard]] bool reportGraphOnly() const;
         [[nodiscard]] bool reportLoading() const;
-        [[nodiscard]] QString reportError() const;
+        [[nodiscard]] const QString& reportError() const;
         [[nodiscard]] bool reportStale() const;
         [[nodiscard]] bool hasActiveOperations() const;
         void refreshFromState();
-        void cancel();
+        void cancel() const;
         // Without a source (a panel on its own) the report reads the panel state, without search.
         void setShownRequestSource(ShownRequest source);
         // Marks the report out of date once the grid shows other filters than it counted.
@@ -106,10 +106,12 @@ namespace ssa::presentation {
         [[nodiscard]] domain::SsaPageRequest shownRequest() const;
         [[nodiscard]] bool baixarPresetActive() const;
         void applyBaixarPreset();
+        // P195: the "Acao pendente" card holds every category.
+        [[nodiscard]] bool pendingActionPresetActive() const;
         void buildExecutadasReport(const QString& value, bool graphOnly,
                                    MacroReportPeriod period = MacroReportPeriod::Panel);
         void finishExecutadasReport(std::uint64_t operationId);
-        void stopReportOperations();
+        void stopReportOperations() const;
         void pruneCompletedReports();
         void clearReport();
 

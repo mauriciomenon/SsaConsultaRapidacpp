@@ -407,27 +407,43 @@ namespace ssa::infra::sqlite {
             return areas;
         }
 
+        // What every read of the analytics opens: a connection with its busy and progress
+        // handlers bound to the stop token, and the analytics sidecar attached.
+        struct AnalyticsRead {
+            AnalyticsRead(const std::filesystem::path& path, const std::stop_token& stopToken)
+                : connection(path), busy(connection.handle(), stopToken),
+                  progress(connection.handle(), stopToken) {
+                SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
+                                                                 busy.cancellationObserved());
+            }
+
+            [[nodiscard]] sqlite3* handle() const noexcept {
+                return connection.handle();
+            }
+            [[nodiscard]] const std::atomic_bool* cancel() const noexcept {
+                return busy.cancellationObserved();
+            }
+
+            SqliteConnection connection;
+            SqliteBusyHandler busy;
+            SqliteProgressHandler progress;
+        };
+
         // The dimension values and the person areas: one read transaction with the analytics
         // sidecar, refused for a stock metric while its projection is not there.
         template <typename Read>
         auto readDimensions(const std::filesystem::path& dbPath,
                             const domain::AnalyticsRequest& request,
                             const std::stop_token& stopToken, const Read& read) {
-            SqliteConnection connection(dbPath);
-            SqliteBusyHandler busy(connection.handle(), stopToken);
-            SqliteProgressHandler progress(connection.handle(), stopToken);
-            SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
-                                                             busy.cancellationObserved());
-            SqliteReadTransaction transaction(connection.handle(), stopToken,
-                                              busy.cancellationObserved());
+            const AnalyticsRead session(dbPath, stopToken);
+            SqliteReadTransaction transaction(session.handle(), stopToken, session.cancel());
             if (!isEventMetric(request.metric)) {
-                const auto state =
-                    projectionState(connection.handle(), busy.cancellationObserved());
+                const auto state = projectionState(session.handle(), session.cancel());
                 if (!state.available) {
                     throwInvalidAnalyticsData(state.reason);
                 }
             }
-            auto result = read(connection.handle(), busy.cancellationObserved());
+            auto result = read(session.handle(), session.cancel());
             transaction.commit();
             return result;
         }
@@ -505,26 +521,21 @@ namespace ssa::infra::sqlite {
                                                : queryBuilder_.buildSnapshotMetadata(request);
         throwIfCanceled(stopToken);
 
-        SqliteConnection connection(dbPath_);
-        SqliteBusyHandler busy(connection.handle(), stopToken);
-        SqliteProgressHandler progress(connection.handle(), stopToken);
-        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
-                                                         busy.cancellationObserved());
-        SqliteReadTransaction transaction(connection.handle(), stopToken,
-                                          busy.cancellationObserved());
+        const AnalyticsRead read(dbPath_, stopToken);
+        SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
 
         domain::AnalyticsSeriesResult result;
         SnapshotSelection snapshots;
         if (!eventMetric) {
-            const auto state = projectionState(connection.handle(), busy.cancellationObserved());
+            const auto state = projectionState(read.handle(), read.cancel());
             if (!state.available) {
                 result.complete = false;
                 result.unavailableReason = state.reason;
                 transaction.commit();
                 return result;
             }
-            snapshots = readSnapshotSelection(connection.handle(), *metadataQuery, stopToken,
-                                              busy.cancellationObserved());
+            snapshots =
+                readSnapshotSelection(read.handle(), *metadataQuery, stopToken, read.cancel());
             result.sourceRevision = snapshots.latestSourceRevision;
             result.observedIsoYearWeek = snapshots.latestObservedIsoYearWeek;
             if (!snapshots.complete) {
@@ -551,9 +562,8 @@ namespace ssa::infra::sqlite {
             }
         }
 
-        readSeriesRows(connection.handle(), seriesQuery, request.metric, eventMetric,
-                       eventMetric ? nullptr : &snapshots, stopToken, busy.cancellationObserved(),
-                       result);
+        readSeriesRows(read.handle(), seriesQuery, request.metric, eventMetric,
+                       eventMetric ? nullptr : &snapshots, stopToken, read.cancel(), result);
         transaction.commit();
         return result;
     }
@@ -593,21 +603,14 @@ namespace ssa::infra::sqlite {
         const auto stockQuery = queryBuilder_.buildStockAvailability();
         throwIfCanceled(stopToken);
 
-        SqliteConnection connection(dbPath_);
-        SqliteBusyHandler busy(connection.handle(), stopToken);
-        SqliteProgressHandler progress(connection.handle(), stopToken);
-        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
-                                                         busy.cancellationObserved());
-        SqliteReadTransaction transaction(connection.handle(), stopToken,
-                                          busy.cancellationObserved());
+        const AnalyticsRead read(dbPath_, stopToken);
+        SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
 
         auto result = emptyAvailability();
-        readAvailabilityRows(connection.handle(), eventQuery, stopToken,
-                             busy.cancellationObserved(), result);
-        const auto state = projectionState(connection.handle(), busy.cancellationObserved());
+        readAvailabilityRows(read.handle(), eventQuery, stopToken, read.cancel(), result);
+        const auto state = projectionState(read.handle(), read.cancel());
         if (state.available) {
-            readAvailabilityRows(connection.handle(), stockQuery, stopToken,
-                                 busy.cancellationObserved(), result);
+            readAvailabilityRows(read.handle(), stockQuery, stopToken, read.cancel(), result);
         } else {
             markStocksUnavailable(result, state.reason);
         }
@@ -618,20 +621,14 @@ namespace ssa::infra::sqlite {
     std::optional<int>
     SqliteSsaAnalyticsPort::warningWindowDays(const std::stop_token stopToken) const {
         throwIfCanceled(stopToken);
-        SqliteConnection connection(dbPath_);
-        SqliteBusyHandler busy(connection.handle(), stopToken);
-        SqliteProgressHandler progress(connection.handle(), stopToken);
-        SqliteActivityAnalyticsProjection::attachSidecar(connection.handle(),
-                                                         busy.cancellationObserved());
-        SqliteReadTransaction transaction(connection.handle(), stopToken,
-                                          busy.cancellationObserved());
-        const auto state = projectionState(connection.handle(), busy.cancellationObserved());
+        const AnalyticsRead read(dbPath_, stopToken);
+        SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
+        const auto state = projectionState(read.handle(), read.cancel());
         if (!state.available) {
             transaction.commit();
             return std::nullopt;
         }
-        const auto value =
-            storedWarningWindowDays(connection.handle(), busy.cancellationObserved());
+        const auto value = storedWarningWindowDays(read.handle(), read.cancel());
         throwIfCanceled(stopToken);
         transaction.commit();
         return value;

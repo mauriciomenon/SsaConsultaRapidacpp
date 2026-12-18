@@ -13,30 +13,34 @@ Item {
     required property var advanced
     // Card keys the user chose not to show (UiSettingsViewModel.advancedFilterHiddenCards).
     required property var hiddenCards
-    // The cards in display order. Collected as the Repeaters create them: the order of
-    // gridFlow.children changes without a signal while they are being stacked.
-    property var cardItems: []
+    // Owner 2026-12-09 (P181 (3)): card keys in user order (empty keeps today's catalog order).
+    property var cardOrder: []
+    // Raw cards collected in catalog order as the Repeaters create them.
+    property var rawCardItems: []
+    // The cards in display order (sorted by cardOrder; missing keys stay at the end).
+    readonly property var cardItems: root.orderedCards(root.rawCardItems, root.cardOrder)
     // Every card, as the card selector lists them: [{key, label}].
     readonly property var cardChoices: root.cardItems.map(card => ({
                 key: card.key,
                 label: card.label
             }))
-    // Keys of the cards on screen, in display order.
-    readonly property var shownKeys: root.cardItems.filter(card => card.shown).map(card => card.key)
+    // Visible cards and their keys, in display order.
+    readonly property var shownCards: root.cardItems.filter(card => card.shown)
+    readonly property var shownKeys: root.shownCards.map(card => card.key)
     signal applyRequested
 
-    // The Grid measures only the cards it positions; childrenRect also counts hidden ones.
+    // Matches the positioned rows height; childrenRect also counts hidden cards.
     implicitHeight: gridFlow.implicitHeight
     height: implicitHeight
     // Owner mockup (AreasLab section 9): one line per card. Owner 2026-12-04: no label column, each
     // box shows its field name inside it; the widest name in its short form, the room every box
     // keeps for it.
     // Only cards on screen count, as in cardFloor below (Codex review 2026-12-16).
-    readonly property real nameWidth: Math.ceil(root.cardItems.filter(card => card.shown).reduce((widest, card) => Math.max(widest, card.nameImplicitWidth), 0))
+    readonly property real nameWidth: Math.ceil(root.shownCards.reduce((widest, card) => Math.max(widest, card.nameImplicitWidth), 0))
     // The narrowest card: that name room plus the controls floor less the clear button, or more for
     // a card whose controls cannot shrink that far and say so in minimumCardWidth (the week cards).
     // Only cards on screen count: a hidden week card does not narrow the columns (OpenCode, 2026-12-16).
-    readonly property real cardFloor: Math.ceil(root.cardItems.filter(card => card.shown).reduce((widest, card) => Math.max(widest, card.minimumCardWidth ?? 0), root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall))
+    readonly property real cardFloor: Math.ceil(root.shownCards.reduce((widest, card) => Math.max(widest, card.minimumCardWidth ?? 0), root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall))
     function columnsForWidth(availableWidth) {
         return Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((availableWidth + Theme.cardPadding) / (root.cardFloor + Theme.cardPadding))));
     }
@@ -62,6 +66,45 @@ Item {
     readonly property int macroCellHeight: 132
     readonly property var macro: root.advanced.macro
     readonly property bool macroReportShown: !root.macro.reportGraphOnly && (root.macro.reportRows.length > 0 || root.macro.reportLoading || root.macro.reportError.length > 0)
+    readonly property int macroShownIndex: root.shownKeys.indexOf("macro")
+    readonly property int macroRow: root.macroReportShown && root.macroShownIndex >= 0 ? Math.floor(root.macroShownIndex / root.columns) : -1
+    // Cumulative y offsets of each row plus the total height at the last entry.
+    readonly property var rowYOffsets: {
+        const count = root.shownCards.length;
+        if (count === 0)
+            return [0];
+        const rows = Math.ceil(count / root.columns);
+        const offsets = [0];
+        let y = 0;
+        for (let r = 0; r < rows; ++r) {
+            y += root.rowHeight(r);
+            if (r + 1 < rows)
+                y += Theme.gap;
+            offsets.push(y);
+        }
+        return offsets;
+    }
+
+    function orderedCards(cards, order) {
+        if (!order || order.length === 0)
+            return cards;
+        const result = [];
+        const usedKeys = [];
+        for (const key of order) {
+            if (usedKeys.indexOf(key) >= 0)
+                continue;
+            const match = cards.find(card => card.key === key);
+            if (match !== undefined) {
+                usedKeys.push(key);
+                result.push(match);
+            }
+        }
+        for (const card of cards) {
+            if (usedKeys.indexOf(card.key) < 0)
+                result.push(card);
+        }
+        return result;
+    }
 
     function collectCards() {
         const cards = [];
@@ -72,7 +115,7 @@ Item {
                     cards.push(card);
             }
         }
-        root.cardItems = cards;
+        root.rawCardItems = cards;
     }
 
     // A card with an active filter stays on screen: a hidden card must never filter unseen.
@@ -80,11 +123,40 @@ Item {
         return filterActive || root.hiddenCards.indexOf(key) < 0;
     }
 
+    function rowHeight(rowIndex) {
+        if (rowIndex === root.macroRow)
+            return root.macroCellHeight;
+        const start = rowIndex * root.columns;
+        const end = Math.min(root.shownCards.length, start + root.columns);
+        let tallest = Theme.filterRowHeight;
+        for (let i = start; i < end; ++i)
+            tallest = Math.max(tallest, Theme.filterRowHeight + 2 * root.shownCards[i].padding);
+        return tallest;
+    }
+
+    function xForCard(key) {
+        const idx = root.shownKeys.indexOf(key);
+        if (idx < 0)
+            return 0;
+        return (idx % root.columns) * (root.cardWidth + Theme.cardPadding);
+    }
+
+    function yForCard(key) {
+        const idx = root.shownKeys.indexOf(key);
+        if (idx < 0)
+            return 0;
+        const row = Math.floor(idx / root.columns);
+        return row < root.rowYOffsets.length ? root.rowYOffsets[row] : 0;
+    }
+
     // Rows are counted among the cards on screen, so the macro row grows wherever it lands. A line
     // is the filter row inside the card's padding.
     function heightForCard(card) {
-        const row = cardKey => Math.floor(root.shownKeys.indexOf(cardKey) / root.columns);
-        return root.macroReportShown && row(card.key) === row("macro") ? root.macroCellHeight : Theme.filterRowHeight + 2 * card.padding;
+        const idx = root.shownKeys.indexOf(card.key);
+        if (idx < 0)
+            return Theme.filterRowHeight + 2 * card.padding;
+        const row = Math.floor(idx / root.columns);
+        return root.macroReportShown && row === root.macroRow ? root.macroCellHeight : Theme.filterRowHeight + 2 * card.padding;
     }
 
     function prepareSmokeValues(columnKey, values) {
@@ -103,12 +175,10 @@ Item {
         };
     }
 
-    Grid {
+    Item {
         id: gridFlow
         anchors.fill: parent
-        columns: root.columns
-        columnSpacing: Theme.cardPadding
-        rowSpacing: Theme.gap
+        implicitHeight: root.rowYOffsets[root.rowYOffsets.length - 1]
 
         // Text filter cards (14 cells: Setor emissor, ..., Situacao parcial).
         Repeater {
@@ -141,6 +211,8 @@ Item {
                 }
 
                 visible: shown
+                x: root.xForCard(textDelegate.key)
+                y: root.yForCard(textDelegate.key)
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(textDelegate)
                 contentHeight: Theme.filterRowHeight
@@ -193,6 +265,8 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(macroCard.key, macroCard.filterActive)
                 visible: shown
+                x: root.xForCard(macroCard.key)
+                y: root.yForCard(macroCard.key)
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(macroCard)
                 macro: root.advanced.macro
@@ -211,6 +285,8 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(reprogrammingCard.key, reprogrammingCard.filterActive)
                 visible: shown
+                x: root.xForCard(reprogrammingCard.key)
+                y: root.yForCard(reprogrammingCard.key)
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(reprogrammingCard)
                 contentHeight: Theme.filterRowHeight
@@ -231,6 +307,8 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(weekEmissionCard.key, weekEmissionCard.filterActive)
                 visible: shown
+                x: root.xForCard(weekEmissionCard.key)
+                y: root.yForCard(weekEmissionCard.key)
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(weekEmissionCard)
                 contentHeight: Theme.filterRowHeight
@@ -250,6 +328,8 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(weekExecutionCard.key, weekExecutionCard.filterActive)
                 visible: shown
+                x: root.xForCard(weekExecutionCard.key)
+                y: root.yForCard(weekExecutionCard.key)
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(weekExecutionCard)
                 contentHeight: Theme.filterRowHeight
@@ -269,6 +349,8 @@ Item {
                 required property int index
                 readonly property bool shown: root.cardShown(derivationCard.key, derivationCard.filterActive)
                 visible: shown
+                x: root.xForCard(derivationCard.key)
+                y: root.yForCard(derivationCard.key)
                 cardWidth: root.cardWidth
                 cardHeight: root.heightForCard(derivationCard)
                 contentHeight: Theme.filterRowHeight

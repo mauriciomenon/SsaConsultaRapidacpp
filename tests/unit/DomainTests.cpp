@@ -1,6 +1,7 @@
 // Catch2 tests of domain catalogs: columns, details field order, value priority, status, relations.
 #include "domain/ColumnCatalog.h"
 #include "domain/ColumnValuePriorityPolicy.h"
+#include "domain/SamDuration.h"
 #include "domain/SsaDerivationMode.h"
 #include "domain/SsaRelationGraph.h"
 #include "domain/SsaTypes.h"
@@ -138,6 +139,55 @@ TEST_CASE("details field order keeps the default and reconciles a saved list") {
         return key != "situacao" && key != "numero_ssa";
     });
     REQUIRE(std::vector<std::string>(merged.begin() + 3, merged.end()) == expectedTail);
+}
+
+// Owner 2026-12-09 (P181 (3)): a saved order of the filter cards or lines keeps its known keys
+// first, once each, and the others follow in default order, so a new card always shows.
+TEST_CASE("filter order normalization keeps the saved keys first and appends the rest") {
+    using Catalog = ssa::domain::ColumnCatalog;
+    const auto cards = Catalog::advancedFilterCardKeys();
+    const auto defaultCards = Catalog::normalizedAdvancedFilterCardOrder({});
+    REQUIRE(std::ranges::equal(defaultCards, cards));
+
+    const auto saved = Catalog::normalizedAdvancedFilterCardOrder(
+        {"week_execution", "removed_card", "macro", "week_execution", "Macro"});
+    REQUIRE(saved.size() == cards.size());
+    REQUIRE(saved.at(0) == "week_execution");
+    REQUIRE(saved.at(1) == "macro");
+    std::vector<std::string> expectedTail;
+    for (const auto key : cards) {
+        if (key != "week_execution" && key != "macro") {
+            expectedTail.emplace_back(key);
+        }
+    }
+    REQUIRE(std::vector<std::string>(saved.begin() + 2, saved.end()) == expectedTail);
+
+    // The per-column lines: the row id and the derived counts never get a line.
+    const auto& lines = Catalog::orderedFilterColumnKeys();
+    REQUIRE(Catalog::normalizedColumnFilterOrder({}) == lines);
+    const auto savedLines = Catalog::normalizedColumnFilterOrder({"id", "anomalia"});
+    REQUIRE(savedLines.size() == lines.size());
+    REQUIRE(savedLines.front() == "anomalia");
+    REQUIRE(std::ranges::find(savedLines, "id") == savedLines.end());
+}
+
+// P197 (owner 2026-12-17): the durations SAM writes as text sort by their minutes; a year is 365
+// days and a month 30; any other text has no value.
+TEST_CASE("SAM duration text gives minutes in both of its formats") {
+    using ssa::domain::samDurationMinutes;
+    constexpr double day = 24.0 * 60.0;
+    CHECK(samDurationMinutes("0mi") == 0.0);
+    CHECK(samDurationMinutes("19.5mi") == 19.5);
+    CHECK(samDurationMinutes("6m, 22h : 2mi") == 6 * 30 * day + 22 * 60 + 2);
+    CHECK(samDurationMinutes(" 2a, 10m, 24d 7h : 28mi ") ==
+          2 * 365 * day + 10 * 30 * day + 24 * day + 7 * 60 + 28);
+    CHECK(samDurationMinutes("P25DT1H9M") == 25 * day + 60 + 9);
+    CHECK(samDurationMinutes("P7M8DT10H58M") == 7 * 30 * day + 8 * day + 10 * 60 + 58);
+    CHECK(samDurationMinutes("PT30S") == 0.5);
+    for (const auto* other : {"", "Fora de Prazo", "P", "PT", "12", "3x", "P1X"}) {
+        INFO(other);
+        CHECK_FALSE(samDurationMinutes(other).has_value());
+    }
 }
 
 // Owner 2026-12-04 (item 8): none late green, up to 5% yellow, up to 15% orange, above red; the

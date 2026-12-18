@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <filesystem>
 #include <stop_token>
 #include <string>
@@ -14,7 +15,8 @@
 
 namespace ssa::ports {
     class OperationError;
-}
+    struct WorkflowResult;
+} // namespace ssa::ports
 
 namespace ssa::infra::sqlite {
 
@@ -136,6 +138,13 @@ namespace ssa::infra::sqlite {
     // SQLITE_LOCKED, which without a shared cache (never enabled here) comes from this same
     // connection, a statement still open, and is a bug to report, not a database in use.
     [[nodiscard]] bool isDatabaseLocked(const ports::OperationError& error) noexcept;
+
+    // Result of a workflow that ended on `error`: `canceled` when SQLite was canceled
+    // (operation_canceled), else `failed` with the diagnostic of an OperationError or the text of
+    // any other error.
+    [[nodiscard]] ports::WorkflowResult
+    workflowResultForError(const std::exception& error, const ports::WorkflowResult& canceled,
+                           ports::WorkflowResult (*failed)(std::string diagnostic));
 
     // True when the main database has a table with this name: it reads sqlite_master, so attached
     // schemas are not searched and views do not match. Errors are those of SqliteStatement

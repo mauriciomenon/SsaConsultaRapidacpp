@@ -2,6 +2,7 @@
 // application services behind the main view model.
 #include "DesktopMainViewModelFactory.h"
 
+#include "DerivadasPortFactory.h"
 #include "application/ActivityAnalyticsService.h"
 #include "application/SsaBrowseService.h"
 #include "application/SsaWorkflowService.h"
@@ -10,14 +11,12 @@
 #include "infra/export/AtomicTextFileWriter.h"
 #include "infra/export/CsvExportPort.h"
 #include "infra/import/DataSetupPort.h"
-#include "infra/import/LegacySpreadsheetConverter.h"
 #include "infra/import/SpreadsheetImportWorkflowPort.h"
 #include "infra/preferences/JsonFilterPresetStore.h"
 #include "infra/preferences/JsonLinesSamSavedFilesStore.h"
 #include "infra/preferences/JsonUserPreferencesStore.h"
 #include "infra/sqlite/SqliteActivityAnalyticsInitializer.h"
 #include "infra/sqlite/SqliteDatabaseValidator.h"
-#include "infra/sqlite/SqliteDerivadasPort.h"
 #include "infra/sqlite/SqliteFrozenSearchPort.h"
 #include "infra/sqlite/SqliteMaintenancePort.h"
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
@@ -29,7 +28,6 @@
 #include "platform/ExclusiveFilePublisher.h"
 #include "platform/SamSite.h"
 #include "platform/ScrapReportSamRefreshPort.h"
-#include "platform/SupervisedProcessRunner.h"
 #include "qt/FilesystemPath.h"
 #include "query/SsaQueryService.h"
 
@@ -89,12 +87,8 @@ namespace ssa::app::desktop {
                     paths.inputFolderPath(), databasePath(options), importColumns());
             const auto maintenancePort =
                 std::make_shared<ssa::infra::sqlite::SqliteMaintenancePort>(databasePath(options));
-            const auto processRunner = std::make_shared<ssa::platform::SupervisedProcessRunner>();
-            const auto legacyConverter =
-                std::make_shared<ssa::infra::importing::LegacySpreadsheetConverter>(
-                    std::filesystem::path{}, processRunner);
-            const auto derivadasPort = std::make_shared<ssa::infra::sqlite::SqliteDerivadasPort>(
-                databasePath(options), legacyConverter);
+            const auto derivadasPort =
+                ssa::app::makeDerivadasPort(databasePath(options), paths.inputFolderPath());
             const auto samRefreshPort =
                 std::make_shared<ssa::platform::ScrapReportSamRefreshPort>();
             return std::make_shared<ssa::application::SsaWorkflowService>(

@@ -283,21 +283,17 @@ namespace ssa::infra::sqlite {
           observedDate_(std::move(observedDate)) {}
 
     // Worker only (P148 o7): at startup a writer of this same program (the derived count summary
-    // of the first page) can hold the lock for a moment. Wait for it up to 5 s, as that summary
-    // retries after 1 s, and keep the lock once taken; a lock that cannot be read (permission)
-    // still fails at once. Stress test 2026-12-10: a writer that holds the lock longer, or a
-    // reader that refuses the commit, no longer closes the analytics for the session: nothing is
-    // written and false lets the caller prepare again later.
+    // of the first page) can hold the lock for a moment. Wait for it up to kWriterLockWait (5 s),
+    // as that summary retries after 1 s, and keep the lock once taken. 2026-12-17 (lock review
+    // P2-2): a lock file Windows is still deleting (PermissionError for a moment, P132) is tried
+    // again within the same wait; a permission error that lasts fails at its end, any other error
+    // at once. Stress test 2026-12-10: a writer that holds the lock longer, or a reader that
+    // refuses the commit, no longer closes the analytics for the session: nothing is written and
+    // false lets the caller prepare again later.
     bool SqliteActivityAnalyticsInitializer::prepare(const std::stop_token& stopToken) const {
         throwIfCanceled(stopToken);
-        std::optional<SqliteDatabaseWriteLock> writeLock(std::in_place, dbPath_);
-        for (int attempt = 1; attempt < 20 && !writeLock->acquired() &&
-                              writeLock->error() == QLockFile::LockFailedError;
-             ++attempt) {
-            std::this_thread::sleep_for(std::chrono::milliseconds{250});
-            throwIfCanceled(stopToken);
-            writeLock.emplace(dbPath_);
-        }
+        const SqliteDatabaseWriteLock writeLock(dbPath_, kWriterLockWait, stopToken);
+        throwIfCanceled(stopToken);
         const auto inUse = [](const std::string_view diagnostic) {
             qWarning().noquote() << "Activity analytics not prepared, the database is in use; "
                                     "opening the Analises menu tries again:"
@@ -305,12 +301,12 @@ namespace ssa::infra::sqlite {
                                                       static_cast<qsizetype>(diagnostic.size()));
             return false;
         };
-        if (!writeLock->acquired()) {
-            if (writeLock->error() == QLockFile::LockFailedError) {
-                return inUse(writeLock->diagnostic());
+        if (!writeLock.acquired()) {
+            if (writeLock.error() == QLockFile::LockFailedError) {
+                return inUse(writeLock.diagnostic());
             }
             throw ports::OperationError("Falha ao inicializar an\xC3\xA1lises",
-                                        std::string{writeLock->diagnostic()});
+                                        std::string{writeLock.diagnostic()});
         }
         try {
             static_cast<void>(

@@ -86,10 +86,8 @@ namespace ssa::presentation {
                 if (relation.kind != domain::SsaRelationKind::Related) {
                     continue;
                 }
-                const auto status = relation.kind == domain::SsaRelationKind::Current
-                                        ? currentStatus
-                                        : std::string_view{};
-                relations.append(relationMap(relation, status));
+                // A related SSA shows no status (the condition on Current here was always false).
+                relations.append(relationMap(relation, std::string_view{}));
             }
             return relations;
         }
@@ -125,7 +123,7 @@ namespace ssa::presentation {
         stopRelationQueries();
     }
 
-    QString DetailsViewModel::title() const {
+    const QString& DetailsViewModel::title() const {
         return title_;
     }
 
@@ -138,9 +136,9 @@ namespace ssa::presentation {
     }
 
     bool DetailsViewModel::applySelectedRecord(const domain::SsaRecord& record) {
-        const auto selectedSsa = record.valueOf(domain::kSsaNumberColumnKey);
+        const auto number = record.valueOf(domain::kSsaNumberColumnKey);
         const auto selected =
-            QString::fromUtf8(selectedSsa.data(), static_cast<qsizetype>(selectedSsa.size()));
+            QString::fromUtf8(number.data(), static_cast<qsizetype>(number.size()));
         if (selected.isEmpty()) {
             return false;
         }
@@ -257,18 +255,15 @@ namespace ssa::presentation {
                         browsePort->derivadasDiretas(domain::SsaNumber{number}, stopToken);
                 }
                 state->canceled = stopToken.stop_requested();
-            } catch (const std::system_error& error) {
+            } catch (...) {
+                const auto error = std::current_exception();
                 std::scoped_lock lock(state->mutex);
-                if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
+                if (isCancellation(error)) {
                     state->canceled = true;
                 } else {
-                    state->error = std::current_exception();
-                    logAsyncOperationError("Relation query failed:", std::current_exception());
+                    state->error = error;
+                    logAsyncOperationError("Relation query failed:", error);
                 }
-            } catch (...) {
-                std::scoped_lock lock(state->mutex);
-                state->error = std::current_exception();
-                logAsyncOperationError("Relation query failed:", std::current_exception());
             }
         }));
     }
@@ -345,7 +340,7 @@ namespace ssa::presentation {
         QMetaObject::invokeMethod(this, [this] { pruneCompletedQueries(); }, Qt::QueuedConnection);
     }
 
-    void DetailsViewModel::stopRelationQueries() {
+    void DetailsViewModel::stopRelationQueries() const {
         for (const auto& operation : relationQueries_) {
             if (!operation->completed) {
                 operation->stopSource.request_stop();
@@ -354,7 +349,7 @@ namespace ssa::presentation {
         }
     }
 
-    void DetailsViewModel::stopRelationRecordQueries() {
+    void DetailsViewModel::stopRelationRecordQueries() const {
         for (const auto& operation : relationQueries_) {
             if (!operation->completed && operation->kind == RelationQueryKind::Record) {
                 operation->stopSource.request_stop();
@@ -405,7 +400,7 @@ namespace ssa::presentation {
         return recordRelationError_.isEmpty() ? directChildrenRelationError_ : recordRelationError_;
     }
 
-    void DetailsViewModel::cancel() {
+    void DetailsViewModel::cancel() const {
         stopRelationQueries();
     }
 
@@ -475,11 +470,11 @@ namespace ssa::presentation {
         });
     }
 
-    QString DetailsViewModel::selectedSsa() const {
+    const QString& DetailsViewModel::selectedSsa() const {
         return selectedSsa_;
     }
 
-    QString DetailsViewModel::selectedSsaNumber() const {
+    const QString& DetailsViewModel::selectedSsaNumber() const {
         return selectedSsa_;
     }
 

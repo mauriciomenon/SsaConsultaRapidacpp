@@ -1437,9 +1437,12 @@ TEST_CASE("json preferences store round-trips the hidden column filter lines") {
     REQUIRE(saved.value("column_filter_hidden_columns").toArray() ==
             QJsonArray{"situacao", "setor_executor"});
     REQUIRE(saved.value("schema_version").toInt() == 14);
+    // P181 (3) 2026-12-18: the section also holds the two filter orders, [] for the default.
     REQUIRE(saved.value("factory_defaults").toObject().value("advanced_filters").toObject() ==
             QJsonObject{{"advanced_filter_hidden_cards", QJsonArray{}},
-                        {"column_filter_hidden_columns", QJsonArray{}}});
+                        {"column_filter_hidden_columns", QJsonArray{}},
+                        {"advanced_filter_card_order", QJsonArray{}},
+                        {"column_filter_order", QJsonArray{}}});
 
     // A value that is not a list of keys reads as empty and names the key.
     writeObject(path, QJsonObject{{"schema_version", 14}, {"column_filter_hidden_columns", 7}});
@@ -1457,6 +1460,63 @@ TEST_CASE("json preferences store round-trips the hidden column filter lines") {
     ssa::ports::copyPreferenceSection(*section, from, to);
     REQUIRE(to.advancedFilterHiddenCards == std::vector<std::string>{"macro"});
     REQUIRE(to.columnFilterHiddenColumns == std::vector<std::string>{"situacao"});
+}
+
+// Owner 2026-12-09 (P181 (3)): the order of the advanced cards and of the per-column lines, chosen
+// in Preferencias. Optional keys of schema 14; a default order is written as [].
+TEST_CASE("json preferences store round-trips the filter orders and writes the default as empty") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    const auto cards = ssa::domain::ColumnCatalog::advancedFilterCardKeys();
+    const auto& lines = ssa::domain::ColumnCatalog::orderedFilterColumnKeys();
+
+    // A file without the keys loads the default orders and names no key.
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"theme", "gruvbox"}});
+    const auto older = store.load();
+    REQUIRE(std::ranges::equal(older.advancedFilterCardOrder, cards));
+    REQUIRE(older.columnFilterOrder == lines);
+    REQUIRE(older.ignoredKeys.empty());
+
+    // The saved cards first, once each, then the others in default order; unknown keys dropped.
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.advancedFilterCardOrder = {"derivation", "removed_card", "macro", "derivation"};
+    snapshot.columnFilterOrder = {"setor_executor", "id", "situacao"};
+    store.save(snapshot);
+    const auto loaded = store.load();
+    REQUIRE(loaded.advancedFilterCardOrder.size() == cards.size());
+    REQUIRE(loaded.advancedFilterCardOrder[0] == "derivation");
+    REQUIRE(loaded.advancedFilterCardOrder[1] == "macro");
+    REQUIRE(loaded.advancedFilterCardOrder[2] == cards.front());
+    REQUIRE(loaded.columnFilterOrder.size() == lines.size());
+    REQUIRE(loaded.columnFilterOrder[0] == "setor_executor");
+    REQUIRE(loaded.columnFilterOrder[1] == "situacao");
+    REQUIRE(std::ranges::find(loaded.columnFilterOrder, "id") == loaded.columnFilterOrder.end());
+
+    // The default order, given in full, is written as [] so a later default reaches the user.
+    snapshot.advancedFilterCardOrder.assign(cards.begin(), cards.end());
+    snapshot.columnFilterOrder = lines;
+    store.save(snapshot);
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    REQUIRE(saved.value("advanced_filter_card_order").toArray().isEmpty());
+    REQUIRE(saved.value("column_filter_order").toArray().isEmpty());
+
+    // A value that is not a list reads as the default order and names the key.
+    writeObject(path, QJsonObject{{"schema_version", 14}, {"column_filter_order", "situacao"}});
+    const auto wrong = store.load();
+    REQUIRE(wrong.columnFilterOrder == lines);
+    REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"column_filter_order"});
+
+    // "Meu padrao" and "Descartar" of the section carry the two orders.
+    ssa::ports::UserPreferencesSnapshot from;
+    from.advancedFilterCardOrder = {"macro"};
+    from.columnFilterOrder = {"situacao"};
+    ssa::ports::UserPreferencesSnapshot to;
+    ssa::ports::copyPreferenceSection(*ssa::ports::findPreferenceSection("advanced_filters"), from,
+                                      to);
+    REQUIRE(to.advancedFilterCardOrder == std::vector<std::string>{"macro"});
+    REQUIRE(to.columnFilterOrder == std::vector<std::string>{"situacao"});
 }
 
 TEST_CASE("json preferences store migrates legacy derived count visibility") {

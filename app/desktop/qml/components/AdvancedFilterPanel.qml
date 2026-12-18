@@ -10,6 +10,7 @@ Rectangle {
     required property var filterViewModel
     required property var advanced
     required property var hiddenCards
+    property var cardOrder: []
     readonly property alias cardChoices: textFilterGrid.cardChoices
     readonly property alias shownKeys: textFilterGrid.shownKeys
     signal applyRequested
@@ -51,6 +52,7 @@ Rectangle {
             textFilters: root.advanced.text
             advanced: root.advanced
             hiddenCards: root.hiddenCards
+            cardOrder: root.cardOrder
             onApplyRequested: root.applyRequested()
         }
     }

@@ -49,7 +49,7 @@ ColumnLayout {
             currentIndex: root.workflowViewModel.samRefreshEnabled ? 1 : 0
             ToolTip.visible: hovered
             ToolTip.text: "Consulta REST por setor usando o coletor SAM local. A atualização fica desabilitada por padrão e não armazena senha, token ou segredo."
-            ToolTip.delay: 500
+            ToolTip.delay: Theme.toolTipDelayMs
             onActivated: index => root.workflowViewModel.samRefreshEnabled = index === 1
         }
 
