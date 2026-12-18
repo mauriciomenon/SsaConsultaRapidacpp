@@ -7,6 +7,15 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
+## ESTADO 2026-12-17 22h40 (acrescentado; vale junto com as secoes de 21h55 e 21h00)
+- Publicados depois de 21h55: `c91d4ed5` (P194 nos testes + registro do `AppMenu` nos dois testes de Analises que o
+  `24bb0aeb` quebrou: `ssa_qml_activity_analytics_tests` e `_window_tests`), `1f1f5c35` (dica da descricao fora da
+  lista do card de etapa), `f5e0ec24` (nome curto no titulo de mais 13 colunas; o antigo vira o nome inteiro),
+  `000e34f6` (ordenacao: vazios no fim nos dois sentidos com `NULLS LAST`, desempate pelo numero da SSA, 8 colunas de
+  numero guardado como texto ordenadas pelo valor). Testes: suite rapida e os 8 testes lentos de tela passaram.
+- Abertos: P195 (macro "precisa de acao"), P196 ("em desvio" conta espera de parcial), P197 (colunas de tempo em
+  texto), e a pergunta do CSV (nome curto ou inteiro no titulo do CSV exportado).
+
 ## ESTADO 2026-12-17 21h55 (acrescentado; vale junto com a secao de 21h00 logo abaixo)
 - P194 (espera da janela nos testes de tela pela velocidade medida, `tests/smoke/MeasuredWait.h`) e a dica da descricao
   tirada da lista do card de etapa (ordem do dono 21h3x) vao no commit seguinte, depois dos testes lentos da area.

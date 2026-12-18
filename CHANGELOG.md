@@ -36,6 +36,15 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   arrastar; em repouso ficam como antes.
 - "Contar referencias orfas" mostra o numero na barra de status; "Compactar banco" mostra o tamanho
   dos arquivos do banco antes e depois.
+- Nomes curtos no titulo de mais 13 colunas ("Sit. Espera", "Horas Prog.", "Data Lim.", "Data
+  Prog.", "Inicio Reprog.", "Tot. Reprog."...); o nome inteiro continua na descricao de "Alterar
+  colunas visiveis", nos detalhes e na dica do titulo. O CSV exportado usa o nome curto, como as outras
+  colunas.
+- Lista de SSAs: ao ordenar por uma coluna, os valores vazios ficam no fim nos dois sentidos (antes,
+  em ordem crescente, "Reprogramacoes" mostrava 7026 linhas vazias primeiro); valores iguais seguem
+  o numero da SSA, e uma pagina nao repete nem pula linhas; horas e totais guardados como texto
+  ("Horas Programadas", "TPE/TEX/TPO", "Exec. Parcial") ordenam pelo valor (160 depois de 99.5), na
+  lista e nos valores do filtro.
 - Lista que abre ao clicar num card de etapa: a descricao nao mostra mais o texto inteiro ao passar o
   mouse (a dica ocupava a largura da tela e cobria as linhas de baixo).
 - Menus: "Atualizar dados" virou "Importar planilhas novas" e "Reescaneamento completo" virou
