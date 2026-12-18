@@ -288,10 +288,17 @@ Item {
             compare(String(lines[0].color), String(Theme.border), name);
         }
 
-        // The rows of a list on screen now, top first (the delegates: the only children with an
-        // index; the content item holds a plain item of the view as well).
+        // The rows of a list on screen now, top first. Only the rows the view has placed
+        // (itemAtIndex): a row it is still creating at the edge already sits in contentItem.children
+        // without its anchors (CI Windows 2026-12-18: row 18 kept its bottom line at y 0).
         function rowsOnScreen(view) {
-            return view.contentItem.children.filter(item => item.visible && item.index !== undefined && item.y + item.height > view.contentY + 1 && item.y < view.contentY + view.height - 1).sort((first, second) => first.y - second.y);
+            const rows = [];
+            for (let index = 0; index < view.count; ++index) {
+                const item = view.itemAtIndex(index);
+                if (item && item.visible && item.y + item.height > view.contentY + 1 && item.y < view.contentY + view.height - 1)
+                    rows.push(item);
+            }
+            return rows;
         }
 
         function initTestCase() {
