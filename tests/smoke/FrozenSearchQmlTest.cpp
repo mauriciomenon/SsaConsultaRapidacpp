@@ -5,6 +5,7 @@
 
 #include "domain/SsaTypes.h"
 #include "ports/IFrozenSearchPort.h"
+#include "presentation/ColumnSettingsModel.h"
 #include "presentation/MainPreferenceFlowCoordinator.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/SearchTabsViewModel.h"
@@ -21,6 +22,7 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
@@ -771,6 +773,123 @@ namespace {
             clickItem(*window, *liveTab);
             QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
             QVERIFY(viewModel.ui()->filtersVisible());
+            window->hide();
+        }
+
+        // Owner 2026-12-18 ("o redimensionamento das colunas com mouse esta absolutamente quebrado
+        // arrasta de forma desvinculada e nao faz nada"): in the real main window a drag on the
+        // right edge of a header cell resizes that column, also with the table scrolled to the end.
+        // Cause: the header cells took their column from "column", which a HorizontalHeaderView
+        // over a list sets to 0 in every cell, so the live preview widened the first column; and
+        // after a jump to the end the last column ended past the exact content width, out of reach.
+        void dragging_a_header_edge_resizes_the_column_data() {
+            QTest::addColumn<bool>("scrolledToTheEnd");
+            QTest::newRow("second column") << false;
+            QTest::newRow("last column, table scrolled to the end") << true;
+        }
+
+        void dragging_a_header_edge_resizes_the_column() {
+            QFETCH(bool, scrolledToTheEnd);
+            constexpr int kDragStepPx = 15;
+            constexpr int kDragSteps = 4;
+            constexpr qreal kHandleInsetPx = 4.0;
+            constexpr qreal kTolerancePx = 2.0;
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->status()->loading(), 5000);
+            const auto& visible = viewModel.browse()->visibleColumns();
+            QVERIFY(visible.size() > 2);
+            auto* body = visualItem(*window->contentItem(), QStringLiteral("ssaTableBodyView"));
+            QVERIFY(body != nullptr);
+            if (scrolledToTheEnd) {
+                QTRY_VERIFY_WITH_TIMEOUT(body->property("contentWidth").toReal() > body->width(),
+                                         5000);
+                // As the scroll bar does: the end is originX + contentWidth - width, and loading
+                // the last columns can move it, so it is set twice (as tst_SsaTableHeader.qml).
+                for (int pass = 0; pass < 2; ++pass) {
+                    body->setProperty("contentX", body->property("originX").toReal() +
+                                                      body->property("contentWidth").toReal() -
+                                                      body->width());
+                    QTest::qWait(100);
+                }
+            }
+            const auto key = scrolledToTheEnd ? visible.back() : visible.at(1);
+            const QString cellName = QStringLiteral("ssaHeaderCell_") + QString::fromStdString(key);
+            QQuickItem* cell = nullptr;
+            QTRY_VERIFY2_WITH_TIMEOUT((cell = visualItem(*window->contentItem(), cellName)) !=
+                                          nullptr,
+                                      key.c_str(), 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(cell->width() > 0, 5000);
+            QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+            window->requestUpdate();
+            QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
+            const qreal startWidth = cell->width();
+            const QPointF edge =
+                cell->mapToScene(QPointF(cell->width() - kHandleInsetPx, cell->height() / 2));
+            // The whole resize edge is on screen, inside the table.
+            QVERIFY2(
+                edge.x() < body->mapToScene(QPointF(body->width(), 0)).x(),
+                qPrintable(QStringLiteral("resize edge at x %1 is past the table").arg(edge.x())));
+            // The width a drag gives is kept between the narrowest and the widest column allowed.
+            const int minWidth = viewModel.columns()->property("minColumnWidth").toInt();
+            const int maxWidth = viewModel.columns()->property("maxColumnWidth").toInt();
+            QVERIFY(minWidth > 0 && maxWidth > minWidth);
+            const auto dragged = [&](const int steps) {
+                return std::clamp(qRound(startWidth) + steps * kDragStepPx, minWidth, maxWidth);
+            };
+            QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, edge.toPoint());
+            for (int step = 1; step <= kDragSteps; ++step) {
+                QTest::mouseMove(window, (edge + QPointF(step * kDragStepPx, 0)).toPoint());
+                QTRY_VERIFY2_WITH_TIMEOUT(
+                    qAbs(visualItem(*window->contentItem(), cellName)->width() - dragged(step)) <=
+                        kTolerancePx,
+                    qPrintable(QStringLiteral("live width %1, expected %2")
+                                   .arg(visualItem(*window->contentItem(), cellName)->width())
+                                   .arg(dragged(step))),
+                    1000);
+            }
+            QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier,
+                                (edge + QPointF(kDragSteps * kDragStepPx, 0)).toPoint());
+            const int expected = dragged(kDragSteps);
+            QTRY_VERIFY2_WITH_TIMEOUT(
+                viewModel.browse()->columnWidths().contains(key) &&
+                    qAbs(viewModel.browse()->columnWidths().at(key) - expected) <= kTolerancePx,
+                qPrintable(QStringLiteral("saved width %1, expected %2")
+                               .arg(viewModel.browse()->columnWidths().contains(key)
+                                        ? viewModel.browse()->columnWidths().at(key)
+                                        : -1)
+                               .arg(expected)),
+                5000);
+            window->hide();
+        }
+
+        // 2026-12-18, same cause: a click on the title of a column other than the first sorts by
+        // that column (it sorted by the first).
+        void clicking_a_header_title_sorts_by_that_column() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            auto* window = harness.window;
+            QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
+            QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->status()->loading(), 5000);
+            const auto& visible = viewModel.browse()->visibleColumns();
+            QVERIFY(visible.size() > 2);
+            const auto key = visible.at(2);
+            QQuickItem* cell = nullptr;
+            QTRY_VERIFY_WITH_TIMEOUT(
+                (cell = visualItem(*window->contentItem(), QStringLiteral("ssaHeaderCell_") +
+                                                               QString::fromStdString(key))) !=
+                    nullptr,
+                5000);
+            QSignalSpy frames(window, &QQuickWindow::frameSwapped);
+            window->requestUpdate();
+            QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
+            clickItem(*window, *cell);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->property("sortColumnKey").toString(),
+                                      QString::fromStdString(key), 5000);
             window->hide();
         }
     };

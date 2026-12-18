@@ -318,8 +318,11 @@ Rectangle {
                 id: headerCell
                 objectName: "ssaHeaderCell_" + columnKey
                 property alias contextMenuForSmoke: headerMenu
-                required property int column
+                // A HorizontalHeaderView over a list hands each cell its section in index; column is 0
+                // in every cell (measured 2026-12-18), so sort, fit, reorder and resize all hit column 0.
+                required property int index
                 required property var modelData
+                readonly property int section: index
                 readonly property var columnData: modelData !== undefined && modelData !== null ? modelData : ({})
                 readonly property bool hasColumnKey: columnData.key !== undefined && columnData.key !== null && columnData.key !== ""
                 readonly property string columnKey: hasColumnKey ? columnData.key : ""
@@ -329,7 +332,7 @@ Rectangle {
                 property int dragStartWidth: 0
                 property real dragStartX: 0
                 property int previewWidth: modelWidth
-                readonly property bool reorderTarget: root.draggedColumnIndex >= 0 && root.draggedColumnIndex !== column && root.reorderHoverIndex === column
+                readonly property bool reorderTarget: root.draggedColumnIndex >= 0 && root.draggedColumnIndex !== section && root.reorderHoverIndex === section
 
                 implicitWidth: modelWidth
                 implicitHeight: root.headerHeight
@@ -383,7 +386,7 @@ Rectangle {
                             Theme.openPopupAt(headerMenu, Overlay.overlay, headerMouseArea, mouse.x, mouse.y);
                             return;
                         }
-                        root.viewModel.sortByColumn(headerCell.column);
+                        root.viewModel.sortByColumn(headerCell.section);
                     }
                 }
 
@@ -410,8 +413,8 @@ Rectangle {
                             return header.cellAtPosition(Qt.point(pos.x, y)).x;
                         }
                         onPressed: {
-                            root.draggedColumnIndex = headerCell.column;
-                            root.reorderHoverIndex = headerCell.column;
+                            root.draggedColumnIndex = headerCell.section;
+                            root.reorderHoverIndex = headerCell.section;
                         }
                         onPositionChanged: function (mouse) {
                             if (pressed)
@@ -462,7 +465,7 @@ Rectangle {
                         property string actionId: "fit_column"
                         text: "Ajustar largura"
                         enabled: headerCell.hasColumnKey && root.columnSettings !== null && root.columnFlow !== null
-                        onTriggered: root.fitColumn(headerCell.column)
+                        onTriggered: root.fitColumn(headerCell.section)
                     }
                     MenuItem {
                         objectName: "fitVisibleColumnsAction"
@@ -505,7 +508,7 @@ Rectangle {
                         onPressed: function (mouse) {
                             headerCell.dragStartWidth = headerCell.width;
                             headerCell.dragStartX = resizeHandle.mapToItem(null, mouse.x, mouse.y).x;
-                            root.previewColumnIndex = headerCell.column;
+                            root.previewColumnIndex = headerCell.section;
                             root.previewColumnWidth = headerCell.width;
                         }
                         onPositionChanged: function (mouse) {
@@ -549,7 +552,13 @@ Rectangle {
             width: parent.width
             height: Math.max(0, parent.height - header.height)
             model: root.viewModel.tableModel
-            contentWidth: root.totalColumnsWidth
+            // 2026-12-18 (owner: "o redimensionamento das colunas com mouse esta absolutamente quebrado
+            // arrasta de forma desvinculada e nao faz nada"): after a jump (scroll bar dragged to the
+            // end) the TableView places the columns it loads at an estimated x, so the last column can
+            // end past the exact sum of the widths; the content then grows to its real right edge, or
+            // the end of that column, and its resize edge, stay out of reach.
+            property real lastColumnRight: 0
+            contentWidth: Math.max(root.totalColumnsWidth, lastColumnRight)
             clip: true
             rowSpacing: 0
             columnSpacing: 0
@@ -582,6 +591,13 @@ Rectangle {
                     relayoutTimer.restart();
                 }
             }
+
+            function updateLastColumnRight() {
+                const last = table.columns - 1;
+                const cell = last >= 0 && table.rightColumn === last ? table.itemAtCell(Qt.point(last, Math.max(0, table.topRow))) : null;
+                table.lastColumnRight = cell !== null ? cell.x + cell.width : 0;
+            }
+            onLayoutChanged: updateLastColumnRight()
 
             // Keyboard selection must keep the current row on screen. A page change selects the
             // row before the table learns the new row count, so the row count retries it.

@@ -157,6 +157,7 @@ Item {
         property int minColumnWidth: scene.fakeMinColumnWidth
         property int maxColumnWidth: scene.fakeMaxColumnWidth
         property var appliedMaps: []
+        property var widthCalls: []
         signal columnSettingsApplied
 
         function canHideColumn(key) {
@@ -166,6 +167,12 @@ Item {
             return true;
         }
         function setColumnWidthAndApply(key, width) {
+            widthCalls = widthCalls.concat([
+                {
+                    "key": key,
+                    "width": width
+                }
+            ]);
             return true;
         }
         function moveVisibleColumnAndApply(from, to) {
@@ -529,6 +536,34 @@ Item {
                 return cell !== null && Math.abs(cell.width - viewModel.tableHeaders[column].width) <= scene.alignmentTolerancePx;
             }, 5000, "header cell back to its width");
             verifyVisibleColumnsAligned(header, body);
+        }
+
+        // Owner 2026-12-18 ("o redimensionamento das colunas com mouse esta absolutamente quebrado arrasta de
+        // forma desvinculada e nao faz nada"): a mouse drag on the right edge of a header cell follows the
+        // pointer while it moves and sets that width when released.
+        function test_mouse_drag_on_the_resize_handle_sets_the_column_width() {
+            const header = headerView();
+            const body = bodyView();
+            verify(header !== null && body !== null);
+            waitForViewport(header, body, scene.initialColumnCount, "start");
+            const column = body.leftColumn;
+            const cell = header.itemAtCell(Qt.point(column, 0));
+            verify(cell !== null);
+            const startWidth = cell.width;
+            const step = 60;
+            const handleX = cell.width - ssaTable.resizeHandleWidth / 2;
+            const y = cell.height / 2;
+            columnFlowStub.widthCalls = [];
+            mousePress(cell, handleX, y, Qt.LeftButton);
+            for (let moved = 10; moved <= step; moved += 10) {
+                mouseMove(cell, handleX + moved, y, -1, Qt.LeftButton);
+                const live = header.itemAtCell(Qt.point(column, 0));
+                verify(live !== null && Math.abs(live.width - (startWidth + moved)) <= scene.alignmentTolerancePx, "live width " + (live ? live.width : "none") + " vs " + (startWidth + moved));
+            }
+            mouseRelease(cell, handleX + step, y, Qt.LeftButton);
+            compare(columnFlowStub.widthCalls.length, 1);
+            verify(Math.abs(columnFlowStub.widthCalls[0].width - (startWidth + step)) <= scene.alignmentTolerancePx, "applied width " + columnFlowStub.widthCalls[0].width + " vs " + (startWidth + step));
+            ssaTable.endColumnPreview();
         }
     }
 }

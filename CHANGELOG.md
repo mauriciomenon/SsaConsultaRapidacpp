@@ -4,6 +4,20 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Tabela principal: arrastar a borda de um titulo muda a largura daquela coluna; antes o arraste, o clique para
+  ordenar, "Ajustar largura" e a troca de ordem pelo titulo agiam sempre sobre a primeira coluna visivel.
+- Tabela principal: com a barra de rolagem levada ao fim, a borda direita da ultima coluna fica ao alcance do mouse
+  (antes a ultima coluna podia passar do fim da area rolavel e nao dava para alarga-la).
+
+### Alterado
+
+- Largura padrao das colunas que nao aparecem de saida (as 69 fora das 15 iniciais): agora vem do maior valor real
+  de cada coluna e do titulo, entre 80 e 360 px (antes eram valores fixos sem relacao com os dados). As 15 colunas
+  iniciais nao mudam. Uma largura salva igual ao padrao antigo passa a usar o padrao novo; uma largura que voce
+  ajustou fica como esta (se ela for exatamente o padrao antigo, volta ao padrao novo).
+
 ## 0.9.113 - 2026-12-18 (tag `v0.9.113`; notas em `docs/release-notes-v0.9.113.md`)
 
 ### Alterado
