@@ -36,6 +36,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   arrastar; em repouso ficam como antes.
 - "Contar referencias orfas" mostra o numero na barra de status; "Compactar banco" mostra o tamanho
   dos arquivos do banco antes e depois.
+- Lista que abre ao clicar num card de etapa: a descricao nao mostra mais o texto inteiro ao passar o
+  mouse (a dica ocupava a largura da tela e cobria as linhas de baixo).
 - Menus: "Atualizar dados" virou "Importar planilhas novas" e "Reescaneamento completo" virou
   "Reimportar tudo (recria o banco)", que pede confirmacao antes de comecar; as entradas de
   importacao ficam so no menu Importacao (sairam da Manutencao); "Compactar banco" pede

@@ -682,14 +682,9 @@ GridLayout {
                                 color: Theme.text
                                 font.family: Theme.fontFamily
                                 font.pixelSize: Theme.fontSizeBody
+                                // Owner 2026-12-17 (P192): no preview of the whole description on
+                                // hover; the text took the whole screen and hid the next rows.
                                 elide: Text.ElideRight
-                                ToolTip.visible: descriptionHover.hovered && text.length > 0
-                                ToolTip.text: text
-                                ToolTip.delay: Theme.toolTipDelayMs
-
-                                HoverHandler {
-                                    id: descriptionHover
-                                }
                             }
                         }
                     }

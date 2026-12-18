@@ -352,6 +352,8 @@ Item {
             compare(firstNumber.text, "202600101");
             compare(firstLocation.text, "UHE-01");
             verify(firstDescription.text.indexOf("Inspecao detalhada") >= 0);
+            // Owner 2026-12-17 (P192): the description shows no preview on hover.
+            compare(firstDescription.ToolTip.text, "");
 
             // Clicking the SSA link closes the popup and requests opening its details window.
             // Click only once the row has its layout: before that the number sits where the
