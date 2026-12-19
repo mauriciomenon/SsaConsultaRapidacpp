@@ -1,6 +1,18 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-18 23h20 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-19 00h05 (vale esta secao)
+
+- FEITOS e publicados (PR #24 aberta): os 3 slots do titulo numa janela so (`85f00087`; 16,2 e 16,6 s contra 23,1 s
+  em Debug) e os dois `const` (`78167c03`); a secao de 23h20 abaixo dizia "em andamento" (revisao cubic da PR #24).
+- Dono 23h5x "continuar" sobre a recomendacao do power throttling (P44): `tests/smoke/PowerThrottlingOff.cpp` ligado
+  pelo `CMakeLists.txt` aos 7 testes de `SSA_SLOW_TESTS`, so no Windows; build e os 7 rodando para comparar o tempo.
+- Nota 00h15: RETIRADO antes do commit. Com ele o teste de referencia caiu para 5,1 s (fator 1,03; 6,4 s as 19h41 e
+  8,2 s as 23h35), mas os testes longos nao ficaram mais rapidos (help_about 399,56 s contra 391,16 s; analytics_charts
+  62,04 contra 61,99 s), e o frozen_search esgotou o limite de 216 s (base 210 x 1,03) aos 217,08 s. O limite ficou
+  mais curto sem o teste ficar mais rapido. Arquivo guardado em `Downloads\Temp\ssa_2026-12-18_saidas\
+  PowerThrottlingOff.cpp.retirado`; `CMakeLists.txt` igual ao backup de antes; build refeito sem ele.
+
+## Branch `v0.9.115-dev` - 2026-12-18 23h20
 
 - Ramo `v0.9.115-dev` criado da `master` (`15cea080`) com o commit de docs do resultado da 0.9.114 (`163ccd4d`) e a
   versao 0.9.115 (`180fdc59`); `v0.9.114-dev` apagado no GitHub, no GitLab e nos clones Windows e WSL (dono "sim").
