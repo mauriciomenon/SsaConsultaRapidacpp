@@ -4,6 +4,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Tabela de SSAs: segue a opcao "Tamanho da fonte" das Preferencias (antes so a densidade mudava a letra, a altura
+  das linhas e dos titulos). Com a fonte "Grande" ou "Maior", a letra, as linhas e as colunas que voce nunca
+  alargou crescem juntas; uma largura que voce ajustou fica como esta. A marca "f" de coluna filtrada nunca fica
+  abaixo de 11 px.
+
 ## 0.9.114 - 2026-12-18 (tag `v0.9.114`; notas em `docs/release-notes-v0.9.114.md`)
 
 ### Corrigido

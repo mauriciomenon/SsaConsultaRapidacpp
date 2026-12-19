@@ -1454,9 +1454,9 @@ namespace {
                         function setFilterText(text) {}
                         function setColumnVisibleByKey(key, visible) {}
                         function setColumnWidth(key, width) {}
-                        ListElement { columnKey: "a"; columnLabel: "A"; columnWholeLabel: "Coluna A"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
-                        ListElement { columnKey: "b"; columnLabel: "B"; columnWholeLabel: "Coluna B"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
-                        ListElement { columnKey: "c"; columnLabel: "C"; columnWholeLabel: "Coluna C"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
+                        ListElement { columnKey: "a"; columnLabel: "A"; columnWholeLabel: "Coluna A"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100; columnDefaultWidth: 132 }
+                        ListElement { columnKey: "b"; columnLabel: "B"; columnWholeLabel: "Coluna B"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100; columnDefaultWidth: 132 }
+                        ListElement { columnKey: "c"; columnLabel: "C"; columnWholeLabel: "Coluna C"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100; columnDefaultWidth: 132 }
                     }
                     ColumnConfigList {
                         anchors.fill: parent

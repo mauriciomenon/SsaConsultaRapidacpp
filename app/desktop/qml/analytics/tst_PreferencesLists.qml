@@ -5,6 +5,7 @@
 // lists, and "Restaurar padrao" asks first.
 import QtQuick
 import QtTest
+import SsaConsultaRapida
 import "../components" as Components
 
 // The lists sit beside the TestCase, not inside it: a TestCase is invisible and its children get
@@ -80,6 +81,7 @@ Item {
             columnVisible: true
             columnVisibilityChangeEnabled: false
             columnWidth: 110
+            columnDefaultWidth: 132
         }
         ListElement {
             columnKey: "setor_executor"
@@ -88,6 +90,50 @@ Item {
             columnVisible: true
             columnVisibilityChangeEnabled: true
             columnWidth: 120
+            columnDefaultWidth: 132
+        }
+    }
+
+    // P157 (13), rule 40: one column at its default width, one the user set.
+    ListModel {
+        id: defaultWidthListModel
+        property int minColumnWidth: 40
+        property int maxColumnWidth: 1000
+        function setFilterText(text) {
+        }
+        function setColumnVisibleByKey(key, visible) {
+        }
+        function setColumnWidth(key, width) {
+        }
+        function moveColumn(from, to) {
+        }
+        ListElement {
+            columnKey: "numero_ssa"
+            columnLabel: "No SSA"
+            columnWholeLabel: "Número da SSA"
+            columnVisible: true
+            columnVisibilityChangeEnabled: false
+            columnWidth: 98
+            columnDefaultWidth: 98
+        }
+        ListElement {
+            columnKey: "setor_executor"
+            columnLabel: "Setor exec."
+            columnWholeLabel: "Setor executor"
+            columnVisible: true
+            columnVisibilityChangeEnabled: true
+            columnWidth: 120
+            columnDefaultWidth: 132
+        }
+    }
+
+    Component {
+        id: defaultWidthConfigComponent
+
+        Components.ColumnConfigList {
+            width: 560
+            height: 240
+            viewModel: defaultWidthListModel
         }
     }
 
@@ -477,6 +523,30 @@ Item {
             const columnTexts = visibleTextsOf(columns, []);
             for (const key of ["numero_ssa", "setor_executor"])
                 verify(columnTexts.indexOf(key) < 0, "database key shown in column list: " + key);
+        }
+
+        // P157 (13), rule 40: the width box shows the width the table shows; a default width grows
+        // with the font, a width the user set does not.
+        function test_width_box_shows_the_width_the_table_shows() {
+            const savedFontSize = Theme.fontSize;
+            const columns = createTemporaryObject(defaultWidthConfigComponent, scene);
+            verify(columns !== null);
+            const view = findChild(columns, "columnConfigRows");
+            tryVerify(() => view !== null && view.itemAtIndex(1) !== null, 5000);
+            const defaultSpin = findChild(view.itemAtIndex(0), "columnWidthSpin");
+            const userSpin = findChild(view.itemAtIndex(1), "columnWidthSpin");
+            try {
+                for (const size of ["normal", "larger"]) {
+                    Theme.fontSize = size;
+                    tryCompare(defaultSpin, "value", Math.round(98 * Math.max(1, Theme.fontScale)), 5000, size);
+                    compare(userSpin.value, 120, size);
+                }
+                compare(Theme.columnDisplayWidth(98, 98), Math.round(98 * 1.3));
+                compare(Theme.columnDisplayWidth(120, 132), 120);
+                compare(Theme.columnDisplayWidth(120, undefined), 120);
+            } finally {
+                Theme.fontSize = savedFontSize;
+            }
         }
     }
 }

@@ -123,6 +123,7 @@ Item {
             columnVisible: true
             columnVisibilityChangeEnabled: false
             columnWidth: 110
+            columnDefaultWidth: 132
         }
         ListElement {
             columnKey: "situacao"
@@ -131,6 +132,7 @@ Item {
             columnVisible: true
             columnVisibilityChangeEnabled: true
             columnWidth: 60
+            columnDefaultWidth: 132
         }
         ListElement {
             columnKey: "equipamento"
@@ -139,6 +141,7 @@ Item {
             columnVisible: false
             columnVisibilityChangeEnabled: true
             columnWidth: 160
+            columnDefaultWidth: 132
         }
         ListElement {
             columnKey: "localizacao_codigo"
@@ -147,6 +150,7 @@ Item {
             columnVisible: true
             columnVisibilityChangeEnabled: true
             columnWidth: 100
+            columnDefaultWidth: 132
         }
     }
 

@@ -1,6 +1,19 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-19 19h10 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-19 20h10 (vale esta secao)
+
+- CI da PR #24 no `c73ec04b` verde (menos DeepSource C & C++): windows 51 min, fator 1,39; help_about 569,82 s de
+  1363 s, frozen_search 236,14 s de 598 s, analytics_charts 91,63 s de 195 s. Robos: CodeRabbit resumo,
+  codereviewbot LGTM, DeepSource nota C; nada a responder.
+- Dono 19h4x "continue": fila da 0.9.115. P157 (13), parte que a regra 40 ja decide: a tabela segue o "Tamanho da
+  fonte" (letra, altura de linha e de titulo, largura padrao das colunas; largura ajustada fica) e a marca "f" fica
+  com 11 px no minimo. agy sem cota ate 2026-12-21 (~15h): a QML foi feita pelo Claude. Working tree, build e testes
+  rodando (`Downloads\Temp\ssa_2026-12-19_saidas\verify_table_font_log.txt`).
+- P157 (9) levantado (agente so leitura, conferido no codigo): so mudam fora das Preferencias e nao estao nelas a altura
+  da faixa de baixo (`bottom_pane_height`, so arrastando) e a ordenacao (`sort_column_key`/`sort_ascending`, so pelo
+  titulo, mas entra no "Salvar como padrao" da Tabela); tema do usuario nao tem apagar nem renomear.
+
+## Branch `v0.9.115-dev` - 2026-12-19 19h10
 
 - CI da PR #24 no `4370fc1b` verde (menos DeepSource C & C++, apontamentos antigos), mas perto do limite: windows
   help_about 803,46 s de 874 s (92%), frozen_search 300,82 s de 346 s (87%), job windows 64,8 de 75 min no `490ccdda`.

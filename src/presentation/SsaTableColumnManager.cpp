@@ -8,26 +8,26 @@
 
 namespace ssa::presentation {
 
-    void SsaTableColumnManager::setWidthOverrides(const std::map<std::string, int>& widths) {
+    void SsaTableColumnManager::setWidthOverrides(const std::map<std::string, int>& overrides) {
         widthOverrides_.clear();
-        widthOverrides_.reserve(widths.size());
-        for (const auto& [column, width] : widths) {
-            widthOverrides_.emplace(column, width);
+        widthOverrides_.reserve(overrides.size());
+        for (const auto& [column, overrideWidth] : overrides) {
+            widthOverrides_.emplace(column, overrideWidth);
         }
         rebuildWidthCache();
     }
 
-    void SsaTableColumnManager::replace(std::vector<std::string> keys,
+    void SsaTableColumnManager::replace(std::vector<std::string> columnKeys,
                                         std::vector<SsaDisplayColumn> displayColumns) {
-        if (displayColumns.size() != keys.size()) {
+        if (displayColumns.size() != columnKeys.size()) {
             throw std::logic_error("table display columns do not match page columns");
         }
 
         std::vector<ColumnState> nextColumns;
-        nextColumns.reserve(keys.size());
-        for (std::size_t index = 0; index < keys.size(); ++index) {
+        nextColumns.reserve(columnKeys.size());
+        for (std::size_t index = 0; index < columnKeys.size(); ++index) {
             ColumnState column;
-            column.key = std::move(keys[index]);
+            column.key = std::move(columnKeys[index]);
             column.display = std::move(displayColumns[index]);
             nextColumns.push_back(std::move(column));
         }
@@ -47,12 +47,12 @@ namespace ssa::presentation {
         return indexFor(column).has_value();
     }
 
-    bool SsaTableColumnManager::hasSameKeys(const std::vector<std::string>& keys) const {
-        if (columns_.size() != keys.size()) {
+    bool SsaTableColumnManager::hasSameKeys(const std::vector<std::string>& columnKeys) const {
+        if (columns_.size() != columnKeys.size()) {
             return false;
         }
-        for (std::size_t index = 0; index < keys.size(); ++index) {
-            if (columns_[index].key != keys[index]) {
+        for (std::size_t index = 0; index < columnKeys.size(); ++index) {
+            if (columns_[index].key != columnKeys[index]) {
                 return false;
             }
         }
@@ -60,9 +60,9 @@ namespace ssa::presentation {
     }
 
     bool SsaTableColumnManager::hasSameMetadata(
-        const std::vector<std::string>& keys,
+        const std::vector<std::string>& columnKeys,
         const std::vector<SsaDisplayColumn>& displayColumns) const {
-        if (!hasSameKeys(keys) || displayColumns.size() != columns_.size()) {
+        if (!hasSameKeys(columnKeys) || displayColumns.size() != columns_.size()) {
             return false;
         }
         for (std::size_t index = 0; index < displayColumns.size(); ++index) {
@@ -138,6 +138,8 @@ namespace ssa::presentation {
             item.insert("key", QString::fromStdString(column.key));
             item.insert("label", QString::fromStdString(column.display.label));
             item.insert("labelFull", QString::fromStdString(column.display.labelFull));
+            // The table widens a column at its default width with the font size option (rule 40).
+            item.insert("defaultWidth", column.display.defaultWidth);
             tableColumnValues_.push_back(item);
         }
         rebuildWidthCache();

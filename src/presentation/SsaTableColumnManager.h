@@ -21,15 +21,16 @@ namespace ssa::presentation {
 
     class SsaTableColumnManager final {
       public:
-        void setWidthOverrides(const std::map<std::string, int>& widths);
-        void replace(std::vector<std::string> keys, std::vector<SsaDisplayColumn> displayColumns);
+        void setWidthOverrides(const std::map<std::string, int>& overrides);
+        void replace(std::vector<std::string> columnKeys,
+                     std::vector<SsaDisplayColumn> displayColumns);
 
         [[nodiscard]] bool empty() const;
         [[nodiscard]] std::size_t count() const;
         [[nodiscard]] bool hasColumn(int column) const;
-        [[nodiscard]] bool hasSameKeys(const std::vector<std::string>& keys) const;
+        [[nodiscard]] bool hasSameKeys(const std::vector<std::string>& columnKeys) const;
         [[nodiscard]] bool
-        hasSameMetadata(const std::vector<std::string>& keys,
+        hasSameMetadata(const std::vector<std::string>& columnKeys,
                         const std::vector<SsaDisplayColumn>& displayColumns) const;
 
         [[nodiscard]] QString key(int column) const;

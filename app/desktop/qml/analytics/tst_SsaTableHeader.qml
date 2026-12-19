@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Qt.labs.qmlmodels
 import QtTest
+import SsaConsultaRapida
 import "../components" as Components
 
 // The table sits beside the TestCase, not inside it: a TestCase is invisible and its children
@@ -614,6 +615,77 @@ Item {
             compare(columnFlowStub.moveCalls.length, 1);
             compare(columnFlowStub.moveCalls[0].from, from);
             compare(columnFlowStub.moveCalls[0].to, to);
+        }
+
+        // P157 (13), rule 40: the font size option moves the table text, the row and title heights
+        // and a column at its default width; a width the user set stays. "normal" is today's table.
+        function test_table_follows_the_font_size_option() {
+            const header = headerView();
+            const body = bodyView();
+            verify(header !== null && body !== null);
+            const savedFontSize = Theme.fontSize;
+            const originalHeaders = viewModel.tableHeaders;
+            const headers = scene.buildHeaders(scene.initialColumnCount);
+            headers[0].defaultWidth = headers[0].width; // never set by the user
+            headers[1].defaultWidth = headers[1].width + 30; // set by the user
+            try {
+                viewModel.tableHeaders = headers;
+                body.contentX = body.originX;
+                for (const size of ["normal", "larger"]) {
+                    Theme.fontSize = size;
+                    const growth = Math.max(1, Theme.fontScale);
+                    const shownDefault = Math.round(headers[0].width * growth);
+                    compare(ssaTable.textSize, Math.max(11, Math.round(13 * Theme.fontScale)), size + " text");
+                    compare(ssaTable.rowHeight, Math.round(30 * growth), size + " row");
+                    compare(ssaTable.headerHeight, Math.round(30 * growth), size + " title");
+                    compare(ssaTable.columnWidthFor(0), shownDefault, size + " default width");
+                    compare(ssaTable.columnWidthFor(1), headers[1].width, size + " width set by the user");
+                    tryVerify(() => {
+                        const titleCell = header.itemAtCell(Qt.point(0, 0));
+                        const bodyCell = body.itemAtCell(Qt.point(0, body.topRow));
+                        const userCell = body.itemAtCell(Qt.point(1, body.topRow));
+                        return titleCell !== null && bodyCell !== null && userCell !== null && Math.abs(titleCell.width - shownDefault) <= scene.alignmentTolerancePx && Math.abs(bodyCell.width - shownDefault) <= scene.alignmentTolerancePx && Math.abs(bodyCell.height - ssaTable.rowHeight) <= scene.alignmentTolerancePx && Math.abs(userCell.width - headers[1].width) <= scene.alignmentTolerancePx;
+                    }, 5000, size + " cells");
+                }
+            } finally {
+                Theme.fontSize = savedFontSize;
+                viewModel.tableHeaders = originalHeaders;
+                wait(scene.relayoutSettleMs);
+            }
+        }
+
+        // P157 (13), rule 40: the "f" mark of a filtered column is never below 11 px (it was 9 px
+        // at the compact density and 10 px at the normal one).
+        function test_filter_mark_never_below_eleven_px() {
+            const header = headerView();
+            const body = bodyView();
+            verify(header !== null && body !== null);
+            const savedFontSize = Theme.fontSize;
+            const originalHeaders = viewModel.tableHeaders;
+            const headers = scene.buildHeaders(scene.initialColumnCount);
+            headers[0].filtered = true;
+            try {
+                viewModel.tableHeaders = headers;
+                body.contentX = body.originX;
+                for (const density of ["compact", "normal"]) {
+                    ssaTable.density = density;
+                    for (const size of ["small", "normal"]) {
+                        Theme.fontSize = size;
+                        let mark = null;
+                        tryVerify(() => {
+                            const cell = header.itemAtCell(Qt.point(0, 0));
+                            mark = cell !== null ? findChild(cell, "ssaHeaderFilterMark") : null;
+                            return mark !== null && mark.visible;
+                        }, 5000, density + " " + size + " mark");
+                        verify(mark.font.pixelSize >= 11, density + " " + size + ": " + mark.font.pixelSize + " px");
+                    }
+                }
+            } finally {
+                ssaTable.density = "normal";
+                Theme.fontSize = savedFontSize;
+                viewModel.tableHeaders = originalHeaders;
+                wait(scene.relayoutSettleMs);
+            }
         }
     }
 }

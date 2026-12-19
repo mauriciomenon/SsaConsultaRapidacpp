@@ -8,6 +8,8 @@
 #include "presentation/FilterPanelAdvancedViewModel.h"
 #include "presentation/MainViewModel.h"
 #include "presentation/SearchTabsViewModel.h"
+#include "presentation/SsaColumnDisplayCatalog.h"
+#include "presentation/SsaTableColumnManager.h"
 #include "query/SsaQueryService.h"
 
 #include <QCoreApplication>
@@ -652,6 +654,38 @@ class SearchTabsViewModelTests final : public QObject {
                  QByteArray("columnWholeLabel"));
         QCOMPARE(fields.roleNames().value(DetailsFieldOrderModel::WholeLabelRole),
                  QByteArray("fieldWholeLabel"));
+    }
+
+    // Rule 40 (owner 2026-12-03, P157 (13)): the table widens a column at its default width with
+    // the font size option, so the width list of Preferencias and the table headers carry it.
+    void column_settings_and_table_headers_give_the_default_width() {
+        using ssa::presentation::ColumnSettingsModel;
+        const ssa::presentation::SsaColumnDisplayCatalog catalog;
+        const ColumnSettingsModel columns;
+        QCOMPARE(columns.roleNames().value(ColumnSettingsModel::DefaultWidthRole),
+                 QByteArray("columnDefaultWidth"));
+        QVERIFY(columns.rowCount() > 0);
+        for (int row = 0; row < columns.rowCount(); ++row) {
+            const auto index = columns.index(row, 0);
+            const auto key = columns.data(index, ColumnSettingsModel::KeyRole).toString();
+            QCOMPARE(columns.data(index, ColumnSettingsModel::DefaultWidthRole).toInt(),
+                     catalog.resolve(key.toStdString()).defaultWidth);
+        }
+
+        // A saved width does not change the default width the table headers carry.
+        const std::vector<std::string> keys{"numero_ssa", "situacao", "descricao_ssa"};
+        ssa::presentation::SsaTableColumnManager tableColumns;
+        tableColumns.replace(keys, catalog.resolveAll(keys));
+        tableColumns.setWidthOverrides({{"situacao", 77}});
+        const auto headers = tableColumns.tableColumns();
+        QCOMPARE(headers.size(), static_cast<qsizetype>(keys.size()));
+        for (std::size_t index = 0; index < keys.size(); ++index) {
+            const auto header = headers[static_cast<qsizetype>(index)].toMap();
+            QCOMPARE(header.value(QStringLiteral("key")).toString(),
+                     QString::fromStdString(keys[index]));
+            QCOMPARE(header.value(QStringLiteral("defaultWidth")).toInt(),
+                     catalog.resolve(keys[index]).defaultWidth);
+        }
     }
 
     // Owner 2026-12-04 (P148 o7): the snapshot file of a closed tab is dropped on a worker, and

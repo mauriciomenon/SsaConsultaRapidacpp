@@ -100,6 +100,7 @@ Item {
                         required property bool columnVisible
                         required property bool columnVisibilityChangeEnabled
                         required property int columnWidth
+                        required property int columnDefaultWidth
 
                         width: columnList.width
                         color: columnDelegate.index % 2 === 0 ? Theme.panel : Theme.rowAlt
@@ -172,7 +173,8 @@ Item {
                                 from: root.viewModel.minColumnWidth
                                 to: root.viewModel.maxColumnWidth
                                 stepSize: 5
-                                modelValue: columnDelegate.columnWidth
+                                // The width the table shows (rule 40: a default width grows with the font).
+                                modelValue: Theme.columnDisplayWidth(columnDelegate.columnWidth, columnDelegate.columnDefaultWidth)
                                 ToolTip.visible: hovered
                                 ToolTip.text: "Largura da coluna na tabela (px)"
                                 ToolTip.delay: Theme.toolTipDelayMs

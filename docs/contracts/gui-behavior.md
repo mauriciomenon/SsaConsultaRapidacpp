@@ -208,6 +208,12 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   the shortcuts did not change.
 - Font size (A25): one option moves the whole family of font sizes (`Theme.fontSize`, bound to
   `vm.ui.fontSize`); the smallest size is 11 px.
+  [2026-12-19, P157 (13)] The SSA table follows it too (before, only the density moved it): text =
+  density size (12/13/14) x `Theme.fontScale`, at least 11 px; row and title heights = density
+  height x `Theme.fontGrowth` (the scale, never below 1); a column at its default width is widened by
+  `Theme.fontGrowth` (`Theme.columnDisplayWidth`), a width the user set stays, and the width box of
+  Preferencias > Tabela shows the width the table shows. The "f" mark of a filtered column is at
+  least 11 px (it was 9 px at the compact density). At "normal" nothing changes.
 - Owner 2026-12-04, search bar (added; the "Search bar" line above stays as written): the search
   field and the applied filters bar have one height (`barHeight` of `SearchAndPager.qml`). The
   search is the only filled box (accent border while typing, placeholder "Buscar"); the applied

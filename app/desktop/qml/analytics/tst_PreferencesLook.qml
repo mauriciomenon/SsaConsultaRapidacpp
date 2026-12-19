@@ -338,7 +338,8 @@ Item {
                     "columnWholeLabel": "Nome longo coluna " + index,
                     "columnVisible": true,
                     "columnVisibilityChangeEnabled": true,
-                    "columnWidth": 100
+                    "columnWidth": 100,
+                    "columnDefaultWidth": 132
                 });
             }
             dialog.open();
@@ -1309,7 +1310,8 @@ Item {
                 "columnWholeLabel": mediumName,
                 "columnVisible": true,
                 "columnVisibilityChangeEnabled": true,
-                "columnWidth": 100
+                "columnWidth": 100,
+                "columnDefaultWidth": 132
             });
             try {
                 view.positionViewAtBeginning();
