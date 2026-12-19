@@ -334,12 +334,97 @@ namespace ssa::infra::preferences {
             moveColumnAfter(snapshot.visibleColumns, "derivada_de", "solicitante");
         }
 
+        // The default widths before 0.9.114 of the columns whose default changed then (owner
+        // 2026-12-18: "valores padrao absurdos sem cuidado e sem correlacao com o tamanho de
+        // caracter dos dados"; the new ones are in presentation/SsaColumnDisplayCatalog.cpp). The
+        // file keeps a width for every column, so a saved width equal to its old default is read as
+        // "never set" and the column takes the new default. Known limit: a width set by hand to
+        // exactly that old value also goes back to the new default.
+        constexpr std::array<std::pair<std::string_view, int>, 69> kDefaultWidthsBefore0114{{
+            {"anomalia", 130},
+            {"arquivo_origem", 180},
+            {"ate", 120},
+            {"ate_1", 120},
+            {"ate_2", 120},
+            {"atividade_especial", 170},
+            {"concluido", 130},
+            {"data_arquivo_origem", 160},
+            {"data_cadastro", 100},
+            {"data_inicio_programada", 160},
+            {"data_inicio_reprogramada", 170},
+            {"data_limite", 130},
+            {"data_planilha", 130},
+            {"data_programacao", 160},
+            {"data_reprogramacao", 170},
+            {"desativacao_da_localizacao", 180},
+            {"descricao_localizacao", 220},
+            {"desde", 120},
+            {"desde_1", 120},
+            {"desde_2", 120},
+            {"destino", 150},
+            {"equipamento", 150},
+            {"equipamento_instalado", 170},
+            {"equipamento_retirado", 170},
+            {"execucao_parcial", 140},
+            {"execucao_simples", 130},
+            {"executado", 130},
+            {"grau_prioridade_emissao", 140},
+            {"grau_prioridade_planejamento", 140},
+            {"instalacao_estimada", 180},
+            {"justificativa", 260},
+            {"num_reprobaciones", 130},
+            {"num_reprogramacoes", 140},
+            {"numero_desvios", 120},
+            {"numero_ssa_relacionada_1", 130},
+            {"numero_ssa_relacionada_2", 130},
+            {"numero_ssa_relacionada_3", 130},
+            {"origem", 150},
+            {"parciais", 150},
+            {"prazo_limite", 140},
+            {"registros_espera", 140},
+            {"relacao", 160},
+            {"servico_origem", 150},
+            {"setor_emissor_relacionado_1", 160},
+            {"setor_emissor_relacionado_2", 160},
+            {"setor_executor_relacionado_1", 160},
+            {"setor_executor_relacionado_2", 160},
+            {"sistema_origem", 150},
+            {"situacao_da_parcial", 160},
+            {"situacao_de_desvio", 160},
+            {"situacao_espera", 150},
+            {"situacao_relacionada_1", 160},
+            {"situacao_relacionada_2", 160},
+            {"situacao_reprogramacao", 170},
+            {"sn_extra", 130},
+            {"sn_instalado", 140},
+            {"sn_retirado", 140},
+            {"status_execucao_prazo", 150},
+            {"tempo_disponivel", 150},
+            {"tempo_excedido", 150},
+            {"tempo_total", 130},
+            {"total_de_reprogramacoes", 140},
+            {"total_horas_programadas", 160},
+            {"total_tempo_tex_executada", 150},
+            {"total_tempo_tex_planejado", 150},
+            {"total_tempo_tpe_executada", 150},
+            {"total_tempo_tpe_planejado", 150},
+            {"total_tempo_tpo_executada", 150},
+            {"total_tempo_tpo_planejado", 150},
+        }};
+
+        bool isDefaultWidthBefore0114(const std::string& key, const int width) {
+            return std::ranges::find(kDefaultWidthsBefore0114,
+                                     std::pair<std::string_view, int>{key, width}) !=
+                   kDefaultWidthsBefore0114.end();
+        }
+
         std::map<std::string, int> readColumnWidths(const QJsonObject& root) {
             std::map<std::string, int> widths;
             const QJsonObject columnWidths = root.value("column_widths").toObject();
             for (auto iterator = columnWidths.begin(); iterator != columnWidths.end(); ++iterator) {
                 const auto key = iterator.key().toStdString();
-                if (key == "valores_originais" || !domain::ColumnCatalog::contains(key)) {
+                if (key == "valores_originais" || !domain::ColumnCatalog::contains(key) ||
+                    isDefaultWidthBefore0114(key, iterator.value().toInt(0))) {
                     continue;
                 }
                 // QJsonValue has no toInt(bool* ok); skip non-numeric widths instead of

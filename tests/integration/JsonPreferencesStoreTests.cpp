@@ -514,6 +514,25 @@ TEST_CASE("json preferences name nested keys and fractions that fell back to the
             std::vector<std::string>{"page_size", "sam_refresh.interval_minutes"});
 }
 
+// Owner 2026-12-18 ("as colunas que foram adicionadas recentemente possuem valores padrao
+// absurdos"): a saved width equal to the default the column had before 0.9.114 is read as never
+// set, so the column takes its new measured default; a width the user set and the widths of the 15
+// first columns stay.
+TEST_CASE("json preferences read an old default column width as not set") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"column_widths",
+                                   QJsonObject{{"desde", 120}, {"ate", 200}, {"numero_ssa", 98}}}});
+
+    const auto loaded = ssa::infra::preferences::JsonUserPreferencesStore(path).load();
+
+    REQUIRE_FALSE(loaded.columnWidths.contains("desde"));
+    REQUIRE(loaded.columnWidths.at("ate") == 200);
+    REQUIRE(loaded.columnWidths.at("numero_ssa") == 98);
+}
+
 TEST_CASE("json preferences store rejects missing invalid and future schemas") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
