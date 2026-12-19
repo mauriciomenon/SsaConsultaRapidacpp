@@ -278,7 +278,7 @@ namespace ssa::infra::importing {
         };
         checkCanceled();
         SourceHandle source{path, false};
-        const auto before = source.snapshot();
+        auto before = source.snapshot(); // Not const: the return below moves it.
         if (before.size > maxBytes) {
             throw std::runtime_error("source file too large max_bytes=" + std::to_string(maxBytes));
         }

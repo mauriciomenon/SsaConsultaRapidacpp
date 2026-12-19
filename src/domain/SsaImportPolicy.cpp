@@ -854,7 +854,7 @@ namespace ssa::domain {
     }
 
     std::string SsaImportPolicy::normalizeExceededTime(const std::string& value) {
-        const auto original = trimWhitespace(value);
+        auto original = trimWhitespace(value); // Not const: each return below moves it.
         std::string_view remaining{original};
         std::array<unsigned long long, 5> totals{}; // Years, months, days, hours, minutes.
         constexpr auto maximum = std::numeric_limits<unsigned long long>::max();
