@@ -1,6 +1,13 @@
 # Status Da Rodada
 
-## Branch `v0.9.114-dev` - 2026-12-18 20h00 (vale esta secao)
+## Branch `v0.9.114-dev` - 2026-12-18 22h20 (vale esta secao)
+
+- RELEASE 0.9.114 PUBLICADO (GitHub Latest; tag `v0.9.114` -> `15cea080`, merge da PR #23; Windows e Debian amd64).
+  Resultado em `docs/release-notes-v0.9.114.md`, secao "Resultado do release 0.9.114".
+- Aberto: CI do `master` no commit da tag com o job windows rodando na hora do release; DeepSource C & C++ vermelho
+  sem motivo lido; ramo da proxima versao depende de ordem do dono.
+
+## Branch `v0.9.114-dev` - 2026-12-18 20h00
 
 - 0.9.114 urgente (dono 19h0x: redimensionar coluna com o mouse "absolutamente quebrado"; larguras padrao das
   colunas novas "absurdas"). Correcoes no working tree, detalhe no P188 do `RECOVERY_BACKLOG.md`: cabecalho da

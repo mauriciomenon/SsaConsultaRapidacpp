@@ -7,7 +7,10 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
-## ESTADO 2026-12-18 20h00 (vale por cima das secoes de baixo)
+## ESTADO 2026-12-18 22h20 (vale por cima das secoes de baixo)
+- 0.9.114 publicada (tag `v0.9.114` -> `15cea080`, GitHub Latest). Resultado em `docs/release-notes-v0.9.114.md`.
+
+## ESTADO 2026-12-18 20h00
 - Ramo `v0.9.114-dev`. 0.9.113 publicada (tag `v0.9.113` -> `c37f6664`).
 - 0.9.114 urgente em andamento: redimensionar coluna pelo titulo e larguras padrao das colunas novas (P188 do
   `RECOVERY_BACKLOG.md`, nota 2026-12-18 19h5x). Lentidao dos testes de tela: causa medida no P44.
