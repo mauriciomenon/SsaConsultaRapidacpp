@@ -1,6 +1,16 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-19 00h05 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-19 19h10 (vale esta secao)
+
+- CI da PR #24 no `4370fc1b` verde (menos DeepSource C & C++, apontamentos antigos), mas perto do limite: windows
+  help_about 803,46 s de 874 s (92%), frozen_search 300,82 s de 346 s (87%), job windows 64,8 de 75 min no `490ccdda`.
+- Dono 18h5x "arrume de forma adequada nao da para ficar repetindo teste longo por causa de pouca coisa": as bases dos
+  testes lentos foram refeitas pela regra escrita no `CMakeLists.txt` com os logs do CI de 15 a 19/12 (Windows
+  980 430 170 140 40 30 30; macOS 130 40 30 80 60 30 30; Linux 190 70 30 70 30 30 30) e o job windows do `ci.yml`
+  passou de 75 para 130 min (2 vezes o mais lento). Conferido sem rodar teste lento: `ctest --show-only=json-v1` da os
+  limites novos (fator 1 e 1,65) e `ssa_slow_gui_timeouts_applied` passa.
+
+## Branch `v0.9.115-dev` - 2026-12-19 00h05
 
 - FEITOS e publicados (PR #24 aberta): os 3 slots do titulo numa janela so (`85f00087`; 16,2 e 16,6 s contra 23,1 s
   em Debug) e os dois `const` (`78167c03`); a secao de 23h20 abaixo dizia "em andamento" (revisao cubic da PR #24).
