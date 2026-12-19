@@ -29,6 +29,11 @@ Pacotes: Windows 11 amd64 (instalador e zip) e Debian amd64, feitos e conferidos
 - Merge pelo GitHub (`15cea080`, mesma arvore do `00c699ff`); `master` e tag `v0.9.114` (`84d48b72` -> `15cea080`)
   iguais no GitHub e no GitLab. CI do `master` no commit da tag: lint, trava, linux, linux-sam-tabs, macos e
   macos-sam-tabs verdes; windows ainda rodando quando o release foi publicado (o da PR, mesma arvore, passou).
+  Nota 2026-12-18 23h20: esse job windows falhou na primeira tentativa (run 50418950685): `ssa_qml_frozen_search_tests`
+  esgotou o tempo aos 347 s (base 210 s x fator 1,65 medido no inicio) no slot novo de ordenar pelo titulo; os 3 slots
+  novos do titulo abriam uma janela principal cada. Rodado de novo (`gh run rerun --failed`): verde, frozen_search
+  236,89 s com fator 1,29. Nas PRs o mesmo teste levou 238 s e 248 s (fator 1,31 e 1,32). Correcao no `v0.9.115-dev`
+  (dono "sim"): os 3 slots usam uma janela so.
 - Pacote Windows `scripts\package-windows.ps1 -Release -Version 0.9.114` na tag, `tagged_release: True`, suite Release
   639/639 (1 pulado, o mesmo de sempre). A pasta Release deixada pelo agente da lentidao foi apagada antes. Zip
   extraido (1.742 arquivos): 0 ocorrencias de caminho com o usuario, e-mail ou nome da maquina. Aberto numa copia do

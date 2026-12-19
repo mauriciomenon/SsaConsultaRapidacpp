@@ -7,7 +7,10 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
-## ESTADO 2026-12-18 22h20 (vale por cima das secoes de baixo)
+## ESTADO 2026-12-18 23h20 (vale por cima das secoes de baixo)
+- Ramo `v0.9.115-dev` (versao 0.9.115). `v0.9.114-dev` apagado. Detalhe em `ROUND_STATUS.md` secao 23h20.
+
+## ESTADO 2026-12-18 22h20
 - 0.9.114 publicada (tag `v0.9.114` -> `15cea080`, GitHub Latest). Resultado em `docs/release-notes-v0.9.114.md`.
 
 ## ESTADO 2026-12-18 20h00

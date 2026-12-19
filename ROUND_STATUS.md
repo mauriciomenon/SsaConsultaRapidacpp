@@ -1,6 +1,15 @@
 # Status Da Rodada
 
-## Branch `v0.9.114-dev` - 2026-12-18 22h20 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-18 23h20 (vale esta secao)
+
+- Ramo `v0.9.115-dev` criado da `master` (`15cea080`) com o commit de docs do resultado da 0.9.114 (`163ccd4d`) e a
+  versao 0.9.115 (`180fdc59`); `v0.9.114-dev` apagado no GitHub, no GitLab e nos clones Windows e WSL (dono "sim").
+- CI do `master` na tag `v0.9.114`: verde depois de rodar de novo o job windows (detalhe nas notas da 0.9.114).
+- Em andamento (dono 23h0x): os 3 slots novos do titulo no `FrozenSearchQmlTest.cpp` numa janela so; os dois `const`
+  que impediam mover no retorno (`SsaImportPolicy.cpp:857`, `SourceFileCapture.cpp:281`, triagem DeepSource no P175).
+- Pergunta aberta ao dono: tirar os 7 testes lentos do power throttling (P44).
+
+## Branch `v0.9.114-dev` - 2026-12-18 22h20
 
 - RELEASE 0.9.114 PUBLICADO (GitHub Latest; tag `v0.9.114` -> `15cea080`, merge da PR #23; Windows e Debian amd64).
   Resultado em `docs/release-notes-v0.9.114.md`, secao "Resultado do release 0.9.114".
