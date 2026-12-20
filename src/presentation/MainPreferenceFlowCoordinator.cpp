@@ -204,8 +204,25 @@ namespace ssa::presentation {
             ports::copyPreferenceSection(section, *editStart_, snapshot);
         }
         snapshot.filtersVisible = editStart_->filtersVisible;
+        snapshot.bottomPaneHeight = editStart_->bottomPaneHeight;
         snapshot.samRefresh = editStart_->samRefresh;
         return snapshot;
+    }
+
+    void MainPreferenceFlowCoordinator::followUserTheme(const QString& from, const QString& to) {
+        const auto oldName = from.toStdString();
+        if (editStart_ && editStart_->theme == oldName) {
+            editStart_->theme = to.toStdString();
+        }
+        if (const auto saved = userDefaults_.find("appearance");
+            saved != userDefaults_.end() && saved->second->theme == oldName) {
+            auto values = *saved->second;
+            values.theme = to.toStdString();
+            saved->second =
+                std::make_shared<const ports::UserPreferencesSnapshot>(std::move(values));
+            emit userDefaultsChanged();
+        }
+        saveNowOrSchedule();
     }
 
     QVariantList MainPreferenceFlowCoordinator::savedFilters() const {
@@ -599,6 +616,7 @@ namespace ssa::presentation {
         // Keep editStart_ set while restoring the screen so no signal writes the draft to disk.
         // Not in a section: a restore or an import never changes it (preferences-schema.md).
         ui_.setFiltersVisible(start.filtersVisible);
+        ui_.setBottomPaneHeight(start.bottomPaneHeight);
         // The SAM tab writes its options at once; its timer restarts only when they changed.
         if (now.samRefresh != start.samRefresh) {
             workflows_.applyPreferences(start);

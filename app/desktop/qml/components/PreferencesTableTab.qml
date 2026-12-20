@@ -26,6 +26,24 @@ Rectangle {
     // Owner 2026-12-09: the buttons of the row share one width, the widest implicitWidth of the
     // group, with no loose pixel widths.
     readonly property int actionButtonWidth: Math.ceil(Math.max(selectAllButton.implicitWidth, restoreDefaultButton.implicitWidth))
+    // With no sort chosen the table shows the SSA number, descending (SqlQueryBuilder.cpp,
+    // orderByClause); the two sort boxes show that.
+    readonly property string unsortedColumnKey: "numero_ssa"
+    readonly property string sortKeyShown: String(root.browse.sortColumnKey).length > 0 ? root.browse.sortColumnKey : root.unsortedColumnKey
+    readonly property bool sortAscendingShown: String(root.browse.sortColumnKey).length > 0 && root.browse.sortAscending
+    readonly property var sortChoices: root.browse.sortColumnChoices
+    readonly property var sortOrderLabels: ["Crescente", "Decrescente"]
+
+    // The width of a sort box: its longest choice and its paddings, so it never cuts a choice and
+    // never changes with the one shown (UI rules 4 and 38). The letter is read here so the binding
+    // measures again when it arrives or changes (advanceWidth() is a call, as in
+    // ThemeColorsEditor.qml).
+    function sortBoxWidth(box, labels) {
+        if (sortChoiceMetrics.font.family !== Theme.fontFamily || sortChoiceMetrics.font.pixelSize !== Theme.fontSizeBody)
+            return box.implicitWidth;
+        const widest = labels.reduce((width, label) => Math.max(width, sortChoiceMetrics.advanceWidth(label)), 0);
+        return Math.ceil(widest) + box.leftPadding + box.rightPadding + 2;
+    }
 
     color: Theme.surface
     border.color: Theme.border
@@ -35,6 +53,46 @@ Rectangle {
         anchors.fill: parent
         anchors.margins: Theme.cardPadding
         spacing: Theme.cardGap
+
+        // Owner 2026-12-20 (P157 (9)): the sort of the table header, here too; it applies at once
+        // and "Descartar" puts it back, as "Linhas por pagina". Claude choices, not asked to the
+        // owner: the row above the list, every column offered by its whole name, each box as wide
+        // as its longest choice (at "Maior" on an 800 px screen the standard widths passed the tab).
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: Theme.gap
+
+            FontMetrics {
+                id: sortChoiceMetrics
+                font: sortColumnCombo.font
+            }
+            SettingsLabel {
+                text: "Ordenar por"
+            }
+            AppComboBox {
+                id: sortColumnCombo
+                objectName: "preferencesSortColumn"
+                Layout.preferredWidth: root.sortBoxWidth(sortColumnCombo, sortColumnCombo.model)
+                model: root.sortChoices.map(choice => choice.label)
+                currentIndex: root.sortChoices.findIndex(choice => choice.key === root.sortKeyShown)
+                onActivated: index => root.browse.setSort(root.sortChoices[index].key, root.sortAscendingShown)
+            }
+            SettingsLabel {
+                Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
+                text: "Ordem"
+            }
+            AppComboBox {
+                id: sortOrderCombo
+                objectName: "preferencesSortOrder"
+                Layout.preferredWidth: root.sortBoxWidth(sortOrderCombo, root.sortOrderLabels)
+                model: root.sortOrderLabels
+                currentIndex: root.sortAscendingShown ? 0 : 1
+                onActivated: index => root.browse.setSort(root.sortKeyShown, index === 0)
+            }
+            Item {
+                Layout.fillWidth: true
+            }
+        }
 
         // Owner 2026-12-09: "Colunas visiveis e largura da tabela", the line above the list, is
         // the tip of the box and of the width of each row now (ColumnConfigList.qml).

@@ -195,10 +195,10 @@ namespace ssa::presentation {
         filters_.writePreferences(snapshot);
     }
 
-    void BrowseOrchestrator::applyColumnSettings(std::vector<std::string> visibleColumns,
-                                                 std::map<std::string, int> columnWidths) {
+    void BrowseOrchestrator::applyColumnSettings(std::vector<std::string> shownColumns,
+                                                 std::map<std::string, int> widths) {
         const auto previousVisibleColumns = queryState_.visibleColumns();
-        queryState_.applyColumnSettings(std::move(visibleColumns), std::move(columnWidths));
+        queryState_.applyColumnSettings(std::move(shownColumns), std::move(widths));
         tableModel_.setColumnWidths(queryState_.columnWidths());
         if (queryState_.visibleColumns() != previousVisibleColumns) {
             load();
@@ -294,6 +294,15 @@ namespace ssa::presentation {
             return;
         }
         if (!inputCoordinator_.applySortByColumn(key)) {
+            return;
+        }
+        emit sortChanged();
+        emit preferencesSaveRequested();
+        load();
+    }
+
+    void BrowseOrchestrator::setSort(const QString& columnKey, const bool ascending) {
+        if (!inputCoordinator_.applySort(columnKey, ascending)) {
             return;
         }
         emit sortChanged();

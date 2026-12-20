@@ -966,6 +966,10 @@ ApplicationWindow {
         advancedShownKeys: mainFilterPanel.advancedShownKeys
         columnFilterChoices: mainFilterPanel.columnFilterChoices
         columnFilterShownKeys: mainFilterPanel.columnFilterShownKeys
+        bottomPaneShownHeight: Math.round(mainBottomPane.height)
+        // The table keeps its minimum: the room the split view leaves the band.
+        bottomPaneMaximumHeight: Math.floor(mainContentSplitView.height - root.paneMinimumHeight - root.bottomSplitHandleHeight)
+        bottomPaneHeightKept: !root.detailsAtSide
     }
 
     ThemeDialog {

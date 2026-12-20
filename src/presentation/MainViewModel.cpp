@@ -184,6 +184,8 @@ namespace ssa::presentation {
         // choices still wait for "Aplicar" (buildFinalPreferencesSnapshot keeps them out).
         connect(&ui_, &UiSettingsViewModel::userThemeSaved, &preferencesFlow_,
                 &MainPreferenceFlowCoordinator::saveNowOrSchedule);
+        connect(&ui_, &UiSettingsViewModel::userThemeReplaced, &preferencesFlow_,
+                &MainPreferenceFlowCoordinator::followUserTheme);
         connect(actions_.workflows(), &WorkflowCommandViewModel::preferencesSaveRequested,
                 &preferencesFlow_, &MainPreferenceFlowCoordinator::requestSaveFromSignal);
         connect(&preferencesFlow_, &MainPreferenceFlowCoordinator::statusMessageRequested,

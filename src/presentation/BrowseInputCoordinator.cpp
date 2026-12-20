@@ -36,6 +36,10 @@ namespace ssa::presentation {
         return true;
     }
 
+    bool BrowseInputCoordinator::applySort(const QString& key, const bool ascending) {
+        return queryState_.setSort(key.toStdString(), ascending);
+    }
+
     bool BrowseInputCoordinator::resetSort() {
         if (queryState_.sortColumnKey().isEmpty()) {
             return false;

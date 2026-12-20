@@ -140,6 +140,9 @@ namespace ssa::presentation {
 
       public slots:
         void requestSaveFromSignal();
+        // A theme of the user renamed or deleted (UiSettingsViewModel::userThemeReplaced): the
+        // theme of the opening of Preferencias and of "meu padrao" follow it, then it is written.
+        void followUserTheme(const QString& from, const QString& to);
 
       private:
         struct ExportPresetTaskState final {

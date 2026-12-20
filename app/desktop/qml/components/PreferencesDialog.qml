@@ -30,6 +30,10 @@ Window {
     // The same for the lines of the per-column filters.
     property var columnFilterChoices: []
     property var columnFilterShownKeys: []
+    // The bottom band of the main window, for Aparencia (PreferencesAppearanceTab).
+    property int bottomPaneShownHeight: 0
+    property int bottomPaneMaximumHeight: 0
+    property bool bottomPaneHeightKept: true
     readonly property int availableScreenWidth: Screen.desktopAvailableWidth > 0 ? Screen.desktopAvailableWidth : 1280
     readonly property int availableScreenHeight: Screen.desktopAvailableHeight > 0 ? Screen.desktopAvailableHeight : 840
     readonly property int availableScreenX: Screen.virtualX
@@ -217,6 +221,9 @@ Window {
                 PreferencesAppearanceTab {
                     id: preferencesAppearanceTab
                     viewModel: root.viewModel
+                    bottomPaneShownHeight: root.bottomPaneShownHeight
+                    bottomPaneMaximumHeight: root.bottomPaneMaximumHeight
+                    bottomPaneHeightKept: root.bottomPaneHeightKept
                 }
 
                 PreferencesDetailsTab {

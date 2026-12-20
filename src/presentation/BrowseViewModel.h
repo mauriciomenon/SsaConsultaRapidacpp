@@ -38,6 +38,9 @@ namespace ssa::presentation {
         Q_PROPERTY(int pageSize READ pageSize WRITE setPageSize NOTIFY pageChanged)
         Q_PROPERTY(QString sortColumnKey READ sortColumnKey NOTIFY sortChanged)
         Q_PROPERTY(bool sortAscending READ sortAscending NOTIFY sortChanged)
+        // Owner 2026-12-20 (P157 (9)): the columns "Ordenar por" of Preferencias > Tabela offers,
+        // {key, label} with the whole name, in the order of the column list.
+        Q_PROPERTY(QVariantList sortColumnChoices READ sortColumnChoices CONSTANT)
         Q_PROPERTY(int currentRow READ currentRow NOTIFY currentRowChanged)
         Q_PROPERTY(bool canSelectNextRow READ canSelectNextRow NOTIFY currentRowChanged)
         Q_PROPERTY(bool canSelectPreviousRow READ canSelectPreviousRow NOTIFY currentRowChanged)
@@ -76,6 +79,10 @@ namespace ssa::presentation {
         [[nodiscard]] const std::vector<std::string>& visibleColumns() const;
         [[nodiscard]] const std::map<std::string, int>& columnWidths() const;
         Q_INVOKABLE void setFilterPanelFocusColumn(const QString& key);
+        [[nodiscard]] static QVariantList sortColumnChoices();
+        // Preferencias > Tabela: the column and the direction at once (the header click steps
+        // through them); an unknown key changes nothing.
+        Q_INVOKABLE void setSort(const QString& columnKey, bool ascending);
         Q_INVOKABLE ssa::presentation::DetailsViewModel*
         createDetailsWindowModel(const QString& ssaNumber, QObject* parent);
 

@@ -9,6 +9,24 @@
 
 namespace ssa::presentation {
 
+    namespace {
+        // The reason a name cannot be a theme of the user, or "" when it can (save and rename).
+        QString userThemeNameError(const std::string& themeName) {
+            if (themeName.empty()) {
+                return QStringLiteral("Digite um nome para o tema.");
+            }
+            if (ports::isThemeValid(themeName)) {
+                // UTF-8 escapes: MSVC reads the source without /utf-8.
+                return QString::fromUtf8(
+                    "Esse nome \xC3\xA9 de um tema do programa: escolha outro.");
+            }
+            if (!ports::isUserThemeNameValid(themeName)) {
+                return QStringLiteral("Nome longo demais.");
+            }
+            return {};
+        }
+    } // namespace
+
     UiSettingsViewModel::UiSettingsViewModel(QObject* parent)
         : QObject(parent), detailsFieldOrder_(this), detailsCompactFieldOrder_(this) {
         emitDetailsWidthLayoutChanged();
@@ -195,15 +213,8 @@ namespace ssa::presentation {
     QString UiSettingsViewModel::saveUserTheme(const QString& name, const QString& base,
                                                const QVariantMap& colors) {
         const auto themeName = name.trimmed().toStdString();
-        if (themeName.empty()) {
-            return QStringLiteral("Digite um nome para o tema.");
-        }
-        if (ports::isThemeValid(themeName)) {
-            // UTF-8 escapes: MSVC reads the source without /utf-8.
-            return QString::fromUtf8("Esse nome \xC3\xA9 de um tema do programa: escolha outro.");
-        }
-        if (!ports::isUserThemeNameValid(themeName)) {
-            return QStringLiteral("Nome longo demais.");
+        if (auto error = userThemeNameError(themeName); !error.isEmpty()) {
+            return error;
         }
         if (!userThemes_.contains(themeName) && userThemes_.size() >= ports::kMaxUserThemes) {
             return QString::fromUtf8("J\xC3\xA1 h\xC3\xA1 %1 temas seus.")
@@ -235,6 +246,56 @@ namespace ssa::presentation {
         }
         emit settingsChanged();
         emit userThemeSaved();
+        return {};
+    }
+
+    QString UiSettingsViewModel::renameUserTheme(const QString& name, const QString& newName) {
+        const auto found = userThemes_.find(name.toStdString());
+        if (found == userThemes_.end()) {
+            return QString::fromUtf8("Tema seu n\xC3\xA3o encontrado: %1.").arg(name);
+        }
+        const auto themeName = newName.trimmed().toStdString();
+        if (auto error = userThemeNameError(themeName); !error.isEmpty()) {
+            return error;
+        }
+        if (themeName == found->first) {
+            return {};
+        }
+        if (userThemes_.contains(themeName)) {
+            return QString::fromUtf8("J\xC3\xA1 h\xC3\xA1 um tema seu com esse nome.");
+        }
+        auto renamed = userThemes_.extract(found);
+        renamed.key() = themeName;
+        userThemes_.insert(std::move(renamed));
+        const auto to = QString::fromStdString(themeName);
+        // The new name reaches the screen before the theme on screen takes it.
+        emit userThemesChanged();
+        if (theme_ == name) {
+            theme_ = to;
+            emit themeChanged();
+            emit resolvedThemeChanged();
+        }
+        emit settingsChanged();
+        emit userThemeReplaced(name, to);
+        return {};
+    }
+
+    QString UiSettingsViewModel::deleteUserTheme(const QString& name) {
+        const auto found = userThemes_.find(name.toStdString());
+        if (found == userThemes_.end()) {
+            return QString::fromUtf8("Tema seu n\xC3\xA3o encontrado: %1.").arg(name);
+        }
+        const auto base = QString::fromStdString(found->second.base);
+        userThemes_.erase(found);
+        // The theme on screen leaves the deleted one before the list drops it.
+        if (theme_ == name) {
+            theme_ = base;
+            emit themeChanged();
+            emit resolvedThemeChanged();
+        }
+        emit userThemesChanged();
+        emit settingsChanged();
+        emit userThemeReplaced(name, base);
         return {};
     }
 

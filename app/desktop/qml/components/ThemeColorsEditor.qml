@@ -5,6 +5,9 @@
 // top of the colors box: "Testar" puts the drafts on the whole screen, "Desfazer" drops them and
 // "Salvar" keeps them as a theme of the user under the name beside it (a theme of the program is
 // never overwritten). The caller drops a test when its window closes (dropDraft).
+// Owner 2026-12-20 (P157 (9)): a theme of the user on screen is renamed to the name beside the
+// buttons ("Renomear") or deleted after a question ("Apagar"); the screen then shows the new name,
+// or the theme the deleted one was made from.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -24,6 +27,8 @@ RowLayout {
     property var draftColors: ({})
     readonly property bool hasDraft: Object.keys(draftColors).length > 0
     readonly property bool testing: Object.keys(Theme.testColors).length > 0
+    readonly property bool userThemeShown: Theme.userTheme(root.selectedTheme) !== null
+    readonly property string typedName: nameField.text.trim()
     // What the last action reports: a refused save, a saved theme, a copied hex.
     property string message: ""
     // Width of the widest color name, for one column of names. A binding follows properties, not
@@ -40,7 +45,7 @@ RowLayout {
     readonly property real hexFieldWidth: Math.ceil(hexProbe.contentWidth) + hexProbe.leftPadding + hexProbe.rightPadding + 2
     // Owner 2026-12-09: the action buttons of the colors bar share one width, the widest
     // implicitWidth of the group.
-    readonly property int actionButtonWidth: Math.ceil(Math.max(testButton.implicitWidth, undoButton.implicitWidth, saveButton.implicitWidth))
+    readonly property int actionButtonWidth: Math.ceil(Math.max(testButton.implicitWidth, undoButton.implicitWidth, saveButton.implicitWidth, renameButton.implicitWidth, deleteButton.implicitWidth))
     readonly property int themeListMargin: 6
     readonly property int themeListWidth: 180
     readonly property int themeNameMaxLength: 40 // matches ports::kMaxUserThemeNameLength
@@ -102,6 +107,30 @@ RowLayout {
         root.message = "Tema salvo: " + name;
     }
 
+    // The report goes last, as in saveDraft: another theme on screen clears the message.
+    function renameShown() {
+        const name = root.typedName;
+        const reason = root.viewModel.ui.renameUserTheme(root.selectedTheme, name);
+        if (reason.length > 0) {
+            root.message = reason;
+            return;
+        }
+        root.themePicked(name);
+        root.message = "Tema renomeado: " + name;
+    }
+
+    function deleteShown() {
+        const name = root.selectedTheme;
+        const base = Theme.userTheme(name).base;
+        const reason = root.viewModel.ui.deleteUserTheme(name);
+        if (reason.length > 0) {
+            root.message = reason;
+            return;
+        }
+        root.themePicked(base);
+        root.message = "Tema apagado: " + name;
+    }
+
     function copyHex(hex) {
         root.viewModel.copyTextToClipboard(hex);
         root.message = "Copiado: " + hex;
@@ -114,6 +143,15 @@ RowLayout {
     }
 
     spacing: Theme.cardGap
+
+    // Deleting asks first (UI rule 50: a list's "Restaurar padrao" asks first too).
+    RestoreListConfirm {
+        id: deleteConfirm
+        objectName: "themeColorsDeleteConfirm"
+        question: "Apagar o tema " + root.selectedTheme + "?"
+        acceptText: "Apagar"
+        onAccepted: root.deleteShown()
+    }
 
     FontMetrics {
         id: labelMetrics
@@ -197,6 +235,19 @@ RowLayout {
                     color: Theme.mutedText
                     text: root.message.length > 0 ? root.message : root.hasDraft ? "Cores alteradas e não salvas" : ""
                 }
+            }
+
+            // The name and the buttons in a row of their own, still at the right of the top of the
+            // box: with "Renomear" and "Apagar" (2026-12-20) one row passed the box by 44 px at the
+            // normal letter (measured by test_font_size_offers_one_step_above_larger). Claude
+            // choice, not asked to the owner.
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Theme.gap
+
+                Item {
+                    Layout.fillWidth: true
+                }
                 TextMetrics {
                     id: nameMetrics
                     font: nameField.font
@@ -240,6 +291,28 @@ RowLayout {
                     text: "Salvar"
                     enabled: root.hasDraft && nameField.text.trim().length > 0
                     onClicked: root.saveDraft()
+                }
+                // Colors typed and not saved go with "Salvar" first: a rename keeps the theme as
+                // it was saved.
+                ActionButton {
+                    id: renameButton
+                    objectName: "themeColorsRename"
+                    Layout.preferredWidth: root.actionButtonWidth
+                    Layout.minimumWidth: root.actionButtonWidth
+                    text: "Renomear"
+                    secondary: true
+                    enabled: root.userThemeShown && !root.hasDraft && root.typedName.length > 0 && root.typedName !== root.selectedTheme
+                    onClicked: root.renameShown()
+                }
+                ActionButton {
+                    id: deleteButton
+                    objectName: "themeColorsDelete"
+                    Layout.preferredWidth: root.actionButtonWidth
+                    Layout.minimumWidth: root.actionButtonWidth
+                    text: "Apagar"
+                    secondary: true
+                    enabled: root.userThemeShown
+                    onClicked: deleteConfirm.open()
                 }
             }
 

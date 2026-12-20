@@ -13,6 +13,12 @@ import SsaConsultaRapida
 Rectangle {
     id: root
     required property var viewModel
+    // Owner 2026-12-20 (P157 (9)): the bottom band of the main window, as Main gives it: the
+    // height shown now, the most it can take, and whether a height is kept (the details below).
+    property int bottomPaneShownHeight: 0
+    property int bottomPaneMaximumHeight: 0
+    property bool bottomPaneHeightKept: true
+    readonly property string bottomPaneHelp: "Segue a janela (padrão): a faixa de baixo muda de altura com a janela. Fixa em px: fica com a altura em pixels; arrastar a divisória acima da faixa também grava a altura. Só vale com os detalhes embaixo (Divisão da tela)."
 
     // Owner 2026-12-09: a test of colors not saved goes when Preferencias closes.
     function dropColorTest() {
@@ -119,9 +125,11 @@ Rectangle {
             AppearanceComboBox {
                 id: fontSizeCombo
                 objectName: "preferencesFontSize"
-                readonly property var fontSizeOptions: ["small", "normal", "large", "larger"]
+                // Owner 2026-12-20 (P157 (13)): one step above "Maior"; its name "Muito grande" is
+                // Claude choice, not asked to the owner.
+                readonly property var fontSizeOptions: ["small", "normal", "large", "larger", "largest"]
                 // What the list shows for each stored value above, in the same order.
-                readonly property var fontSizeLabels: ["Pequena", "Normal", "Grande", "Maior"]
+                readonly property var fontSizeLabels: ["Pequena", "Normal", "Grande", "Maior", "Muito grande"]
                 readonly property int fontSizeIndex: fontSizeOptions.indexOf(root.viewModel.ui.fontSize)
 
                 model: fontSizeLabels
@@ -129,6 +137,51 @@ Rectangle {
                 onActivated: function (index) {
                     root.viewModel.ui.fontSize = fontSizeOptions[index];
                 }
+            }
+
+            // Owner 2026-12-20 (P157 (9)): the height a drag of the band saves, here too, in the
+            // form of "Largura dos detalhes" (a choice and the number in px, never a 0 that means
+            // "follows the window"). Both under the screen split is a Claude choice, not asked to
+            // the owner.
+            SettingsLabel {
+                Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
+                text: "Faixa de baixo"
+            }
+            AppearanceComboBox {
+                id: bottomPaneModeCombo
+                objectName: "preferencesBottomPaneMode"
+                enabled: root.bottomPaneHeightKept
+                model: ["Segue a janela", "Fixa em px"]
+                currentIndex: root.viewModel.ui.bottomPaneHeight > 0 ? 1 : 0
+                ToolTip.visible: hovered
+                ToolTip.text: root.bottomPaneHelp
+                ToolTip.delay: Theme.toolTipDelayMs
+                onActivated: function (index) {
+                    root.viewModel.ui.bottomPaneHeight = index === 1 ? Math.max(root.viewModel.ui.minimumBottomPaneHeight, root.bottomPaneShownHeight) : 0;
+                }
+            }
+
+            Item {}
+            Item {}
+            SettingsLabel {
+                Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
+                text: "Altura da faixa (px)"
+            }
+            // Shows the height of the band now, also while it follows the window; a height typed
+            // there is kept.
+            AppSpinBox {
+                id: bottomPaneHeightInput
+                objectName: "preferencesBottomPaneHeight"
+                enabled: root.bottomPaneHeightKept
+                from: root.viewModel.ui.minimumBottomPaneHeight
+                to: Math.max(from, root.bottomPaneMaximumHeight)
+                modelValue: root.viewModel.ui.bottomPaneHeight > 0 ? root.viewModel.ui.bottomPaneHeight : root.bottomPaneShownHeight
+                stepSize: 5
+                Layout.preferredWidth: Theme.settingsWideBoxWidth
+                ToolTip.visible: hovered
+                ToolTip.text: root.bottomPaneHelp
+                ToolTip.delay: Theme.toolTipDelayMs
+                onValueModified: root.viewModel.ui.bottomPaneHeight = value
             }
         }
 

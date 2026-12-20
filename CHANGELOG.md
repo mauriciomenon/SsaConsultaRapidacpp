@@ -11,6 +11,20 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   alargou crescem juntas; uma largura que voce ajustou fica como esta. A marca "f" de coluna filtrada nunca fica
   abaixo de 11 px.
 
+### Adicionado
+
+- Preferencias > Aparencia: "Tamanho da fonte" ganhou "Muito grande" (1,45 vez a fonte normal), um passo acima de
+  "Maior".
+- Preferencias > Aparencia: "Renomear" e "Apagar" ao lado de "Salvar", nas cores do tema, para um tema seu que
+  esta na tela. Renomear usa o nome digitado na caixa ao lado; apagar pergunta antes e volta a tela para o tema do
+  programa de onde o seu foi feito. O "meu padrao" que usava o tema acompanha o nome novo (ou o tema de origem).
+- Preferencias > Aparencia: "Faixa de baixo" ("Segue a janela" ou "Fixa em px") e "Altura da faixa (px)", a mesma
+  altura que arrastar a divisoria acima da faixa grava. So valem com os detalhes embaixo; como as outras opcoes,
+  esperam "Aplicar" e "Descartar" as desfaz.
+- Preferencias > Tabela: "Ordenar por" (qualquer coluna, pelo nome inteiro) e "Ordem" (Crescente ou Decrescente),
+  a mesma ordenacao do clique no titulo da coluna. Sem ordenacao escolhida as caixas mostram "Numero da SSA",
+  decrescente, que e como a tabela ordena.
+
 ## 0.9.114 - 2026-12-18 (tag `v0.9.114`; notas em `docs/release-notes-v0.9.114.md`)
 
 ### Corrigido

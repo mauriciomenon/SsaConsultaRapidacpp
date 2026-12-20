@@ -57,8 +57,8 @@ namespace ssa::presentation {
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void setFilterPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
-        void applyColumnSettings(std::vector<std::string> visibleColumns,
-                                 std::map<std::string, int> columnWidths);
+        void applyColumnSettings(std::vector<std::string> shownColumns,
+                                 std::map<std::string, int> widths);
         void invalidateTotalRowsAll();
         [[nodiscard]] bool hasActiveOperations() const;
 
@@ -83,6 +83,7 @@ namespace ssa::presentation {
         void selectNextRow();
         void selectPreviousRow();
         void sortByColumn(int column);
+        void setSort(const QString& columnKey, bool ascending);
         void resetSort();
         void cancelCurrentRequest();
 

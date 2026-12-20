@@ -35,6 +35,9 @@ namespace ssa::presentation {
         // and sort go back to that request, so the pager and the header describe what is shown.
         void restorePosition(const domain::SsaPageRequest& displayed);
         void sortByColumnKey(const std::string& columnKey);
+        // Preferencias > Tabela: the column and the direction at once; false (nothing changes)
+        // for a key outside the catalog or the sort already shown.
+        [[nodiscard]] bool setSort(const std::string& columnKey, bool ascending);
         void resetSort();
         void applyColumnSettings(std::vector<std::string> visibleColumnsValue,
                                  std::map<std::string, int> columnWidthsValue);

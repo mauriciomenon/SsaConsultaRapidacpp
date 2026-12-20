@@ -1,6 +1,21 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-19 20h10 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-20 03h20 (vale esta secao)
+
+- CI da PR #24 no `5d1762be` verde (menos DeepSource C & C++, apontamentos antigos): windows 46m25s. codereviewbot
+  LGTM; nada a responder.
+- Dono 02h4x, "e logico que sim" as duas recomendacoes e ao tema do usuario: P157 (9) (Aparencia "Faixa de baixo" e
+  "Altura da faixa (px)"; Tabela "Ordenar por" e "Ordem"; "Renomear" e "Apagar" do tema do usuario) e P157 (13)
+  ("Muito grande", 1,45). agy sem cota ate 2026-12-21: QML feita pelo Claude. 1a rodada: 3 falhas de tela reais
+  (barra das cores 44 px fora da caixa na fonte normal; linha de ordenacao alargando a aba Tabela em "Maior" numa tela
+  de 800 px; AppSpinBox preso no limite antigo), corrigidas. 2a rodada: os 4 arquivos QML (38/37/4/14) e a suite
+  inteira 641/641 (2 pulados de sempre; help_about 607 s), log
+  `Downloads\Temp\ssa_2026-12-20_saidas\verify_p157_9_13_v2_log.txt`.
+- Dono pediu a lista do que importa: subagente leu backlog, handoff e ROUND_STATUS; citacoes conferidas. Topo: P191
+  (6.317 arestas e 2.278 relacoes fora do grafo, decisao do dono), P118 (C++ x Python), P124/P125 (eventos e
+  observacoes nao criados), P114/P151 (preferencias perdidas em silencio), P185, P49/P74, P84 (velocidade).
+
+## Branch `v0.9.115-dev` - 2026-12-19 20h10
 
 - CI da PR #24 no `c73ec04b` verde (menos DeepSource C & C++): windows 51 min, fator 1,39; help_about 569,82 s de
   1363 s, frozen_search 236,14 s de 598 s, analytics_charts 91,63 s de 195 s. Robos: CodeRabbit resumo,

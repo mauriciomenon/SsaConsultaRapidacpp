@@ -121,6 +121,9 @@ Item {
             next[key] = value;
             analyticsOptions = next;
         }
+        // The bottom band of Aparencia (P157 (9)); not under test here.
+        property int bottomPaneHeight: 0
+        readonly property int minimumBottomPaneHeight: 200
     }
 
     // Records each call of the footer buttons as "<kind>". Owner 2026-12-08 (item 25): the calls
@@ -262,6 +265,17 @@ Item {
     QtObject {
         id: browseStub
         property int pageSize: 50
+        // The sort boxes of Tabela (P157 (9)); not under test here.
+        property string sortColumnKey: ""
+        property bool sortAscending: false
+        readonly property var sortColumnChoices: [
+            {
+                "key": "numero_ssa",
+                "label": "Número da SSA"
+            }
+        ]
+        function setSort(key, ascending) {
+        }
     }
 
     Component {
@@ -499,6 +513,34 @@ Item {
             }
             Theme.fontSize = "normal";
             tryVerify(() => dialog.width === expectedWidth(800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
+        }
+
+        // Owner 2026-12-20 (P157 (13)): the step above "Maior" (1.45) keeps the limits of the
+        // test above: the window 1160 px where the screen has room, never wider or taller than
+        // the screen less the frame margin, every tab of one width.
+        function test_largest_letter_keeps_the_window_limits_and_one_tab_width() {
+            const tabs = named("preferencesTabs");
+            const chrome = tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
+            try {
+                Theme.fontSize = "largest";
+                const wanted = Math.round(800 * Math.max(1, Theme.fontScale));
+                compare(wanted, 1160);
+                tryVerify(() => dialog.width === expectedWidth(wanted) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000, "width " + dialog.width + " content " + dialog.contentItem.width);
+                verify(dialog.height <= dialog.availableScreenHeight - 2 * Theme.windowEdgeMargin, "height " + dialog.height + " on " + dialog.availableScreenHeight);
+                const room = dialog.availableScreenWidth - 2 * Theme.windowEdgeMargin;
+                if (room >= 800)
+                    verify(dialog.width <= room, "width " + dialog.width + " on " + dialog.availableScreenWidth);
+                for (let page = 0; page < tabs.count; ++page) {
+                    showTab(page);
+                    const width = verifyOneTabWidth(tabs, "largest on tab " + page);
+                    compare(width, Math.floor((dialog.width - chrome - tabs.spacing * (tabs.count - 1)) / tabs.count), "largest on tab " + page);
+                }
+                console.info("P157 (13) largest", "window", dialog.width + "x" + dialog.height, "tab", tabs.itemAt(0).width, "screen", dialog.availableScreenWidth + "x" + dialog.availableScreenHeight);
+            } finally {
+                Theme.fontSize = "normal";
+                tryVerify(() => dialog.width === expectedWidth(800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
+                showTab(0);
+            }
         }
 
         // Owner 2026-12-09: "Navegador do SAM" above "Atualizacao do SAM" in "SAM"; "Importar

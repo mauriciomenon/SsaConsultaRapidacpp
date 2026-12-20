@@ -213,6 +213,11 @@ Where rules 1 to 15 were recorded:
     "a" for 11 px (owner answers 2026-12-03, points 9 and 11); "fontes pequenas demais", "diminuiu
     sem intervencao minha" (owner message 2026-12-03). The four steps of the option are a
     Claude choice, not asked to the owner.
+    [2026-12-20, P157 (13)] A fifth step above "Maior", "Muito grande" (1.45), and none below
+    "Pequena": the recommendation the owner approved ("e logico que sim", 2026-12-20); the name
+    is a Claude choice, not asked to the owner. Tests: `tst_PreferencesLook.qml`
+    (`test_font_size_offers_one_step_above_larger`) and `tst_PreferencesWindow.qml`
+    (`test_largest_letter_keeps_the_window_limits_and_one_tab_width`).
 41. Text is drawn the same way on Windows, Linux and macOS (the Qt default); a visual choice for one
     system is checked on Linux and macOS first and goes to the owner. "verifique como ficaria a
     situacao no linux e mac antes de tomar a decisao" (owner questionnaire 2026-12-07 item 1);

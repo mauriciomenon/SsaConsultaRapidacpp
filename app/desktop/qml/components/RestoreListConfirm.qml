@@ -9,6 +9,9 @@ import SsaConsultaRapida
 
 Dialog {
     id: root
+    // Owner 2026-12-20 (P157 (9)): the same question before a theme of the user is deleted.
+    property string question: "Restaurar o padrão desta lista?"
+    property string acceptText: "Restaurar"
 
     parent: Overlay.overlay
     anchors.centerIn: Overlay.overlay
@@ -36,7 +39,7 @@ Dialog {
         spacing: Theme.cardGap
 
         Label {
-            text: "Restaurar o padrão desta lista?"
+            text: root.question
             color: Theme.text
             font.pixelSize: Theme.fontSizeLabel
         }
@@ -54,7 +57,7 @@ Dialog {
             }
             ActionButton {
                 objectName: "restoreListAccept"
-                text: "Restaurar"
+                text: root.acceptText
                 onClicked: root.accept()
             }
         }

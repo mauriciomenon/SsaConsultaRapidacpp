@@ -109,6 +109,23 @@ Item {
             ]);
             return saveRefusal;
         }
+        // Owner 2026-12-20 (P157 (9)): the height of the bottom band, and the rename and the
+        // delete of a theme of the user; each call is recorded, a refusal set by a test returned.
+        property int bottomPaneHeight: 0
+        readonly property int minimumBottomPaneHeight: 200
+        property var themeCalls: []
+        property string themeRefusal: ""
+        function renameUserTheme(name, newName) {
+            themeCalls = themeCalls.concat(["rename " + name + " -> " + newName]);
+            // The view model puts the new name on screen.
+            if (themeRefusal.length === 0)
+                theme = newName;
+            return themeRefusal;
+        }
+        function deleteUserTheme(name) {
+            themeCalls = themeCalls.concat(["delete " + name]);
+            return themeRefusal;
+        }
         function setAdvancedFilterCardShown(key, shown) {
         }
         function showAllAdvancedFilterCards() {
@@ -246,6 +263,27 @@ Item {
     QtObject {
         id: browseStub
         property int pageSize: 50
+        // The sort of the table (P157 (9)); the third name is long, to measure the box.
+        property string sortColumnKey: ""
+        property bool sortAscending: false
+        readonly property var sortColumnChoices: [
+            {
+                "key": "numero_ssa",
+                "label": "Número da SSA"
+            },
+            {
+                "key": "situacao",
+                "label": "Situação"
+            },
+            {
+                "key": "descricao_ssa",
+                "label": "Descrição da SSA com um nome longo para medir a caixa"
+            }
+        ]
+        function setSort(key, ascending) {
+            sortColumnKey = key;
+            sortAscending = ascending;
+        }
     }
 
     Window {
@@ -760,6 +798,158 @@ Item {
             uiStub.theme = "ssa-dark";
         }
 
+        // Owner 2026-12-20 (P157 (9), "e logico que sim"): a theme of the user is renamed to the
+        // name beside the buttons and deleted after a question; the screen takes its base.
+        function test_theme_of_the_user_is_renamed_and_deleted() {
+            showTab(0);
+            const savedUserThemes = Theme.userThemes;
+            Theme.userThemes = {
+                "Meu": {
+                    "base": "nord",
+                    "colors": {}
+                }
+            };
+            uiStub.theme = "Meu";
+            const name = named("themeColorsName");
+            const rename = named("themeColorsRename");
+            const remove = named("themeColorsDelete");
+            const confirm = named("themeColorsDeleteConfirm");
+            try {
+                tryCompare(name, "text", "Meu");
+                verify(!rename.enabled, "same name");
+                verify(remove.enabled);
+                name.text = "Meu novo";
+                verify(rename.enabled);
+                uiStub.themeRefusal = "Já há um tema seu com esse nome.";
+                mouseClick(rename);
+                compare(named("themeColorsMessage").text, uiStub.themeRefusal);
+                uiStub.themeRefusal = "";
+                mouseClick(rename);
+                compare(uiStub.themeCalls[1], "rename Meu -> Meu novo");
+                compare(uiStub.theme, "Meu novo");
+                compare(named("themeColorsMessage").text, "Tema renomeado: Meu novo");
+
+                uiStub.theme = "Meu";
+                mouseClick(remove);
+                tryVerify(() => confirm.opened, 2000);
+                compare(confirm.question, "Apagar o tema Meu?");
+                compare(uiStub.themeCalls.length, 2, "nothing deleted before the answer");
+                confirm.accept();
+                compare(uiStub.themeCalls[2], "delete Meu");
+                compare(uiStub.theme, "nord");
+                compare(named("themeColorsMessage").text, "Tema apagado: Meu");
+                // A theme of the program: nothing to rename or delete.
+                verify(!rename.enabled && !remove.enabled);
+            } finally {
+                Theme.userThemes = savedUserThemes;
+                uiStub.theme = "ssa-dark";
+                uiStub.themeCalls = [];
+                uiStub.themeRefusal = "";
+            }
+        }
+
+        // Owner 2026-12-20 (P157 (9)): the height a drag of the bottom band keeps, in Aparencia:
+        // "Segue a janela" or "Fixa em px", and the height in px, shown also while it follows the
+        // window; both in the right column, as wide as its boxes. Off with the details at the side.
+        function test_bottom_pane_height_choice_and_number() {
+            showTab(0);
+            const mode = named("preferencesBottomPaneMode");
+            const height = named("preferencesBottomPaneHeight");
+            const right = named("preferencesMainLayout");
+            dialog.bottomPaneShownHeight = 320;
+            dialog.bottomPaneMaximumHeight = 600;
+            try {
+                tryVerify(() => mode.width > 0 && height.width > 0 && !isPolishScheduled(mode.parent), 5000);
+                compare(mode.width, right.width);
+                compare(height.width, right.width);
+                compare(mode.mapToItem(null, 0, 0).x, right.mapToItem(null, 0, 0).x);
+                compare(height.mapToItem(null, 0, 0).x, right.mapToItem(null, 0, 0).x);
+                compare(mode.currentIndex, 0);
+                compare(height.value, 320);
+                compare(height.from, 200);
+                compare(height.to, 600);
+                mode.activated(1);
+                compare(uiStub.bottomPaneHeight, 320);
+                compare(mode.currentIndex, 1);
+                height.value = 410;
+                height.valueModified();
+                compare(uiStub.bottomPaneHeight, 410);
+                tryCompare(height, "value", 410);
+                mode.activated(0);
+                compare(uiStub.bottomPaneHeight, 0);
+                tryCompare(height, "value", 320);
+                dialog.bottomPaneHeightKept = false;
+                verify(!mode.enabled && !height.enabled);
+            } finally {
+                dialog.bottomPaneHeightKept = true;
+                dialog.bottomPaneShownHeight = 0;
+                dialog.bottomPaneMaximumHeight = 0;
+                uiStub.bottomPaneHeight = 0;
+            }
+        }
+
+        // Owner 2026-12-20 (P157 (13)): one font step above "Maior", 1.45 times the normal letter;
+        // the boxes of Aparencia keep the control height and the colors bar stays in its box.
+        function test_font_size_offers_one_step_above_larger() {
+            showTab(0);
+            const combo = named("preferencesFontSize");
+            compare(combo.count, 5);
+            compare(combo.textAt(4), "Muito grande");
+            combo.activated(4);
+            compare(uiStub.fontSize, "largest");
+            uiStub.fontSize = "normal";
+            const savedFontSize = Theme.fontSize;
+            const combos = ["preferencesThemeCombo", "preferencesMainLayout", "preferencesDensityCombo", "preferencesFiltersVisible", "preferencesFontSize", "preferencesBottomPaneMode"].map(item => named(item));
+            const box = named("themeColorsBox");
+            const lastButton = named("themeColorsDelete");
+            try {
+                for (const size of ["normal", "largest"]) {
+                    Theme.fontSize = size;
+                    tryVerify(() => combos.every(item => item.height > 0) && !isPolishScheduled(combos[0].parent) && !isPolishScheduled(lastButton.parent), 5000, size);
+                    for (const item of combos)
+                        compare(item.height, Theme.controlHeight, size + " " + item.objectName);
+                    const buttonEnd = lastButton.mapToItem(box, 0, 0).x + lastButton.width;
+                    verify(buttonEnd <= box.width - Theme.cardPadding, size + " colors bar ends at " + buttonEnd + " in a box of " + box.width);
+                }
+                compare(Theme.fontScale, 1.45);
+                compare(Theme.fontSizeBody, 17);
+            } finally {
+                Theme.fontSize = savedFontSize;
+            }
+        }
+
+        // Owner 2026-12-20 (P157 (9)): the sort of the table header, in Tabela: every column by
+        // its whole name in a box as wide as the longest, and the direction; with no sort the
+        // boxes show the SSA number descending, as the table orders it.
+        function test_table_sort_column_and_direction() {
+            showTab(2);
+            const column = named("preferencesSortColumn");
+            const order = named("preferencesSortOrder");
+            try {
+                tryVerify(() => column.width > 0 && !isPolishScheduled(column.parent), 5000);
+                compare(column.count, 3);
+                compare(column.currentIndex, 0);
+                compare(order.currentIndex, 1);
+                choiceText.font = column.contentItem.font;
+                for (let choice = 0; choice < column.count; ++choice) {
+                    choiceText.text = column.textAt(choice);
+                    verify(column.contentItem.width >= Math.ceil(choiceText.advanceWidth), choiceText.text);
+                }
+                column.activated(1);
+                compare(browseStub.sortColumnKey, "situacao");
+                verify(!browseStub.sortAscending);
+                order.activated(0);
+                compare(browseStub.sortColumnKey, "situacao");
+                verify(browseStub.sortAscending);
+                compare(order.currentIndex, 0);
+                compare(column.currentIndex, 1);
+            } finally {
+                browseStub.sortColumnKey = "";
+                browseStub.sortAscending = false;
+                showTab(0);
+            }
+        }
+
         // Owner 2026-12-09: "ao passar o mouse por cima exibir o codigo hexa do que esta placiado
         // e com o botao direito copiar ele".
         function test_theme_colors_hover_shows_and_right_click_copies_the_hex() {
@@ -841,7 +1031,7 @@ Item {
             flowStub.defaultsMessage = "";
 
             showTab(0);
-            const colors = ["themeColorsTest", "themeColorsUndo", "themeColorsSave"].map(name => named(name));
+            const colors = ["themeColorsTest", "themeColorsUndo", "themeColorsSave", "themeColorsRename", "themeColorsDelete"].map(name => named(name));
             tryVerify(() => colors.every(button => button.visible && button.width > 0) && !isPolishScheduled(colors[0].parent), 5000);
             const expectedColors = Math.ceil(Math.max(...colors.map(button => button.implicitWidth)));
             for (const button of colors)

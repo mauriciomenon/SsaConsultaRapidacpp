@@ -1071,9 +1071,10 @@ QtObject {
     // ---------------------------------------------------------------------------
     // Owner 2026-12-03: the font size option of Aparencia ("small", "normal", "large", "larger",
     // UiSettingsViewModel.fontSize) moves the whole scale together, and no text is smaller than
-    // 11 px: the 10 px caption is gone. "normal" keeps the sizes below.
+    // 11 px: the 10 px caption is gone. "normal" keeps the sizes below. Owner 2026-12-20 (P157
+    // (13)): "largest", one step above "larger".
     property string fontSize: "normal"
-    readonly property real fontScale: fontSize === "small" ? 0.92 : fontSize === "large" ? 1.15 : fontSize === "larger" ? 1.3 : 1.0
+    readonly property real fontScale: fontSize === "small" ? 0.92 : fontSize === "large" ? 1.15 : fontSize === "larger" ? 1.3 : fontSize === "largest" ? 1.45 : 1.0
     // Rule 40 (owner answer "a", 2026-12-03): no text is smaller than this.
     readonly property int minimumFontSize: 11
     // Sizes that grow with a bigger font and never shrink below the normal font (boxes, table rows).

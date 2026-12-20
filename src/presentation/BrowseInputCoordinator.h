@@ -20,6 +20,7 @@ namespace ssa::presentation {
         [[nodiscard]] bool nextPage();
         [[nodiscard]] bool previousPage();
         [[nodiscard]] bool applySortByColumn(const QString& key);
+        [[nodiscard]] bool applySort(const QString& key, bool ascending);
         [[nodiscard]] bool resetSort();
 
       private:

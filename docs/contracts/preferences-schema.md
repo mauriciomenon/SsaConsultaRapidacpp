@@ -47,6 +47,10 @@ Current fields:
   table. 0, a negative value or a missing key keeps the pane following the window. A positive
   value is read between 200 and 2000 (`ports::clampBottomPaneHeight`). The layout bounds it so
   the table keeps its minimum height, without changing the saved value.
+  [2026-12-20, P157 (9)] Also set in Preferencias > Aparencia ("Faixa de baixo": "Segue a janela"
+  writes 0, "Fixa em px" the height shown; "Altura da faixa (px)" a height from 200 to the room the
+  window leaves). Set there, it waits for "Aplicar" and "Descartar" puts it back, as
+  `filters_visible`; still outside every section (no restore or import changes it).
 - `filters_visible`: optional boolean, default true (added 2026-12-03, no schema version
   change). "Mostrar filtros" in the Exibir menu: whether the filter panel of the main window is
   shown. "Abrir filtros avancados" and "Filtrar coluna" set it back to true. In this key and in
@@ -55,6 +59,8 @@ Current fields:
 - Optional keys added 2026-12-03 (owner, A25, A26, A32-A34; no schema version change):
   - `font_size`: "small" | "normal" | "large" | "larger". Default "normal". An unknown value
     reads as "normal"; a wrong type is named in ignoredKeys.
+    [2026-12-20, P157 (13)] Fifth value "largest" (1.45 times the normal letter, "Muito grande"),
+    no schema version change (still 14); a build before it reads "largest" as "normal".
   - `main_layout`: "today" | "a" | "b" (the split of the work area). Default "a". An unknown value
     reads as "a"; a wrong type is named in ignoredKeys.
     Correction 2026-12-08: `"b2"` was added on 2026-12-04 as a fourth valid value.
