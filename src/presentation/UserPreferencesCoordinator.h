@@ -46,12 +46,20 @@ namespace ssa::presentation {
         void requestBackup(ports::UserPreferencesSnapshot current);
         void requestRead(std::filesystem::path path);
         void beginShutdown(std::optional<ports::UserPreferencesSnapshot> finalSnapshot);
+        // P151 (26), UI rule 32: a final save that failed holds the exit until the user tries it
+        // again or closes without saving (before, only the log knew and the options were lost).
+        [[nodiscard]] bool finalSaveFailed() const {
+            return finalSaveFailed_;
+        }
+        void retryFinalSave();
+        void closeWithoutFinalSave();
         void cancel();
         void shutdown();
 
       signals:
         void shutdownStarted();
         void shutdownFinished();
+        void finalSaveFailedChanged();
         void stateChanged();
         void saved();
         void saveFailed(QString message);
@@ -83,6 +91,8 @@ namespace ssa::presentation {
 
         bool ensureOwnerThread(const char* operation);
         void startSave(ports::UserPreferencesSnapshot snapshot, bool finalSave);
+        // The final save keeps its snapshot, for a retry after a failure.
+        void startFinalSave(ports::UserPreferencesSnapshot snapshot);
         void startFileTaskIfReady();
         void finishShutdown();
 
@@ -100,6 +110,7 @@ namespace ssa::presentation {
         std::shared_ptr<SaveTaskState> activeTask_;
         std::stop_source activeStopSource_;
         std::optional<ports::UserPreferencesSnapshot> finalSnapshot_;
+        std::optional<ports::UserPreferencesSnapshot> finalAttempt_;
         QFutureWatcher<void> fileWatcher_;
         std::shared_ptr<FileTaskState> fileTask_;
         std::optional<std::filesystem::path> readRequest_;
@@ -108,6 +119,7 @@ namespace ssa::presentation {
         bool hasPendingSnapshot_{false};
         bool shuttingDown_{false};
         bool shutdownFinished_{false};
+        bool finalSaveFailed_{false};
         bool running_{false};
         bool canceling_{false};
     };

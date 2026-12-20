@@ -76,7 +76,26 @@ namespace ssa::presentation {
         }
         auto snapshot = std::move(*finalSnapshot_);
         finalSnapshot_.reset();
-        startSave(std::move(snapshot), true);
+        startFinalSave(std::move(snapshot));
+    }
+
+    void UserPreferencesCoordinator::retryFinalSave() {
+        if (!finalSaveFailed_ || !finalAttempt_ || running_) {
+            return;
+        }
+        finalSaveFailed_ = false;
+        emit finalSaveFailedChanged();
+        startSave(*finalAttempt_, true);
+    }
+
+    void UserPreferencesCoordinator::closeWithoutFinalSave() {
+        if (!finalSaveFailed_) {
+            return;
+        }
+        finalSaveFailed_ = false;
+        finalAttempt_.reset();
+        emit finalSaveFailedChanged();
+        finishShutdown();
     }
 
     ports::UserPreferencesSnapshot UserPreferencesCoordinator::loadInitial() {
@@ -343,6 +362,11 @@ namespace ssa::presentation {
             }));
     }
 
+    void UserPreferencesCoordinator::startFinalSave(ports::UserPreferencesSnapshot snapshot) {
+        finalAttempt_ = snapshot;
+        startSave(std::move(snapshot), true);
+    }
+
     void UserPreferencesCoordinator::finishSave() {
         if (!ensureOwnerThread("finishSave")) {
             return;
@@ -372,9 +396,15 @@ namespace ssa::presentation {
             if (!finalSave && finalSnapshot_ && preferencesStore_) {
                 auto snapshot = std::move(*finalSnapshot_);
                 finalSnapshot_.reset();
-                startSave(std::move(snapshot), true);
+                startFinalSave(std::move(snapshot));
                 return;
             }
+            if (finalSave && !canceled && !error.empty() && finalAttempt_) {
+                finalSaveFailed_ = true;
+                emit finalSaveFailedChanged();
+                return;
+            }
+            finalAttempt_.reset();
             finishShutdown();
             return;
         }

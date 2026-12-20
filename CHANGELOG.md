@@ -10,6 +10,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   das linhas e dos titulos). Com a fonte "Grande" ou "Maior", a letra, as linhas e as colunas que voce nunca
   alargou crescem juntas; uma largura que voce ajustou fica como esta. A marca "f" de coluna filtrada nunca fica
   abaixo de 11 px.
+- Ao fechar o programa: se a gravacao final das preferencias falhar, a janela nao fecha mais em silencio. Ela
+  pergunta "Tentar de novo" ou "Fechar sem gravar" (antes a falha so ia para o log e as mudancas da sessao se
+  perdiam).
 
 ### Adicionado
 

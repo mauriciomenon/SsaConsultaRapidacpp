@@ -54,6 +54,9 @@ namespace ssa::presentation {
         Q_PROPERTY(bool shutdownInProgress READ shutdownInProgress NOTIFY shutdownStateChanged)
         Q_PROPERTY(bool shutdownReady READ shutdownReady NOTIFY shutdownStateChanged)
         Q_PROPERTY(bool forceCloseAvailable READ forceCloseAvailable NOTIFY shutdownStateChanged)
+        // P151 (26): the options of the session were not written at the exit; the window waits.
+        Q_PROPERTY(bool finalPreferencesSaveFailed READ finalPreferencesSaveFailed NOTIFY
+                       shutdownStateChanged)
         Q_PROPERTY(bool canCancelActivity READ canCancelActivity NOTIFY activityStateChanged)
         Q_PROPERTY(bool cancelingActivity READ cancelingActivity NOTIFY activityStateChanged)
 
@@ -100,6 +103,10 @@ namespace ssa::presentation {
         [[nodiscard]] bool shutdownInProgress() const;
         [[nodiscard]] bool shutdownReady() const;
         [[nodiscard]] bool forceCloseAvailable() const;
+        [[nodiscard]] bool finalPreferencesSaveFailed() const;
+        // The answers to a failed final save: write again, or close without the options.
+        Q_INVOKABLE void retryFinalPreferencesSave();
+        Q_INVOKABLE void closeWithoutPreferences();
         [[nodiscard]] bool canCancelActivity();
         [[nodiscard]] bool cancelingActivity();
         Q_INVOKABLE void requestCancelAll();

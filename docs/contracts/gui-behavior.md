@@ -154,6 +154,15 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   SAM" window). Filtros (menu bar and `SavedFilterControls.qml` menu): "Salvar preferencias" is
   removed because preferences save automatically. (Confirmation dialog width 500 px follows
   `forceShutdownDialog`: Claude choice, not asked to the owner.)
+- [2026-12-20, P151 (26), UI rule 32] Closing the program: when the final save of the options
+  fails, the window stays open and `forceShutdownDialog` asks "Preferencias nao gravadas": "Tentar
+  de novo" writes the same options again, "Fechar sem gravar" closes without them. The message
+  names no file or error code (`PreferenceLifecycleTest`, safe message). Before, the failure went
+  only to the log and the window closed. `MainViewModel::finalPreferencesSaveFailed` holds
+  `checkShutdownReady`; a close by the title bar opens the question again. Wording and one box for
+  both questions are Claude choices, not asked to the owner. Tests:
+  `failed_final_save_waits_for_retry_or_close`,
+  `main_shutdown_waits_for_the_answer_to_a_failed_final_save` (`PreferenceLifecycleTest.cpp`).
 - Search tabs (A12-A14): browser-style tabs with the close mark inside each tab (hint "Fechar
   aba", like the SAM tabs, same spacing); "Pesquisa atual" has none. What works on a search tab
   and what stays off is listed in `docs/contracts/frozen-search.md`; exporting a tab writes its

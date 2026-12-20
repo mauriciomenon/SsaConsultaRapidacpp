@@ -310,6 +310,50 @@ namespace {
             QCOMPARE(preferences->saveCount(), 0);
         }
 
+        // P151 (26), UI rule 32: a final save that fails holds the shutdown (before, only the log
+        // knew); a retry writes the same options, closing without saving ends it with none.
+        void failed_final_save_waits_for_retry_or_close() {
+            for (const bool retry : {true, false}) {
+                auto preferences = std::make_shared<FakePreferences>();
+                preferences->failNextSave("disk full");
+                ssa::presentation::UserPreferencesCoordinator coordinator(preferences);
+                QSignalSpy shutdownSpy(
+                    &coordinator, &ssa::presentation::UserPreferencesCoordinator::shutdownFinished);
+                ssa::ports::UserPreferencesSnapshot snapshot;
+                snapshot.density = "final";
+                coordinator.beginShutdown(snapshot);
+                QTRY_VERIFY_WITH_TIMEOUT(coordinator.finalSaveFailed(), 1000);
+                QCOMPARE(shutdownSpy.size(), 0);
+                if (retry) {
+                    coordinator.retryFinalSave();
+                    QVERIFY(!coordinator.finalSaveFailed());
+                    QTRY_COMPARE_WITH_TIMEOUT(shutdownSpy.size(), 1, 1000);
+                    QCOMPARE(preferences->snapshot().density, std::string{"final"});
+                } else {
+                    coordinator.closeWithoutFinalSave();
+                    QCOMPARE(shutdownSpy.size(), 1);
+                    QCOMPARE(preferences->saveCount(), 0);
+                }
+            }
+        }
+
+        // P151 (26): the main window is not released while the final save failed; closing
+        // without the options releases it.
+        void main_shutdown_waits_for_the_answer_to_a_failed_final_save() {
+            auto preferences = std::make_shared<FakePreferences>();
+            ssa::presentation::MainViewModel model(
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+                std::make_shared<FakeCommands>(), preferences);
+            preferences->failNextSave("disk full");
+            model.requestShutdown();
+            QTRY_VERIFY_WITH_TIMEOUT(model.finalPreferencesSaveFailed(), 2000);
+            QTest::qWait(300);
+            QVERIFY(!model.shutdownReady());
+            model.closeWithoutPreferences();
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 2000);
+            QVERIFY(!model.finalPreferencesSaveFailed());
+        }
+
         void preference_failure_exposes_safe_message_only() {
             auto preferences = std::make_shared<FakePreferences>();
             preferences->failNextSave("sqlite path=/private/preferences.json rc=13");
