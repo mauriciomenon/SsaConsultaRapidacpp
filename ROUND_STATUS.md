@@ -1,6 +1,17 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-20 03h20 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-20 04h55 (vale esta secao)
+
+- Publicado `afeb7687` (P157 (9) e (13)); pacote portatil no `binarios_recentes`. Local sem push: `0a78201e` (P151
+  (26), gravacao final das preferencias que falha espera o usuario; rapida 634/634, help_about ok), esperando o job
+  windows do CI de `afeb7687`.
+- P191, dono 04h2x "sim": relacoes religadas no banco real (detalhe na linha P191 do backlog): 6.317 arestas e 2.278
+  pares de volta, SSAs, eventos e observacoes iguais; copia de seguranca em
+  `Downloads\Temp\p191_2026-12-20\backup_banco_real_2026-12-20T04-53-16`.
+- Atualizacao do Windows SDK 10.0.28000 pelo winget as 04h22 (nao foi o Claude) derrubou um build Release; o build
+  seguinte, depois do instalador, funcionou.
+
+## Branch `v0.9.115-dev` - 2026-12-20 03h20
 
 - CI da PR #24 no `5d1762be` verde (menos DeepSource C & C++, apontamentos antigos): windows 46m25s. codereviewbot
   LGTM; nada a responder.
