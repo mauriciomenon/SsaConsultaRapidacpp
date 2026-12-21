@@ -7,7 +7,27 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
-## ESTADO 2026-12-18 23h20 (vale por cima das secoes de baixo)
+Nota 2026-12-20: o ramo atual e `v0.9.115-dev` (PR #24); vale a secao ESTADO do topo.
+
+## ESTADO 2026-12-20 21h40 (vale por cima das secoes de baixo)
+- Ramo `v0.9.115-dev`, publicado ate `ac08c546`; PR #24 aberta (merge so com ordem do dono). Feito desde a secao de
+  baixo: P157 (9) e (13) (`afeb7687`: renomear e apagar tema do usuario, altura da faixa de baixo, ordenacao da tabela,
+  fonte "Muito grande"), P151 (26) (`0a78201e`: gravacao final das preferencias que falha espera o usuario), P191
+  (relacoes religadas no banco real, linha P191 do backlog). Detalhe em `ROUND_STATUS.md` secao 2026-12-20 21h40.
+- CI do `ac08c546`: windows falhou no slot do P194 (terceira vez; nota de 2026-12-20 no P194).
+- Proximo: P194, P84, P74, P118 e P70.
+- Armadilhas medidas nesta rodada:
+  - "Reimportar tudo" (`--force-rescan`) refaz `ssa_table` e muda o `id` interno de 650 linhas (copia do banco,
+    2026-12-20). Para religar relacoes sem tocar nas SSAs: guardar o relatorio em `docs_entrada` e rodar
+    `--incremental-rescan`.
+  - `scripts/lazy_scripts/build-windows.ps1 -Preset release` falha numa pasta `rel` nova (configure sem o shell do VS:
+    `gdi32.lib`); `scripts/build-windows.ps1` entra no shell do VS e compila.
+  - O winget atualiza o Windows SDK sozinho (2026-12-20 04h22, `winsdksetup` filho de `winget.exe`) e derruba um
+    build no meio; esperar o instalador terminar e compilar de novo.
+  - jscpd 5.4.4 grava a baseline na versao 2; uma baseline velha (versao 1) acusa clones antigos como novos. Conferir
+    com `--baseline-from-ref HEAD` antes de refazer `.git/jscpd-baseline.json`.
+
+## ESTADO 2026-12-18 23h20
 - Ramo `v0.9.115-dev` (versao 0.9.115). `v0.9.114-dev` apagado. Detalhe em `ROUND_STATUS.md` secao 23h20.
 
 ## ESTADO 2026-12-18 22h20

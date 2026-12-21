@@ -1,6 +1,19 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-20 04h55 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-20 21h40 (vale esta secao)
+
+- Publicado ate `ac08c546` (`git ls-remote origin` e `github` iguais as 21h35): `0a78201e` (P151 (26)) e `ac08c546`
+  (docs do P191). Working tree limpo; nada rodando; sem BUILD_LOCK; nenhum processo SSA aberto.
+- CI da PR #24 no `ac08c546`: linux, macOS, analises e seguranca verdes; windows FALHOU em
+  `ssa_qml_advanced_popup_tests` (639/640), slot `hidden_advanced_card_leaves_the_grid_and_the_macro_row_keeps_its_height`,
+  janela nao exposta mesmo com a espera medida de 6,4 s (run 50598947883). Terceira falha do mesmo slot: nota no P194.
+  DeepSource C & C++ vermelho (apontamentos antigos). codereviewbot LGTM duas vezes (03h51 e 04h56); nada a responder.
+- Proximo: causa do P194, medicao do P84 (`b82904f` x HEAD, 60 planilhas, Release), P74 (destrutor,
+  `MainViewModel.cpp:170` `tabs_.clear()`), releitura do Python para P118 e P70.
+- Copias de teste do P191 (`Downloads\Temp\p191_2026-12-20\copia`, 1,8 GB, e `copia2`, 1,4 GB) esperam o OK do dono
+  para apagar; a copia de seguranca do banco real fica.
+
+## Branch `v0.9.115-dev` - 2026-12-20 04h55
 
 - Publicado `afeb7687` (P157 (9) e (13)); pacote portatil no `binarios_recentes`. Local sem push: `0a78201e` (P151
   (26), gravacao final das preferencias que falha espera o usuario; rapida 634/634, help_about ok), esperando o job
