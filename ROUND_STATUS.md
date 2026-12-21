@@ -1,6 +1,16 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-21 03h15 (vale esta secao junto com a de 02h45)
+## Branch `v0.9.115-dev` - 2026-12-21 03h45 (release 0.9.115; vale junto com as de 03h15 e 02h45)
+
+- Dono 03h3x: "quero fechar esse release e criar o branch 116 dev mas sem comecar"; a fila do inicio da 0.9.116 (P198
+  (2) e (4), P84, P74, P118/P70) esta no topo de `docs/handoff/handoff-atual.md`.
+- Commit `release: 0.9.115` (CHANGELOG e `docs/release-notes-v0.9.115.md`). Depois: CI da PR #24 verde, merge, tag
+  `v0.9.115`, pacotes Windows e Debian locais conferidos, release no GitHub, ramo `v0.9.116-dev`.
+- Copias de teste do P191 (`copia`, `copia2`, 3.486.781.092 bytes) apagadas com a ordem do dono ("sim");
+  manifesto em `Downloads\Temp\p191_2026-12-20\manifesto_apagados_2026-12-21.txt`; a copia de seguranca do banco real
+  fica.
+
+## Branch `v0.9.115-dev` - 2026-12-21 03h15
 
 - P194 commitado em `27269e2f`; `ssa_qml_advanced_popup_tests` tambem 10 de 10 com todos os processadores ocupados.
 - P198 (linha no backlog): o laco de graca do `terminateTree` para quando o desligamento forcado e pedido; teste novo

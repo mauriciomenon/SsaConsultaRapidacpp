@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.115 - 2026-12-21 (tag `v0.9.115`; notas em `docs/release-notes-v0.9.115.md`)
+
 ### Corrigido
 
 - Tabela de SSAs: segue a opcao "Tamanho da fonte" das Preferencias (antes so a densidade mudava a letra, a altura

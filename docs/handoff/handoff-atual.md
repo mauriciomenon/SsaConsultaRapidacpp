@@ -9,6 +9,19 @@ de 2026-12-17).
 
 Nota 2026-12-20: o ramo atual e `v0.9.115-dev` (PR #24); vale a secao ESTADO do topo.
 
+## INICIO DA 0.9.116 (dono 2026-12-21 03h3x: "deixar para a 116 anotado ... isso tb fica no inicio da 116")
+Fila, nesta ordem, para o comeco do ramo `v0.9.116-dev` (criado depois do release 0.9.115, sem comecar):
+1. P198 (2): sobras do corte de testes de 2026-11-09 (`de03518d`): dois ganchos de teste sem chamador
+   (`setRegistrationFailure`, `recordTrackedStopFailure`), a variavel `SSA_TEST_IGNORE_SIGTERM` lida e nunca
+   definida, dois blocos `#ifndef Q_OS_WIN` vazios em `tests/integration/SamRefreshWorkflowTests.cpp`.
+   Recomendacao: trazer de volta os 2 testes cortados.
+2. P198 (4): conferir no Linux e no macOS se o teste novo do P198 pega o codigo antigo (passo a passo no backlog).
+3. P84: medir a importacao do `b82904f` contra o HEAD nas mesmas 60 planilhas. Exige compilar em Release o
+   `b82904f`, exportado com `git archive` para `Downloads\Temp\p84_<data>\`, e tambem o HEAD.
+4. Depois: P74 (destrutor do `MainViewModel`, `src/presentation/MainViewModel.cpp:170` `tabs_.clear()`) e P118/P70
+   (releitura do Python).
+Tambem no backlog, sem ordem do dono: P198 (3) (4 clones antigos no teste do SAM).
+
 ## ESTADO 2026-12-21 02h50 (vale por cima das secoes de baixo)
 - P194 commitado em `27269e2f`: o fixture do advanced_popup desistia da carga do QML com erro vazio e nao mostrava a
   janela; as 38 esperas de carga do QML seguem `ssa::tests::qmlLoadWaitMs()`. Local: 8 testes da area e 20 de 20 do
