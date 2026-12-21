@@ -13,6 +13,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Ao fechar o programa: se a gravacao final das preferencias falhar, a janela nao fecha mais em silencio. Ela
   pergunta "Tentar de novo" ou "Fechar sem gravar" (antes a falha so ia para o log e as mudancas da sessao se
   perdiam).
+- Ao fechar o programa com uma atualizacao do SAM comecando: o processo de busca que acabou de abrir e encerrado na
+  hora, como os que ja estavam rodando (antes ele ainda corria ate meio segundo e podia abrir outros processos).
 
 ### Adicionado
 

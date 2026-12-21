@@ -1,6 +1,15 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-21 02h45 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-21 03h15 (vale esta secao junto com a de 02h45)
+
+- P194 commitado em `27269e2f`; `ssa_qml_advanced_popup_tests` tambem 10 de 10 com todos os processadores ocupados.
+- P198 (linha no backlog): o laco de graca do `terminateTree` para quando o desligamento forcado e pedido; teste novo
+  `forced_shutdown_kills_an_admitted_start_without_a_grace_period`. Tres versoes, duas revisoes do Codex (so leitura)
+  no meio. Medido: suite completa 641/641 (911 s) com a primeira versao; com a versao final, sam_refresh 10 de 10
+  (19 slots cada) e nivel rapido 634/634 (118 s).
+- Push dos dois commits depois da revisao do Codex da versao final.
+
+## Branch `v0.9.115-dev` - 2026-12-21 02h45
 
 - O PC reiniciou as 01h30; dono 02h1x "continue, computador reiniciou" = OK do build, dos testes das areas, do
   commit, da suite completa e do push pedidos as 01h00.

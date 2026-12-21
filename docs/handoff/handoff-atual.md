@@ -9,6 +9,17 @@ de 2026-12-17).
 
 Nota 2026-12-20: o ramo atual e `v0.9.115-dev` (PR #24); vale a secao ESTADO do topo.
 
+## ESTADO 2026-12-21 02h50 (vale por cima das secoes de baixo)
+- P194 commitado em `27269e2f`: o fixture do advanced_popup desistia da carga do QML com erro vazio e nao mostrava a
+  janela; as 38 esperas de carga do QML seguem `ssa::tests::qmlLoadWaitMs()`. Local: 8 testes da area e 20 de 20 do
+  advanced_popup. Falta o job windows do CI.
+- P198 (novo, linha no backlog): desligamento forcado matava com 500 ms de graca o processo do SAM que acabava de
+  abrir; correcao em `src/platform/SupervisedProcess.cpp` (a graca para quando o desligamento forcado e pedido) com
+  teste novo que segura o start admitido. Achado inerte junto (ganchos de
+  teste sem chamador, sobra do corte `de03518d`): recomendacao no P198 (2).
+- Armadilha: o PC reiniciou as 01h30 (instaladores do VS e do Qt abertos pelo dono); conferir Qt 6.12.1 e o
+  compilador do `CMakeCache.txt` antes do build depois de um reinicio.
+
 ## ESTADO 2026-12-20 21h40 (vale por cima das secoes de baixo)
 - Ramo `v0.9.115-dev`, publicado ate `ac08c546`; PR #24 aberta (merge so com ordem do dono). Feito desde a secao de
   baixo: P157 (9) e (13) (`afeb7687`: renomear e apagar tema do usuario, altura da faixa de baixo, ordenacao da tabela,
