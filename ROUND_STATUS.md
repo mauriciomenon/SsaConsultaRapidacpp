@@ -1,5 +1,14 @@
 # Status Da Rodada
 
+## Branch `v0.9.116-dev` - 2026-12-21 05h50 (vale esta secao)
+
+- Release 0.9.115 publicado: merge da PR #24 (`36c5b848`), tag `v0.9.115`, pacotes Windows e Debian conferidos,
+  release no GitHub (Latest). Detalhe em `docs/release-notes-v0.9.115.md`, secao "Resultado do release 0.9.115".
+- Ramo `v0.9.116-dev` aberto da `master` (`36c5b848`) com a ordem do dono ("criar o branch 116 dev mas sem comecar"):
+  so `d286b8a8` (versao 0.9.116, como o `180fdc59`) e este commit de docs. Nenhum item da fila comecou; a fila do
+  inicio esta no topo de `docs/handoff/handoff-atual.md`.
+- CI do `master` no `36c5b848`: o job windows ainda rodava as 05h47; ler no proximo push.
+
 ## Branch `v0.9.115-dev` - 2026-12-21 03h45 (release 0.9.115; vale junto com as de 03h15 e 02h45)
 
 - Dono 03h3x: "quero fechar esse release e criar o branch 116 dev mas sem comecar"; a fila do inicio da 0.9.116 (P198

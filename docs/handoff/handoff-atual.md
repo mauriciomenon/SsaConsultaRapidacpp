@@ -9,6 +9,9 @@ de 2026-12-17).
 
 Nota 2026-12-20: o ramo atual e `v0.9.115-dev` (PR #24); vale a secao ESTADO do topo.
 
+Nota 2026-12-21 05h50: release 0.9.115 publicado (resultado em `docs/release-notes-v0.9.115.md`); o ramo atual e
+`v0.9.116-dev`, aberto sem comecar; a proxima sessao comeca pela fila "INICIO DA 0.9.116" logo abaixo.
+
 ## INICIO DA 0.9.116 (dono 2026-12-21 03h3x: "deixar para a 116 anotado ... isso tb fica no inicio da 116")
 Fila, nesta ordem, para o comeco do ramo `v0.9.116-dev` (criado depois do release 0.9.115, sem comecar):
 1. P198 (2): sobras do corte de testes de 2026-11-09 (`de03518d`): dois ganchos de teste sem chamador
