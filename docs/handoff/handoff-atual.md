@@ -15,7 +15,9 @@ Nota 2026-12-20: o ramo atual e `v0.9.115-dev` (PR #24); vale a secao ESTADO do 
   advanced_popup. Falta o job windows do CI.
 - P198 (novo, linha no backlog): desligamento forcado matava com 500 ms de graca o processo do SAM que acabava de
   abrir; correcao em `src/platform/SupervisedProcess.cpp` (a graca para quando o desligamento forcado e pedido) com
-  teste novo que segura o start admitido. Achado inerte junto (ganchos de
+  teste novo que segura o start admitido.
+- Nota 2026-12-21 03h2x (dono: "anotar para verificar no linux e mac"): conferir no Linux e no macOS se o teste novo
+  do P198 pega o codigo antigo (passo a passo no P198 (4) do backlog). No Windows ele pega sempre. Achado inerte junto (ganchos de
   teste sem chamador, sobra do corte `de03518d`): recomendacao no P198 (2).
 - Armadilha: o PC reiniciou as 01h30 (instaladores do VS e do Qt abertos pelo dono); conferir Qt 6.12.1 e o
   compilador do `CMakeCache.txt` antes do build depois de um reinicio.

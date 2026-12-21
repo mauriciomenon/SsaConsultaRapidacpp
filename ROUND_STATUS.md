@@ -8,6 +8,8 @@
   no meio. Medido: suite completa 641/641 (911 s) com a primeira versao; com a versao final, sam_refresh 10 de 10
   (19 slots cada) e nivel rapido 634/634 (118 s).
 - Push dos dois commits depois da revisao do Codex da versao final.
+- Nota 03h2x: publicados `27269e2f` e `d15801a6` (GitLab = GitHub). Dono: "anotar para verificar no linux e mac" a
+  deteccao do codigo antigo pelo teste novo do P198 no POSIX: P198 (4) do backlog.
 
 ## Branch `v0.9.115-dev` - 2026-12-21 02h45
 
