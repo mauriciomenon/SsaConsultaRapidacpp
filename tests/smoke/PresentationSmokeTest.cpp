@@ -424,15 +424,21 @@ namespace {
                 }
             });
             const int base = ssa::tests::kWindowExposeBaseMs;
+            // The QML load waits use the same factor (P194, 2026-12-21).
+            const int loadBase = ssa::tests::kQmlLoadBaseMs;
             qunsetenv("SSA_TEST_SPEED_PERCENT");
             QCOMPARE(ssa::tests::windowExposeWaitMs(), base);
+            QCOMPARE(ssa::tests::qmlLoadWaitMs(), loadBase);
             qputenv("SSA_TEST_SPEED_PERCENT", "121");
             QCOMPARE(ssa::tests::windowExposeWaitMs(), (base * 121 + 99) / 100);
+            QCOMPARE(ssa::tests::qmlLoadWaitMs(), (loadBase * 121 + 99) / 100);
             qputenv("SSA_TEST_SPEED_PERCENT", "300");
             QCOMPARE(ssa::tests::windowExposeWaitMs(), base * 3);
+            QCOMPARE(ssa::tests::qmlLoadWaitMs(), loadBase * 3);
             for (const char* outOfRange : {"99", "301", "fast"}) {
                 qputenv("SSA_TEST_SPEED_PERCENT", outOfRange);
                 QCOMPARE(ssa::tests::windowExposeWaitMs(), base);
+                QCOMPARE(ssa::tests::qmlLoadWaitMs(), loadBase);
             }
         }
 

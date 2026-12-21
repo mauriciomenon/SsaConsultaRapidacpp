@@ -1,6 +1,27 @@
 # Status Da Rodada
 
-## Branch `v0.9.115-dev` - 2026-12-20 21h40 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-21 02h45 (vale esta secao)
+
+- O PC reiniciou as 01h30; dono 02h1x "continue, computador reiniciou" = OK do build, dos testes das areas, do
+  commit, da suite completa e do push pedidos as 01h00.
+- P194 validado local: build `dev` 02h22; os 8 testes que incluem `tests/smoke/MeasuredWait.h` passaram
+  (`test-windows.ps1 -Regex`, fator medido 2,28 com CPU em 85%); `ssa_qml_advanced_popup_tests` 20 de 20 sem fator
+  (11,6 a 12,4 s cada). Commit do P194 nesta hora.
+- CI da PR #24 no `69728158` (run 50722212890): windows falhou em 3. Dois sao o P194 (o mesmo slot do
+  advanced_popup e o `activity_analytics` com "QML component load timed out"). O terceiro e novo: P198
+  (`ssa_qt_sam_refresh_tests`, slot `forced_shutdown_prevents_a_concurrent_process_start`, sentinela existe).
+  Linux, macOS, lint, trava e seguranca verdes; codereviewbot LGTM 03h35.
+
+## Branch `v0.9.115-dev` - 2026-12-21 01h00
+
+- Publicado ate `69728158` (docs de 2026-12-20 21h40); CI da PR #24 nesse commit em andamento as 00h40.
+- P194, causa achada: o `AdvancedGridFixture` desistia da carga do QML depois de 1000 ms fixos com erro vazio e
+  nao mostrava a janela; o slot seguia e falhava no `isExposed()`. Reproduzido aqui com carga (5 de 8 execucoes).
+  Correcao no working tree (staged, sem build): erro nao vazio em toda saida do fixture e
+  `ssa::tests::qmlLoadWaitMs()` nas 38 esperas de carga do QML de 5 arquivos de teste. Detalhe na nota do P194.
+- Falta: build `dev` e os testes das 5 areas (pede OK do dono), depois commit e push.
+
+## Branch `v0.9.115-dev` - 2026-12-20 21h40
 
 - Publicado ate `ac08c546` (`git ls-remote origin` e `github` iguais as 21h35): `0a78201e` (P151 (26)) e `ac08c546`
   (docs do P191). Working tree limpo; nada rodando; sem BUILD_LOCK; nenhum processo SSA aberto.

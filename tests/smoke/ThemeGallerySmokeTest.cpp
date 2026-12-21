@@ -1,4 +1,6 @@
 // QtTest smoke tests of the theme gallery: shared controls fit and new themes render at two widths.
+#include "MeasuredWait.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -184,7 +186,8 @@ ApplicationWindow {
             QQmlEngine engine;
             QQmlComponent component(&engine);
             component.setData(kHarness, QUrl(QStringLiteral("inmemory:/TypeScaleHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
             std::unique_ptr<QObject> object(component.create());
@@ -300,7 +303,8 @@ ApplicationWindow {
             QQmlEngine engine;
             QQmlComponent component(&engine, QUrl::fromLocalFile(root.filePath(
                                                  QStringLiteral("tests/smoke/ThemeLab.qml"))));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
             std::unique_ptr<QObject> object(component.create());
@@ -499,7 +503,8 @@ ApplicationWindow {
             QGuiApplication::setFont(applicationFont);
             QQmlComponent component(&engine, QUrl::fromLocalFile(repositoryRoot().filePath(
                                                  QStringLiteral("tests/smoke/") + file)));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
             page.reset(component.create());

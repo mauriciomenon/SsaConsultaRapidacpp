@@ -2809,7 +2809,8 @@ namespace {
             QQmlComponent recordingSamArea(&harness.engine);
             recordingSamArea.setData(kRecordingSamAreaQml,
                                      QUrl(QStringLiteral("inmemory:/RecordingSamArea.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(recordingSamArea.isReady(), qPrintable(recordingSamArea.errorString()));
             auto* samAreaLoader = window->findChild<QObject*>(QStringLiteral("samAreaLoader"));
             QVERIFY(samAreaLoader != nullptr);
@@ -2895,7 +2896,8 @@ namespace {
             QQmlComponent recordingSamArea(&harness.engine);
             recordingSamArea.setData(kRecordingSamAreaQml,
                                      QUrl(QStringLiteral("inmemory:/RecordingSamArea.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(recordingSamArea.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(recordingSamArea.isReady(), qPrintable(recordingSamArea.errorString()));
             auto* samAreaLoader = window->findChild<QObject*>(QStringLiteral("samAreaLoader"));
             QVERIFY(samAreaLoader != nullptr);
@@ -3409,7 +3411,8 @@ namespace {
                 }
             )QML",
                                      QUrl(QStringLiteral("inmemory:/FakeSamArea.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(fakeSamComponent.isReady(), qPrintable(fakeSamComponent.errorString()));
             samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&fakeSamComponent));
             QTRY_VERIFY_WITH_TIMEOUT(window->property("samShown").toBool(), 1000);
@@ -3507,7 +3510,8 @@ namespace {
                 }
             )QML",
                                      QUrl(QStringLiteral("inmemory:/FakeSamColumnArea.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(fakeSamComponent.isReady(), qPrintable(fakeSamComponent.errorString()));
             samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&fakeSamComponent));
             QTRY_VERIFY_WITH_TIMEOUT(samColumn->isVisible() && samColumn->width() > 0, 1000);
@@ -4047,7 +4051,8 @@ namespace {
                 }
             )QML",
                                      QUrl(QStringLiteral("inmemory:/FakeSamArea.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(fakeSamComponent.isReady(), qPrintable(fakeSamComponent.errorString()));
             samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&fakeSamComponent));
             QTRY_VERIFY_WITH_TIMEOUT(window->property("samShown").toBool(), 1000);
@@ -4214,7 +4219,8 @@ namespace {
                 }
             )QML",
                                      QUrl(QStringLiteral("inmemory:/FakeSamArea.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(fakeSamComponent.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(fakeSamComponent.isReady(), qPrintable(fakeSamComponent.errorString()));
             samAreaLoader->setProperty("sourceComponent", QVariant::fromValue(&fakeSamComponent));
             QTRY_VERIFY_WITH_TIMEOUT(window->property("samShown").toBool(), 1000);

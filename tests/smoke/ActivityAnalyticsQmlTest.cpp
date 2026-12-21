@@ -94,7 +94,7 @@ namespace {
                                  }
                              });
             QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
-            timeout.start(1000);
+            timeout.start(ssa::tests::qmlLoadWaitMs());
             loop.exec();
         }
         if (!component.isReady()) {
