@@ -29,12 +29,14 @@ Rectangle {
     signal navigateToRelationRequested(string ssaNumber)
     signal detailsWindowRequested
 
-    readonly property int headerHeight: Theme.densityValue(root.density, 26, 30, 36)
-    readonly property int rowHeight: Theme.densityValue(root.density, 25, 30, 35)
-    readonly property int textSize: Theme.densityValue(root.density, 12, 13, 14)
+    // Rule 40 (P157 (13)): the font size option moves the table with the rest of the program.
+    readonly property int headerHeight: Math.round(Theme.densityValue(root.density, 26, 30, 36) * Theme.fontGrowth)
+    readonly property int rowHeight: Math.round(Theme.densityValue(root.density, 25, 30, 35) * Theme.fontGrowth)
+    readonly property int textSize: Math.max(Theme.minimumFontSize, Math.round(Theme.densityValue(root.density, 12, 13, 14) * Theme.fontScale))
     readonly property int fallbackColumnWidth: 120
     readonly property int cellHorizontalMargin: 8
     readonly property int filterMarkMargin: 3
+    readonly property int filterMarkSizeDrop: 3 // the "f" mark is this much smaller than the header text
     readonly property int reorderHandleWidth: 14
     readonly property int resizeHandleWidth: 8
     readonly property int relayoutDelayMs: 33
@@ -144,9 +146,15 @@ Rectangle {
             return 0;
         if (column === root.previewColumnIndex)
             return root.previewColumnWidth;
-        const entry = columns[column];
+        return root.displayedWidth(columns[column]);
+    }
+
+    // The width a column has on screen: the stored one, widened with the font when it is the default.
+    function displayedWidth(entry) {
         const configuredWidth = entry !== undefined && entry !== null ? entry.width : undefined;
-        return configuredWidth !== undefined && configuredWidth !== null ? configuredWidth : root.fallbackColumnWidth;
+        if (configuredWidth === undefined || configuredWidth === null)
+            return root.fallbackColumnWidth;
+        return Theme.columnDisplayWidth(configuredWidth, entry.defaultWidth);
     }
 
     function firstCellCenterForSmoke() {
@@ -327,7 +335,7 @@ Rectangle {
                 readonly property bool hasColumnKey: columnData.key !== undefined && columnData.key !== null && columnData.key !== ""
                 readonly property string columnKey: hasColumnKey ? columnData.key : ""
                 readonly property bool centerText: root.centeredColumnKeys.indexOf(columnKey) >= 0
-                readonly property int modelWidth: columnData.width !== undefined && columnData.width !== null ? columnData.width : root.fallbackColumnWidth
+                readonly property int modelWidth: root.displayedWidth(columnData)
                 readonly property string effectiveLabel: root.headerLabelFromData(columnData)
                 property int dragStartWidth: 0
                 property real dragStartX: 0
@@ -358,6 +366,7 @@ Rectangle {
                 }
 
                 Text {
+                    objectName: "ssaHeaderFilterMark"
                     visible: headerCell.columnData.filtered === true
                     anchors.right: parent.right
                     anchors.rightMargin: root.filterMarkMargin
@@ -365,7 +374,7 @@ Rectangle {
                     text: "f"
                     color: Theme.readableText(headerCell.color, Theme.accentStrong)
                     font.bold: false
-                    font.pixelSize: Math.max(9, root.textSize - 3)
+                    font.pixelSize: Math.max(Theme.minimumFontSize, root.textSize - root.filterMarkSizeDrop)
                 }
 
                 // The reorder handle covers the left 14 px: the name shows there too, not while dragging.
@@ -631,6 +640,15 @@ Rectangle {
                     root.reorderHoverIndex = -1;
                     root.previewColumnIndex = -1;
                     root.previewColumnWidth = 0;
+                    relayoutTimer.restart();
+                }
+            }
+
+            // The widths come from a function the table cannot watch: a font change asks again.
+            Connections {
+                target: Theme
+
+                function onFontScaleChanged() {
                     relayoutTimer.restart();
                 }
             }

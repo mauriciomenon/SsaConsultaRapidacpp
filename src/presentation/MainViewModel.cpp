@@ -147,6 +147,8 @@ namespace ssa::presentation {
                 &MainViewModel::handleActivityStateChanged);
         connect(&preferences_, &UserPreferencesCoordinator::stateChanged, this,
                 &MainViewModel::handleActivityStateChanged);
+        connect(&preferences_, &UserPreferencesCoordinator::finalSaveFailedChanged, this,
+                &MainViewModel::shutdownStateChanged);
         connect(&preferencesFlow_, &MainPreferenceFlowCoordinator::stateChanged, this,
                 &MainViewModel::handleActivityStateChanged);
         connect(&browse_, &BrowseViewModel::backgroundActivityChanged, this, [this] {
@@ -184,6 +186,8 @@ namespace ssa::presentation {
         // choices still wait for "Aplicar" (buildFinalPreferencesSnapshot keeps them out).
         connect(&ui_, &UiSettingsViewModel::userThemeSaved, &preferencesFlow_,
                 &MainPreferenceFlowCoordinator::saveNowOrSchedule);
+        connect(&ui_, &UiSettingsViewModel::userThemeReplaced, &preferencesFlow_,
+                &MainPreferenceFlowCoordinator::followUserTheme);
         connect(actions_.workflows(), &WorkflowCommandViewModel::preferencesSaveRequested,
                 &preferencesFlow_, &MainPreferenceFlowCoordinator::requestSaveFromSignal);
         connect(&preferencesFlow_, &MainPreferenceFlowCoordinator::statusMessageRequested,
@@ -351,6 +355,19 @@ namespace ssa::presentation {
         return forceCloseAvailable_;
     }
 
+    bool MainViewModel::finalPreferencesSaveFailed() const {
+        return preferences_.finalSaveFailed();
+    }
+
+    void MainViewModel::retryFinalPreferencesSave() {
+        preferences_.retryFinalSave();
+    }
+
+    void MainViewModel::closeWithoutPreferences() {
+        preferences_.closeWithoutFinalSave();
+        checkShutdownReady();
+    }
+
     bool MainViewModel::canCancelActivity() {
         if (shutdownInProgress_) {
             return false;
@@ -478,7 +495,9 @@ namespace ssa::presentation {
         // of hasActiveOperations, which also settles the "Cancelando..." message.
         const bool writing =
             tabs_.releasing() || preferences_.fileTaskRunning() || backgroundTasksRunning() > 0;
-        if (!shutdownInProgress_ || shutdownReady_ || hasActiveOperations() || writing) {
+        // P151 (26): a failed final save of the options waits for the user's answer.
+        if (!shutdownInProgress_ || shutdownReady_ || hasActiveOperations() || writing ||
+            preferences_.finalSaveFailed()) {
             return;
         }
         shutdownPoll_.stop();

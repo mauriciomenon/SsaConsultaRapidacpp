@@ -1286,6 +1286,30 @@ TEST_CASE("json preferences keep in the file the user themes they cannot read") 
     REQUIRE_FALSE(after.contains("Novo"));
 }
 
+// Owner 2026-12-20 (P157 (9)): a theme of the user read from the file and then renamed or
+// deleted leaves the file under its old name (the merge with the file keeps only what it did
+// not read).
+TEST_CASE("P157 json preferences drop a renamed or deleted user theme read from the file") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    const QJsonObject theme{{"base", "paper"}, {"colors", QJsonObject{{"window", "#aabbcc"}}}};
+    writeObject(path, QJsonObject{{"schema_version", 14},
+                                  {"user_themes", QJsonObject{{"Meu", theme}, {"Outro", theme}}}});
+    auto loaded = store.load();
+    REQUIRE(loaded.userThemes.size() == 2);
+    auto renamed = loaded.userThemes.extract("Meu");
+    renamed.key() = "Meu novo";
+    loaded.userThemes.insert(std::move(renamed));
+    loaded.userThemes.erase("Outro");
+    store.save(loaded);
+    const auto themes =
+        QJsonDocument::fromJson(readBytes(path)).object().value("user_themes").toObject();
+    REQUIRE(themes.keys() == QStringList{"Meu novo"});
+    REQUIRE(themes.value("Meu novo").toObject().value("base").toString() == "paper");
+}
+
 // PR #18 review: a theme read only in part, then edited by the user, keeps in the file the
 // colors and keys this version did not read; before, the edit replaced the whole theme.
 TEST_CASE("json preferences keep the unread colors of a user theme the user edits") {
@@ -1831,6 +1855,20 @@ TEST_CASE("A25 font size and main layout round trip and read the default otherwi
     REQUIRE(wrong.fontSize == "normal");
     REQUIRE(wrong.mainLayout == "a");
     REQUIRE(wrong.ignoredKeys == std::vector<std::string>{"font_size", "main_layout"});
+}
+
+// Owner 2026-12-20 (P157 (13)): the step above "larger" is kept like the others.
+TEST_CASE("P157 largest font size is saved and read back") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    ssa::ports::UserPreferencesSnapshot snapshot;
+    snapshot.fontSize = "largest";
+    store.save(snapshot);
+    REQUIRE(QJsonDocument::fromJson(readBytes(path)).object().value("font_size").toString() ==
+            "largest");
+    REQUIRE(store.load().fontSize == "largest");
 }
 
 // Owner 2026-12-03 (A26): the compact "Campos" grid has its own field order, reconciled like the

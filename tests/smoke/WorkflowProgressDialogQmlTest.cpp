@@ -213,7 +213,7 @@ ApplicationWindow {
             component.setData(kWorkflowProgressHarness,
                               QUrl(QStringLiteral("inmemory:/Progress.qml")));
             if (!QTest::qWaitFor([this] { return component.status() != QQmlComponent::Loading; },
-                                 3000)) {
+                                 ssa::tests::qmlLoadWaitMs())) {
                 qWarning() << "progress harness QML load timed out" << component.url();
                 return;
             }

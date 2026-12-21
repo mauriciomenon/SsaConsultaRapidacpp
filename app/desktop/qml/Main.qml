@@ -119,7 +119,7 @@ ApplicationWindow {
         close.accepted = false;
         if (!root.vm.shutdownInProgress)
             root.vm.requestShutdown();
-        else if (root.vm.forceCloseAvailable)
+        else if (root.vm.forceCloseAvailable || root.vm.finalPreferencesSaveFailed)
             forceShutdownDialog.open();
     }
 
@@ -966,6 +966,10 @@ ApplicationWindow {
         advancedShownKeys: mainFilterPanel.advancedShownKeys
         columnFilterChoices: mainFilterPanel.columnFilterChoices
         columnFilterShownKeys: mainFilterPanel.columnFilterShownKeys
+        bottomPaneShownHeight: Math.round(mainBottomPane.height)
+        // The table keeps its minimum: the room the split view leaves the band.
+        bottomPaneMaximumHeight: Math.floor(mainContentSplitView.height - root.paneMinimumHeight - root.bottomSplitHandleHeight)
+        bottomPaneHeightKept: !root.detailsAtSide
     }
 
     ThemeDialog {
@@ -989,9 +993,13 @@ ApplicationWindow {
         onAccepted: root.vm.actions.workflows.compactDatabase()
     }
 
+    // Also the question of a failed final save of the options (P151 (26), UI rule 32: the program
+    // says what happened and the user decides); the same box, its texts and buttons by the case.
+    // Claude choice, not asked to the owner: the wording and one box for both cases.
     Dialog {
         id: forceShutdownDialog
         objectName: "forceShutdownDialog"
+        readonly property bool preferencesNotSaved: root.vm.finalPreferencesSaveFailed
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true
@@ -1006,7 +1014,7 @@ ApplicationWindow {
         }
 
         header: Label {
-            text: "Encerramento forçado"
+            text: forceShutdownDialog.preferencesNotSaved ? "Preferências não gravadas" : "Encerramento forçado"
             color: Theme.text
             font.bold: true
             font.pixelSize: Theme.fontSizeTitle
@@ -1015,7 +1023,7 @@ ApplicationWindow {
         }
 
         contentItem: Label {
-            text: "Ainda existem operações encerrando. Forçar a saída agora?"
+            text: forceShutdownDialog.preferencesNotSaved ? "Não foi possível gravar as preferências desta sessão. Tentar de novo ou fechar sem gravar?" : "Ainda existem operações encerrando. Forçar a saída agora?"
             color: Theme.text
             wrapMode: Text.WordWrap
         }
@@ -1036,15 +1044,28 @@ ApplicationWindow {
                 layoutDirection: Qt.RightToLeft
 
                 ActionButton {
-                    text: "Encerrar"
+                    objectName: "forceShutdownLeave"
+                    text: forceShutdownDialog.preferencesNotSaved ? "Fechar sem gravar" : "Encerrar"
                     danger: true
-                    onClicked: root.vm.requestForcedShutdown()
+                    onClicked: {
+                        if (forceShutdownDialog.preferencesNotSaved) {
+                            forceShutdownDialog.close();
+                            root.vm.closeWithoutPreferences();
+                        } else {
+                            root.vm.requestForcedShutdown();
+                        }
+                    }
                 }
 
                 ActionButton {
-                    text: "Continuar aguardando"
+                    objectName: "forceShutdownStay"
+                    text: forceShutdownDialog.preferencesNotSaved ? "Tentar de novo" : "Continuar aguardando"
                     implicitWidth: Math.max(root.forceShutdownContinueWidth, Math.ceil(implicitContentWidth + leftPadding + rightPadding))
-                    onClicked: forceShutdownDialog.close()
+                    onClicked: {
+                        if (forceShutdownDialog.preferencesNotSaved)
+                            root.vm.retryFinalPreferencesSave();
+                        forceShutdownDialog.close();
+                    }
                 }
             }
         }
@@ -1065,6 +1086,8 @@ ApplicationWindow {
         target: root.vm
 
         function onShutdownStateChanged() {
+            if (root.vm.finalPreferencesSaveFailed)
+                forceShutdownDialog.open();
             if (!root.vm.shutdownReady)
                 return;
             root.shutdownCloseAccepted = true;

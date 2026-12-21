@@ -7,7 +7,59 @@ ESTADO do topo. Este arquivo guarda so o estado corrente; a fila esta em `RECOVE
 Nota 2026-12-17: o ramo atual e `v0.9.113-dev`; o mapa "Onde ler" abaixo diz o que cada arquivo guarda (regra do dono
 de 2026-12-17).
 
-## ESTADO 2026-12-18 20h00 (vale por cima das secoes de baixo)
+Nota 2026-12-20: o ramo atual e `v0.9.115-dev` (PR #24); vale a secao ESTADO do topo.
+
+## INICIO DA 0.9.116 (dono 2026-12-21 03h3x: "deixar para a 116 anotado ... isso tb fica no inicio da 116")
+Fila, nesta ordem, para o comeco do ramo `v0.9.116-dev` (criado depois do release 0.9.115, sem comecar):
+1. P198 (2): sobras do corte de testes de 2026-11-09 (`de03518d`): dois ganchos de teste sem chamador
+   (`setRegistrationFailure`, `recordTrackedStopFailure`), a variavel `SSA_TEST_IGNORE_SIGTERM` lida e nunca
+   definida, dois blocos `#ifndef Q_OS_WIN` vazios em `tests/integration/SamRefreshWorkflowTests.cpp`.
+   Recomendacao: trazer de volta os 2 testes cortados.
+2. P198 (4): conferir no Linux e no macOS se o teste novo do P198 pega o codigo antigo (passo a passo no backlog).
+3. P84: medir a importacao do `b82904f` contra o HEAD nas mesmas 60 planilhas. Exige compilar em Release o
+   `b82904f`, exportado com `git archive` para `Downloads\Temp\p84_<data>\`, e tambem o HEAD.
+4. Depois: P74 (destrutor do `MainViewModel`, `src/presentation/MainViewModel.cpp:170` `tabs_.clear()`) e P118/P70
+   (releitura do Python).
+Tambem no backlog, sem ordem do dono: P198 (3) (4 clones antigos no teste do SAM).
+
+## ESTADO 2026-12-21 02h50 (vale por cima das secoes de baixo)
+- P194 commitado em `27269e2f`: o fixture do advanced_popup desistia da carga do QML com erro vazio e nao mostrava a
+  janela; as 38 esperas de carga do QML seguem `ssa::tests::qmlLoadWaitMs()`. Local: 8 testes da area e 20 de 20 do
+  advanced_popup. Falta o job windows do CI.
+- P198 (novo, linha no backlog): desligamento forcado matava com 500 ms de graca o processo do SAM que acabava de
+  abrir; correcao em `src/platform/SupervisedProcess.cpp` (a graca para quando o desligamento forcado e pedido) com
+  teste novo que segura o start admitido. Achado inerte junto (ganchos de
+  teste sem chamador, sobra do corte `de03518d`): recomendacao no P198 (2).
+- Nota 2026-12-21 03h2x (dono: "anotar para verificar no linux e mac"): conferir no Linux e no macOS se o teste novo
+  do P198 pega o codigo antigo (passo a passo no P198 (4) do backlog). No Windows ele pega sempre.
+- Armadilha: o PC reiniciou as 01h30 (instaladores do VS e do Qt abertos pelo dono); conferir Qt 6.12.1 e o
+  compilador do `CMakeCache.txt` antes do build depois de um reinicio.
+
+## ESTADO 2026-12-20 21h40 (vale por cima das secoes de baixo)
+- Ramo `v0.9.115-dev`, publicado ate `ac08c546`; PR #24 aberta (merge so com ordem do dono). Feito desde a secao de
+  baixo: P157 (9) e (13) (`afeb7687`: renomear e apagar tema do usuario, altura da faixa de baixo, ordenacao da tabela,
+  fonte "Muito grande"), P151 (26) (`0a78201e`: gravacao final das preferencias que falha espera o usuario), P191
+  (relacoes religadas no banco real, linha P191 do backlog). Detalhe em `ROUND_STATUS.md` secao 2026-12-20 21h40.
+- CI do `ac08c546`: windows falhou no slot do P194 (terceira vez; nota de 2026-12-20 no P194).
+- Proximo: P194, P84, P74, P118 e P70.
+- Armadilhas medidas nesta rodada:
+  - "Reimportar tudo" (`--force-rescan`) refaz `ssa_table` e muda o `id` interno de 650 linhas (copia do banco,
+    2026-12-20). Para religar relacoes sem tocar nas SSAs: guardar o relatorio em `docs_entrada` e rodar
+    `--incremental-rescan`.
+  - `scripts/lazy_scripts/build-windows.ps1 -Preset release` falha numa pasta `rel` nova (configure sem o shell do VS:
+    `gdi32.lib`); `scripts/build-windows.ps1` entra no shell do VS e compila.
+  - O winget atualiza o Windows SDK sozinho (2026-12-20 04h22, `winsdksetup` filho de `winget.exe`) e derruba um
+    build no meio; esperar o instalador terminar e compilar de novo.
+  - jscpd 5.4.4 grava a baseline na versao 2; uma baseline velha (versao 1) acusa clones antigos como novos. Conferir
+    com `--baseline-from-ref HEAD` antes de refazer `.git/jscpd-baseline.json`.
+
+## ESTADO 2026-12-18 23h20
+- Ramo `v0.9.115-dev` (versao 0.9.115). `v0.9.114-dev` apagado. Detalhe em `ROUND_STATUS.md` secao 23h20.
+
+## ESTADO 2026-12-18 22h20
+- 0.9.114 publicada (tag `v0.9.114` -> `15cea080`, GitHub Latest). Resultado em `docs/release-notes-v0.9.114.md`.
+
+## ESTADO 2026-12-18 20h00
 - Ramo `v0.9.114-dev`. 0.9.113 publicada (tag `v0.9.113` -> `c37f6664`).
 - 0.9.114 urgente em andamento: redimensionar coluna pelo titulo e larguras padrao das colunas novas (P188 do
   `RECOVERY_BACKLOG.md`, nota 2026-12-18 19h5x). Lentidao dos testes de tela: causa medida no P44.

@@ -28,6 +28,10 @@ SpinBox {
 
     value: modelValue
     onValueModified: Qt.callLater(root.syncToModel)
+    // A range bound to other values can arrive after the model value: the value the old range
+    // clamped shows the model value again (2026-12-20: 320 stayed 200 while "to" was still 0).
+    onFromChanged: root.syncToModel()
+    onToChanged: root.syncToModel()
 
     implicitHeight: Math.max(Theme.controlHeight, implicitContentHeight + topPadding + bottomPadding)
     // The advance, as the text field lays its text out: the ink alone is narrower by the side

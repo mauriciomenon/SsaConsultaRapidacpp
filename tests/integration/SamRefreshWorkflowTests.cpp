@@ -106,6 +106,10 @@ namespace {
             }
             std::_Exit(EXIT_SUCCESS);
         } else if (sector == QStringLiteral("BLOCK")) {
+#ifndef Q_OS_WIN
+            // A stop must reach the grace loop with the tree alive, as on Windows (P198).
+            ::signal(SIGTERM, SIG_IGN);
+#endif
             QThread::msleep(5000);
         }
         const auto manifestPath = argumentValue(arguments, QStringLiteral("--output-json"));
@@ -809,6 +813,40 @@ namespace {
 
             QCOMPARE(future.result().status, ssa::ports::WorkflowStatus::Canceled);
             QVERIFY(!QFileInfo::exists(sentinelPath));
+        }
+
+        // The request lands after the start was admitted and before its tree is tracked, the
+        // window the test above can only hit by chance (Windows CI, 2026-12-21). The tree that
+        // starts then must be killed without the grace period a cancel gets.
+        void forced_shutdown_kills_an_admitted_start_without_a_grace_period() {
+            namespace hooks = ssa::platform::supervised_process_testing;
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            auto request = validRequest(root);
+            request.executorSectors = {"BLOCK"};
+            request.processTimeout = std::chrono::seconds{10};
+            const auto releaseHold = qScopeGuard([] { hooks::setHoldStartUntilForceStop(false); });
+            static_cast<void>(hooks::takeGraceWaitEntered());
+            hooks::setHoldStartUntilForceStop(true);
+            const auto programPath = QCoreApplication::applicationFilePath().toStdString();
+
+            // Only the worker uses the port, so it lives there.
+            auto future = QtConcurrent::run([&] {
+                return ssa::platform::ScrapReportSamRefreshPort{programPath}.fetch(request);
+            });
+            // An early QVERIFY return must not leave the worker using this stack frame.
+            const auto joinWorker = qScopeGuard([&] {
+                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
+                future.waitForFinished();
+            });
+            QTRY_COMPARE(hooks::startsInFlightCount(), std::size_t{1});
+            QCOMPARE(ssa::platform::SupervisedProcess::requestForceStopAll(),
+                     ssa::platform::ForceStopRequestStatus::Pending);
+            future.waitForFinished();
+
+            QCOMPARE(future.result().status, ssa::ports::WorkflowStatus::Canceled);
+            QVERIFY2(!hooks::takeGraceWaitEntered(), "the forced shutdown waited the grace period");
+            QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
         }
     };
 

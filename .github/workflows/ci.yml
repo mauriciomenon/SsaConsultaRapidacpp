@@ -303,7 +303,9 @@ jobs:
 
   windows:
     runs-on: windows-2025
-    timeout-minutes: 75
+    # 2 times the slowest job, like the slow test bases in CMakeLists.txt: 64.8 min (run 50433553050, 2026-12-19;
+    # 26 jobs from 2026-12-15, median 47.5 min). It was 75 since 2026-07-12.
+    timeout-minutes: 130
     env:
       QT_QPA_PLATFORM: offscreen
       # Without a console window QtTest sends its log to OutputDebugString, so a failed QML test printed nothing

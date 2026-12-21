@@ -1,6 +1,138 @@
 # Status Da Rodada
 
-## Branch `v0.9.114-dev` - 2026-12-18 20h00 (vale esta secao)
+## Branch `v0.9.115-dev` - 2026-12-21 03h45 (release 0.9.115; vale junto com as de 03h15 e 02h45)
+
+- Dono 03h3x: "quero fechar esse release e criar o branch 116 dev mas sem comecar"; a fila do inicio da 0.9.116 (P198
+  (2) e (4), P84, P74, P118/P70) esta no topo de `docs/handoff/handoff-atual.md`.
+- Commit `release: 0.9.115` (CHANGELOG e `docs/release-notes-v0.9.115.md`). Depois: CI da PR #24 verde, merge, tag
+  `v0.9.115`, pacotes Windows e Debian locais conferidos, release no GitHub, ramo `v0.9.116-dev`.
+- Copias de teste do P191 (`copia`, `copia2`, 3.486.781.092 bytes) apagadas com a ordem do dono ("sim");
+  manifesto em `Downloads\Temp\p191_2026-12-20\manifesto_apagados_2026-12-21.txt`; a copia de seguranca do banco real
+  fica.
+
+## Branch `v0.9.115-dev` - 2026-12-21 03h15
+
+- P194 commitado em `27269e2f`; `ssa_qml_advanced_popup_tests` tambem 10 de 10 com todos os processadores ocupados.
+- P198 (linha no backlog): o laco de graca do `terminateTree` para quando o desligamento forcado e pedido; teste novo
+  `forced_shutdown_kills_an_admitted_start_without_a_grace_period`. Tres versoes, duas revisoes do Codex (so leitura)
+  no meio. Medido: suite completa 641/641 (911 s) com a primeira versao; com a versao final, sam_refresh 10 de 10
+  (19 slots cada) e nivel rapido 634/634 (118 s).
+- Push dos dois commits depois da revisao do Codex da versao final.
+- Nota 03h2x: publicados `27269e2f` e `d15801a6` (GitLab = GitHub). Dono: "anotar para verificar no linux e mac" a
+  deteccao do codigo antigo pelo teste novo do P198 no POSIX: P198 (4) do backlog.
+
+## Branch `v0.9.115-dev` - 2026-12-21 02h45
+
+- O PC reiniciou as 01h30; dono 02h1x "continue, computador reiniciou" = OK do build, dos testes das areas, do
+  commit, da suite completa e do push pedidos as 01h00.
+- P194 validado local: build `dev` 02h22; os 8 testes que incluem `tests/smoke/MeasuredWait.h` passaram
+  (`test-windows.ps1 -Regex`, fator medido 2,28 com CPU em 85%); `ssa_qml_advanced_popup_tests` 20 de 20 sem fator
+  (11,6 a 12,4 s cada). Commit do P194 nesta hora.
+- CI da PR #24 no `69728158` (run 50722212890): windows falhou em 3. Dois sao o P194 (o mesmo slot do
+  advanced_popup e o `activity_analytics` com "QML component load timed out"). O terceiro e novo: P198
+  (`ssa_qt_sam_refresh_tests`, slot `forced_shutdown_prevents_a_concurrent_process_start`, sentinela existe).
+  Linux, macOS, lint, trava e seguranca verdes; codereviewbot LGTM 03h35.
+
+## Branch `v0.9.115-dev` - 2026-12-21 01h00
+
+- Publicado ate `69728158` (docs de 2026-12-20 21h40); CI da PR #24 nesse commit em andamento as 00h40.
+- P194, causa achada: o `AdvancedGridFixture` desistia da carga do QML depois de 1000 ms fixos com erro vazio e
+  nao mostrava a janela; o slot seguia e falhava no `isExposed()`. Reproduzido aqui com carga (5 de 8 execucoes).
+  Correcao no working tree (staged, sem build): erro nao vazio em toda saida do fixture e
+  `ssa::tests::qmlLoadWaitMs()` nas 38 esperas de carga do QML de 5 arquivos de teste. Detalhe na nota do P194.
+- Falta: build `dev` e os testes das 5 areas (pede OK do dono), depois commit e push.
+
+## Branch `v0.9.115-dev` - 2026-12-20 21h40
+
+- Publicado ate `ac08c546` (`git ls-remote origin` e `github` iguais as 21h35): `0a78201e` (P151 (26)) e `ac08c546`
+  (docs do P191). Working tree limpo; nada rodando; sem BUILD_LOCK; nenhum processo SSA aberto.
+- CI da PR #24 no `ac08c546`: linux, macOS, analises e seguranca verdes; windows FALHOU em
+  `ssa_qml_advanced_popup_tests` (639/640), slot `hidden_advanced_card_leaves_the_grid_and_the_macro_row_keeps_its_height`,
+  janela nao exposta mesmo com a espera medida de 6,4 s (run 50598947883). Terceira falha do mesmo slot: nota no P194.
+  DeepSource C & C++ vermelho (apontamentos antigos). codereviewbot LGTM duas vezes (03h51 e 04h56); nada a responder.
+- Proximo: causa do P194, medicao do P84 (`b82904f` x HEAD, 60 planilhas, Release), P74 (destrutor,
+  `MainViewModel.cpp:170` `tabs_.clear()`), releitura do Python para P118 e P70.
+- Copias de teste do P191 (`Downloads\Temp\p191_2026-12-20\copia`, 1,8 GB, e `copia2`, 1,4 GB) esperam o OK do dono
+  para apagar; a copia de seguranca do banco real fica.
+
+## Branch `v0.9.115-dev` - 2026-12-20 04h55
+
+- Publicado `afeb7687` (P157 (9) e (13)); pacote portatil no `binarios_recentes`. Local sem push: `0a78201e` (P151
+  (26), gravacao final das preferencias que falha espera o usuario; rapida 634/634, help_about ok), esperando o job
+  windows do CI de `afeb7687`.
+- P191, dono 04h2x "sim": relacoes religadas no banco real (detalhe na linha P191 do backlog): 6.317 arestas e 2.278
+  pares de volta, SSAs, eventos e observacoes iguais; copia de seguranca em
+  `Downloads\Temp\p191_2026-12-20\backup_banco_real_2026-12-20T04-53-16`.
+- Atualizacao do Windows SDK 10.0.28000 pelo winget as 04h22 (nao foi o Claude) derrubou um build Release; o build
+  seguinte, depois do instalador, funcionou.
+
+## Branch `v0.9.115-dev` - 2026-12-20 03h20
+
+- CI da PR #24 no `5d1762be` verde (menos DeepSource C & C++, apontamentos antigos): windows 46m25s. codereviewbot
+  LGTM; nada a responder.
+- Dono 02h4x, "e logico que sim" as duas recomendacoes e ao tema do usuario: P157 (9) (Aparencia "Faixa de baixo" e
+  "Altura da faixa (px)"; Tabela "Ordenar por" e "Ordem"; "Renomear" e "Apagar" do tema do usuario) e P157 (13)
+  ("Muito grande", 1,45). agy sem cota ate 2026-12-21: QML feita pelo Claude. 1a rodada: 3 falhas de tela reais
+  (barra das cores 44 px fora da caixa na fonte normal; linha de ordenacao alargando a aba Tabela em "Maior" numa tela
+  de 800 px; AppSpinBox preso no limite antigo), corrigidas. 2a rodada: os 4 arquivos QML (38/37/4/14) e a suite
+  inteira 641/641 (2 pulados de sempre; help_about 607 s), log
+  `Downloads\Temp\ssa_2026-12-20_saidas\verify_p157_9_13_v2_log.txt`.
+- Dono pediu a lista do que importa: subagente leu backlog, handoff e ROUND_STATUS; citacoes conferidas. Topo: P191
+  (6.317 arestas e 2.278 relacoes fora do grafo, decisao do dono), P118 (C++ x Python), P124/P125 (eventos e
+  observacoes nao criados), P114/P151 (preferencias perdidas em silencio), P185, P49/P74, P84 (velocidade).
+
+## Branch `v0.9.115-dev` - 2026-12-19 20h10
+
+- CI da PR #24 no `c73ec04b` verde (menos DeepSource C & C++): windows 51 min, fator 1,39; help_about 569,82 s de
+  1363 s, frozen_search 236,14 s de 598 s, analytics_charts 91,63 s de 195 s. Robos: CodeRabbit resumo,
+  codereviewbot LGTM, DeepSource nota C; nada a responder.
+- Dono 19h4x "continue": fila da 0.9.115. P157 (13), parte que a regra 40 ja decide: a tabela segue o "Tamanho da
+  fonte" (letra, altura de linha e de titulo, largura padrao das colunas; largura ajustada fica) e a marca "f" fica
+  com 11 px no minimo. agy sem cota ate 2026-12-21 (~15h): a QML foi feita pelo Claude. Working tree, build e testes
+  rodando (`Downloads\Temp\ssa_2026-12-19_saidas\verify_table_font_log.txt`).
+- P157 (9) levantado (agente so leitura, conferido no codigo): so mudam fora das Preferencias e nao estao nelas a altura
+  da faixa de baixo (`bottom_pane_height`, so arrastando) e a ordenacao (`sort_column_key`/`sort_ascending`, so pelo
+  titulo, mas entra no "Salvar como padrao" da Tabela); tema do usuario nao tem apagar nem renomear.
+
+## Branch `v0.9.115-dev` - 2026-12-19 19h10
+
+- CI da PR #24 no `4370fc1b` verde (menos DeepSource C & C++, apontamentos antigos), mas perto do limite: windows
+  help_about 803,46 s de 874 s (92%), frozen_search 300,82 s de 346 s (87%), job windows 64,8 de 75 min no `490ccdda`.
+- Dono 18h5x "arrume de forma adequada nao da para ficar repetindo teste longo por causa de pouca coisa": as bases dos
+  testes lentos foram refeitas pela regra escrita no `CMakeLists.txt` com os logs do CI de 15 a 19/12 (Windows
+  980 430 170 140 40 30 30; macOS 130 40 30 80 60 30 30; Linux 190 70 30 70 30 30 30) e o job windows do `ci.yml`
+  passou de 75 para 130 min (2 vezes o mais lento). Conferido sem rodar teste lento: `ctest --show-only=json-v1` da os
+  limites novos (fator 1 e 1,65) e `ssa_slow_gui_timeouts_applied` passa.
+
+## Branch `v0.9.115-dev` - 2026-12-19 00h05
+
+- FEITOS e publicados (PR #24 aberta): os 3 slots do titulo numa janela so (`85f00087`; 16,2 e 16,6 s contra 23,1 s
+  em Debug) e os dois `const` (`78167c03`); a secao de 23h20 abaixo dizia "em andamento" (revisao cubic da PR #24).
+- Dono 23h5x "continuar" sobre a recomendacao do power throttling (P44): `tests/smoke/PowerThrottlingOff.cpp` ligado
+  pelo `CMakeLists.txt` aos 7 testes de `SSA_SLOW_TESTS`, so no Windows; build e os 7 rodando para comparar o tempo.
+- Nota 00h15: RETIRADO antes do commit. Com ele o teste de referencia caiu para 5,1 s (fator 1,03; 6,4 s as 19h41 e
+  8,2 s as 23h35), mas os testes longos nao ficaram mais rapidos (help_about 399,56 s contra 391,16 s; analytics_charts
+  62,04 contra 61,99 s), e o frozen_search esgotou o limite de 216 s (base 210 x 1,03) aos 217,08 s. O limite ficou
+  mais curto sem o teste ficar mais rapido. Arquivo guardado em `Downloads\Temp\ssa_2026-12-18_saidas\
+  PowerThrottlingOff.cpp.retirado`; `CMakeLists.txt` igual ao backup de antes; build refeito sem ele.
+
+## Branch `v0.9.115-dev` - 2026-12-18 23h20
+
+- Ramo `v0.9.115-dev` criado da `master` (`15cea080`) com o commit de docs do resultado da 0.9.114 (`163ccd4d`) e a
+  versao 0.9.115 (`180fdc59`); `v0.9.114-dev` apagado no GitHub, no GitLab e nos clones Windows e WSL (dono "sim").
+- CI do `master` na tag `v0.9.114`: verde depois de rodar de novo o job windows (detalhe nas notas da 0.9.114).
+- Em andamento (dono 23h0x): os 3 slots novos do titulo no `FrozenSearchQmlTest.cpp` numa janela so; os dois `const`
+  que impediam mover no retorno (`SsaImportPolicy.cpp:857`, `SourceFileCapture.cpp:281`, triagem DeepSource no P175).
+- Pergunta aberta ao dono: tirar os 7 testes lentos do power throttling (P44).
+
+## Branch `v0.9.114-dev` - 2026-12-18 22h20
+
+- RELEASE 0.9.114 PUBLICADO (GitHub Latest; tag `v0.9.114` -> `15cea080`, merge da PR #23; Windows e Debian amd64).
+  Resultado em `docs/release-notes-v0.9.114.md`, secao "Resultado do release 0.9.114".
+- Aberto: CI do `master` no commit da tag com o job windows rodando na hora do release; DeepSource C & C++ vermelho
+  sem motivo lido; ramo da proxima versao depende de ordem do dono.
+
+## Branch `v0.9.114-dev` - 2026-12-18 20h00
 
 - 0.9.114 urgente (dono 19h0x: redimensionar coluna com o mouse "absolutamente quebrado"; larguras padrao das
   colunas novas "absurdas"). Correcoes no working tree, detalhe no P188 do `RECOVERY_BACKLOG.md`: cabecalho da

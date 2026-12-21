@@ -117,6 +117,18 @@ namespace ssa::presentation {
         resetPage();
     }
 
+    bool BrowseQueryState::setSort(const std::string& columnKey, const bool ascending) {
+        if (!domain::ColumnCatalog::contains(columnKey) ||
+            (sort_.columnKey == columnKey && sort_.ascending == ascending)) {
+            return false;
+        }
+        sort_.columnKey = columnKey;
+        sort_.ascending = ascending;
+        sort_.statusLast = domain::shouldApplyStatusLastTieBreaker(sort_.columnKey);
+        resetPage();
+        return true;
+    }
+
     void BrowseQueryState::resetSort() {
         sort_.columnKey.clear();
         sort_.ascending = false;

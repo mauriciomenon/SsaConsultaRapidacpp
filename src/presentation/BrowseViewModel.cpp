@@ -2,6 +2,7 @@
 #include "presentation/BrowseViewModel.h"
 
 #include "domain/ColumnCatalog.h"
+#include "presentation/SsaColumnDisplayCatalog.h"
 
 #include <QVariantMap>
 
@@ -116,6 +117,21 @@ namespace ssa::presentation {
 
     bool BrowseViewModel::sortAscending() const {
         return orchestrator_.sortAscending();
+    }
+
+    QVariantList BrowseViewModel::sortColumnChoices() {
+        const SsaColumnDisplayCatalog catalog;
+        QVariantList choices;
+        for (const auto& column : catalog.all()) {
+            choices.push_back(QVariantMap{
+                {QStringLiteral("key"), QString::fromStdString(column.key)},
+                {QStringLiteral("label"), QString::fromStdString(catalog.wholeLabel(column.key))}});
+        }
+        return choices;
+    }
+
+    void BrowseViewModel::setSort(const QString& columnKey, const bool ascending) {
+        orchestrator_.setSort(columnKey, ascending);
     }
 
     int BrowseViewModel::currentRow() const {

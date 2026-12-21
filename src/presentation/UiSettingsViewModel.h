@@ -73,6 +73,8 @@ namespace ssa::presentation {
                        bottomPaneOptionsChanged)
         Q_PROPERTY(int bottomPaneHeight READ bottomPaneHeight WRITE setBottomPaneHeight NOTIFY
                        bottomPaneOptionsChanged)
+        // The lowest height a drag or Preferencias saves (the window bounds the highest).
+        Q_PROPERTY(int minimumBottomPaneHeight READ minimumBottomPaneHeight CONSTANT)
         // Owner 2026-12-08 (items 17 and 19): the page of the SAM browser ("theme" follows the
         // theme of the program, "light" or "dark"), its zoom in percent and the share of the main
         // window the SAM column takes, 30 to 70 (owner 2026-12-10; was a width in px). Saved
@@ -265,6 +267,14 @@ namespace ssa::presentation {
         // it on screen. Returns "" when saved, or the reason for the screen.
         Q_INVOKABLE QString saveUserTheme(const QString& name, const QString& base,
                                           const QVariantMap& colors);
+        // Owner 2026-12-20 (P157 (9)): a theme of the user gets a new name, or goes; the theme on
+        // screen follows it (renamed: the new name; deleted: its base). Returns "" when done, or
+        // the reason for the screen.
+        Q_INVOKABLE QString renameUserTheme(const QString& name, const QString& newName);
+        Q_INVOKABLE QString deleteUserTheme(const QString& name);
+        [[nodiscard]] static int minimumBottomPaneHeight() {
+            return ports::kMinBottomPaneHeight;
+        }
 
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
@@ -291,6 +301,9 @@ namespace ssa::presentation {
         void userThemesChanged();
         // A theme of the user was saved: written at once, also while Preferencias is open.
         void userThemeSaved();
+        // A theme of the user was renamed (to: the new name) or deleted (to: its base); written
+        // at once, as a save.
+        void userThemeReplaced(const QString& from, const QString& to);
         void settingsChanged();
         void detailsWidthLayoutChanged();
         void preferencesSaveRequested();

@@ -83,6 +83,32 @@ namespace {
         return nullptr;
     }
 
+    // A header cell the main table has loaded, from SsaTable.headerCellForSmoke: a cell back in
+    // the reuse pool keeps its old object name, so a search by name could return it.
+    QQuickItem* loadedHeaderCell(QQuickWindow& window, const std::string& key) {
+        auto* table = visualItem(*window.contentItem(), QStringLiteral("mainSsaTable"));
+        QVariant cell;
+        if (table == nullptr ||
+            !QMetaObject::invokeMethod(table, "headerCellForSmoke", Q_RETURN_ARG(QVariant, cell),
+                                       Q_ARG(QVariant, QString::fromStdString(key)))) {
+            return nullptr;
+        }
+        return qobject_cast<QQuickItem*>(qvariant_cast<QObject*>(cell));
+    }
+
+    // Puts the table at its first or last column as the scroll bar does: the end is originX +
+    // contentWidth - width, and loading the last columns can move it, so it is set twice.
+    void scrollTable(QQuickItem& body, const bool toTheEnd) {
+        constexpr int kPasses = 2;
+        constexpr int kSettleMs = 100;
+        for (int pass = 0; pass < kPasses; ++pass) {
+            const qreal end = body.property("contentWidth").toReal() - body.width();
+            body.setProperty("contentX",
+                             body.property("originX").toReal() + (toTheEnd ? end : 0.0));
+            QTest::qWait(kSettleMs);
+        }
+    }
+
     // The real Main.qml over fake ports.
     struct MainWindowHarness {
         std::shared_ptr<FakeCommands> commands = std::make_shared<FakeCommands>();
@@ -794,7 +820,8 @@ namespace {
             constexpr int kDragSteps = 4;
             constexpr qreal kHandleInsetPx = 4.0;
             constexpr qreal kTolerancePx = 2.0;
-            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            constexpr qreal kNoCellWidth = -1.0;
+            auto& harness = headerWindow();
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto& viewModel = harness.viewModel;
             auto* window = harness.window;
@@ -807,20 +834,16 @@ namespace {
             if (scrolledToTheEnd) {
                 QTRY_VERIFY_WITH_TIMEOUT(body->property("contentWidth").toReal() > body->width(),
                                          5000);
-                // As the scroll bar does: the end is originX + contentWidth - width, and loading
-                // the last columns can move it, so it is set twice (as tst_SsaTableHeader.qml).
-                for (int pass = 0; pass < 2; ++pass) {
-                    body->setProperty("contentX", body->property("originX").toReal() +
-                                                      body->property("contentWidth").toReal() -
-                                                      body->width());
-                    QTest::qWait(100);
-                }
             }
+            // The shared window may come scrolled from another slot (as tst_SsaTableHeader.qml).
+            scrollTable(*body, scrolledToTheEnd);
             const auto key = scrolledToTheEnd ? visible.back() : visible.at(1);
-            const QString cellName = QStringLiteral("ssaHeaderCell_") + QString::fromStdString(key);
+            const auto cellWidth = [&window, &key] {
+                const auto* loaded = loadedHeaderCell(*window, key);
+                return loaded != nullptr ? loaded->width() : kNoCellWidth;
+            };
             QQuickItem* cell = nullptr;
-            QTRY_VERIFY2_WITH_TIMEOUT((cell = visualItem(*window->contentItem(), cellName)) !=
-                                          nullptr,
+            QTRY_VERIFY2_WITH_TIMEOUT((cell = loadedHeaderCell(*window, key)) != nullptr,
                                       key.c_str(), 5000);
             QTRY_VERIFY_WITH_TIMEOUT(cell->width() > 0, 5000);
             QSignalSpy frames(window, &QQuickWindow::frameSwapped);
@@ -843,13 +866,11 @@ namespace {
             QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, edge.toPoint());
             for (int step = 1; step <= kDragSteps; ++step) {
                 QTest::mouseMove(window, (edge + QPointF(step * kDragStepPx, 0)).toPoint());
-                QTRY_VERIFY2_WITH_TIMEOUT(
-                    qAbs(visualItem(*window->contentItem(), cellName)->width() - dragged(step)) <=
-                        kTolerancePx,
-                    qPrintable(QStringLiteral("live width %1, expected %2")
-                                   .arg(visualItem(*window->contentItem(), cellName)->width())
-                                   .arg(dragged(step))),
-                    1000);
+                QTRY_VERIFY2_WITH_TIMEOUT(qAbs(cellWidth() - dragged(step)) <= kTolerancePx,
+                                          qPrintable(QStringLiteral("live width %1, expected %2")
+                                                         .arg(cellWidth())
+                                                         .arg(dragged(step))),
+                                          1000);
             }
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier,
                                 (edge + QPointF(kDragSteps * kDragStepPx, 0)).toPoint());
@@ -863,13 +884,12 @@ namespace {
                                         : -1)
                                .arg(expected)),
                 5000);
-            window->hide();
         }
 
         // 2026-12-18, same cause: a click on the title of a column other than the first sorts by
         // that column (it sorted by the first).
         void clicking_a_header_title_sorts_by_that_column() {
-            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            auto& harness = headerWindow();
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
             auto& viewModel = harness.viewModel;
             auto* window = harness.window;
@@ -877,21 +897,37 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->status()->loading(), 5000);
             const auto& visible = viewModel.browse()->visibleColumns();
             QVERIFY(visible.size() > 2);
+            auto* body = visualItem(*window->contentItem(), QStringLiteral("ssaTableBodyView"));
+            QVERIFY(body != nullptr);
+            scrollTable(*body, false);
             const auto key = visible.at(2);
             QQuickItem* cell = nullptr;
-            QTRY_VERIFY_WITH_TIMEOUT(
-                (cell = visualItem(*window->contentItem(), QStringLiteral("ssaHeaderCell_") +
-                                                               QString::fromStdString(key))) !=
-                    nullptr,
-                5000);
+            QTRY_VERIFY_WITH_TIMEOUT((cell = loadedHeaderCell(*window, key)) != nullptr, 5000);
             QSignalSpy frames(window, &QQuickWindow::frameSwapped);
             window->requestUpdate();
             QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
             clickItem(*window, *cell);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->property("sortColumnKey").toString(),
                                       QString::fromStdString(key), 5000);
-            window->hide();
         }
+
+        void cleanupTestCase() {
+            headerWindow_.reset();
+        }
+
+      private:
+        // Owner 2026-12-18 ("sim" to one window for the three new header slots): they share one
+        // main window (measured in Debug: 16.2 and 16.6 s for the three, 23.1 s with a window
+        // each); every slot scrolls the table to where it needs it, so any one also runs alone.
+        MainWindowHarness& headerWindow() {
+            if (!headerWindow_) {
+                headerWindow_ = std::make_unique<MainWindowHarness>(
+                    QVariantMap{{"width", 1180}, {"height", 760}});
+            }
+            return *headerWindow_;
+        }
+
+        std::unique_ptr<MainWindowHarness> headerWindow_;
     };
 } // namespace
 

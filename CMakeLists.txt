@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.114
+  VERSION 0.9.115
   LANGUAGES CXX)
 
 if(MSVC
@@ -804,15 +804,19 @@ if(SSA_BUILD_TESTS)
   # base in seconds at speed factor 1, and ctest multiplies it by the speed the
   # test runner measured (SSA_TEST_SPEED_PERCENT, tests/slow_gui_timeouts).
   # Windows base: 2 times the slowest Debug run of the Windows CI normalized by
-  # the reference test of the runner, rounded up to 10 s, at least 30 s
-  # (help_about 255, 324, over 400 s with the reference at 5.1, 6.2, 8.4 s:
-  # normalized up to 261 s). The 2 covers the speed change inside one run
-  # (reference 6.7 s at the start and 12.45 s at the end of a local run). Linux
-  # and macOS CI run them without the runner: about 3 times the measured
-  # (help_about 42 s and 29 s). Same order as SSA_SLOW_TESTS. Measured on the CI of
-  # PR #19 (2026-12-15, commit 4be6715e), in this order: Linux 30, 8, 5, 15, 5,
-  # 0.2 and 1 s; macOS 30, 8, 6, 21, 17, 0.6 and 3.5 s; every base is at least
-  # 2.8 times its run (macOS analytics_charts: 60 s for 20.8 s).
+  # the reference test of the runner, rounded up to 10 s, at least 30 s. The 2
+  # covers the speed change inside one run (reference 6.7 s at the start and
+  # 12.45 s at the end of a local run). Linux and macOS CI run them without the
+  # runner: 3 times the slowest run, rounded up to 10 s, at least 30 s. A base
+  # above its rule is kept. Same order as SSA_SLOW_TESTS.
+  # Recalculated 2026-12-19 from the CI runs of 2026-12-15 to 2026-12-19 (ci.yml,
+  # 34 to 47 passed runs per test and system), slowest in this order: Windows
+  # normalized 487, 190, 83, 69, 13, 1.3 and 8.6 s, and frozen_search also timed
+  # out at 347 s with factor 1.65 on 2026-12-18 (over 210 s normalized, so 430);
+  # Linux 62, 23, 9.4, 21, 5.3, 0.2 and 1.3 s; macOS 41, 12.5, 5.5, 25, 20, 1.7
+  # and 5 s. Before: Windows 530 210 130 110 40 30 30, macOS 100 30 30 60 50 30
+  # 30, Linux 120 40 30 50 30 30 30, from the CI of PR #19 (2026-12-15, commit
+  # 4be6715e; help_about normalized up to 261 s on Windows).
   set(SSA_SLOW_TESTS
       ssa_qml_help_about_tests
       ssa_qml_frozen_search_tests
@@ -822,11 +826,11 @@ if(SSA_BUILD_TESTS)
       ssa_qml_activity_analytics_tests
       ssa_qml_workflow_progress_dialog_tests)
   if(WIN32)
-    set(SSA_SLOW_TEST_BASE_SECONDS 530 210 130 110 40 30 30)
+    set(SSA_SLOW_TEST_BASE_SECONDS 980 430 170 140 40 30 30)
   elseif(APPLE)
-    set(SSA_SLOW_TEST_BASE_SECONDS 100 30 30 60 50 30 30)
+    set(SSA_SLOW_TEST_BASE_SECONDS 130 40 30 80 60 30 30)
   else()
-    set(SSA_SLOW_TEST_BASE_SECONDS 120 40 30 50 30 30 30)
+    set(SSA_SLOW_TEST_BASE_SECONDS 190 70 30 70 30 30 30)
   endif()
   add_subdirectory(tests/slow_gui_timeouts)
   include(CTest)

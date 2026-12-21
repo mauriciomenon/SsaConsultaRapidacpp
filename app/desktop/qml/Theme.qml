@@ -1013,8 +1013,8 @@ QtObject {
     readonly property int maxMeasuredLabelChars: 1000
     // Owner 2026-12-16 (P179 (2)): two standard box widths across every Preferencias tab
     // (regular for number, yes/no and compact choices; wide for Aparencia and Analises).
-    readonly property int settingsBoxWidth: Math.round(186 * Math.max(1, fontScale))
-    readonly property int settingsWideBoxWidth: Math.round(244 * Math.max(1, fontScale))
+    readonly property int settingsBoxWidth: Math.round(186 * fontGrowth)
+    readonly property int settingsWideBoxWidth: Math.round(244 * fontGrowth)
     readonly property int settingsNumberWidth: settingsBoxWidth // number boxes of the Preferencias tabs
     readonly property int listRowHeight: controlHeight + gap // rows of the field and column lists
 
@@ -1071,15 +1071,28 @@ QtObject {
     // ---------------------------------------------------------------------------
     // Owner 2026-12-03: the font size option of Aparencia ("small", "normal", "large", "larger",
     // UiSettingsViewModel.fontSize) moves the whole scale together, and no text is smaller than
-    // 11 px: the 10 px caption is gone. "normal" keeps the sizes below.
+    // 11 px: the 10 px caption is gone. "normal" keeps the sizes below. Owner 2026-12-20 (P157
+    // (13)): "largest", one step above "larger".
     property string fontSize: "normal"
-    readonly property real fontScale: fontSize === "small" ? 0.92 : fontSize === "large" ? 1.15 : fontSize === "larger" ? 1.3 : 1.0
-    readonly property int fontSizeCaption: Math.max(11, Math.round(11 * fontScale)) // badges, micro metadata
-    readonly property int fontSizeMicro: Math.max(11, Math.round(11 * fontScale)) // ms(-1) - secondary value labels
-    readonly property int fontSizeBody: Math.max(11, Math.round(12 * fontScale)) // ms(0) - body, inputs, base
-    readonly property int fontSizeLabel: Math.max(11, Math.round(13 * fontScale)) // ms(1) - primary field labels
-    readonly property int fontSizeTitle: Math.max(11, Math.round(14 * fontScale)) // ms(2) - card/section titles
-    readonly property int fontSizeHeader: Math.max(11, Math.round(16 * fontScale)) // ms(3) - header/title text
+    readonly property real fontScale: fontSize === "small" ? 0.92 : fontSize === "large" ? 1.15 : fontSize === "larger" ? 1.3 : fontSize === "largest" ? 1.45 : 1.0
+    // Rule 40 (owner answer "a", 2026-12-03): no text is smaller than this.
+    readonly property int minimumFontSize: 11
+    // Sizes that grow with a bigger font and never shrink below the normal font (boxes, table rows).
+    readonly property real fontGrowth: Math.max(1, fontScale)
+    readonly property int fontSizeCaption: Math.max(minimumFontSize, Math.round(11 * fontScale)) // badges, micro metadata
+    readonly property int fontSizeMicro: Math.max(minimumFontSize, Math.round(11 * fontScale)) // ms(-1) - secondary value labels
+    readonly property int fontSizeBody: Math.max(minimumFontSize, Math.round(12 * fontScale)) // ms(0) - body, inputs, base
+    readonly property int fontSizeLabel: Math.max(minimumFontSize, Math.round(13 * fontScale)) // ms(1) - primary field labels
+    readonly property int fontSizeTitle: Math.max(minimumFontSize, Math.round(14 * fontScale)) // ms(2) - card/section titles
+    readonly property int fontSizeHeader: Math.max(minimumFontSize, Math.round(16 * fontScale)) // ms(3) - header/title text
+
+    // P157 (13), rule 40: a column the user never widened (its width is the default) grows with the
+    // font like the text in it; a width the user set stays as the user left it.
+    // shortcut: a width the user set equal to the default reads as the default (as the 0.9.114 width
+    // migration reads it); a saved "set by the user" mark per column would end that.
+    function columnDisplayWidth(width, defaultWidth) {
+        return typeof defaultWidth === "number" && width === defaultWidth ? Math.round(width * fontGrowth) : width;
+    }
 
     // ---------------------------------------------------------------------------
     // SpacingScale - every margin/padding/spacing references these. Replaces

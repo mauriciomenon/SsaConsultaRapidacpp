@@ -395,6 +395,18 @@ namespace {
         return snapshot;
     }
 
+    // A main view model over empty fakes, its settings and its preferences flow (the P157 (9)
+    // slots; jscpd counted the five setup lines as new copies).
+    struct PreferencesFlowFixture {
+        std::shared_ptr<FakePreferences> preferences = std::make_shared<FakePreferences>();
+        ssa::presentation::MainViewModel model{
+            std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+            std::make_shared<FakeCommands>(), preferences};
+        ssa::presentation::UiSettingsViewModel* ui = model.ui();
+        ssa::presentation::MainPreferenceFlowCoordinator* flow =
+            qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(model.preferenceFlow());
+    };
+
     class PresentationSmokeTest final : public QObject {
         Q_OBJECT
 
@@ -412,15 +424,21 @@ namespace {
                 }
             });
             const int base = ssa::tests::kWindowExposeBaseMs;
+            // The QML load waits use the same factor (P194, 2026-12-21).
+            const int loadBase = ssa::tests::kQmlLoadBaseMs;
             qunsetenv("SSA_TEST_SPEED_PERCENT");
             QCOMPARE(ssa::tests::windowExposeWaitMs(), base);
+            QCOMPARE(ssa::tests::qmlLoadWaitMs(), loadBase);
             qputenv("SSA_TEST_SPEED_PERCENT", "121");
             QCOMPARE(ssa::tests::windowExposeWaitMs(), (base * 121 + 99) / 100);
+            QCOMPARE(ssa::tests::qmlLoadWaitMs(), (loadBase * 121 + 99) / 100);
             qputenv("SSA_TEST_SPEED_PERCENT", "300");
             QCOMPARE(ssa::tests::windowExposeWaitMs(), base * 3);
+            QCOMPARE(ssa::tests::qmlLoadWaitMs(), loadBase * 3);
             for (const char* outOfRange : {"99", "301", "fast"}) {
                 qputenv("SSA_TEST_SPEED_PERCENT", outOfRange);
                 QCOMPARE(ssa::tests::windowExposeWaitMs(), base);
+                QCOMPARE(ssa::tests::qmlLoadWaitMs(), loadBase);
             }
         }
 
@@ -3014,6 +3032,132 @@ namespace {
             QCOMPARE(ui->saveUserTheme(longest, "nord", colors), QString{});
             QCOMPARE(ui->saveUserTheme(longest + u'a', "nord", colors),
                      QStringLiteral("Nome longo demais."));
+        }
+
+        // Owner 2026-12-20 (P157 (9), "e logico que sim"): a theme of the user is renamed or
+        // deleted; the theme on screen, the theme Preferencias opened with and "meu padrao" follow
+        // it (deleted: its base), and the file is written at once, as for a save.
+        void user_themes_are_renamed_and_deleted() {
+            PreferencesFlowFixture fixture;
+            auto* ui = fixture.ui;
+            auto* flow = fixture.flow;
+            const auto& preferences = fixture.preferences;
+            QVERIFY(flow != nullptr);
+            const QVariantMap colors{{"accent", "#AA0000"}};
+            QCOMPARE(ui->saveUserTheme("Meu", "nord", colors), QString{});
+            QCOMPARE(ui->saveUserTheme("Outro", "paper", colors), QString{});
+            ui->setTheme("Meu");
+            flow->saveAllAsUserDefault();
+
+            QVERIFY(!ui->renameUserTheme("Nenhum", "Novo").isEmpty());
+            QVERIFY(!ui->renameUserTheme("Meu", "catppuccin").isEmpty());
+            QVERIFY(!ui->renameUserTheme("Meu", "Outro").isEmpty());
+            QVERIFY(!ui->renameUserTheme("Meu", "  ").isEmpty());
+            QCOMPARE(ui->theme(), QString{"Meu"});
+
+            flow->beginOptionsEdit();
+            QSignalSpy replaced(ui, &ssa::presentation::UiSettingsViewModel::userThemeReplaced);
+            QCOMPARE(ui->renameUserTheme("Meu", " Meu novo "), QString{});
+            QCOMPARE(replaced.count(), 1);
+            QCOMPARE(ui->theme(), QString{"Meu novo"});
+            QVERIFY(ui->userThemes().contains("Meu novo"));
+            QVERIFY(!ui->userThemes().contains("Meu"));
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().theme, std::string{"Meu novo"}, 1000);
+            QVERIFY(preferences->snapshot().userThemes.contains("Meu novo"));
+            QCOMPARE(preferences->snapshot().userDefaults.at("appearance")->theme,
+                     std::string{"Meu novo"});
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), QString{"Meu novo"});
+
+            flow->beginOptionsEdit();
+            QVERIFY(!ui->deleteUserTheme("Meu").isEmpty());
+            QCOMPARE(ui->deleteUserTheme("Meu novo"), QString{});
+            QCOMPARE(ui->theme(), QString{"nord"});
+            QCOMPARE(ui->userThemes().size(), 1);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().userThemes.size(), std::size_t{1},
+                                      1000);
+            QCOMPARE(preferences->snapshot().theme, std::string{"nord"});
+            QCOMPARE(preferences->snapshot().userDefaults.at("appearance")->theme,
+                     std::string{"nord"});
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->theme(), QString{"nord"});
+            // A theme of the user that is not on screen goes without moving the screen.
+            QCOMPARE(ui->deleteUserTheme("Outro"), QString{});
+            QCOMPARE(ui->theme(), QString{"nord"});
+            QVERIFY(ui->userThemes().isEmpty());
+        }
+
+        // Owner 2026-12-20 (P157 (9)): the height of the bottom band set in Preferencias waits for
+        // "Aplicar", as "Filtros" does; "Descartar" puts it back.
+        void bottom_pane_height_from_preferences_waits_for_apply() {
+            PreferencesFlowFixture fixture;
+            auto* ui = fixture.ui;
+            auto* flow = fixture.flow;
+            const auto& preferences = fixture.preferences;
+            QVERIFY(flow != nullptr);
+            QCOMPARE(ui->minimumBottomPaneHeight(), ssa::ports::kMinBottomPaneHeight);
+            ui->setBottomPaneHeight(300);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().bottomPaneHeight, 300, 1000);
+
+            flow->beginOptionsEdit();
+            ui->setBottomPaneHeight(450);
+            const int savesBefore = preferences->saveCount();
+            flow->savePreferences();
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->saveCount() > savesBefore, 1000);
+            QCOMPARE(preferences->snapshot().bottomPaneHeight, 300);
+            flow->discardOptionsEdit();
+            QCOMPARE(ui->bottomPaneHeight(), 300);
+
+            flow->beginOptionsEdit();
+            ui->setBottomPaneHeight(0);
+            flow->applyOptionsEdit();
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().bottomPaneHeight, 0, 1000);
+        }
+
+        // Owner 2026-12-20 (P157 (9)): "Ordenar por" and "Ordem" of Preferencias > Tabela set the
+        // sort at once, as a header click does, over every display column by its whole name; an
+        // unknown key or the sort already shown changes nothing.
+        void browse_sort_is_set_from_preferences() {
+            auto repository = std::make_shared<FakeRepository>();
+            auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
+            auto preferences = std::make_shared<FakePreferences>();
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* browse = model.browse();
+            const ssa::presentation::SsaColumnDisplayCatalog catalog;
+            const auto choices = browse->sortColumnChoices();
+            QCOMPARE(choices.size(), static_cast<qsizetype>(catalog.all().size()));
+            QStringList keys;
+            for (const auto& choice : choices) {
+                const auto map = choice.toMap();
+                const auto key = map.value("key").toString();
+                QCOMPARE(map.value("label").toString(),
+                         QString::fromStdString(catalog.wholeLabel(key.toStdString())));
+                keys << key;
+            }
+            QVERIFY(keys.contains("numero_ssa"));
+            QVERIFY(!keys.contains("valores_originais"));
+
+            QSignalSpy sortChanged(browse, &ssa::presentation::BrowseViewModel::sortChanged);
+            browse->setSort("situacao", true);
+            QCOMPARE(sortChanged.count(), 1);
+            QCOMPARE(browse->sortColumnKey(), QString{"situacao"});
+            QVERIFY(browse->sortAscending());
+            browse->setSort("situacao", true);
+            browse->setSort("nao_existe", false);
+            QCOMPARE(sortChanged.count(), 1);
+            QCOMPARE(browse->sortColumnKey(), QString{"situacao"});
+            browse->setSort("situacao", false);
+            QCOMPARE(sortChanged.count(), 2);
+            QVERIFY(!browse->sortAscending());
+            QTRY_VERIFY_WITH_TIMEOUT(!repository->requests().empty() &&
+                                         repository->requests().back().sort.columnKey ==
+                                             "situacao" &&
+                                         !repository->requests().back().sort.ascending,
+                                     2000);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().sortColumnKey,
+                                      std::string{"situacao"}, 1000);
+            QVERIFY(!preferences->snapshot().sortAscending);
         }
 
         // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude

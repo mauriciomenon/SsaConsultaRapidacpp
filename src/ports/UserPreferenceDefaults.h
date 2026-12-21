@@ -64,9 +64,10 @@ namespace ssa::ports {
                                                                    "nordpy"};
     inline constexpr std::array<std::string_view, 3> kDensityValues{"compact", "normal",
                                                                     "comfortable"};
-    // Owner 2026-12-03 (A25): one step moves the whole family of interface font sizes.
-    inline constexpr std::array<std::string_view, 4> kFontSizeValues{"small", "normal", "large",
-                                                                     "larger"};
+    // Owner 2026-12-03 (A25): one step moves the whole family of interface font sizes. Owner
+    // 2026-12-20 (P157 (13)): "largest", one step above "larger"; none below "small".
+    inline constexpr std::array<std::string_view, 5> kFontSizeValues{"small", "normal", "large",
+                                                                     "larger", "largest"};
     // Owner 2026-12-03: the split of the main window, today's or the A and B layouts; owner
     // 2026-12-04: "b2", the details and the filters at the right (Main.qml, splitPlaces).
     inline constexpr std::array<std::string_view, 4> kMainLayoutValues{"today", "a", "b", "b2"};

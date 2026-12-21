@@ -215,6 +215,8 @@ Aplicar a TODO popup/dropdown do projeto:
   Nota 2026-12-17 (P194): a espera pela janela aparecer dentro dos testes de tela tambem segue a velocidade medida:
   `ssa::tests::windowExposeWaitMs()` (`tests/smoke/MeasuredWait.h`, base de 5000 ms vezes `SSA_TEST_SPEED_PERCENT`,
   que o runner exporta para os testes); nao usar numero solto em `isExposed()`.
+  Nota 2026-12-21 (P194): a espera da carga do QML (`status() != QQmlComponent::Loading`) usa
+  `ssa::tests::qmlLoadWaitMs()` (mesma conta, base de 5000 ms); fixture que desiste da carga grava um erro nao vazio.
 - (Dono 2026-12-17, niveis de teste, "de acordo") Rapido: `scripts\lazy_scripts\test-windows.ps1 -Quick` (sem os 7
   lentos de tela, o resto em paralelo; medido 2026-12-17: 611 testes em 151 s contra 1014 s da suite inteira) a cada
   mudanca; da area:

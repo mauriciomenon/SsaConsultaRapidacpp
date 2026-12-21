@@ -4,6 +4,34 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.115 - 2026-12-21 (tag `v0.9.115`; notas em `docs/release-notes-v0.9.115.md`)
+
+### Corrigido
+
+- Tabela de SSAs: segue a opcao "Tamanho da fonte" das Preferencias (antes so a densidade mudava a letra, a altura
+  das linhas e dos titulos). Com a fonte "Grande" ou "Maior", a letra, as linhas e as colunas que voce nunca
+  alargou crescem juntas; uma largura que voce ajustou fica como esta. A marca "f" de coluna filtrada nunca fica
+  abaixo de 11 px.
+- Ao fechar o programa: se a gravacao final das preferencias falhar, a janela nao fecha mais em silencio. Ela
+  pergunta "Tentar de novo" ou "Fechar sem gravar" (antes a falha so ia para o log e as mudancas da sessao se
+  perdiam).
+- Ao fechar o programa com uma atualizacao do SAM comecando: o processo de busca que acabou de abrir e encerrado na
+  hora, como os que ja estavam rodando (antes ele ainda corria ate meio segundo e podia abrir outros processos).
+
+### Adicionado
+
+- Preferencias > Aparencia: "Tamanho da fonte" ganhou "Muito grande" (1,45 vez a fonte normal), um passo acima de
+  "Maior".
+- Preferencias > Aparencia: "Renomear" e "Apagar" ao lado de "Salvar", nas cores do tema, para um tema seu que
+  esta na tela. Renomear usa o nome digitado na caixa ao lado; apagar pergunta antes e volta a tela para o tema do
+  programa de onde o seu foi feito. O "meu padrao" que usava o tema acompanha o nome novo (ou o tema de origem).
+- Preferencias > Aparencia: "Faixa de baixo" ("Segue a janela" ou "Fixa em px") e "Altura da faixa (px)", a mesma
+  altura que arrastar a divisoria acima da faixa grava. So valem com os detalhes embaixo; como as outras opcoes,
+  esperam "Aplicar" e "Descartar" as desfaz.
+- Preferencias > Tabela: "Ordenar por" (qualquer coluna, pelo nome inteiro) e "Ordem" (Crescente ou Decrescente),
+  a mesma ordenacao do clique no titulo da coluna. Sem ordenacao escolhida as caixas mostram "Numero da SSA",
+  decrescente, que e como a tabela ordena.
+
 ## 0.9.114 - 2026-12-18 (tag `v0.9.114`; notas em `docs/release-notes-v0.9.114.md`)
 
 ### Corrigido

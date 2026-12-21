@@ -69,6 +69,8 @@ namespace ssa::presentation {
             return column.visible;
         case WidthRole:
             return column.width;
+        case DefaultWidthRole:
+            return column.defaultWidth;
         case VisibilityChangeEnabledRole:
             return column.key != domain::kSsaNumberColumnKey &&
                    (!column.visible || visibleCount() > 1);
@@ -83,6 +85,7 @@ namespace ssa::presentation {
                 {WholeLabelRole, "columnWholeLabel"},
                 {VisibleRole, "columnVisible"},
                 {WidthRole, "columnWidth"},
+                {DefaultWidthRole, "columnDefaultWidth"},
                 {VisibilityChangeEnabledRole, "columnVisibilityChangeEnabled"}};
     }
 

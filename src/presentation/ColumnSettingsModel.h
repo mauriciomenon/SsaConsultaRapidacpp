@@ -31,6 +31,9 @@ namespace ssa::presentation {
             VisibilityChangeEnabledRole,
             // The whole name of the column, as the details show it (P179 (7), owner 2026-12-16).
             WholeLabelRole,
+            // The width the column has when the user never set one: the table widens it with the
+            // font size option (rule 40), and the width box shows the same width.
+            DefaultWidthRole,
         };
 
         explicit ColumnSettingsModel(QObject* parent = nullptr);

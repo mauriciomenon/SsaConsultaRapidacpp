@@ -58,6 +58,10 @@ namespace ssa::platform {
         void setRegistrationFailure(bool enabled);
         void setPostStartPause(std::chrono::milliseconds duration);
         [[nodiscard]] std::size_t registeredTreeCount();
+        void setHoldStartUntilForceStop(bool enabled);
+        [[nodiscard]] std::size_t startsInFlightCount();
+        // True when a grace wait of terminateTree ran a poll since the last call; clears it.
+        [[nodiscard]] bool takeGraceWaitEntered();
         void setUntrackedStopFailure(bool enabled);
         void recordTrackedStopFailure();
         void recordUntrackableStopFailure();

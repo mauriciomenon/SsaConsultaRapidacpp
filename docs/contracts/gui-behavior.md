@@ -154,6 +154,15 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   SAM" window). Filtros (menu bar and `SavedFilterControls.qml` menu): "Salvar preferencias" is
   removed because preferences save automatically. (Confirmation dialog width 500 px follows
   `forceShutdownDialog`: Claude choice, not asked to the owner.)
+- [2026-12-20, P151 (26), UI rule 32] Closing the program: when the final save of the options
+  fails, the window stays open and `forceShutdownDialog` asks "Preferencias nao gravadas": "Tentar
+  de novo" writes the same options again, "Fechar sem gravar" closes without them. The message
+  names no file or error code (`PreferenceLifecycleTest`, safe message). Before, the failure went
+  only to the log and the window closed. `MainViewModel::finalPreferencesSaveFailed` holds
+  `checkShutdownReady`; a close by the title bar opens the question again. Wording and one box for
+  both questions are Claude choices, not asked to the owner. Tests:
+  `failed_final_save_waits_for_retry_or_close`,
+  `main_shutdown_waits_for_the_answer_to_a_failed_final_save` (`PreferenceLifecycleTest.cpp`).
 - Search tabs (A12-A14): browser-style tabs with the close mark inside each tab (hint "Fechar
   aba", like the SAM tabs, same spacing); "Pesquisa atual" has none. What works on a search tab
   and what stays off is listed in `docs/contracts/frozen-search.md`; exporting a tab writes its
@@ -208,6 +217,36 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   the shortcuts did not change.
 - Font size (A25): one option moves the whole family of font sizes (`Theme.fontSize`, bound to
   `vm.ui.fontSize`); the smallest size is 11 px.
+  [2026-12-19, P157 (13)] The SSA table follows it too (before, only the density moved it): text =
+  density size (12/13/14) x `Theme.fontScale`, at least 11 px; row and title heights = density
+  height x `Theme.fontGrowth` (the scale, never below 1); a column at its default width is widened by
+  `Theme.fontGrowth` (`Theme.columnDisplayWidth`), a width the user set stays, and the width box of
+  Preferencias > Tabela shows the width the table shows. The "f" mark of a filtered column is at
+  least 11 px (it was 9 px at the compact density). At "normal" nothing changes.
+  [2026-12-20, P157 (13), owner "e logico que sim" to the recommendation] A fifth step,
+  "largest" ("Muito grande", 1.45; its name is a Claude choice, not asked to the owner), one above
+  "larger"; none below "small" (the 11 px floor leaves almost nothing to shrink). The Preferencias
+  window is 1160 px at it, capped by the screen.
+- [2026-12-20, P157 (9), owner "e logico que sim"] Options that changed only on the screen now
+  also have their place in Preferencias (UI rule 48):
+  - Aparencia, under the screen split: "Faixa de baixo" ("Segue a janela" or "Fixa em px") and
+    "Altura da faixa (px)", the height a drag of the band handle saves (`bottom_pane_height`), in
+    the form of "Largura dos detalhes" (UI rule 19; no 0 that means "follows", UI rule 94). The
+    number shows the height of the band now, also while it follows the window; from 200 to the
+    room the window leaves the band. Both are off with the details at the right ("b", "b2"),
+    where no height is kept. Set there, the height waits for "Aplicar" like "Filtros".
+  - Tabela, above the column list: "Ordenar por" (every display column by its whole name) and
+    "Ordem" (Crescente, Decrescente), each box as wide as its longest choice: the sort of the header click,
+    applied at once and put back by "Descartar", like "Linhas por pagina". With no sort chosen
+    the table shows the SSA number descending, and the boxes show that.
+  - Aparencia, colors box: "Renomear" (to the name typed beside the buttons; off while colors are
+    typed and not saved) and "Apagar" (asks first, with the question of "Restaurar padrao") for a
+    theme of the user on screen. Renamed, the screen keeps it under the new name; deleted, the
+    screen takes the theme of the program it was made from. The theme Preferencias opened with
+    and "meu padrao" follow, and the file is written at once, as for "Salvar". The name box and
+    the five buttons now sit in a row of their own under "Cores do tema" and its message, still at
+    the right (in one row they passed the box by 44 px at the normal letter). Placement of the
+    rows and the names of the choices are Claude choices, not asked to the owner.
 - Owner 2026-12-04, search bar (added; the "Search bar" line above stays as written): the search
   field and the applied filters bar have one height (`barHeight` of `SearchAndPager.qml`). The
   search is the only filled box (accent border while typing, placeholder "Buscar"); the applied

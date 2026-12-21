@@ -44,6 +44,8 @@ namespace ssa::platform {
         std::atomic_bool stopFailureForTesting{false};
         std::atomic_bool registrationFailureForTesting{false};
         std::atomic_int postStartPauseMsForTesting{0};
+        std::atomic_bool holdStartForTesting{false};
+        std::atomic_bool graceWaitEnteredForTesting{false};
 #endif
         std::size_t processStartsInFlight = 0;
 
@@ -336,7 +338,13 @@ namespace ssa::platform {
             }
             process.terminate();
             const auto gracefulDeadline = std::chrono::steady_clock::now() + kGracePeriod;
-            while (job.active() && std::chrono::steady_clock::now() < gracefulDeadline) {
+            // A forced shutdown ends the grace at once, as requestForceStopAll kills the trees it
+            // tracks: a console tree ignores terminate() and would run on (P198).
+            while (job.active() && std::chrono::steady_clock::now() < gracefulDeadline &&
+                   !forceStopRequested.load(std::memory_order_relaxed)) {
+#ifdef SSA_SUPERVISED_PROCESS_TESTING
+                graceWaitEnteredForTesting.store(true, std::memory_order_relaxed);
+#endif
                 waitOnePollInterval(process);
             }
             if (job.active() && !job.terminate()) {
@@ -383,8 +391,14 @@ namespace ssa::platform {
                 process.terminate();
             }
             const auto gracefulDeadline = std::chrono::steady_clock::now() + kGracePeriod;
+            // A forced shutdown ends the grace at once, as requestForceStopAll sends SIGKILL to
+            // the trees it tracks (P198).
             while (treeActive(processGroup) &&
-                   std::chrono::steady_clock::now() < gracefulDeadline) {
+                   std::chrono::steady_clock::now() < gracefulDeadline &&
+                   !forceStopRequested.load(std::memory_order_relaxed)) {
+#ifdef SSA_SUPERVISED_PROCESS_TESTING
+                graceWaitEnteredForTesting.store(true, std::memory_order_relaxed);
+#endif
                 waitOnePollInterval(process);
             }
             if (treeActive(processGroup)) {
@@ -501,6 +515,13 @@ namespace ssa::platform {
 #endif
             stopProcessLeader(process);
         };
+#ifdef SSA_SUPERVISED_PROCESS_TESTING
+        // Holds an admitted start before the process exists until a forced stop is requested.
+        while (holdStartForTesting.load(std::memory_order_relaxed) &&
+               !forceStopRequested.load(std::memory_order_relaxed)) {
+            QThread::msleep(static_cast<unsigned long>(kPollInterval.count()));
+        }
+#endif
         process.start();
         while (process.state() == QProcess::Starting) {
             const bool forced = forceStopRequested.load(std::memory_order_relaxed);
@@ -722,6 +743,19 @@ namespace ssa::platform {
         std::size_t registeredTreeCount() {
             const std::scoped_lock lock(processRegistryMutex);
             return processRegistry().size();
+        }
+
+        void setHoldStartUntilForceStop(const bool enabled) {
+            holdStartForTesting.store(enabled, std::memory_order_relaxed);
+        }
+
+        std::size_t startsInFlightCount() {
+            const std::scoped_lock lock(processRegistryMutex);
+            return processStartsInFlight;
+        }
+
+        bool takeGraceWaitEntered() {
+            return graceWaitEnteredForTesting.exchange(false, std::memory_order_relaxed);
         }
 
         void setUntrackedStopFailure(const bool enabled) {

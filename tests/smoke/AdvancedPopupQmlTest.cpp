@@ -313,9 +313,15 @@ namespace {
             QQmlComponent component(&engine);
             component.setData(kAdvancedGridHarness,
                               QUrl(QStringLiteral("inmemory:/AdvancedGridHarness.qml")));
+            // Every early return leaves a non-empty error: an empty one let the slot go on to a
+            // window that was never shown and fail on isExposed (P194, 2026-12-21).
             if (!QTest::qWaitFor([&] { return component.status() != QQmlComponent::Loading; },
-                                 1000) ||
-                !component.isReady()) {
+                                 ssa::tests::qmlLoadWaitMs())) {
+                error = QStringLiteral("advanced grid harness still loading after %1 ms")
+                            .arg(ssa::tests::qmlLoadWaitMs());
+                return;
+            }
+            if (!component.isReady()) {
                 error = component.errorString();
                 return;
             }
@@ -323,7 +329,8 @@ namespace {
             harness.reset(component.create());
             auto* harnessItem = qobject_cast<QQuickItem*>(harness.get());
             if (harnessItem == nullptr) {
-                error = component.errorString();
+                error = QStringLiteral("advanced grid harness is not an Item: %1")
+                            .arg(component.errorString());
                 return;
             }
             harnessItem->setParentItem(window.contentItem());
@@ -482,7 +489,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/BottomComboHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 600, 500);
@@ -528,7 +536,8 @@ namespace {
             QQmlComponent component(&engine);
             component.setData(kReprogrammingHarness,
                               QUrl(QStringLiteral("inmemory:/ReprogrammingPopupHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
             QQuickWindow window;
@@ -778,7 +787,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/SpinBoxModelHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 300, 120);
@@ -839,7 +849,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/SearchSummaryHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 420, 40);
@@ -921,7 +932,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/WideSummaryHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 1200, 40);
@@ -1008,7 +1020,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/EmptyTimelineHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 600, 400);
@@ -1088,7 +1101,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/TransitionsExportHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 600, 400);
@@ -1166,7 +1180,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ExportMenuHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 600, 400);
@@ -1243,7 +1258,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/MacroLabelHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> card(component.create());
             QVERIFY2(card != nullptr, qPrintable(component.errorString()));
@@ -1281,7 +1297,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/MacroPeriodHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> card(component.create());
             QVERIFY2(card != nullptr, qPrintable(component.errorString()));
@@ -1336,7 +1353,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/WeekCardsHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> harness(component.create());
             QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
@@ -1397,7 +1415,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/WeekCardsTabSwitchHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> harness(component.create());
             QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
@@ -1454,9 +1473,9 @@ namespace {
                         function setFilterText(text) {}
                         function setColumnVisibleByKey(key, visible) {}
                         function setColumnWidth(key, width) {}
-                        ListElement { columnKey: "a"; columnLabel: "A"; columnWholeLabel: "Coluna A"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
-                        ListElement { columnKey: "b"; columnLabel: "B"; columnWholeLabel: "Coluna B"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
-                        ListElement { columnKey: "c"; columnLabel: "C"; columnWholeLabel: "Coluna C"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100 }
+                        ListElement { columnKey: "a"; columnLabel: "A"; columnWholeLabel: "Coluna A"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100; columnDefaultWidth: 132 }
+                        ListElement { columnKey: "b"; columnLabel: "B"; columnWholeLabel: "Coluna B"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100; columnDefaultWidth: 132 }
+                        ListElement { columnKey: "c"; columnLabel: "C"; columnWholeLabel: "Coluna C"; columnVisible: true; columnVisibilityChangeEnabled: true; columnWidth: 100; columnDefaultWidth: 132 }
                     }
                     ColumnConfigList {
                         anchors.fill: parent
@@ -1465,7 +1484,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ColumnListDragHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 760, 320);
@@ -1543,7 +1563,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/SsaTableHeaderDragHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             QQuickWindow window;
             window.setGeometry(0, 0, 600, 200);
@@ -1585,7 +1606,8 @@ namespace {
             QQmlComponent component(&engine);
             component.setData(kAdvancedTextHarness,
                               QUrl(QStringLiteral("inmemory:/AdvancedPopupRetryHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
             QQuickWindow window;
@@ -1711,7 +1733,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/SsaTableDoubleClickHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
             QQuickWindow window;
@@ -1783,7 +1806,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ChartExportHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> harness(component.create());
             QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
@@ -1848,7 +1872,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ChartExportScaleHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> chart(component.create());
             QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
@@ -1891,7 +1916,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ChartTitleHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> chart(component.create());
             QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
@@ -1937,7 +1963,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ChartSvgScaleHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> chart(component.create());
             QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
@@ -2010,7 +2037,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ChartSeparateLegendExport.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> chart(component.create());
             QVERIFY2(chart != nullptr, qPrintable(component.errorString()));
@@ -2075,7 +2103,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ChartSvgExportHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> harness(component.create());
             QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
@@ -2242,7 +2271,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/CppWriterExportHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> harness(component.createWithInitialProperties(
                 {{QStringLiteral("testGraphModel"), QVariant::fromValue<QObject*>(&graphModel)}}));
@@ -2311,7 +2341,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/GraphExportHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
             std::unique_ptr<QObject> harness(component.createWithInitialProperties(
                 {{QStringLiteral("testGraphModel"), QVariant::fromValue<QObject*>(&graphModel)}}));
@@ -2370,7 +2401,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/GraphPngHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
             QVariantMap initialProperties;
@@ -2471,7 +2503,8 @@ namespace {
                 }
             )QML",
                               QUrl(QStringLiteral("inmemory:/ThemeForegroundHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(component.isReady(), qPrintable(component.errorString()));
 
             std::unique_ptr<QObject> harness(component.create());
@@ -2492,7 +2525,8 @@ namespace {
                 }
             )QML",
                                      QUrl(QStringLiteral("inmemory:/ThemePaletteHarness.qml")));
-            QTRY_VERIFY_WITH_TIMEOUT(paletteComponent.status() != QQmlComponent::Loading, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(paletteComponent.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
             QVERIFY2(paletteComponent.isReady(), qPrintable(paletteComponent.errorString()));
 
             std::unique_ptr<QObject> paletteHarness(paletteComponent.create());
