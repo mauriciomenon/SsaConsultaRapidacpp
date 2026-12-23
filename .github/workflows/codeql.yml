@@ -25,6 +25,12 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+      - name: Free runner disk
+        # The analysis ran out of runner disk from 2026-12-07 on (P199); the project uses neither SDK.
+        run: |
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet
+          df -h /
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
         with:
           version: "6.12.1"
@@ -41,6 +47,12 @@ jobs:
         run: cmake --preset dev
       - name: Build
         run: cmake --build --preset dev
+      - name: Drop the build tree
+        # The analysis reads only the CodeQL database, so the Debug build tree is dead weight (P199).
+        run: |
+          du -sh build
+          rm -rf build
+          df -h /
       - uses: github/codeql-action/analyze@8aad20d150bbac5944a9f9d289da16a4b0d87c1e # v4.36.2
         with:
           upload: never

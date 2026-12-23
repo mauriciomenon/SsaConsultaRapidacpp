@@ -1,5 +1,14 @@
 # Status Da Rodada
 
+## Branch `v0.9.116-dev` - 2026-12-22 22h2x (vale junto com a de 05h50 abaixo)
+
+- Dono 2026-12-22: "arrumar"; a fila do inicio da 0.9.116 comecou.
+- CI do `master` no `36c5b848` (push 21/12 08h14 UTC): tudo verde, o job windows inclusive.
+- P199: o CodeQL agendado falhava desde 07/12 ("No space left on device" no runner); o workflow ganhou dois passos
+  que liberam disco e medem a folga. Prova pela execucao manual no `v0.9.116-dev` (resultado no backlog).
+- Clone WSL: so a referencia `github/master` estava velha; `git fetch github` la. Clone irmao `~\git` estava na
+  historia antiga de antes da reescrita do P176; realinhado para a `master` nova (`36c5b848`), detalhe no P176.
+
 ## Branch `v0.9.116-dev` - 2026-12-21 05h50 (vale esta secao)
 
 - Release 0.9.115 publicado: merge da PR #24 (`36c5b848`), tag `v0.9.115`, pacotes Windows e Debian conferidos,
