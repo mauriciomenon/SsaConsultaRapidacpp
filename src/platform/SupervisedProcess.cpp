@@ -46,6 +46,7 @@ namespace ssa::platform {
         std::atomic_int postStartPauseMsForTesting{0};
         std::atomic_bool holdStartForTesting{false};
         std::atomic_bool graceWaitEnteredForTesting{false};
+        std::atomic_bool holdAfterStartForTesting{false};
 #endif
         std::size_t processStartsInFlight = 0;
 
@@ -557,6 +558,10 @@ namespace ssa::platform {
         if (postStartPause > 0) {
             QThread::msleep(static_cast<unsigned long>(postStartPause));
         }
+        // Holds a started process before its registration is checked until the test releases it.
+        while (holdAfterStartForTesting.load(std::memory_order_relaxed)) {
+            QThread::msleep(static_cast<unsigned long>(kPollInterval.count()));
+        }
 #endif
         if (!registeredTree.has_value() && registrationError.isEmpty()) {
             drainProcess(process, standardError, standardOutput);
@@ -756,6 +761,10 @@ namespace ssa::platform {
 
         bool takeGraceWaitEntered() {
             return graceWaitEnteredForTesting.exchange(false, std::memory_order_relaxed);
+        }
+
+        void setHoldAfterStart(const bool enabled) {
+            holdAfterStartForTesting.store(enabled, std::memory_order_relaxed);
         }
 
         void setUntrackedStopFailure(const bool enabled) {
