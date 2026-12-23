@@ -8,6 +8,10 @@
   que liberam disco e medem a folga. Prova pela execucao manual no `v0.9.116-dev` (resultado no backlog).
 - Clone WSL: so a referencia `github/master` estava velha; `git fetch github` la. Clone irmao `~\git` estava na
   historia antiga de antes da reescrita do P176; realinhado para a `master` nova (`36c5b848`), detalhe no P176.
+- 23h3x: P198 (2) e (4) Linux FEITOS (4 testes de volta, 1 slot novo e o gancho `setHoldAfterStart` pela revisao do
+  Codex; Windows 10/10 e nivel rapido 634/634; Linux 10/10 com 24 slots, mutacoes e P198 (4) 20/20; macOS sem acesso).
+  P84 medido (HEAD 43,6 s x `b82904f` 33,8 s, +29%; pico +51%). P118/P70 relidos no Python e P74 conferido por leitura
+  (notas no backlog). Plano da verificacao por execucao: `docs/plans/2026-12-22-paridade-python-verificacao.md`.
 
 ## Branch `v0.9.116-dev` - 2026-12-21 05h50 (vale esta secao)
 

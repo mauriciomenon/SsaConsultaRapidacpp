@@ -16,6 +16,11 @@ Nota 2026-12-22 22h2x: dono "arrumar" (a fila abaixo comecou). Antes dela, P199:
 07/12 por falta de disco no runner; correcao no `.github/workflows/codeql.yml`, prova por execucao manual (backlog).
 O CI do `master` no `36c5b848` passou inteiro (job windows inclusive, 21/12 06h05).
 
+Nota 2026-12-22 23h3x: da fila abaixo, (1) P198 (2) FEITO, (2) P198 (4) FEITO no Linux (macOS sem acesso), (3) P84
+medido (primeiro experimento), (4) P74 conferido por leitura e P118/P70 relidos no Python (resultados nas linhas do
+backlog). Proximo: a verificacao por execucao da paridade com uma sessao Python, pelo plano
+`docs/plans/2026-12-22-paridade-python-verificacao.md` (o dono reinicia o PC antes).
+
 ## INICIO DA 0.9.116 (dono 2026-12-21 03h3x: "deixar para a 116 anotado ... isso tb fica no inicio da 116")
 Fila, nesta ordem, para o comeco do ramo `v0.9.116-dev` (criado depois do release 0.9.115, sem comecar):
 1. P198 (2): sobras do corte de testes de 2026-11-09 (`de03518d`): dois ganchos de teste sem chamador
