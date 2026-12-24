@@ -190,6 +190,30 @@ TEST_CASE("SAM duration text gives minutes in both of its formats") {
     }
 }
 
+// P197: the number of a duration is read without std::from_chars(double), which Apple libc++ only
+// ships from macOS 26. Up to 15 digits it is one division of two whole numbers; a longer one (SAM
+// writes minutes with up to 28 decimals) goes to SsaImportPolicy::parseDouble. Either way it is
+// the double the compiler gives the same literal. A sign, an exponent, "inf" and "nan" are not
+// part of a duration.
+TEST_CASE("SAM duration number is the double of the same literal at any length") {
+    using ssa::domain::samDurationMinutes;
+    CHECK(samDurationMinutes("19.3mi") == 19.3);
+    CHECK(samDurationMinutes("0.1mi") == 0.1);
+    CHECK(samDurationMinutes(".5mi") == 0.5);
+    CHECK(samDurationMinutes("5.mi") == 5.0);
+    CHECK(samDurationMinutes("PT1.5H") == 90.0);
+    // 15 digits, the most the division takes; 16 and 29 go to parseDouble.
+    CHECK(samDurationMinutes("1234567.89012345mi") == 1234567.89012345);
+    CHECK(samDurationMinutes("1234567.890123456mi") == 1234567.890123456);
+    CHECK(samDurationMinutes("0.3666666666666666666666666667mi") == 0.3666666666666666666666666667);
+    CHECK(samDurationMinutes("1h : 12.066666666666666666666666667mi") ==
+          60 + 12.066666666666666666666666667);
+    for (const auto* other : {"-3d", "1e2mi", "infh", "nand", "1.5.2mi", ".mi"}) {
+        INFO(other);
+        CHECK_FALSE(samDurationMinutes(other).has_value());
+    }
+}
+
 // Owner 2026-12-04 (item 8): none late green, up to 5% yellow, up to 15% orange, above red; the
 // exact boundary takes the milder color.
 TEST_CASE("stage late level follows the owner's thresholds with milder boundaries") {
