@@ -1645,6 +1645,26 @@ TEST_CASE("P114 json preferences store sets an unreadable file aside and then lo
     CHECK(std::filesystem::exists(path));
 }
 
+TEST_CASE("json preferences store sets a file over the size limit aside") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = std::filesystem::path{directory.path().toStdString()} / "prefs.json";
+    const ssa::infra::preferences::JsonUserPreferencesStore store(path);
+    // Whole JSON of this version: only the size makes it unreadable.
+    writeObject(path,
+                QJsonObject{{"schema_version", ssa::ports::kCurrentUserPreferencesSchemaVersion},
+                            {"pad", QString(kOneMebibyte, QLatin1Char{'x'})}});
+    const auto writtenBytes = std::filesystem::file_size(path);
+    REQUIRE_THROWS(store.load());
+
+    const auto setAside = store.setAsideUnreadable();
+
+    REQUIRE(setAside.has_value());
+    CHECK_FALSE(std::filesystem::exists(path));
+    CHECK(std::filesystem::file_size(setAside->keptAs) == writtenBytes);
+    CHECK(store.load().visibleColumns == ssa::domain::ColumnCatalog::defaultVisibleKeys());
+}
+
 TEST_CASE("P114 json preferences drop impossible column widths and keep small ones") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

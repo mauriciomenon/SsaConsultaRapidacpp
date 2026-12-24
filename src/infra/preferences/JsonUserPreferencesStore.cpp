@@ -162,12 +162,18 @@ namespace ssa::infra::preferences {
         }
         // Preferences written by a newer version are readable, just not by this build: they
         // stay in place and startup keeps failing (contract cmake/RunStartupFailureSmoke.cmake).
-        const auto document =
-            QJsonDocument::fromJson(json_persistence::readBounded(path_, "preferences file", {}));
-        if (const auto version = document.object().value("schema_version");
-            version.isDouble() &&
-            version.toDouble() > ports::kCurrentUserPreferencesSchemaVersion) {
-            return std::nullopt;
+        // A file over the size limit is not read for its version: no version writes one
+        // (writeAtomically refuses it), and reading it would only fail and leave it in place.
+        std::error_code sizeError;
+        const auto size = std::filesystem::file_size(path_, sizeError);
+        if (sizeError || std::cmp_less_equal(size, json_persistence::kMaxJsonFileBytes)) {
+            const auto document = QJsonDocument::fromJson(
+                json_persistence::readBounded(path_, "preferences file", {}));
+            if (const auto version = document.object().value("schema_version");
+                version.isDouble() &&
+                version.toDouble() > ports::kCurrentUserPreferencesSchemaVersion) {
+                return std::nullopt;
+            }
         }
         auto keptAs = path_;
         keptAs +=

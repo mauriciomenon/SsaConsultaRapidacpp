@@ -262,6 +262,9 @@ Current fields:
   the key in a warning (`UserPreferencesSnapshot::ignoredKeys`, never saved).
 - Missing, non-integer, non-positive, and future schema versions are invalid.
 - Preference and filter preset JSON files are limited to 1 MiB.
+- [2026-12-24] A preferences file over 1 MiB is unreadable and is moved aside under the P114 rule
+  above, whatever schema version it says: no version writes one that large. Before, the size check
+  failed inside `setAsideUnreadable` too, the file stayed in place and the app did not open.
 - At most 200 saved filters are accepted. Names are limited to 128 characters and filter
   expressions are limited to 4096 characters.
 - Missing `sam_refresh` uses safe defaults during migration. The feature and
