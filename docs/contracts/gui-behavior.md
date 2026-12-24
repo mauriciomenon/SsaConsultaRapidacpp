@@ -858,7 +858,10 @@ slice and no longer apply.
   of the SAM tabs and of every other tab. Left to the style, it took the button
   text color of the system (black on a dark tab) and did not follow the font
   size option. Test: `tst_SamArea.qml`,
-  `test_9p_the_consulta_tab_title_has_the_color_and_the_font_of_the_theme`.
+  `test_9p_the_consulta_tab_title_has_the_color_and_the_font_of_the_theme`, and
+  `test_9q_the_consulta_tab_title_follows_the_font_size_option` (external review
+  of the same day: the first test read the size under the normal font only,
+  where a fixed 12 px passed it).
 - A link or form that opens a new window (`target=_blank`, `window.open`) opens
   a new SAM tab, POST data included; `window.close()` closes its tab.
 - Only the SAM origin loads in a tab: the scheme, host and port of `--sam-url`

@@ -688,5 +688,23 @@ Item {
             compare(title.font.family, Theme.fontFamily);
             compare(title.font.pixelSize, Theme.fontSizeBody);
         }
+
+        // External review 2026-12-24: test_9p reads the size under the normal font only, where
+        // the body size of the theme is also the size of the application font (12 px), so a
+        // fixed 12 passed it.
+        function test_9q_the_consulta_tab_title_follows_the_font_size_option() {
+            const size = Theme.fontSize;
+            loadedPage(0, "Inicio teste");
+            const title = findChild(bar, "samSearchTabButton").contentItem;
+            try {
+                Theme.fontSize = "normal";
+                const normal = title.font.pixelSize;
+                Theme.fontSize = "largest";
+                verify(Theme.fontSizeBody > normal, "the largest body font, " + Theme.fontSizeBody + " px, is bigger than " + normal + " px");
+                compare(title.font.pixelSize, Theme.fontSizeBody);
+            } finally {
+                Theme.fontSize = size;
+            }
+        }
     }
 }
