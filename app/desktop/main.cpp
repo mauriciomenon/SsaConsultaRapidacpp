@@ -5,6 +5,7 @@
 
 #include <QCommandLineOption>
 #include <QCommandLineParser>
+#include <QDebug>
 #include <QDir>
 #include <QFont>
 #include <QGuiApplication>
@@ -157,13 +158,16 @@ int main(int argc, char* argv[]) {
     // Main.qml ends the process with Qt.exit() after the shutdown drain (P49).
     QObject::connect(&engine, &QQmlEngine::exit, &app, &QCoreApplication::exit,
                      Qt::QueuedConnection);
+    // The runtime installed the log file: a GUI build has no console to show std::cerr.
     try {
         runtime->loadMainWindow(engine);
         runtime->installSmokeCapture(parser, engine);
     } catch (const std::exception& exc) {
+        qCritical().noquote() << "Startup failed:" << exc.what();
         std::cerr << "startup error: " << exc.what() << '\n';
         return 2;
     } catch (...) {
+        qCritical() << "Startup failed: unknown exception while loading desktop runtime";
         std::cerr << "startup error: unknown exception while loading desktop runtime\n";
         return 2;
     }
