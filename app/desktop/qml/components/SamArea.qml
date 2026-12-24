@@ -427,15 +427,17 @@ Item {
                             font.family: Theme.fontFamily
                             font.pixelSize: Theme.fontSizeBody
                         }
-                        Button {
+                        ActionButton {
                             objectName: "samDownloadOpenButton_" + row.index
                             text: "Abrir"
+                            secondary: true
                             enabled: row.openable && !root.commands.running
                             onClicked: root.openSaved(row.modelData.path)
                         }
-                        Button {
+                        ActionButton {
                             objectName: "samDownloadFolderButton_" + row.index
                             text: "Abrir pasta"
+                            secondary: true
                             enabled: !root.commands.running
                             onClicked: root.openSaved(row.modelData.folder)
                         }

@@ -82,17 +82,14 @@ TabBar {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeBody
                 }
-                ToolButton {
+                IconButton {
                     objectName: "closeSamTabButton_" + samTab.index
-                    text: String.fromCharCode(0xd7)
-                    flat: true
+                    symbol: "close"
+                    hint: "Fechar aba" // as on the search tabs
+                    small: true
+                    danger: true
                     focusPolicy: Qt.NoFocus
-                    implicitWidth: Theme.iconBoxSmall
-                    implicitHeight: Theme.iconBoxSmall
                     Accessible.name: "Fechar " + samTab.title
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Fechar aba"
-                    ToolTip.delay: Theme.toolTipDelayMs
                     onClicked: root.area.closeTab(samTab.index)
                 }
             }

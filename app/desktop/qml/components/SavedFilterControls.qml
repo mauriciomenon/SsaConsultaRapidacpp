@@ -246,6 +246,7 @@ Item {
                     height: root.overflowButtonSize
                     text: "..."
                     padding: 0
+                    palette.buttonText: Theme.text
                     font.pixelSize: Theme.fontSizeMicro
                     font.bold: false
                     ToolTip.visible: hovered

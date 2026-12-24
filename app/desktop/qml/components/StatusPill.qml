@@ -62,7 +62,10 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
-        anchors.margins: Theme.gap
+        anchors.leftMargin: Theme.gap
+        anchors.rightMargin: Theme.gap
+        anchors.topMargin: Theme.spacingSm
+        anchors.bottomMargin: Theme.spacingSm
         spacing: Theme.gap
 
         BusyIndicator {
@@ -90,12 +93,14 @@ Rectangle {
             font.pixelSize: Theme.fontSizeMicro
         }
 
-        Button {
+        ActionButton {
             objectName: "statusCancelButton"
+            // The height of the row: a taller button moved the message and the clock (P200).
+            Layout.preferredHeight: root.barHeight - 2 * Theme.spacingSm
             visible: root.activityController !== null && (root.activityController.canCancelActivity || root.activityController.cancelingActivity)
             enabled: root.activityController !== null && root.activityController.canCancelActivity
             text: root.activityController !== null && root.activityController.cancelingActivity ? "Cancelando..." : "Cancelar"
-            flat: true
+            secondary: true
             onClicked: root.activityController.requestCancelAll()
         }
     }

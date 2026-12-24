@@ -218,6 +218,9 @@ Item {
             // The real close mark inside the tab, not the area function.
             const closeMark = findChild(bar, "closeSamTabButton_1");
             verify(closeMark !== null, "close mark of tab 1");
+            // P200: the drawing of the search tabs, in the theme colors; it was a letter in the
+            // text color of Windows.
+            compare(closeMark.symbol, "close");
             closeMark.click();
             compare(area.count, 1);
             compare(area.currentIndex, 0);

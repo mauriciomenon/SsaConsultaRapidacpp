@@ -61,6 +61,17 @@ Item {
         signal changed
     }
 
+    // An activity that can be canceled, as the main view model reports it.
+    QtObject {
+        id: activityStub
+
+        property bool canCancelActivity: true
+        property bool cancelingActivity: false
+
+        function requestCancelAll() {
+        }
+    }
+
     TestCase {
         name: "StatusPill"
         when: windowShown
@@ -163,6 +174,29 @@ Item {
             compare(messageText(), "Exibindo 1-100 de 500");
             statusStub.set(false, "Exibindo 101-200 de 500");
             compare(messageText(), "Exibindo 101-200 de 500");
+        }
+
+        // P200 (review of 2026-12-23, item 31): "Cancelar" took its text color from Windows (black
+        // on a dark theme) and moved the message and the clock 4 px down while it showed.
+        function test_cancel_button_takes_the_theme_colors_and_moves_nothing() {
+            const bar = createTemporaryObject(pillComponent, scene, {
+                status: statusStub
+            });
+            verify(bar !== null);
+            bar.height = bar.barHeight;
+            bar.palette.buttonText = "#000000";
+            const message = findChild(bar, "statusMessageText");
+            const button = findChild(bar, "statusCancelButton");
+            const top = item => item.mapToItem(bar, 0, 0).y;
+            tryVerify(() => top(message) > 0);
+            const messageTop = top(message);
+            verify(!button.visible);
+
+            bar.activityController = activityStub;
+            tryVerify(() => button.visible && button.height === bar.barHeight - 2 * Theme.spacingSm);
+            compare(top(button), Theme.spacingSm);
+            compare(top(message), messageTop);
+            verify(Qt.colorEqual(button.contentItem.color, Theme.readableText(Theme.panelRaised, Theme.text)), String(button.contentItem.color));
         }
     }
 }

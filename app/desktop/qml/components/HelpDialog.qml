@@ -68,9 +68,10 @@ Window {
                 }
             }
 
-            Button {
+            ActionButton {
                 Layout.alignment: Qt.AlignRight
                 text: "Fechar"
+                secondary: true
                 onClicked: root.close()
             }
         }
