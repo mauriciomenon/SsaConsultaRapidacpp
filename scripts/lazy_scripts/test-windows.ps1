@@ -95,6 +95,9 @@ if ($Quick) {
     $selection += @("-E", $slowPattern)
     $CtestExtraArgs += @("-j", "$quickJobs")
 }
+# Only -Label, -Regex and -Quick decide what is measured: a selector inside -CtestExtraArgs (-R, -L, -E) is not seen
+# here. Alone, it still gets the measure (every test is listed); beside -Label or -Regex it may select a GUI test that
+# then runs on its base. Select the tests with -Label or -Regex.
 $selected = & ctest --test-dir $buildDir -N @selection | Select-String -Pattern 'Test\s+#\d+: (.+?)\s*$' |
     ForEach-Object { $_.Matches[0].Groups[1].Value }
 $slowSelected = @($selected | Where-Object { $_ -in $slowTests })
