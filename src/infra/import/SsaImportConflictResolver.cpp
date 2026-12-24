@@ -95,15 +95,6 @@ namespace ssa::infra::importing {
             resolved.sources.push_back(group.winnerSource());
             resolved.newestOpen.push_back(group.newestOpen());
             resolved.oldestTerminal.push_back(group.oldestTerminal());
-            if (domain::SsaImportPolicy::isOpenAfterTerminal(group.newestOpen(),
-                                                             group.oldestTerminal())) {
-                ++resolved.openAfterTerminalRows;
-                addOpenAfterTerminal(resolved.openAfterTerminalExamples, group.newestOpen(),
-                                     group.oldestTerminal());
-                qWarning().noquote() << QString::fromStdString(
-                    domain::SsaImportPolicy::describeConflict(
-                        group.oldestTerminal(), group.newestOpen(), {.openAfterTerminal = true}));
-            }
         }
         for (auto& [row, source] : unkeyed_) {
             resolved.rows.push_back(std::move(row));

@@ -641,7 +641,13 @@ differ this list says what changed.
   empty situation: "open" there is every situation but STE and SCA,
   `SsaImportPolicy::isOpenAfterTerminal`, so the line does not call it open; external review
   of 2026-12-24), and past the examples of the summary, "e mais N SSAs abertas mais novas que
-  STE/SCA (no log)". A failed derivadas synchronization after the SSA sheets were written is
+  STE/SCA (no log)". Changed the same day (second external review): the line ends with
+  "; vale S" in place of "; continua STE", S being the situation the SSA is left with
+  (`ImportOpenAfterTerminal::finalSituation`). The newest terminal row decides it, and it is
+  not always the row the line names: with STE, then the open row, then SCA, the line is
+  "... que trouxe STE; vale SCA". "Vale" is the verb the help of the window already uses
+  ("Vale a versao mais recente"). An SSA is one line and counts once. A failed derivadas
+  synchronization after the SSA sheets were written is
   such a partial run too (`Failed` stays, owner decision of 2026-11-11); a run undone before
   its commit has `accepted` 0 (`markUncommitted`) and stays "Falha". Claude
   choice, not asked to the owner: the word "Ignorado", the use of "Importacao parcial
@@ -650,8 +656,9 @@ differ this list says what changed.
   changed: the warning flag of the port for an ignored workbook, so the status bar still says
   "com avisos" there. Tests: `WorkflowCommandRunnerTest.cpp`,
   `a_sheet_that_is_not_of_ssa_is_ignored_and_no_issue`,
-  `an_import_that_applied_files_and_failed_on_others_is_partial_not_a_failure` and
-  `an_open_ssa_newer_than_a_terminal_one_names_the_ssa_and_the_files`;
+  `an_import_that_applied_files_and_failed_on_others_is_partial_not_a_failure`,
+  `an_open_ssa_newer_than_a_terminal_one_names_the_ssa_and_the_files` and
+  `the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with`;
   `WorkflowProgressDialogQmlTest.cpp`,
   `report_shows_ignorado_whole_and_names_the_open_ssa_newer_than_a_terminal_one`.
   Found with that slot and fixed: the widths of the fixed columns were measured once, so a

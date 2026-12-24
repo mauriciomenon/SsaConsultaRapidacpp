@@ -2986,6 +2986,77 @@ TEST_CASE("P204 the import summary names the SSA and the files of an open row ne
     CHECK(example.terminalFile == "SSA_05-07-2026_0900AM.xlsx");
 }
 
+// Codex review 2026-12-24 of P204: the example had only the situation of the terminal row it
+// names, and the report said the SSA stayed in it; the newest terminal row decides.
+TEST_CASE("P204 the import summary tells the situation the SSA ends with when a newer terminal "
+          "row decides it") {
+    // One run: the three rows are folded together. Two runs: the oldest terminal row is stored.
+    const bool oneRun = GENERATE(true, false);
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto finished = root / "SSA_05-07-2026_0900AM.xlsx";
+    const auto open = root / "SSA_10-07-2026_0900AM.xlsx";
+    const auto canceled = root / "SSA_15-07-2026_0900AM.xlsx";
+    writeSsaWorkbook(finished, "202600953", "STE", "Done");
+    writeSsaWorkbook(open, "202600953", "ADM", "Open again");
+    writeSsaWorkbook(canceled, "202600953", "SCA", "Canceled");
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
+    std::vector<std::filesystem::path> files{open, canceled};
+    if (oneRun) {
+        files.insert(files.begin(), finished);
+    } else {
+        REQUIRE(port.importExternalFiles({.files = {finished}}).ok());
+    }
+
+    const auto result = port.importExternalFiles({.files = files});
+
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->openAfterTerminalRows == 1);
+    REQUIRE(result.importSummary->openAfterTerminalExamples.size() == 1);
+    const auto& example = result.importSummary->openAfterTerminalExamples.front();
+    CHECK(example.openFile == "SSA_10-07-2026_0900AM.xlsx");
+    CHECK(example.terminalSituation == "STE");
+    CHECK(example.terminalFile == "SSA_05-07-2026_0900AM.xlsx");
+    CHECK(example.finalSituation == "SCA");
+}
+
+// Codex review 2026-12-24 of P204: the rows of the run and the stored row each counted the SSA.
+TEST_CASE("P204 an SSA with an open row newer than a terminal one is counted and named once "
+          "when the database already has a row of it") {
+    // Stored before the run: a terminal row older than the open row of the run, or an open row
+    // newer than the terminal row of the run. Each is a second warning of the same SSA.
+    const bool storedOpen = GENERATE(false, true);
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto stored =
+        root / (storedOpen ? "SSA_12-07-2026_0900AM.xlsx" : "SSA_04-07-2026_0900AM.xlsx");
+    const auto terminal = root / "SSA_05-07-2026_0900AM.xlsx";
+    const auto open = root / "SSA_10-07-2026_0900AM.xlsx";
+    writeSsaWorkbook(stored, "202600954", storedOpen ? "ADM" : "STE", "Stored");
+    writeSsaWorkbook(terminal, "202600954", "STE", "Done");
+    writeSsaWorkbook(open, "202600954", "ADM", "Open again");
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
+    REQUIRE(port.importExternalFiles({.files = {stored}}).ok());
+
+    const auto result = port.importExternalFiles({.files = {terminal, open}});
+
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->openAfterTerminalRows == 1);
+    REQUIRE(result.importSummary->openAfterTerminalExamples.size() == 1);
+    const auto& example = result.importSummary->openAfterTerminalExamples.front();
+    CHECK(example.openFile == "SSA_10-07-2026_0900AM.xlsx");
+    CHECK(example.terminalFile == "SSA_05-07-2026_0900AM.xlsx");
+    CHECK(example.finalSituation == "STE");
+}
+
 TEST_CASE("P13 sqlite import lets dash overwrite and clears its obsolete original") {
     TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";

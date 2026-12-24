@@ -1,5 +1,6 @@
 // QtTest smoke tests of the workflow command runner and view model: terminals, cancel, SAM timer.
 #include "presentation/WorkflowCommandRunner.h"
+#include "MeasuredWait.h"
 #include "application/SsaWorkflowService.h"
 #include "ports/WorkflowCodes.h"
 #include "presentation/WorkflowCommandViewModel.h"
@@ -758,18 +759,19 @@ namespace {
         void an_open_ssa_newer_than_a_terminal_one_names_the_ssa_and_the_files() {
             auto importPort = std::make_shared<ReportImportPort>();
             importPort->summary.openAfterTerminalRows = 4;
-            importPort->summary.openAfterTerminalExamples.push_back(
-                {.ssa = "202600951",
-                 .openSituation = "ADM",
-                 .openFile = "novo.xlsx",
-                 .terminalSituation = "STE",
-                 .terminalFile = "antigo.xlsx"});
+            importPort->summary.openAfterTerminalExamples.push_back({.ssa = "202600951",
+                                                                     .openSituation = "ADM",
+                                                                     .openFile = "novo.xlsx",
+                                                                     .terminalSituation = "STE",
+                                                                     .terminalFile = "antigo.xlsx",
+                                                                     .finalSituation = "STE"});
             // Every situation but STE and SCA counts as open, an empty one too.
             importPort->summary.openAfterTerminalExamples.push_back({.ssa = "202600952",
                                                                      .openSituation = "",
                                                                      .openFile = "novo.xlsx",
                                                                      .terminalSituation = "SCA",
-                                                                     .terminalFile = ""});
+                                                                     .terminalFile = "",
+                                                                     .finalSituation = "SCA"});
             ssa::presentation::WorkflowCommandViewModel model(
                 std::make_shared<ssa::application::SsaWorkflowService>(importPort));
             QSignalSpy finished(
@@ -781,14 +783,44 @@ namespace {
             const auto issues = model.reportIssues();
             QVERIFY2(issues.contains(QStringLiteral(
                          "SSA 202600951: novo.xlsx traz a situa\u00E7\u00E3o ADM, com data "
-                         "posterior \u00E0 de antigo.xlsx, que trouxe STE; continua STE")),
+                         "posterior \u00E0 de antigo.xlsx, que trouxe STE; vale STE")),
                      qPrintable(issues.join(QLatin1Char('\n'))));
             QVERIFY2(issues.contains(QStringLiteral(
                          "SSA 202600952: novo.xlsx traz a situa\u00E7\u00E3o vazia, com data "
-                         "posterior \u00E0 de arquivo sem nome, que trouxe SCA; continua SCA")),
+                         "posterior \u00E0 de arquivo sem nome, que trouxe SCA; vale SCA")),
                      qPrintable(issues.join(QLatin1Char('\n'))));
             QVERIFY2(issues.contains(
                          QStringLiteral("e mais 2 SSAs abertas mais novas que STE/SCA (no log)")),
+                     qPrintable(issues.join(QLatin1Char('\n'))));
+        }
+
+        // Codex review 2026-12-24 of P204: the line said the SSA stayed in the situation of the
+        // terminal row it names; a newer terminal row may have decided another one.
+        void the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with() {
+            // The wait of this slot follows the measured speed (MeasuredWait.h); the base is
+            // the fixed wait of the older slots of this file.
+            constexpr int kFinishBaseMs = 1000;
+            auto importPort = std::make_shared<ReportImportPort>();
+            importPort->summary.openAfterTerminalRows = 1;
+            importPort->summary.openAfterTerminalExamples.push_back({.ssa = "202600953",
+                                                                     .openSituation = "ADM",
+                                                                     .openFile = "novo.xlsx",
+                                                                     .terminalSituation = "STE",
+                                                                     .terminalFile = "antigo.xlsx",
+                                                                     .finalSituation = "SCA"});
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1,
+                                      ssa::tests::measuredWaitMs(kFinishBaseMs));
+
+            const auto issues = model.reportIssues();
+            QVERIFY2(issues.contains(QStringLiteral(
+                         "SSA 202600953: novo.xlsx traz a situa\u00E7\u00E3o ADM, com data "
+                         "posterior \u00E0 de antigo.xlsx, que trouxe STE; vale SCA")),
                      qPrintable(issues.join(QLatin1Char('\n'))));
         }
 

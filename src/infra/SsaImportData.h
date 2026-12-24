@@ -40,14 +40,16 @@ namespace ssa::infra::importing {
                         more.begin() + static_cast<std::ptrdiff_t>((std::min)(room, more.size())));
     }
 
+    // `written` is the row the SSA ends the run with.
     inline void addOpenAfterTerminal(OpenAfterTerminalExamples& examples, const SsaImportRow& open,
-                                     const SsaImportRow& terminal) {
+                                     const SsaImportRow& terminal, const SsaImportRow& written) {
         if (examples.size() < ports::ImportSummary::kMaxExamples) {
             examples.push_back({.ssa = rowValue(open, "numero_ssa"),
                                 .openSituation = rowValue(open, "situacao"),
                                 .openFile = rowValue(open, "arquivo_origem"),
                                 .terminalSituation = rowValue(terminal, "situacao"),
-                                .terminalFile = rowValue(terminal, "arquivo_origem")});
+                                .terminalFile = rowValue(terminal, "arquivo_origem"),
+                                .finalSituation = rowValue(written, "situacao")});
         }
     }
 
@@ -129,15 +131,15 @@ namespace ssa::infra::importing {
         std::vector<std::size_t> sources;
         std::vector<SsaImportRow> newestOpen;
         // Aligned with rows: dating fields of the oldest terminal row of each SSA in the run
-        // (empty when none), compared with an open row stored in the database.
+        // (empty when none), compared with an open row stored in the database. The writer also
+        // compares it with newestOpen: it warns of, counts and names an open row dated after a
+        // terminal one, because only there the row each SSA ends with is known.
         std::vector<SsaImportRow> oldestTerminal;
         // Aligned with rows: the observation that owns each field of the row. Empty for a row
         // built without a resolver; the writer then takes the row as one observation.
         std::vector<domain::FieldOwners> fieldOwners;
         std::size_t duplicateRows{0};
         std::size_t conflictRows{0};
-        std::size_t openAfterTerminalRows{0};
-        OpenAfterTerminalExamples openAfterTerminalExamples;
         std::size_t discardedRepeatRows{0};
     };
 

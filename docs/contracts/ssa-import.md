@@ -264,6 +264,21 @@ Equal snapshots and repeated rows:
   and the log line "Import open row newer than terminal" is unchanged; the
   terminal row still wins. Test: "P204 the import summary names the SSA and the
   files of an open row newer than a terminal one" (in one run and in two).
+  Changed the same day (external review of the lines above): each example also
+  has `finalSituation`, the situation the SSA ends the run with. The newest
+  terminal row decides it, and that is not always the row the example names
+  (STE on day 5, open on day 10, SCA on day 15: the example names the STE row
+  and ends with SCA). An SSA is counted and named once per run. Before, the
+  rows of the run among themselves and the stored row each added one, so an
+  SSA already in the database could count twice, with two examples. The writer
+  does the three comparisons (the rows of the run, the newest open row of the
+  run against a stored terminal row, a stored open row against the oldest
+  terminal row of the run) and logs each one that holds; the resolver no longer
+  logs or counts. Tests: "P204 the import summary tells the situation the SSA
+  ends with when a newer terminal row decides it" (in one run and in two) and
+  "P204 an SSA with an open row newer than a terminal one is counted and named
+  once when the database already has a row of it" (stored terminal, stored
+  open).
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
   preserved, valid/invalid rows, inserts, updates, verified rows, unchanged
   rows, conflicts, consolidation, and no-survivor counts with the committed

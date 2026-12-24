@@ -346,8 +346,9 @@ ApplicationWindow {
             }
             if (openAfterTerminal) {
                 summary.openAfterTerminalRows = 1;
-                summary.openAfterTerminalExamples.push_back(
-                    {"202600951", "ADM", "SSA_10-07-2026.xlsx", "STE", "SSA_05-07-2026.xlsx"});
+                summary.openAfterTerminalExamples.push_back({"202600951", "ADM",
+                                                             "SSA_10-07-2026.xlsx", "STE",
+                                                             "SSA_05-07-2026.xlsx", "STE"});
             }
             return {ssa::ports::WorkflowStatus::Succeeded,
                     "importacao parcial",
@@ -796,6 +797,11 @@ ApplicationWindow {
             // The size the window opens with on a screen with room (resolveWindowGeometry). A
             // narrower one scales the fixed columns down, their titles included (columnWidth).
             constexpr QSize kOpeningSize{1120, 700};
+            // The waits of this slot follow the measured speed (MeasuredWait.h); these are their
+            // bases. The fade base is above the 650 ms a Fusion scroll bar takes to leave.
+            constexpr int kTerminalBaseMs = 3000;
+            constexpr int kLayoutBaseMs = 2000;
+            constexpr int kFadeBaseMs = 2000;
             auto importPort = std::make_shared<ScriptedImportWorkflowPort>();
             importPort->openAfterTerminal = true;
             auto service = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
@@ -808,7 +814,8 @@ ApplicationWindow {
             QVERIFY(theme->setProperty("fontSize", QStringLiteral("larger")));
             workflow.importExternalFiles(
                 {QUrl::fromLocalFile(QDir::temp().filePath(QStringLiteral("test.xlsx")))});
-            QTRY_VERIFY_WITH_TIMEOUT(harness.window->property("terminal").toBool(), 3000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->property("terminal").toBool(),
+                                     ssa::tests::measuredWaitMs(kTerminalBaseMs));
             QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
             harness.window->resize(kOpeningSize);
             QCOMPARE(harness.window->size(), kOpeningSize);
@@ -822,7 +829,8 @@ ApplicationWindow {
                 }
                 return nullptr;
             };
-            QTRY_VERIFY_WITH_TIMEOUT(ignoredCell() != nullptr, 2000);
+            QTRY_VERIFY_WITH_TIMEOUT(ignoredCell() != nullptr,
+                                     ssa::tests::measuredWaitMs(kLayoutBaseMs));
             const auto* cell = ignoredCell();
             QVERIFY2(!cell->property("truncated").toBool(),
                      qPrintable(QStringLiteral("text %1 px in a cell of %2 px")
@@ -848,7 +856,7 @@ ApplicationWindow {
             QVERIFY2(
                 harness.report().contains(QStringLiteral(
                     "SSA 202600951: SSA_10-07-2026.xlsx traz a situa\u00E7\u00E3o ADM, com data "
-                    "posterior \u00E0 de SSA_05-07-2026.xlsx, que trouxe STE; continua STE")),
+                    "posterior \u00E0 de SSA_05-07-2026.xlsx, que trouxe STE; vale STE")),
                 qPrintable(issueText));
 
             // A screen change is looked at before it is delivered
@@ -865,14 +873,14 @@ ApplicationWindow {
                                                         theme->property("themeName").toString());
             QVERIFY(theme->setProperty("themeName", themeName));
             // The buttons fade to the colors of the new theme (ActionButton): the picture waits.
-            constexpr int kFadeWaitMs = 2000;
+            const int fadeWaitMs = ssa::tests::measuredWaitMs(kFadeBaseMs);
             const auto* closeButton = harness.find("workflowProgressCloseButton");
             QVERIFY(closeButton);
             const auto* closeBackground = closeButton->property("background").value<QQuickItem*>();
             QVERIFY(closeBackground);
             QTRY_VERIFY_WITH_TIMEOUT(closeBackground->property("color") ==
                                          closeButton->property("effectiveBackground"),
-                                     kFadeWaitMs);
+                                     fadeWaitMs);
             // A scroll bar that is no longer needed stays in sight while it fades out (Fusion
             // ScrollBar.qml: 450 ms, then 200 ms), over the numbers of the table: it waits too.
             const auto barsAtRest = [&] {
@@ -887,7 +895,7 @@ ApplicationWindow {
                                (thumb != nullptr && thumb->opacity() == 0.0);
                     });
             };
-            QTRY_VERIFY_WITH_TIMEOUT(barsAtRest(), kFadeWaitMs);
+            QTRY_VERIFY_WITH_TIMEOUT(barsAtRest(), fadeWaitMs);
             harness.settle();
             QVERIFY(QDir{}.mkpath(directory));
             const auto save = [&](const QString& suffix) {

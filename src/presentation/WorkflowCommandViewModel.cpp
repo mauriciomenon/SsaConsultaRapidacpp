@@ -155,7 +155,8 @@ namespace ssa::presentation {
         // Owner 2026-12-24 (P204): which SSA and which files are behind "aberta mais nova que
         // STE/SCA". "Aberta" there is every situation but STE and SCA, an empty one and SCC
         // included (SsaImportPolicy::isOpenAfterTerminal), so the line tells the situation and
-        // does not call it open. Claude choice, not asked to the owner: the wording.
+        // does not call it open. It ends with the situation the SSA is left with, which a newer
+        // terminal row may have decided. Claude choice, not asked to the owner: the wording.
         QString openAfterTerminalText(const ports::ImportOpenAfterTerminal& example) {
             const auto file = [](const std::string& name) {
                 return name.empty() ? QStringLiteral("arquivo sem nome")
@@ -164,11 +165,11 @@ namespace ssa::presentation {
             const auto situation = example.openSituation.empty()
                                        ? QStringLiteral("vazia")
                                        : QString::fromStdString(example.openSituation);
-            const auto terminal = QString::fromStdString(example.terminalSituation);
             return QStringLiteral("SSA %1: %2 traz a situa\u00E7\u00E3o %3, com data posterior "
-                                  "\u00E0 de %4, que trouxe %5; continua %5")
+                                  "\u00E0 de %4, que trouxe %5; vale %6")
                 .arg(QString::fromStdString(example.ssa), file(example.openFile), situation,
-                     file(example.terminalFile), terminal);
+                     file(example.terminalFile), QString::fromStdString(example.terminalSituation),
+                     QString::fromStdString(example.finalSituation));
         }
 
         QString importResultMessage(const ports::WorkflowResult& result, QString prefix,

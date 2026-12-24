@@ -71,13 +71,16 @@ namespace ssa::ports {
     };
 
     // One open row dated after a terminal (STE/SCA) row of the same SSA: the situation and the
-    // file of each, for the import report (owner 2026-12-24, P204).
+    // file of each, for the import report (owner 2026-12-24, P204). finalSituation is the one
+    // the SSA ends the run with: the newest terminal row decides it, and that is not always
+    // the row compared here (STE, then the open row, then SCA).
     struct ImportOpenAfterTerminal {
         std::string ssa;
         std::string openSituation;
         std::string openFile;
         std::string terminalSituation;
         std::string terminalFile;
+        std::string finalSituation;
     };
 
     struct ImportSummary {

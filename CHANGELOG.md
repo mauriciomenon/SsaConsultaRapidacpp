@@ -10,8 +10,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   "Status" e fica fora de "Erros e avisos" (antes aparecia como "Erro"). Uma importacao que gravou parte dos arquivos
   e falhou em outros termina como "Importacao parcial concluida", com o numero dos que falharam (antes o titulo era
   "Falha ao importar arquivos", mesmo com os outros gravados); na linha de comando ela continua saindo com erro. O
-  aviso de SSA aberta mais nova que STE/SCA diz, em "Erros e avisos", a SSA, a situacao e os dois arquivos (antes so
-  dizia quantas, e mandava ao log).
+  aviso de SSA aberta mais nova que STE/SCA diz, em "Erros e avisos", a SSA, a situacao, os dois arquivos e a situacao
+  que vale no fim (antes so dizia quantas, e mandava ao log), e conta cada SSA uma vez (antes a mesma SSA contava duas
+  vezes quando as planilhas da rodada e a linha ja guardada no banco davam o mesmo aviso).
 - Importacao de arquivos: uma planilha grande que nao e de SSA deixa de ser lida ate o fim e conta como ignorada
   (antes ela passava do limite de leitura e aparecia como falha, com o motivo em ingles).
 - Filtros avancados, quadro "Macro": "Precisa de acao" refaz a busca na hora, como "Baixar" e os outros quadros

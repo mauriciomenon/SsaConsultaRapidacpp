@@ -1007,9 +1007,6 @@ namespace ssa::infra::sqlite {
             summary.skippedRows += batchSummary.skippedRows;
             summary.duplicateRows += rows.duplicateRows;
             summary.conflictRows += rows.conflictRows;
-            summary.openAfterTerminalRows += rows.openAfterTerminalRows;
-            importing::addOpenAfterTerminal(summary.openAfterTerminalExamples,
-                                            rows.openAfterTerminalExamples);
             summary.discardedRepeatRows += rows.discardedRepeatRows;
             importing::SsaImportBatchWriteSummary result;
             result.duplicateRows = rows.duplicateRows;
@@ -1110,21 +1107,28 @@ namespace ssa::infra::sqlite {
                     qWarning().noquote() << QString::fromStdString(
                         domain::SsaImportPolicy::describeConflict(existing, normalizedRow, merged));
                 }
-                // One warning per scope: the newest open row of the run against a stored
-                // terminal row, and a stored open row against the terminal row of the run.
+                // One warning per scope: the rows of the run among themselves, the newest open
+                // row of the run against a stored terminal row, and a stored open row against
+                // the terminal row of the run. The SSA is counted and named once, with the
+                // situation it ends the run with: a newer terminal row may decide another one.
                 const auto& oldestTerminal =
                     index < rows.oldestTerminal.size() ? rows.oldestTerminal[index] : kNoOpenRow;
+                bool openAfterTerminalNamed = false;
                 const auto warnOpenAfterTerminal = [&](const importing::SsaImportRow& open,
                                                        const importing::SsaImportRow& terminal) {
-                    if (domain::SsaImportPolicy::isOpenAfterTerminal(open, terminal)) {
+                    if (!domain::SsaImportPolicy::isOpenAfterTerminal(open, terminal)) {
+                        return;
+                    }
+                    qWarning().noquote()
+                        << QString::fromStdString(domain::SsaImportPolicy::describeConflict(
+                               terminal, open, {.openAfterTerminal = true}));
+                    if (!std::exchange(openAfterTerminalNamed, true)) {
                         ++summary.openAfterTerminalRows;
                         importing::addOpenAfterTerminal(summary.openAfterTerminalExamples, open,
-                                                        terminal);
-                        qWarning().noquote()
-                            << QString::fromStdString(domain::SsaImportPolicy::describeConflict(
-                                   terminal, open, {.openAfterTerminal = true}));
+                                                        terminal, merged.values);
                     }
                 };
+                warnOpenAfterTerminal(newestOpen, oldestTerminal);
                 warnOpenAfterTerminal(newestOpen.empty() ? normalizedRow : newestOpen, existing);
                 warnOpenAfterTerminal(existing,
                                       oldestTerminal.empty() ? normalizedRow : oldestTerminal);
