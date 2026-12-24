@@ -167,6 +167,8 @@ namespace ssa::presentation {
         void startDerivations(const QVariantList& selectedFiles, ports::DerivationsSheetMode mode);
         void startProgressSession(const QString& operationLabel);
         void handleProgress(const ports::WorkflowProgress& progress);
+        // One line of "Erros e avisos", once, also sent to the log of the window.
+        void addReportIssue(const QString& line);
         void finishProgressSession(const ports::WorkflowResult& result, const QString& message,
                                    bool canceled);
         void applyResult(const ports::WorkflowResult& result);

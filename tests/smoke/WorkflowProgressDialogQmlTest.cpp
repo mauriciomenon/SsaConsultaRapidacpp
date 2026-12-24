@@ -272,6 +272,8 @@ ApplicationWindow {
         bool failWithoutSummary = false;
         // Every optional counter non-zero, so the summary shows every label it can.
         bool everyCounter = false;
+        // P204: one open row newer than a terminal one, with the SSA and the files.
+        bool openAfterTerminal = false;
 
         ssa::ports::WorkflowResult
         importExternalFiles(const ssa::ports::ImportExternalFilesRequest& request,
@@ -341,6 +343,11 @@ ApplicationWindow {
                 }
                 summary.databaseSsasBefore = 100;
                 summary.databaseSsasAfter = 101;
+            }
+            if (openAfterTerminal) {
+                summary.openAfterTerminalRows = 1;
+                summary.openAfterTerminalExamples.push_back(
+                    {"202600951", "ADM", "SSA_10-07-2026.xlsx", "STE", "SSA_05-07-2026.xlsx"});
             }
             return {ssa::ports::WorkflowStatus::Succeeded,
                     "importacao parcial",
@@ -781,6 +788,102 @@ ApplicationWindow {
             for (const auto& label : labels) {
                 QVERIFY2(explained.contains(label), qPrintable(label));
             }
+        }
+
+        // Owner 2026-12-24 (P204): a sheet that is not of SSA shows "Ignorado", not bold and never
+        // cut (owner rule 38, largest font), and is no line of "Erros e avisos".
+        void report_shows_ignorado_whole_and_names_the_open_ssa_newer_than_a_terminal_one() {
+            // The size the window opens with on a screen with room (resolveWindowGeometry). A
+            // narrower one scales the fixed columns down, their titles included (columnWidth).
+            constexpr QSize kOpeningSize{1120, 700};
+            auto importPort = std::make_shared<ScriptedImportWorkflowPort>();
+            importPort->openAfterTerminal = true;
+            auto service = std::make_shared<ssa::application::SsaWorkflowService>(importPort);
+            ssa::presentation::WorkflowCommandViewModel workflow(service);
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            auto* theme = harness.engine.singletonInstance<QObject*>("SsaConsultaRapida", "Theme");
+            QVERIFY(theme);
+            // Set with the window alive: the column follows a font size option changed later.
+            QVERIFY(theme->setProperty("fontSize", QStringLiteral("larger")));
+            workflow.importExternalFiles(
+                {QUrl::fromLocalFile(QDir::temp().filePath(QStringLiteral("test.xlsx")))});
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->property("terminal").toBool(), 3000);
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
+            harness.window->resize(kOpeningSize);
+            QCOMPARE(harness.window->size(), kOpeningSize);
+            const auto ignoredCell = [&]() -> QQuickItem* {
+                harness.settle();
+                for (auto* item : visibleItems(harness.window->contentItem())) {
+                    if (item->objectName() == QStringLiteral("workflowReportStatus") &&
+                        item->property("text").toString() == QStringLiteral("Ignorado")) {
+                        return item;
+                    }
+                }
+                return nullptr;
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(ignoredCell() != nullptr, 2000);
+            const auto* cell = ignoredCell();
+            QVERIFY2(!cell->property("truncated").toBool(),
+                     qPrintable(QStringLiteral("text %1 px in a cell of %2 px")
+                                    .arg(cell->implicitWidth())
+                                    .arg(cell->width())));
+            QVERIFY(!cell->property("font").value<QFont>().bold());
+            const auto issues = workflow.reportIssues();
+            const auto issueText = issues.join(QLatin1Char('\n'));
+            QVERIFY2(!issueText.contains(QStringLiteral("planilha_4.xlsx")), qPrintable(issueText));
+            QVERIFY2(issueText.contains(QStringLiteral("planilha_5.xlsx: falha operacional")),
+                     qPrintable(issueText));
+            // The list of the window holds every line, and the report it copies names the SSA.
+            auto* errors = harness.find("workflowProgressErrors");
+            QVERIFY(errors);
+            QCOMPARE(errors->property("count").toInt(), static_cast<int>(issues.size()));
+            // The line of the SSA is the last one: with lines below the fold the bar is in sight.
+            QVERIFY(errors->property("contentHeight").toReal() >
+                    errors->property("height").toReal());
+            const auto* issuesBar = harness.find("workflowProgressIssuesScrollBar");
+            QVERIFY(issuesBar);
+            QCOMPARE(issuesBar->property("policy").toInt(),
+                     static_cast<int>(Qt::ScrollBarAlwaysOn));
+            QVERIFY2(
+                harness.report().contains(QStringLiteral(
+                    "SSA 202600951: SSA_10-07-2026.xlsx traz a situa\u00E7\u00E3o ADM, com data "
+                    "posterior \u00E0 de SSA_05-07-2026.xlsx, que trouxe STE; continua STE")),
+                qPrintable(issueText));
+
+            // A screen change is looked at before it is delivered
+            // (docs/development/ui-rules-checklist.md, section 3). With
+            // SSA_PROGRESS_SCREENSHOT_DIR set, this report is saved at the normal font size, in
+            // the theme of SSA_PROGRESS_SCREENSHOT_THEME when it is given: as it opens, and with
+            // "Erros e avisos" rolled to its last line.
+            const auto directory = qEnvironmentVariable("SSA_PROGRESS_SCREENSHOT_DIR");
+            if (directory.isEmpty()) {
+                return;
+            }
+            QVERIFY(theme->setProperty("fontSize", QStringLiteral("normal")));
+            const auto themeName = qEnvironmentVariable("SSA_PROGRESS_SCREENSHOT_THEME",
+                                                        theme->property("themeName").toString());
+            QVERIFY(theme->setProperty("themeName", themeName));
+            // The buttons fade to the colors of the new theme (ActionButton): the picture waits.
+            constexpr int kColorFadeWaitMs = 2000;
+            const auto* closeButton = harness.find("workflowProgressCloseButton");
+            QVERIFY(closeButton);
+            const auto* closeBackground = closeButton->property("background").value<QQuickItem*>();
+            QVERIFY(closeBackground);
+            QTRY_VERIFY_WITH_TIMEOUT(closeBackground->property("color") ==
+                                         closeButton->property("effectiveBackground"),
+                                     kColorFadeWaitMs);
+            harness.settle();
+            QVERIFY(QDir{}.mkpath(directory));
+            const auto save = [&](const QString& suffix) {
+                const auto path = QDir(directory).filePath(
+                    QStringLiteral("ignored-sheet-%1%2.png").arg(themeName, suffix));
+                QVERIFY2(harness.window->grabWindow().save(path), qPrintable(path));
+            };
+            save({});
+            QVERIFY(QMetaObject::invokeMethod(errors, "positionViewAtEnd"));
+            harness.settle();
+            save(QStringLiteral("-issues-end"));
         }
 
         void failure_without_summary_keeps_reason_visible_and_exportable() {

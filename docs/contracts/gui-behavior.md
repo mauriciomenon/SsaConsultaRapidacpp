@@ -623,6 +623,46 @@ differ this list says what changed.
   Open point (P180 (2)): while the import writes the database (69 s in the 37-file run of
   2026-12-16), a table or details query of the main window waits 3 s and then shows
   "Falha ao acessar o banco de dados"; the rollback journal blocks readers during the write.
+- Note 2026-12-24 (P204, owner on a run of 178 files: "esse monte de erro e isso aqui nao ta
+  legal nao"): the report of an import, by file (the screen texts carry accents; here ASCII).
+  The "Status" column has three texts: "OK" (read and written), "Ignorado" (the file is not
+  an SSA workbook: `Ignored` with `header_not_recognized`; nothing written, not an error) and
+  "Erro" (every other file not applied, the damaged workbook a rescan sets aside included).
+  An "Ignorado" row is not bold and stays out of "Erros e avisos", unless the port sent a
+  notice for that file. The column is as wide as the widest of its texts and of its title, so
+  the width never follows the rows. A run that applied files and failed on
+  others (`Failed` with `accepted > 0` and `failed > 0`) ends as "Importacao parcial
+  concluida" in the title of the window, in the status bar and in the log, with the number of
+  files that failed; the status of the port and the exit code of the command line stay a
+  failure, and the table reloads when rows were written, as before. With nothing applied it
+  is still "Falha ao importar arquivos".
+  Each open row newer than a terminal one is one line of "Erros e avisos", "SSA N: A traz
+  a situacao X, com data posterior a de B, que trouxe STE; continua STE" ("vazia" for an
+  empty situation: "open" there is every situation but STE and SCA,
+  `SsaImportPolicy::isOpenAfterTerminal`, so the line does not call it open; external review
+  of 2026-12-24), and past the examples of the summary, "e mais N SSAs abertas mais novas que
+  STE/SCA (no log)". A failed derivadas synchronization after the SSA sheets were written is
+  such a partial run too (`Failed` stays, owner decision of 2026-11-11); a run undone before
+  its commit has `accepted` 0 (`markUncommitted`) and stays "Falha". Claude
+  choice, not asked to the owner: the word "Ignorado", the use of "Importacao parcial
+  concluida" for this case and the wording of the lines (reserve: the owner sees them before
+  the package). The slot of the QML test also pins that line in the window. Not
+  changed: the warning flag of the port for an ignored workbook, so the status bar still says
+  "com avisos" there. Tests: `WorkflowCommandRunnerTest.cpp`,
+  `a_sheet_that_is_not_of_ssa_is_ignored_and_no_issue`,
+  `an_import_that_applied_files_and_failed_on_others_is_partial_not_a_failure` and
+  `an_open_ssa_newer_than_a_terminal_one_names_the_ssa_and_the_files`;
+  `WorkflowProgressDialogQmlTest.cpp`,
+  `report_shows_ignorado_whole_and_names_the_open_ssa_newer_than_a_terminal_one`.
+  Found with that slot and fixed: the widths of the fixed columns were measured once, so a
+  font size option changed with the window alive left them at the old size
+  (`columnSizes` now reads the font). Not changed: in a window too narrow for the fixed
+  columns (`fixedColumnsMaxWidthRatio`), `columnWidth` scales them down and their texts are
+  cut, titles included; at the opening size (1120 x 700) and the "larger" font the slot
+  checks that "Ignorado" is whole, and no other text. The lines of an SSA come last in
+  "Erros e avisos", and that list is at most 17% of the height of the window
+  (`issuesMaxHeightRatio`): its scroll bar now stays in sight while lines are below the fold
+  (the same rule as the table and the log; pinned by the same slot).
 
 ## Preserved Behavior
 

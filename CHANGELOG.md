@@ -6,6 +6,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Corrigido
 
+- Importacao de arquivos, janela de resultado: uma planilha que nao e de SSA aparece como "Ignorado" na coluna
+  "Status" e fica fora de "Erros e avisos" (antes aparecia como "Erro"). Uma importacao que gravou parte dos arquivos
+  e falhou em outros termina como "Importacao parcial concluida", com o numero dos que falharam (antes o titulo era
+  "Falha ao importar arquivos", mesmo com os outros gravados); na linha de comando ela continua saindo com erro. O
+  aviso de SSA aberta mais nova que STE/SCA diz, em "Erros e avisos", a SSA, a situacao e os dois arquivos (antes so
+  dizia quantas, e mandava ao log).
+- Importacao de arquivos: uma planilha grande que nao e de SSA deixa de ser lida ate o fim e conta como ignorada
+  (antes ela passava do limite de leitura e aparecia como falha, com o motivo em ingles).
 - Filtros avancados, quadro "Macro": "Precisa de acao" refaz a busca na hora, como "Baixar" e os outros quadros
   (antes a macro ficava marcada com as linhas antigas na tela).
 - Tabela principal: um clique na borda de um titulo, sem arrastar, nao muda a largura. Com a fonte acima da normal,
