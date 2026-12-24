@@ -1177,6 +1177,32 @@ namespace {
             model.writePreferences(written);
             QCOMPARE(written.samRefresh, preferences.samRefresh);
         }
+
+        void a_stopped_sam_timer_stays_stopped_and_keeps_the_saved_option() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, nullptr, nullptr, nullptr, std::make_shared<BlockingSamPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            ssa::ports::UserPreferencesSnapshot preferences;
+            preferences.samRefresh.enabled = true;
+            preferences.samRefresh.autoRefreshEnabled = true;
+            model.applyPreferences(preferences);
+            const auto timers = model.findChildren<QTimer*>();
+            QCOMPARE(timers.size(), 1);
+            QVERIFY(timers.front()->isActive());
+
+            model.stopAutomaticSamRefresh();
+            QVERIFY(!timers.front()->isActive());
+            // Options that arrive while the program closes do not start it again.
+            model.setSamIntervalMinutes(model.samIntervalMinutes() + 1);
+            QVERIFY(!timers.front()->isActive());
+            model.applyPreferences(preferences);
+            QVERIFY(!timers.front()->isActive());
+
+            // The next start still refreshes: the option of the user was not turned off.
+            ssa::ports::UserPreferencesSnapshot written;
+            model.writePreferences(written);
+            QCOMPARE(written.samRefresh, preferences.samRefresh);
+        }
     };
 
 } // namespace

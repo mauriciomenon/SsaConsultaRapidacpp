@@ -45,6 +45,7 @@
 #include <QString>
 #include <QTest>
 #include <QThreadPool>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -847,6 +848,30 @@ namespace {
             QVERIFY(!model.shutdownReady());
             QCOMPARE(model.browse()->status()->message(),
                      QStringLiteral("Fechando quando o download ou o PDF do SAM terminar"));
+            model.actions()->samPage()->transferFinished();
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+        }
+
+        void shutdown_that_waits_stops_the_timed_sam_refresh() {
+            // The program can stay open for minutes behind a SAM download: the timer that fired
+            // then started a new refresh, which nothing canceled.
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>());
+            ssa::ports::UserPreferencesSnapshot preferences;
+            preferences.samRefresh.enabled = true;
+            preferences.samRefresh.autoRefreshEnabled = true;
+            auto* workflows = model.actions()->workflows();
+            workflows->applyPreferences(preferences);
+            const auto timers = workflows->findChildren<QTimer*>();
+            QCOMPARE(timers.size(), 1);
+            QVERIFY(timers.front()->isActive());
+            model.actions()->samPage()->transferStarted();
+
+            model.requestShutdown();
+
+            QVERIFY(!model.shutdownReady());
+            QVERIFY(!timers.front()->isActive());
             model.actions()->samPage()->transferFinished();
             QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
         }

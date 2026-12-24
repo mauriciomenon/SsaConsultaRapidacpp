@@ -655,6 +655,11 @@ namespace ssa::presentation {
         snapshot.importExecution.sqliteBusyWaitMs = importSqliteBusyWaitMs_;
     }
 
+    void WorkflowCommandViewModel::stopAutomaticSamRefresh() {
+        automaticSamRefreshStopped_ = true;
+        samRefreshTimer_.stop();
+    }
+
     void WorkflowCommandViewModel::importExternalFiles(const QVariantList& selectedFiles) {
         if (runner_.running()) {
             return;
@@ -862,8 +867,9 @@ namespace ssa::presentation {
     }
 
     void WorkflowCommandViewModel::syncSamRefreshTimer() {
-        samRefreshTimer_.setInterval(samIntervalMinutes_ * 60'000);
-        if (samRefreshEnabled_ && samAutoRefreshEnabled_) {
+        constexpr int kMsPerMinute = 60'000;
+        samRefreshTimer_.setInterval(samIntervalMinutes_ * kMsPerMinute);
+        if (samRefreshEnabled_ && samAutoRefreshEnabled_ && !automaticSamRefreshStopped_) {
             samRefreshTimer_.start();
         } else {
             samRefreshTimer_.stop();

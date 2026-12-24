@@ -95,6 +95,8 @@ namespace ssa::presentation {
         [[nodiscard]] int importSqliteBusyWaitMs() const;
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
+        // The program is closing: the timed SAM refresh stops, and no setting starts it again.
+        void stopAutomaticSamRefresh();
 
       signals:
         void lastResultChanged();
@@ -225,6 +227,7 @@ namespace ssa::presentation {
         int samIntervalMinutes_{ports::kDefaultSamRefreshIntervalMinutes};
         bool samRefreshEnabled_{false};
         bool samAutoRefreshEnabled_{false};
+        bool automaticSamRefreshStopped_{false};
         int importRowsPerChunk_{ports::ImportExecutionPreferencesSnapshot::kDefaultRowsPerChunk};
         int importSqliteBusyWaitMs_{
             ports::ImportExecutionPreferencesSnapshot::kDefaultSqliteBusyWaitMs};

@@ -441,6 +441,9 @@ namespace ssa::presentation {
         } catch (...) {
             qWarning() << "Failed to build final preferences snapshot: unknown error";
         }
+        // Closing can wait (a SAM download, the options file): the timer would start a refresh
+        // meanwhile, which the cancel below does not reach.
+        actions_.workflows()->stopAutomaticSamRefresh();
         requestCancelAll();
         if (analytics_) {
             analytics_->shutdown();
