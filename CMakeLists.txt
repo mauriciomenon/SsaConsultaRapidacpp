@@ -1449,8 +1449,11 @@ if(SSA_BUILD_TESTS)
                              PRIVATE SSA_BUILD_DIR="${CMAKE_BINARY_DIR}")
   target_link_libraries(ssa_icon_artifact_tests PRIVATE Qt6::Test)
   add_test(NAME ssa_icon_artifact_tests COMMAND ssa_icon_artifact_tests)
-  set_tests_properties(ssa_icon_artifact_tests PROPERTIES LABELS "presentation"
-                                                          TIMEOUT 10)
+  # A QSKIP ends with code 0: off macOS the test read as passed without checking anything.
+  set_tests_properties(
+    ssa_icon_artifact_tests
+    PROPERTIES LABELS "presentation" TIMEOUT 10 SKIP_REGULAR_EXPRESSION
+               "macOS bundle test only")
 
   add_test(NAME ssa_gui_version COMMAND ssa_consulta_rapida --version)
   set_tests_properties(
@@ -1478,6 +1481,9 @@ if(SSA_BUILD_TESTS)
                  FAIL_REGULAR_EXPRESSION "${SSA_USER_HOME}/")
   endif()
 
+  # With PASS_REGULAR_EXPRESSION ctest ignores the exit code, and RunHermeticGuiSmoke.cmake
+  # repeats the output of the program, success mark included, in the error of a failed run:
+  # FAIL_REGULAR_EXPRESSION, which wins over the other, is what makes that run fail.
   foreach(popup_width IN ITEMS 1580 1180)
     add_test(
       NAME ssa_qml_popup_smoke_${popup_width}
@@ -1495,7 +1501,9 @@ if(SSA_BUILD_TESTS)
                  RUN_SERIAL
                  TRUE
                  PASS_REGULAR_EXPRESSION
-                 "QML_POPUP_SMOKE.*\"success\":true")
+                 "QML_POPUP_SMOKE.*\"success\":true"
+                 FAIL_REGULAR_EXPRESSION
+                 "CMake Error at")
   endforeach()
 
   add_test(
@@ -1514,7 +1522,9 @@ if(SSA_BUILD_TESTS)
                RUN_SERIAL
                TRUE
                PASS_REGULAR_EXPRESSION
-               "QML_LAYOUT_SMOKE.*\"success\":true")
+               "QML_LAYOUT_SMOKE.*\"success\":true"
+               FAIL_REGULAR_EXPRESSION
+               "CMake Error at")
 
   add_executable(ssa_qml_details_legacy_tests
                  tests/smoke/DetailsWindowSmokeTest.cpp)
