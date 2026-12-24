@@ -877,6 +877,21 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     }
 }
 
+// A term letter whose case folding is ASCII (U+017F, the long s, folds to "s"): ssa_fold returns
+// an ASCII value of the column as it is, so the exact filter itself ignores its ASCII case.
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository exact filter ignores ASCII case when the term folds to ASCII") {
+    executeSql(path,
+               "UPDATE ssa_table SET descricao_ssa = 'MASSA' WHERE numero_ssa = '202500003';"
+               "UPDATE ssa_table SET descricao_ssa = 'massa' WHERE numero_ssa = '202500002';");
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    request.excludeScaSesSte = false;
+    request.columnFilters = {{"descricao_ssa", "=ma\xC5\xBF"
+                                               "sa"}};
+    REQUIRE(repository.page(request).totalRows == 2);
+}
+
 TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository interrupts a running query after stop") {
     executeSql(path, R"SQL(

@@ -92,7 +92,9 @@ namespace ssa::query {
 
         std::string_view comparatorFor(const domain::MatchMode mode, const bool foldCase) {
             if (foldCase) {
-                return mode == domain::MatchMode::Equals ? " = ssa_fold(?) "
+                // ssa_fold returns an ASCII value as it is, so "=" ignores ASCII case itself, as
+                // LIKE already does.
+                return mode == domain::MatchMode::Equals ? " = ssa_fold(?) COLLATE NOCASE "
                                                          : " LIKE ssa_fold(?) ESCAPE '\\' ";
             }
             if (mode == domain::MatchMode::Equals) {

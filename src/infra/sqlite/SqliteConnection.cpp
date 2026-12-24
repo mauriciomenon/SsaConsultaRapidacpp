@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <exception>
 #include <iostream>
+#include <new>
 #include <stdexcept>
 #include <system_error>
 
@@ -37,13 +38,19 @@ namespace ssa::infra::sqlite {
 
         // ssa_fold(x): Unicode case folding for search terms with non-ASCII letters, as the
         // Python GUI's casefold (SQLite NOCASE folds only A-Z). An ASCII value is returned as
-        // is: it can never match a term that holds a non-ASCII letter, so it needs no copy.
+        // is, with no copy: its letters keep their case, so the comparison that uses the result
+        // ignores ASCII case itself (LIKE, or = COLLATE NOCASE in TextFilterSqlCompiler).
         void foldCase(sqlite3_context* context, const int, sqlite3_value** arguments) {
             if (sqlite3_value_type(arguments[0]) == SQLITE_NULL) {
                 sqlite3_result_null(context);
                 return;
             }
             const auto* text = sqlite3_value_text(arguments[0]);
+            // Null for a value that is not NULL: SQLite had no memory to read the text.
+            if (text == nullptr) {
+                sqlite3_result_error_nomem(context);
+                return;
+            }
             const int size = sqlite3_value_bytes(arguments[0]);
             if (std::all_of(text, text + size, [](const unsigned char ch) { return ch < 0x80; })) {
                 sqlite3_result_value(context, arguments[0]);
@@ -64,12 +71,33 @@ namespace ssa::infra::sqlite {
                 return;
             }
             const auto* text = reinterpret_cast<const char*>(sqlite3_value_text(arguments[0]));
+            if (text == nullptr) { // out of memory, as in foldCase
+                sqlite3_result_error_nomem(context);
+                return;
+            }
             const auto minutes = domain::samDurationMinutes(
                 {text, static_cast<std::size_t>(sqlite3_value_bytes(arguments[0]))});
             if (minutes) {
                 sqlite3_result_double(context, *minutes);
             } else {
                 sqlite3_result_null(context);
+            }
+        }
+
+        // SQLite calls a registered function from its C frames, which an exception must not
+        // cross (the two functions above may allocate): any exception becomes the error of the
+        // statement, which its step then reports.
+        template <void (*function)(sqlite3_context*, int, sqlite3_value**)>
+        void exceptionAsSqlError(sqlite3_context* context, const int count,
+                                 sqlite3_value** arguments) noexcept {
+            try {
+                function(context, count, arguments);
+            } catch (const std::bad_alloc&) {
+                sqlite3_result_error_nomem(context);
+            } catch (const std::exception& error) {
+                sqlite3_result_error(context, error.what(), -1);
+            } catch (...) {
+                sqlite3_result_error(context, "unknown exception in an SQL function", -1);
             }
         }
 
@@ -157,8 +185,8 @@ namespace ssa::infra::sqlite {
             throw std::runtime_error("cannot open sqlite database: null handle");
         }
         sqlite3_busy_timeout(db_, static_cast<int>(busyTimeout.count()));
-        registerFunction(db_, "ssa_fold", &foldCase);
-        registerFunction(db_, "ssa_duration_minutes", &durationMinutes);
+        registerFunction(db_, "ssa_fold", &exceptionAsSqlError<&foldCase>);
+        registerFunction(db_, "ssa_duration_minutes", &exceptionAsSqlError<&durationMinutes>);
         if (mode == SqliteOpenMode::QueryOnly &&
             sqlite3_exec(db_, "PRAGMA query_only=ON", nullptr, nullptr, nullptr) != SQLITE_OK) {
             const std::string message = sqlite3_errmsg(db_);
