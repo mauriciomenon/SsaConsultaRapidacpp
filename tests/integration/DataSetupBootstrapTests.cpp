@@ -10,6 +10,7 @@
 #include "query/SqlQueryText.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <QFile>
 #include <QTemporaryDir>
@@ -404,6 +405,55 @@ TEST_CASE("P103 DataSetupPort stops when a leftover sidecar has a pending journa
     for (const auto& entry : std::filesystem::directory_iterator(projectRoot / "data")) {
         REQUIRE(entry.path().filename().string().find(".anterior-") == std::string::npos);
     }
+}
+
+// A program killed while writing leaves its journal; with only the database removed, emptied or
+// replaced, SQLite rolls that journal into the new database of the same name on its first opening
+// (2026-12-24).
+TEST_CASE("DataSetupPort stops when a removed database left its pending journal") {
+    const auto suffix = GENERATE(as<std::string>{}, "-journal", "-wal");
+    const auto left = GENERATE(as<std::string>{}, "no file", "empty file", "another file");
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto databasePath = projectRoot / "data" / "ssas.db";
+    std::filesystem::create_directories(databasePath.parent_path());
+    if (left != "no file") {
+        std::ofstream(databasePath) << (left == "empty file" ? "" : "not a database");
+    }
+    auto journal = databasePath;
+    journal += suffix;
+    std::ofstream(journal) << "pending";
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute(
+        {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+
+    INFO(suffix << ", " << left);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.message == "A pasta de dados tem um journal pendente de um arquivo anterior");
+    REQUIRE(std::filesystem::exists(journal));
+    // No new database, and a file of another kind keeps its name and place.
+    REQUIRE_FALSE(ssa::infra::importing::hasSqliteHeader(databasePath));
+    REQUIRE(std::filesystem::exists(databasePath) == (left == "another file"));
+}
+
+// The import can take minutes: a journal in the way is said before it starts, not after.
+TEST_CASE("DataSetupPort refuses a pending journal before it reads the workbooks") {
+    const TemporaryDirectory temporary;
+    const auto source = temporary.path() / "invalid.xlsx";
+    std::ofstream(source) << "not-an-xlsx-package";
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto journal = projectRoot / "data" / "ssas.db-journal";
+    std::filesystem::create_directories(journal.parent_path());
+    std::ofstream(journal) << "pending";
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+
+    const auto result = port.execute({.action = ssa::ports::DataSetupAction::ImportXlsx,
+                                      .projectRoot = projectRoot,
+                                      .xlsxFiles = {source}});
+
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.message == "A pasta de dados tem um journal pendente de um arquivo anterior");
 }
 
 TEST_CASE("DataSetupPort does not remove a destination folder named like the database") {

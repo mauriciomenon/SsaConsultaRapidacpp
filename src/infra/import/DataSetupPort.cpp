@@ -110,6 +110,30 @@ namespace ssa::infra::importing {
             }
         }
 
+        // A journal next to the database, or next to one of the two files that travel with it, can
+        // hold what another program (killed, or still open) was writing. SQLite applies it to
+        // whatever file has that name at the next opening: a file published there would be
+        // corrupted.
+        std::optional<ports::DataSetupResult>
+        pendingJournalRefusal(const std::filesystem::path& databasePath) {
+            for (const auto& owner :
+                 {databasePath,
+                  sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath),
+                  sqlite::SqliteImportRegistry::sidecarPath(databasePath)}) {
+                for (const auto* suffix : {"-journal", "-wal"}) {
+                    auto journal = owner;
+                    journal += suffix;
+                    if (std::filesystem::exists(journal)) {
+                        return ports::DataSetupResult{
+                            false,
+                            "A pasta de dados tem um journal pendente de um arquivo anterior",
+                            qt::toUtf8(journal), databasePath};
+                    }
+                }
+            }
+            return std::nullopt;
+        }
+
         // On Windows a scanner or indexer can hold a file of the private area open for a moment
         // ("being used by another process", seen about 1 run in 8 of the suite), and the folder
         // cannot be removed until it lets go. Retry briefly; if the folder is still there the
@@ -255,6 +279,10 @@ namespace ssa::infra::importing {
                         std::filesystem::remove_all(entry.path());
                     }
                 }
+            }
+            // Said before the import, which can take minutes, and checked again before publishing.
+            if (const auto refusal = pendingJournalRefusal(databasePath)) {
+                return *refusal;
             }
 
             const auto temporaryTemplate = databasePath.parent_path() / ".ssa-data-setup-XXXXXX";
@@ -473,8 +501,11 @@ namespace ssa::infra::importing {
                 // A sidecar left at the destination belongs to a removed database (the setup
                 // refuses an existing one). It may hold what no rebuild recovers (weekly history;
                 // since P103 step 3 the source values) or belong to a database created meanwhile
-                // (P96 item 5): kept aside and reported, the user decides. A journal left next to
-                // it would be applied to the file published under its name, so it stops the setup.
+                // (P96 item 5): kept aside and reported, the user decides. Such a database can also
+                // have brought a journal since the first check.
+                if (const auto refusal = pendingJournalRefusal(databasePath)) {
+                    return complete(*refusal);
+                }
                 const auto destinationSidecar =
                     sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath);
                 struct Leftover {
@@ -489,18 +520,6 @@ namespace ssa::infra::importing {
                      {sqlite::SqliteImportRegistry::sidecarPath(databasePath),
                       "O banco de importa\xC3\xA7\xC3\xA3o",
                       "valores de origem das planilhas preservados"}}};
-                for (const auto& leftover : leftovers) {
-                    for (const auto* suffix : {"-journal", "-wal"}) {
-                        auto journal = leftover.path;
-                        journal += suffix;
-                        if (std::filesystem::exists(journal)) {
-                            return complete(
-                                {false,
-                                 "A pasta de dados tem um journal pendente de um arquivo anterior",
-                                 qt::toUtf8(journal), databasePath});
-                        }
-                    }
-                }
                 const auto timestamp = QDateTime::currentDateTime()
                                            .toString(QStringLiteral("yyyyMMdd-HHmmss"))
                                            .toStdString();
