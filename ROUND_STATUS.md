@@ -1,6 +1,29 @@
 # Status Da Rodada
 
-## Branch `v0.9.116-dev` - 2026-12-24 15h2x (vale esta secao, junto com a de baixo)
+## Branch `v0.9.116-dev` - 2026-12-24 17h4x (vale esta secao, junto com as de baixo)
+
+- Quarto lote, 4 commits de codigo: `3e475f3d` (o teste do SAM registra `ActionButton`; ele falhava no `42e2f740`),
+  `cdb592eb` (P194: o limite de 60 s dos testes de tela do script segue a velocidade medida, e o nivel rapido mede),
+  `ec7749fd` e `772d4bb3` (P204: a planilha que nao e de SSA deixa de ser lida ate o fim e aparece como "Ignorado"; a
+  rodada que gravou parte e falhou em parte e "Importacao parcial concluida"; a SSA aberta mais nova que STE/SCA vem
+  com numero, situacao e arquivos). Detalhe nas linhas P204, P194 e P202 do backlog.
+- Rodou sobre o codigo desses commits (tomada, fator medido 1,82, sem suspensao no meio): suite completa, 660 testes,
+  nenhum falhou, 3 pulados (`infra.rotating log writer reports a failed flush`, `infra.import defers a source changed
+  during capture and retries it next run`, `ssa_icon_artifact_tests`), 1558 s; `all_qmllint` limpo; cppcheck e jscpd
+  nos arquivos mudados, sem achado; semgrep `p/c` e `p/security-audit` em `src` e `app` inteiros, 0 achado (so 11 das
+  225 regras dos pacotes se aplicam a este codigo); teste UNC, 59 assercoes.
+- Revisao externa do diff: pi e omp (resultado na linha P204). Codex so depois das 17h52; Devin sem cota.
+- Textos de tela do P204: nenhum foi pedido pelo dono; ficam em reserva ate ele responder ao questionario de
+  `Downloads\Temp\revisao_2026-12-23\lote4\questionario\questionario.html` (7 itens).
+- NAO rodou: preset `release`, pacote, janela real, Linux, macOS, rodada na bateria, capturas do item 31 da revisao.
+- Proximo: push, clones locais, portatil em `binarios_recentes`, PR para a `master`, Codex, P202 em janela real, P203
+  e P131.
+- Nota 18h1x: a parte de captura do teste da janela de resultado espera as barras de rolagem assentarem (a captura
+  das 17h50 saiu com a barra da tabela por cima dos numeros; P206); depois disso, 18h00, build do `dev` e os 26 testes
+  da area passaram. Dono, ~17h58 e ~18h01: aceita os textos como estao, pede "a mesma otimizacao nos testes" mais tarde
+  (P205) e fica fora por umas 3 h com tela, build e testes liberados; merge, tag e release continuam so com ordem dele.
+
+## Branch `v0.9.116-dev` - 2026-12-24 15h2x (vale junto com a de cima e a de baixo)
 
 - Terceiro lote da revisao (P200): 8 commits, `b1a5dc35` a `c042a959`, 92 arquivos. Push e PR para a `master`
   autorizados pelo dono (14h43 e 15h19); merge, tag e release, nao. Item por item: secao 8 de

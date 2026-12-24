@@ -29,7 +29,30 @@ Proximo, em ordem: (1) terceiro lote, os itens da secao 4 daquele documento que 
 de detalhes mostrar as relacoes que so o relatorio do SAM traz, com questionario de tela antes; (3) P131: plano e
 questionario de tela para gerar sozinho os relatorios do SAM. Os outros itens da secao 4 esperam o dono.
 
-## ESTADO 2026-12-24 15h2x (vale esta secao)
+## ESTADO 2026-12-24 17h4x (vale esta secao; a de 15h2x abaixo fica como registro)
+- Quarto lote em 4 commits de codigo: `3e475f3d` (o teste do SAM registra `ActionButton`), `cdb592eb` (P194),
+  `ec7749fd` e `772d4bb3` (P204). O que cada um muda e o que foi medido: linhas P204, P194 e P202 do backlog.
+- Rodou sobre esse codigo: suite completa (660 testes, nenhum falhou, 3 pulados, 1558 s, tomada), `all_qmllint`,
+  cppcheck, jscpd, semgrep e o teste UNC. Nao rodou: `release`, pacote, janela real, Linux, macOS, bateria.
+- Textos de tela do P204 em reserva (nenhum pedido pelo dono): "Ignorado", "Importacao parcial concluida" e a frase da
+  SSA aberta mais nova que STE/SCA. O dono responde no questionario de
+  `Downloads\Temp\revisao_2026-12-23\lote4\questionario\questionario.html`; as tres escolhas estao no `772d4bb3`.
+- Ficou de fora do P204, a decidir com o dono: os avisos repetidos na tabela, em "Erros e avisos" e no log; a barra de
+  estado que ainda diz "com avisos" quando ha planilha ignorada.
+- Proximo, em ordem: (1) push e clones locais; (2) portatil em `binarios_recentes`; (3) PR para a `master` e resposta
+  a cada comentario; (4) Codex sobre o diff; (5) capturas do item 31; (6) P202 em janela real; (7) P203 e P131, plano e
+  questionario de tela.
+- Armadilhas novas: (a) o teste que mede a velocidade da maquina e o `ssa_qml_workflow_progress_dialog_tests`
+  (`scripts/lib/host_load.ps1`): se ele falha o runner para antes da suite (rodar com `-SpeedPercent 100` para ver os
+  outros), e um slot novo nele alonga a referencia; (b) captura de tela logo depois de trocar o tema pega os botoes no
+  meio da troca de cor (`ActionButton.qml`, `Behavior on color`): esperar a cor final antes do `grabWindow`; (c) captura
+  logo depois de a janela de resultado aparecer pega a barra de rolagem da tabela ainda a vista (o estilo Fusion leva
+  450 ms + 200 ms para tira-la): esperar as barras assentarem, como o teste faz (P206).
+- Nota 18h1x, dono (palavra por palavra nas linhas P205 e no handoff do agente): os textos de tela do P204 ficam como
+  estao ("tudo bem, agradeco por avisar"); "mais trade temos que fazer a mesma otimizacao nos testes" virou o P205; ele
+  fica fora por umas 3 h com tela, build e testes liberados. Merge, tag e release continuam so com ordem dele.
+
+## ESTADO 2026-12-24 15h2x (registro; vale a secao de 17h4x acima)
 - Ordens do dono de hoje: 12h57, compilar, testar e usar a tela sem perguntar, com relatorio so quando ele pedir; 14h43,
   commit e push ja, PR do ramo para a `master` "quando achar adequado", sempre um portatil em
   `%USERPROFILE%\Downloads\Temp\binarios_recentes` alem do `dist`, GitHub, GitLab e os clones locais sempre iguais;
