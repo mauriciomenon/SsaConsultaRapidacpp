@@ -92,9 +92,10 @@ FilterCard {
                 currentIndex: root.macroIndex()
                 objectName: "macroSelector"
                 onActivated: {
-                    const selectedValue = currentValue;
-                    root.macro.selectedMacro = selectedValue;
-                    if (selectedValue === "ssas_para_baixar")
+                    root.macro.selectedMacro = currentValue;
+                    // Only a macro that wrote a filter stays selected (a report macro clears the
+                    // selection): the search runs with it at once, as with the other cards.
+                    if (root.macro.selectedMacro.length > 0)
                         root.applyRequested();
                 }
             }
