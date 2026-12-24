@@ -574,6 +574,39 @@ Item {
             ssaTable.endColumnPreview();
         }
 
+        // 2026-12-24: a click on the resize edge with no drag sets no width. With a larger font a column
+        // at its default width is drawn wider than stored, and the click stored that width as one the
+        // user chose.
+        function test_click_on_the_resize_handle_without_a_drag_sets_no_width() {
+            const header = headerView();
+            verify(header !== null);
+            const savedFontSize = Theme.fontSize;
+            const originalHeaders = viewModel.tableHeaders;
+            const headers = scene.buildHeaders(scene.initialColumnCount);
+            headers[0].defaultWidth = headers[0].width; // never set by the user
+            try {
+                viewModel.tableHeaders = headers;
+                Theme.fontSize = "larger";
+                const shownWidth = ssaTable.columnWidthFor(0);
+                verify(shownWidth > headers[0].width, "drawn " + shownWidth + ", stored " + headers[0].width);
+                let cell = null;
+                tryVerify(() => {
+                    cell = header.itemAtCell(Qt.point(0, 0));
+                    return cell !== null && Math.abs(cell.width - shownWidth) <= scene.alignmentTolerancePx;
+                }, 5000, "title cell at the drawn width");
+                columnFlowStub.widthCalls = [];
+                mouseClick(cell, cell.width - ssaTable.resizeHandleWidth / 2, cell.height / 2, Qt.LeftButton);
+                compare(columnFlowStub.widthCalls.length, 0);
+                compare(ssaTable.previewColumnIndex, -1);
+                compare(ssaTable.columnWidthFor(0), shownWidth);
+            } finally {
+                columnFlowStub.widthCalls = [];
+                Theme.fontSize = savedFontSize;
+                viewModel.tableHeaders = originalHeaders;
+                wait(scene.relayoutSettleMs);
+            }
+        }
+
         // Review of PR #23 (cubic): every header cell got column 0, so "Ajustar largura" on a later
         // column fitted the first one; the fit goes to the column of the menu.
         function test_fit_on_a_later_column_sets_that_column() {
