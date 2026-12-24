@@ -25,8 +25,6 @@ namespace ssa::presentation {
         Q_OBJECT
         Q_PROPERTY(QString lastMessage READ lastMessage NOTIFY lastResultChanged)
         Q_PROPERTY(bool lastSucceeded READ lastSucceeded NOTIFY lastResultChanged)
-        Q_PROPERTY(bool lastWarning READ lastWarning NOTIFY lastResultChanged)
-        Q_PROPERTY(bool lastCanceled READ lastCanceled NOTIFY lastResultChanged)
         Q_PROPERTY(bool running READ running NOTIFY runningChanged)
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)

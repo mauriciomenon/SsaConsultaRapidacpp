@@ -35,10 +35,6 @@ namespace ssa::domain {
         enum class RowValidationIssue {
             None,
             InvalidNumber,
-            MissingDescription,
-            MissingDate,
-            MissingWeek,
-            InvalidDate,
         };
 
         enum class SourceProfile {
@@ -135,7 +131,6 @@ namespace ssa::domain {
         // floating-point from_chars from macOS 26, so it is read with the classic locale (Qt
         // sets LC_NUMERIC from the user locale on Unix, so strtod would want a comma).
         [[nodiscard]] static bool parseDouble(std::string_view value, double& parsed);
-        [[nodiscard]] static bool isValidRow(const Values& row);
         [[nodiscard]] static MergeResult merge(const Values& existing, const Values& incoming);
         // One-line log text for a conflicting or discarded-repeat merge; values are clipped to
         // keep logs bounded.

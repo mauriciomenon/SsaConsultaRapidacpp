@@ -671,13 +671,6 @@ namespace ssa::query {
                 {dataset_}};
     }
 
-    SqlQuery ActivityAnalyticsSqlBuilder::buildAvailability() const {
-        const auto sourceTable = quoteTableIdentifier(sourceTable_);
-        return {"WITH " + stockMetricsCte() + ' ' + eventAvailabilityUnion(sourceTable) +
-                    " UNION ALL " + stockAvailabilitySelect() + " ORDER BY \"metric\"",
-                {dataset_}};
-    }
-
     SqlQuery ActivityAnalyticsSqlBuilder::buildSnapshotMetadata(
         const domain::AnalyticsRequest& request) const {
         if (!domain::isValidPeriod(request.period)) {

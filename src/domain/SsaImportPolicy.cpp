@@ -1133,10 +1133,6 @@ namespace ssa::domain {
         return true;
     }
 
-    bool SsaImportPolicy::isValidRow(const Values& row) {
-        return validateRow(row) == RowValidationIssue::None;
-    }
-
     SsaImportPolicy::MergeResult SsaImportPolicy::merge(const Values& existing,
                                                         const Values& incoming) {
         if (existing.empty()) {

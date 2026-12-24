@@ -254,11 +254,8 @@ namespace ssa::domain {
     [[nodiscard]] std::optional<YearToDateCalendarSelection>
     yearToDateCalendarSelection(std::string_view isoDate) noexcept;
     [[nodiscard]] AnalyticsPeriod referenceMonthHistoryPeriod(IsoWeek last, int monthCount);
-    [[nodiscard]] std::vector<double> linearTrend(std::span<const double> values);
     [[nodiscard]] std::optional<std::string>
     validateAnalyticsRequest(const AnalyticsRequest& request);
-    [[nodiscard]] RegistrationCohort registrationCohort(std::optional<int> registrationIsoYearWeek,
-                                                        const AnalyticsPeriod& period) noexcept;
     // The "Status prazo" texts SAM writes (contract 9.7), compared trimmed and without ASCII case;
     // "Nao Aplica" also comes with the accented A, small or capital. classifyDeadline and the
     // SQL that repeats its rule (ActivityAnalyticsSqlBuilder, the pending action column) read

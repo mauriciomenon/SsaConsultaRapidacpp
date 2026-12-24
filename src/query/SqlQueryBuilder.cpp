@@ -282,10 +282,6 @@ namespace ssa::query {
         return tableName_;
     }
 
-    std::string SqlQueryBuilder::derivedCountSummaryTableName() const {
-        return tableName_ + "_derived_counts";
-    }
-
     SqlQuery buildSelectQuery(const domain::SsaPageRequest& request, const std::string& tableName,
                               const std::string& where,
                               const std::vector<std::string>& whereBindings,
@@ -326,10 +322,6 @@ namespace ssa::query {
         query.bindings.push_back(std::to_string(request.pageSize));
         query.bindings.push_back(std::to_string(request.pageIndex * request.pageSize));
         return query;
-    }
-
-    SqlQuery SqlQueryBuilder::buildRows(const domain::SsaPageRequest& request) const {
-        return buildRows(request, false);
     }
 
     SqlQuery SqlQueryBuilder::buildRows(const domain::SsaPageRequest& request,

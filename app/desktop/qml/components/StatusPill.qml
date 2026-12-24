@@ -8,7 +8,6 @@ import SsaConsultaRapida
 Rectangle {
     id: root
     required property var status
-    property var browse: null
     property var weekModel: null
     property var activityController: null
 

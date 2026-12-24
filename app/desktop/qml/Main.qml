@@ -950,7 +950,6 @@ ApplicationWindow {
             objectName: "mainStatusPill"
             Layout.fillWidth: true
             status: root.activeBrowse.status
-            browse: root.activeBrowse
             weekModel: root.vm.actions.currentWeek
             activityController: root.vm
         }

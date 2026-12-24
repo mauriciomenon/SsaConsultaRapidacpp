@@ -43,22 +43,17 @@ namespace ssa::presentation {
         }
 
         struct Relation {
-            QString kind;
             QString role;
             QString ssa;
             bool isParent = false;
         };
 
-        // One relation of the record: the role wins; the kind is the fallback of rows without it.
+        // One relation of the record, by its role: every producer writes one.
         Relation readRelation(const QVariant& entry) {
             const auto map = entry.toMap();
-            Relation relation{map.value(QStringLiteral("kind")).toString(),
-                              map.value(QStringLiteral("role")).toString(),
+            Relation relation{map.value(QStringLiteral("role")).toString(),
                               map.value(QStringLiteral("ssa")).toString()};
-            relation.isParent =
-                relation.role == QStringLiteral("parent") ||
-                (relation.role.isEmpty() && (relation.kind == QStringLiteral("Origem") ||
-                                             relation.kind == QStringLiteral("Derivada de")));
+            relation.isParent = relation.role == QStringLiteral("parent");
             return relation;
         }
 
@@ -126,13 +121,13 @@ namespace ssa::presentation {
         }
 
         // First pass: collect ancestors (DerivedFrom) then target, then children
-        // (related nodes). Depth is heuristic from the relation kind since the
+        // (related nodes). Depth is heuristic from the relation role since the
         // local record only exposes direct relations. Dedupe relation values so
         // a repeated SSA does not produce duplicate nodes or edges.
         std::vector<QString> ancestors;
         std::unordered_set<std::string> seenAncestors;
         for (const auto& entry : relations) {
-            const auto [kind, role, ssa, isParent] = readRelation(entry);
+            const auto [role, ssa, isParent] = readRelation(entry);
             if (ssa.isEmpty() || ssa == target_ || !isParent) {
                 continue;
             }
@@ -149,15 +144,13 @@ namespace ssa::presentation {
         std::vector<std::pair<QString, bool>> children;
         std::unordered_set<std::string> seenChildren;
         for (const auto& entry : relations) {
-            const auto [kind, role, ssa, isParent] = readRelation(entry);
-            const bool isCurrent = role == QStringLiteral("current") ||
-                                   (role.isEmpty() && kind == QStringLiteral("Atual"));
+            const auto [role, ssa, isParent] = readRelation(entry);
+            const bool isCurrent = role == QStringLiteral("current");
             if (ssa.isEmpty() || ssa == target_ || isCurrent || isParent) {
                 continue;
             }
             if (seenChildren.insert(ssa.toStdString()).second) {
-                const bool isRelated = role == QStringLiteral("related") ||
-                                       (role.isEmpty() && kind == QStringLiteral("Relacionada"));
+                const bool isRelated = role == QStringLiteral("related");
                 children.emplace_back(ssa, isRelated);
                 appendNode(ssa, isRelated ? QStringLiteral("related") : QStringLiteral("child"));
             }

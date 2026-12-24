@@ -647,12 +647,6 @@ namespace ssa::infra::importing {
     }
 
     ImportConsolidationResult
-    ImportFileConsolidator::consolidate(const std::vector<ImportManifestEntry>& manifest,
-                                        const std::stop_token& stopToken) const {
-        return consolidate(plan(manifest, stopToken), stopToken);
-    }
-
-    ImportConsolidationResult
     ImportFileConsolidator::consolidate(const ImportConsolidationPlan& consolidationPlan,
                                         const std::stop_token& stopToken) const {
         ImportConsolidationResult result;

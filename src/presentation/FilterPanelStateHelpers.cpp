@@ -129,18 +129,6 @@ namespace ssa::presentation::filterpanel {
         return parsed;
     }
 
-    std::vector<std::string>
-    buildFilterSummaryParts(std::string_view quickSector,
-                            const std::map<std::string, std::string>& columnFilters,
-                            const domain::AdvancedFilterSpec& advanced) {
-        const auto entries = buildFilterSummaryEntries(quickSector, columnFilters, advanced);
-        std::vector<std::string> parts;
-        parts.reserve(entries.size());
-        std::ranges::transform(entries, std::back_inserter(parts),
-                               [](const FilterSummaryEntry& entry) { return entry.text; });
-        return parts;
-    }
-
     std::vector<FilterSummaryEntry>
     buildFilterSummaryEntries(std::string_view quickSector,
                               const std::map<std::string, std::string>& columnFilters,

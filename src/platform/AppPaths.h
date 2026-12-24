@@ -1,5 +1,6 @@
 // AppPaths: where the app keeps its files (preferences file, input, processed and redundant
-// folders, installation guide) under the project root and config directory, and their creation.
+// folders, installation guide) under the project root and config directory, and the creation of
+// the config directory.
 
 #pragma once
 
@@ -25,8 +26,6 @@ namespace ssa::platform {
         [[nodiscard]] std::filesystem::path
         installationGuidePath(const std::filesystem::path& applicationDirectory) const;
         void ensureConfigDirectory() const;
-        void ensureDataDirectory() const;
-        void ensureInputFolders() const;
 
       private:
         QString projectRoot_;

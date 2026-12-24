@@ -1,13 +1,10 @@
-// Implementation of the column value priority order: priority rank, numeric and text comparison.
+// Implementation of the column value priority rule: priority rank and the columns that use it.
 #include "domain/ColumnValuePriorityPolicy.h"
 
 #include "domain/AsciiText.h"
 
 #include <algorithm>
 #include <array>
-#include <limits>
-#include <optional>
-#include <string>
 
 namespace ssa::domain {
     namespace {
@@ -24,24 +21,6 @@ namespace ssa::domain {
                 }
             }
             return value.size() == prefix.size() || !ascii::isAlnum(value[prefix.size()]);
-        }
-
-        std::optional<unsigned long long> parseUnsignedInteger(const std::string_view value) {
-            if (value.empty()) {
-                return std::nullopt;
-            }
-            unsigned long long result = 0;
-            for (const char ch : value) {
-                if (ch < '0' || ch > '9') {
-                    return std::nullopt;
-                }
-                const auto digit = static_cast<unsigned long long>(ch - '0');
-                if (result > (std::numeric_limits<unsigned long long>::max() - digit) / 10) {
-                    return std::nullopt;
-                }
-                result = result * 10 + digit;
-            }
-            return result;
         }
 
         int priorityRank(const std::string_view value) {
@@ -66,25 +45,6 @@ namespace ssa::domain {
     bool usesPriorityValueOrder(const std::string_view columnKey) {
         return columnKey == "setor_emissor" || columnKey == "setor_executor" ||
                columnKey == "responsavel_programacao" || columnKey == "responsavel_execucao";
-    }
-
-    bool columnValueLessForDisplay(const std::string_view left, const std::string_view right) {
-        const int leftRank = priorityRank(left);
-        const int rightRank = priorityRank(right);
-        if (leftRank != rightRank) {
-            return leftRank < rightRank;
-        }
-        const auto leftNumber = parseUnsignedInteger(left);
-        const auto rightNumber = parseUnsignedInteger(right);
-        if (leftNumber.has_value() && rightNumber.has_value() && *leftNumber != *rightNumber) {
-            return *leftNumber < *rightNumber;
-        }
-        const auto leftUpper = ascii::uppercase(std::string{left});
-        const auto rightUpper = ascii::uppercase(std::string{right});
-        if (leftUpper != rightUpper) {
-            return leftUpper < rightUpper;
-        }
-        return left < right;
     }
 
 } // namespace ssa::domain

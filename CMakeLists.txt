@@ -541,7 +541,6 @@ qt_add_qml_module(
   app/desktop/qml/components/DataSetupWizard.qml
   app/desktop/qml/components/FilterCard.qml
   app/desktop/qml/components/FilterNameBox.qml
-  app/desktop/qml/components/FilterFieldLabel.qml
   app/desktop/qml/components/FileWorkflowDialogs.qml
   app/desktop/qml/components/FilterTabButton.qml
   app/desktop/qml/components/FilterPanel.qml

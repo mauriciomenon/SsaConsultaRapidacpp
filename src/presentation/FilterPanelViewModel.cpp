@@ -228,10 +228,6 @@ namespace ssa::presentation {
         emit changed();
     }
 
-    const QStringList& FilterPanelViewModel::weekColumnKeys() const {
-        return weekColumnKeys_;
-    }
-
     QObject* FilterPanelViewModel::advanced() const {
         return advanced_;
     }
@@ -588,13 +584,6 @@ namespace ssa::presentation {
 
     void FilterPanelViewModel::writePreferences(ports::UserPreferencesSnapshot& snapshot) const {
         state_.writePreferences(snapshot);
-    }
-
-    void FilterPanelViewModel::addColumnFilter() {
-        if (!columns_.applyFilterFor(state_.columnKey(), state_.columnValue())) {
-            return;
-        }
-        state_.setColumnValue(QString{});
     }
 
     void FilterPanelViewModel::resetFilters() {

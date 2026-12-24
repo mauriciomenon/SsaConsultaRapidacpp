@@ -39,7 +39,6 @@ namespace ssa::presentation {
         Q_PROPERTY(QString columnValue READ columnValue WRITE setColumnValue NOTIFY changed)
         Q_PROPERTY(
             bool excludeScaSesSte READ excludeScaSesSte WRITE setExcludeScaSesSte NOTIFY changed)
-        Q_PROPERTY(QStringList weekColumnKeys READ weekColumnKeys CONSTANT)
         Q_PROPERTY(QObject* advanced READ advanced CONSTANT)
         Q_PROPERTY(QObject* columns READ columns CONSTANT)
         Q_PROPERTY(QObject* sector READ sector CONSTANT)
@@ -67,7 +66,6 @@ namespace ssa::presentation {
         void setColumnKey(const QString& value);
         [[nodiscard]] QString columnValue() const;
         void setColumnValue(const QString& value);
-        [[nodiscard]] const QStringList& weekColumnKeys() const;
         [[nodiscard]] QObject* advanced() const;
         // The macro card, wired by the browse view to the grid it reports on.
         [[nodiscard]] AdvancedMacroFilterViewModel& macroReport() const;
@@ -118,7 +116,6 @@ namespace ssa::presentation {
         void backgroundActivityChanged();
 
       public slots:
-        void addColumnFilter();
         void resetFilters();
 
       private:

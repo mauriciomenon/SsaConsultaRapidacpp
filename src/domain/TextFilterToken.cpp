@@ -149,10 +149,6 @@ namespace ssa::domain {
         return std::nullopt;
     }
 
-    std::string textFilterOperatorMode(const TextFilterOperator filterOperator) {
-        return filterOperator == TextFilterOperator::Different ? "different" : "equals";
-    }
-
     TextFilterUiMode textFilterUiModeFromName(const std::string_view mode) {
         if (mode == "different") {
             return TextFilterUiMode::Different;

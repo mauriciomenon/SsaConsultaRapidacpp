@@ -27,9 +27,6 @@ namespace ssa::infra::importing {
         [[nodiscard]] ImportConsolidationPlan plan(const std::vector<ImportManifestEntry>& manifest,
                                                    const std::stop_token& stopToken = {}) const;
         [[nodiscard]] ImportConsolidationResult
-        consolidate(const std::vector<ImportManifestEntry>& manifest,
-                    const std::stop_token& stopToken = {}) const;
-        [[nodiscard]] ImportConsolidationResult
         consolidate(const ImportConsolidationPlan& consolidationPlan,
                     const std::stop_token& stopToken = {}) const;
 

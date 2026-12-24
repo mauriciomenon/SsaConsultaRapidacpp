@@ -23,7 +23,6 @@ QtObject {
     readonly property var allThemeOptions: themeOptions.concat(Object.keys(userThemes).sort((first, second) => first.localeCompare(second)))
 
     readonly property bool gruvbox: baseThemeName === "gruvbox"
-    readonly property bool refinedNativeTheme: !baseThemeName.endsWith("py")
 
     readonly property var palettes: ({
             "grayscale": {
@@ -1405,12 +1404,6 @@ QtObject {
         return Math.round(resolvedWidth);
     }
 
-    // Relative luminance of a color (sRGB), clamped to [0,1]. Used to pick a
-    // foreground that contrasts with a given background tint across themes.
-    function luminance(color) {
-        return (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b);
-    }
-
     function wcagLuminance(color) {
         function linearChannel(channel) {
             return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
@@ -1444,12 +1437,6 @@ QtObject {
         const black = Qt.color("#000000");
         const white = Qt.color("#ffffff");
         return contrastRatio(black, background) >= contrastRatio(white, background) ? black : white;
-    }
-
-    // True when the background tint is dark enough that a light foreground
-    // (Theme.text) reads better than a dark one (Theme.accentText).
-    function isDarkTint(bg) {
-        return luminance(bg) < 0.4;
     }
 
     function bottomPaneHeight(windowHeight) {

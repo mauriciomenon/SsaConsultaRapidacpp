@@ -29,8 +29,6 @@ ApplicationWindow {
     property int percentage: 0
     property bool cancelRequested: false
     property bool terminal: false
-    property bool terminalSucceeded: false
-    property bool terminalCanceled: false
     property string terminalLabel: ""
     property url logFileUrl
     property string reportFeedback: ""
@@ -252,8 +250,6 @@ ApplicationWindow {
         percentage = 0;
         cancelRequested = false;
         terminal = false;
-        terminalSucceeded = false;
-        terminalCanceled = false;
         terminalLabel = "";
         outputModel.clear();
         reportFeedback = "";
@@ -777,8 +773,6 @@ ApplicationWindow {
         }
         function onProgressSessionFinished(succeeded, canceled, title, message) {
             root.terminal = true;
-            root.terminalSucceeded = succeeded;
-            root.terminalCanceled = canceled;
             root.terminalLabel = title;
             root.percentage = succeeded ? 100 : root.percentage;
             root.statusText = message;
