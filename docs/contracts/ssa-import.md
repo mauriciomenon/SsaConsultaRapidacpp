@@ -319,6 +319,11 @@ Equal snapshots and repeated rows:
   batch enter the count of the run only with the summary of the batch". Not
   tested: a batch that throws after its commit; the port has no seam for it,
   and the third test covers the function with the summary such a batch gets.
+  The fourth reading of the same day found no defect in the code and one hole
+  in the tests: the test in batches cannot see the list of one write lose its
+  limit, because the sum of the batches cuts the list too. Test added: "P204
+  one import counts every SSA and lists the first of them" (21 SSAs in one
+  write: 21 counted, 20 listed).
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
   preserved, valid/invalid rows, inserts, updates, verified rows, unchanged
   rows, conflicts, consolidation, and no-survivor counts with the committed

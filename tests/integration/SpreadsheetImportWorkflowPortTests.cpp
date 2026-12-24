@@ -2892,6 +2892,23 @@ namespace {
                         inlineCell("C2", description), inlineCell("D2", "2026-07-01")}));
     }
 
+    // One workbook with a row for each of `count` SSAs from `firstNumber`, all in one situation.
+    void writeSsasWorkbook(const std::filesystem::path& path, const int firstNumber,
+                           const int count, const std::string& situacao) {
+        auto rows =
+            row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                    inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+        for (int index = 0; index < count; ++index) {
+            const auto line = std::to_string(index + 2);
+            rows += row(index + 2,
+                        {inlineCell(("A" + line).c_str(), std::to_string(firstNumber + index)),
+                         inlineCell(("B" + line).c_str(), situacao),
+                         inlineCell(("C" + line).c_str(), "Row"),
+                         inlineCell(("D" + line).c_str(), "2026-07-01")});
+        }
+        writeWorkbook(path, rows);
+    }
+
 } // namespace
 
 // Slice 4 (L1): two files with the same date and time and different content must be settled
@@ -3194,34 +3211,19 @@ TEST_CASE("P204 an import in batches counts once each SSA beyond the ones the re
     constexpr auto kListed = ssa::ports::ImportSummary::kMaxExamples;
     constexpr auto kSsas = static_cast<int>(kListed) + 1;
     constexpr int kFirstSsa = 202601300;
-    // One workbook with a row for each of the SSAs, all in the same situation.
-    const auto writeSsas = [](const std::filesystem::path& path, const std::string& situacao) {
-        auto rows =
-            row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
-                    inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
-        for (int index = 0; index < kSsas; ++index) {
-            const auto line = std::to_string(index + 2);
-            rows +=
-                row(index + 2, {inlineCell(("A" + line).c_str(), std::to_string(kFirstSsa + index)),
-                                inlineCell(("B" + line).c_str(), situacao),
-                                inlineCell(("C" + line).c_str(), "Row"),
-                                inlineCell(("D" + line).c_str(), "2026-07-01")});
-        }
-        writeWorkbook(path, rows);
-    };
     // The first batch of 64: the terminal rows, the open rows after them and 62 other SSAs.
     constexpr int kOtherSsas = 62;
     std::vector<std::filesystem::path> selection{root / "SSA_01-07-2026_0900AM.xlsx",
                                                  root / "SSA_02-07-2026_0900AM.xlsx"};
-    writeSsas(selection[0], "STE");
-    writeSsas(selection[1], "ADM");
+    writeSsasWorkbook(selection[0], kFirstSsa, kSsas, "STE");
+    writeSsasWorkbook(selection[1], kFirstSsa, kSsas, "ADM");
     for (int index = 0; index < kOtherSsas; ++index) {
         selection.push_back(root / ("SSA_03-07-2026_0900AM (" + std::to_string(index) + ").xlsx"));
         writeSsaWorkbook(selection.back(), std::to_string(202601400 + index), "ADM", "Filler");
     }
     // The second batch: one more open row of each SSA after its stored terminal row.
     selection.push_back(root / "SSA_10-07-2026_0900AM.xlsx");
-    writeSsas(selection.back(), "ADM");
+    writeSsasWorkbook(selection.back(), kFirstSsa, kSsas, "ADM");
     const auto dbPath = root / "data" / "ssas.db";
     std::filesystem::create_directories(dbPath.parent_path());
     Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
@@ -3231,6 +3233,31 @@ TEST_CASE("P204 an import in batches counts once each SSA beyond the ones the re
     INFO(result.message);
     REQUIRE(result.ok());
     REQUIRE(result.message.find("batches=2 ") != std::string::npos);
+    REQUIRE(result.importSummary.has_value());
+    CHECK(result.importSummary->openAfterTerminalRows == static_cast<std::size_t>(kSsas));
+    CHECK(result.importSummary->openAfterTerminalExamples.size() == kListed);
+}
+
+// Fourth reading of P204, 2026-12-24: the test in batches above cannot see the list of one write
+// lose its limit, because the sum of the batches cuts the list too.
+TEST_CASE("P204 one import counts every SSA and lists the first of them") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    constexpr auto kListed = ssa::ports::ImportSummary::kMaxExamples;
+    constexpr auto kSsas = static_cast<int>(kListed) + 1;
+    constexpr int kFirstSsa = 202601500;
+    const auto terminal = root / "SSA_01-07-2026_0900AM.xlsx";
+    const auto open = root / "SSA_02-07-2026_0900AM.xlsx";
+    writeSsasWorkbook(terminal, kFirstSsa, kSsas, "STE");
+    writeSsasWorkbook(open, kFirstSsa, kSsas, "ADM");
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
+
+    const auto result = port.importExternalFiles({.files = {terminal, open}});
+
+    INFO(result.message);
+    REQUIRE(result.ok());
     REQUIRE(result.importSummary.has_value());
     CHECK(result.importSummary->openAfterTerminalRows == static_cast<std::size_t>(kSsas));
     CHECK(result.importSummary->openAfterTerminalExamples.size() == kListed);
