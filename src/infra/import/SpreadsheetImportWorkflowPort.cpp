@@ -367,7 +367,10 @@ namespace ssa::infra::importing {
                     }
                     std::ranges::move(worksheetBatch.rows, std::back_inserter(result.batch.rows));
                 },
-                stopToken, afterFirstSourceChunkRead);
+                stopToken, afterFirstSourceChunkRead,
+                // P204: the rest of a sheet that is not of SSA changes nothing once its payload is
+                // known, and a large one ended the file as failed (kMaxXmlTokens).
+                [&] { return ignoredWorksheet && unrecognizedPayload; });
             if (metadata) {
                 result.events = events.finish({metadata->sourceFilename, metadata->sheetTimestamp,
                                                metadata->sourceTimestamp});
@@ -981,6 +984,7 @@ namespace ssa::infra::importing {
             total.unchangedRows += batch.unchangedRows;
             total.conflicts += batch.conflicts;
             total.openAfterTerminalRows += batch.openAfterTerminalRows;
+            addOpenAfterTerminal(total.openAfterTerminalExamples, batch.openAfterTerminalExamples);
             total.consolidated += batch.consolidated;
             total.noSurvivor += batch.noSurvivor;
             total.files.insert(total.files.end(), batch.files.begin(), batch.files.end());
@@ -2505,6 +2509,7 @@ namespace ssa::infra::importing {
             totalSummary.discardedRepeatRows = writeSummary.discardedRepeatRows;
             totalSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
             importSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
+            importSummary.openAfterTerminalExamples = writeSummary.openAfterTerminalExamples;
             importSummary.inserts = writeSummary.rowsInserted;
             importSummary.updates = writeSummary.rowsUpdated;
             importSummary.verified = writeSummary.rowsVerified;

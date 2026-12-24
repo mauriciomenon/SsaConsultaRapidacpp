@@ -1423,6 +1423,50 @@ TEST_CASE("P99 external import still reports a damaged workbook as failed") {
     CHECK(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == 1);
 }
 
+TEST_CASE("P204 a workbook that is not of SSA is ignored without the rest of its sheet") {
+    // The owner's 18 MB report passed the XML limit long after its header was known not to be of
+    // SSA, and the whole import ended as failed. A row out of order stands for that limit here:
+    // the reader refuses it when it reads it.
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto picked = root / "picked";
+    const auto dbPath = root / "ssas.db";
+    std::filesystem::create_directories(root / "docs_entrada");
+    std::filesystem::create_directories(picked);
+    Writer::createEmpty(dbPath, importColumns());
+    writeWorkbook(picked / "a-valid.xlsx",
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao"),
+                          inlineCell("C1", "Data de emissao")}) +
+                      row(2, {inlineCell("A2", "202690204"), inlineCell("B2", "Valid"),
+                              inlineCell("C2", "2026-10-01")}));
+    writeWorkbook(picked / "z-other-report.xlsx",
+                  row(1, {inlineCell("A1", "Station"), inlineCell("B1", "Reading")}) +
+                      row(2, {inlineCell("A2", "U01"), inlineCell("B2", "7")}) +
+                      row(3, {inlineCell("A3", "U02"), inlineCell("B3", "8")}) +
+                      row(2, {inlineCell("A2", "U03"), inlineCell("B2", "9")}));
+    Port port(root / "docs_entrada", dbPath, importColumns());
+    ssa::ports::ImportExternalFilesRequest request;
+    request.files = {picked / "a-valid.xlsx", picked / "z-other-report.xlsx"};
+    request.execution.rowsPerChunk = 2; // the first chunk is the header and one filled row
+
+    const auto result = port.importExternalFiles(request);
+
+    INFO(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(result.importSummary.has_value());
+    CHECK(result.importSummary->failed == 0);
+    CHECK(result.importSummary->ignored == 1);
+    const auto file = [&](const std::string& name) {
+        const auto found = std::ranges::find(result.importSummary->files, name,
+                                             &ssa::ports::ImportFileResult::source);
+        REQUIRE(found != result.importSummary->files.end());
+        return *found;
+    };
+    CHECK(file("z-other-report.xlsx").status == ssa::ports::ImportFileStatus::Ignored);
+    CHECK(file("z-other-report.xlsx").reason == "header_not_recognized");
+    CHECK(file("a-valid.xlsx").status == ssa::ports::ImportFileStatus::Applied);
+}
+
 TEST_CASE("external import rejects a workbook without the required date column") {
     TempDir tempDir;
 
@@ -2905,6 +2949,41 @@ TEST_CASE("selection above 64 files never splits files of the same date between 
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
     REQUIRE(together == "Zeta|Ana");
     REQUIRE(split == together);
+}
+
+TEST_CASE("P204 the import summary names the SSA and the files of an open row newer than a "
+          "terminal one") {
+    // One run: the resolver sees both rows. Two runs: the writer sees the stored terminal row.
+    const bool oneRun = GENERATE(true, false);
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto terminal = root / "SSA_05-07-2026_0900AM.xlsx";
+    const auto open = root / "SSA_10-07-2026_0900AM.xlsx";
+    writeSsaWorkbook(terminal, "202600951", "STE", "Done");
+    writeSsaWorkbook(open, "202600951", "ADM", "Open again");
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
+    std::vector<std::filesystem::path> files{open};
+    if (oneRun) {
+        files.insert(files.begin(), terminal);
+    } else {
+        REQUIRE(port.importExternalFiles({.files = {terminal}}).ok());
+    }
+
+    const auto result = port.importExternalFiles({.files = files});
+
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->openAfterTerminalRows == 1);
+    REQUIRE(result.importSummary->openAfterTerminalExamples.size() == 1);
+    const auto& example = result.importSummary->openAfterTerminalExamples.front();
+    CHECK(example.ssa == "202600951");
+    CHECK(example.openSituation == "ADM");
+    CHECK(example.openFile == "SSA_10-07-2026_0900AM.xlsx");
+    CHECK(example.terminalSituation == "STE");
+    CHECK(example.terminalFile == "SSA_05-07-2026_0900AM.xlsx");
 }
 
 TEST_CASE("P13 sqlite import lets dash overwrite and clears its obsolete original") {

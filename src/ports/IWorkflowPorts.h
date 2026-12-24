@@ -70,7 +70,20 @@ namespace ssa::ports {
         std::optional<ImportDerivadasResult> derivadas;
     };
 
+    // One open row dated after a terminal (STE/SCA) row of the same SSA: the situation and the
+    // file of each, for the import report (owner 2026-12-24, P204).
+    struct ImportOpenAfterTerminal {
+        std::string ssa;
+        std::string openSituation;
+        std::string openFile;
+        std::string terminalSituation;
+        std::string terminalFile;
+    };
+
     struct ImportSummary {
+        // The report names at most this many of a kind; the counter holds the real total (P96).
+        static constexpr std::size_t kMaxExamples = 20;
+
         std::size_t discovered = 0;
         std::size_t accepted = 0;
         std::size_t rejected = 0;
@@ -92,6 +105,8 @@ namespace ssa::ports {
         std::size_t conflicts = 0;
         // Open rows dated after a terminal row of the same SSA: a stale file or a wrong date.
         std::size_t openAfterTerminalRows = 0;
+        // The first kMaxExamples of openAfterTerminalRows.
+        std::vector<ImportOpenAfterTerminal> openAfterTerminalExamples;
         std::size_t consolidated = 0;
         std::size_t noSurvivor = 0;
         // SSAs in the database when the run started and ended; empty when counting failed.

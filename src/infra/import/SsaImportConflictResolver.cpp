@@ -98,6 +98,8 @@ namespace ssa::infra::importing {
             if (domain::SsaImportPolicy::isOpenAfterTerminal(group.newestOpen(),
                                                              group.oldestTerminal())) {
                 ++resolved.openAfterTerminalRows;
+                addOpenAfterTerminal(resolved.openAfterTerminalExamples, group.newestOpen(),
+                                     group.oldestTerminal());
                 qWarning().noquote() << QString::fromStdString(
                     domain::SsaImportPolicy::describeConflict(
                         group.oldestTerminal(), group.newestOpen(), {.openAfterTerminal = true}));

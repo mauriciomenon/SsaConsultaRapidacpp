@@ -242,6 +242,28 @@ Equal snapshots and repeated rows:
   screen shows the text that `WorkflowCommandViewModel.cpp` gives to it. Tests:
   `every_reason_of_a_file_not_applied_has_a_text` and
   `a_lock_message_gives_back_the_process_it_names`.
+- [2026-12-24] (P204) The per-file status also has `Ignored` (the workbook with no
+  SSA number column and the damaged workbook of P99); the list above is kept as
+  it was written.
+- [2026-12-24] (P204, owner: a good import looked like a failure) A sheet that is
+  not of SSA is read only until that is known. Once its header is not recognized
+  and it has a filled row below the header, the reader leaves the rest of that
+  sheet (`XlsxWorkbookReader::readSheetChunks`, `skipRestOfSheet`, asked after
+  each chunk) and goes on to the next sheet. The decision for the file does not
+  change (ignored, rejected, required columns missing): the other sheets are
+  still read. What changes: `skippedRows` of that file counts only the rows that
+  were read, and a defect in the rest of that sheet (rows out of order, more than
+  `kMaxXmlTokens` elements) no longer ends the file as `Failed`. The package
+  still decompresses the sheet to its end; only the XML parse stops. Tests: "P204
+  xlsx reader leaves the rest of a sheet its consumer does not want" and "P204 a
+  workbook that is not of SSA is ignored without the rest of its sheet".
+- [2026-12-24] (P204) `ImportSummary::openAfterTerminalExamples` names the first
+  `ImportSummary::kMaxExamples` (20) open rows dated after a terminal row of the
+  same SSA: the SSA, the situation and the file of the open row, the situation
+  and the file of the terminal row. `openAfterTerminalRows` keeps the real total
+  and the log line "Import open row newer than terminal" is unchanged; the
+  terminal row still wins. Test: "P204 the import summary names the SSA and the
+  files of an open row newer than a terminal one" (in one run and in two).
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
   preserved, valid/invalid rows, inserts, updates, verified rows, unchanged
   rows, conflicts, consolidation, and no-survivor counts with the committed

@@ -24,10 +24,14 @@ namespace ssa::infra::importing {
         [[nodiscard]] static std::vector<SpreadsheetTable>
         readSheets(const std::filesystem::path& filePath, const std::stop_token& stopToken = {},
                    const std::function<void()>& afterFirstChunkRead = {});
+        // skipRestOfSheet is asked after each chunk that is not the last of its sheet. True ends
+        // that sheet there: its other rows are neither parsed nor checked, no chunk with
+        // lastInSheet comes for it, and the next sheet follows (P204).
         static void readSheetChunks(const std::filesystem::path& filePath, std::size_t rowsPerChunk,
                                     const SheetChunkConsumer& consume,
                                     const std::stop_token& stopToken = {},
-                                    const std::function<void()>& afterFirstChunkRead = {});
+                                    const std::function<void()>& afterFirstChunkRead = {},
+                                    const std::function<bool()>& skipRestOfSheet = {});
 
       private:
         struct WorkbookSheet {

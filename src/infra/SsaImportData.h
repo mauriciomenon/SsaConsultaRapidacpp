@@ -4,7 +4,9 @@
 #pragma once
 
 #include "domain/SsaFieldRanks.h"
+#include "ports/IWorkflowPorts.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -24,6 +26,29 @@ namespace ssa::infra::importing {
     [[nodiscard]] inline std::string rowValue(const SsaImportRow& row, const char* key) {
         const auto found = row.find(key);
         return found == row.end() ? std::string{} : found->second;
+    }
+
+    // Open rows dated after a terminal row of the same SSA, named in the import report. The
+    // counter beside each list holds the real total; a list stops at ImportSummary::kMaxExamples.
+    using OpenAfterTerminalExamples = std::vector<ports::ImportOpenAfterTerminal>;
+
+    inline void addOpenAfterTerminal(OpenAfterTerminalExamples& examples,
+                                     const OpenAfterTerminalExamples& more) {
+        const auto room = ports::ImportSummary::kMaxExamples -
+                          (std::min)(ports::ImportSummary::kMaxExamples, examples.size());
+        examples.insert(examples.end(), more.begin(),
+                        more.begin() + static_cast<std::ptrdiff_t>((std::min)(room, more.size())));
+    }
+
+    inline void addOpenAfterTerminal(OpenAfterTerminalExamples& examples, const SsaImportRow& open,
+                                     const SsaImportRow& terminal) {
+        if (examples.size() < ports::ImportSummary::kMaxExamples) {
+            examples.push_back({.ssa = rowValue(open, "numero_ssa"),
+                                .openSituation = rowValue(open, "situacao"),
+                                .openFile = rowValue(open, "arquivo_origem"),
+                                .terminalSituation = rowValue(terminal, "situacao"),
+                                .terminalFile = rowValue(terminal, "arquivo_origem")});
+        }
     }
 
     enum class SpreadsheetMappingStatus {
@@ -72,6 +97,7 @@ namespace ssa::infra::importing {
         std::size_t invalidDescriptionRows{0};
         std::size_t invalidDateRows{0};
         std::size_t openAfterTerminalRows{0};
+        OpenAfterTerminalExamples openAfterTerminalExamples;
         // Repeats of an SSA whose differing content was dropped (same precedence): data loss,
         // unlike a repeat folded into its group.
         std::size_t discardedRepeatRows{0};
@@ -111,6 +137,7 @@ namespace ssa::infra::importing {
         std::size_t duplicateRows{0};
         std::size_t conflictRows{0};
         std::size_t openAfterTerminalRows{0};
+        OpenAfterTerminalExamples openAfterTerminalExamples;
         std::size_t discardedRepeatRows{0};
     };
 

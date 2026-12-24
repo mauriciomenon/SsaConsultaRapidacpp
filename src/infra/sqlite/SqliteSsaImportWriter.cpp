@@ -1008,6 +1008,8 @@ namespace ssa::infra::sqlite {
             summary.duplicateRows += rows.duplicateRows;
             summary.conflictRows += rows.conflictRows;
             summary.openAfterTerminalRows += rows.openAfterTerminalRows;
+            importing::addOpenAfterTerminal(summary.openAfterTerminalExamples,
+                                            rows.openAfterTerminalExamples);
             summary.discardedRepeatRows += rows.discardedRepeatRows;
             importing::SsaImportBatchWriteSummary result;
             result.duplicateRows = rows.duplicateRows;
@@ -1116,6 +1118,8 @@ namespace ssa::infra::sqlite {
                                                        const importing::SsaImportRow& terminal) {
                     if (domain::SsaImportPolicy::isOpenAfterTerminal(open, terminal)) {
                         ++summary.openAfterTerminalRows;
+                        importing::addOpenAfterTerminal(summary.openAfterTerminalExamples, open,
+                                                        terminal);
                         qWarning().noquote()
                             << QString::fromStdString(domain::SsaImportPolicy::describeConflict(
                                    terminal, open, {.openAfterTerminal = true}));
