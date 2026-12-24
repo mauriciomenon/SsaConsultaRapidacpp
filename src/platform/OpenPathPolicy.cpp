@@ -132,6 +132,14 @@ namespace ssa::platform {
                    kOpenableFileExtensions.end();
         }
 
+        constexpr const char* kInvalidPath = "Caminho inv\xC3\xA1lido";
+        constexpr const char* kOutsideRoots = "O caminho est\xC3\xA1 fora das pastas permitidas";
+        constexpr const char* kTypeNotOpened = "O programa n\xC3\xA3o abre esse tipo de arquivo";
+
+        ports::ExternalCommandResult rejected(const char* message, const char* diagnostic) {
+            return {ports::ExternalCommandStatus::Rejected, message, diagnostic};
+        }
+
     } // namespace
 
     bool isOpenableFile(const std::filesystem::path& path) {
@@ -185,32 +193,28 @@ namespace ssa::platform {
     ports::ExternalCommandResult OpenPathPolicy::validate(const std::filesystem::path& rawPath,
                                                           std::filesystem::path* resolved) const {
         if (rawPath.empty()) {
-            return {ports::ExternalCommandStatus::Rejected, "path is empty"};
+            return rejected(kInvalidPath, "path is empty");
         }
         if (containsControlCharacter(rawPath)) {
-            return {ports::ExternalCommandStatus::Rejected,
-                    "path contains illegal control characters"};
+            return rejected(kInvalidPath, "path contains illegal control characters");
         }
         if (!rawPath.is_absolute()) {
-            return {ports::ExternalCommandStatus::Rejected, "path must be absolute"};
+            return rejected(kInvalidPath, "path must be absolute");
         }
         const auto path = canonicalizePath(rawPath);
         if (!path) {
-            return {ports::ExternalCommandStatus::Rejected, "path cannot be resolved"};
+            return rejected(kInvalidPath, "path cannot be resolved");
         }
         if (canonicalAllowedRoots_.empty()) {
-            if (rejectedAllowedRoots_ > 0) {
-                return {ports::ExternalCommandStatus::Rejected,
-                        "open path policy has no valid allowed roots"};
-            }
-            return {ports::ExternalCommandStatus::Rejected,
-                    "open path policy has no allowed roots"};
+            return rejected(kOutsideRoots, rejectedAllowedRoots_ > 0
+                                               ? "open path policy has no valid allowed roots"
+                                               : "open path policy has no allowed roots");
         }
         const bool allowed = std::ranges::any_of(canonicalAllowedRoots_, [&path](const auto& root) {
             return pathIsWithinRoot(*path, root);
         });
         if (!allowed) {
-            return {ports::ExternalCommandStatus::Rejected, "path is outside allowed roots"};
+            return rejected(kOutsideRoots, "path is outside allowed roots");
         }
         // A folder opens in the file manager, never runs (review 2026-11-30: "Abrir pasta" of a
         // folder named like "x.app" was refused). A file is checked by its resolved name, so a
@@ -221,18 +225,16 @@ namespace ssa::platform {
 #ifdef __APPLE__
         // Audit 2026-12-01 (E1): macOS runs a bundle folder (x.app and the like) on open.
         if (folder && isMacBundleFolder(*path)) {
-            return {ports::ExternalCommandStatus::Rejected,
-                    "a macOS application bundle is never opened"};
+            return rejected(kTypeNotOpened, "a macOS application bundle is never opened");
         }
 #endif
         if (!folder && !isOpenableFile(*path)) {
-            return {ports::ExternalCommandStatus::Rejected,
-                    "path is not a document type the program opens"};
+            return rejected(kTypeNotOpened, "path is not a document type the program opens");
         }
         if (resolved != nullptr) {
             *resolved = *path;
         }
-        return {ports::ExternalCommandStatus::Succeeded, {}};
+        return {};
     }
 
 } // namespace ssa::platform

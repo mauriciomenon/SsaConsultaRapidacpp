@@ -7,7 +7,7 @@
 #include "ports/IExternalCommandPort.h"
 
 #include <filesystem>
-#include <optional>
+#include <string>
 
 namespace ssa::platform {
 
@@ -22,17 +22,16 @@ namespace ssa::platform {
       public:
         LocalOpenCommandHandler(LocalOpenPaths paths, OpenPathPolicy policy);
 
-        [[nodiscard]] ports::ExternalCommandResult openPath(const std::string& path) const;
-        [[nodiscard]] std::optional<ports::ExternalCommandResult>
-        executeConfigured(ports::ExternalCommandKind kind) const;
+        // Both check the path before they return, which may wait for a network folder: never on
+        // the GUI thread. The function returned opens the path, on the GUI thread, or says why it
+        // was refused.
+        [[nodiscard]] ports::PreparedCommand preparePath(const std::string& path) const;
+        [[nodiscard]] ports::PreparedCommand
+        prepareConfigured(std::filesystem::path LocalOpenPaths::* path) const;
 
       private:
-        [[nodiscard]] ports::ExternalCommandResult
-        openFileSystemPath(const std::filesystem::path& path) const;
-        [[nodiscard]] ports::ExternalCommandResult
-        openConfiguredPath(const std::filesystem::path& path) const;
-        [[nodiscard]] std::optional<std::filesystem::path>
-        configuredPathFor(ports::ExternalCommandKind kind) const;
+        [[nodiscard]] ports::PreparedCommand
+        prepareFileSystemPath(const std::filesystem::path& path) const;
 
         LocalOpenPaths paths_;
         OpenPathPolicy policy_;

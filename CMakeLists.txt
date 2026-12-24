@@ -1248,6 +1248,12 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qt_sam_reports_tests COMMAND ssa_qt_sam_reports_tests)
   set_tests_properties(ssa_qt_sam_reports_tests PROPERTIES LABELS "presentation" TIMEOUT 10)
 
+  add_executable(ssa_qt_commands_tests tests/smoke/CommandViewModelTest.cpp)
+  # ssa_platform: what each command opens is tested through the real desktop port.
+  target_link_libraries(ssa_qt_commands_tests PRIVATE ssa_presentation ssa_platform Qt6::Test)
+  add_test(NAME ssa_qt_commands_tests COMMAND ssa_qt_commands_tests)
+  set_tests_properties(ssa_qt_commands_tests PROPERTIES LABELS "presentation" TIMEOUT 30)
+
   # P126: the SAM tabs offscreen, on local pages, with Qt WebEngine (builds that have it).
   if(SSA_SAM_PAGE)
     add_executable(ssa_qml_sam_tabs_tests tests/qml/sam/SamTabsQuickTest.cpp)

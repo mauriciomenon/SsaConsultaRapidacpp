@@ -5,73 +5,71 @@
 #include <QCoreApplication>
 #include <QThread>
 
-#include <map>
+#include <string>
+#include <utility>
 
 namespace ssa::platform {
+
+    namespace {
+
+        // A parameter that is missing is empty: the handlers refuse an empty one.
+        std::string parameter(const ports::ExternalCommand& command, const std::string& name) {
+            const auto it = command.parameters.find(name);
+            return it == command.parameters.end() ? std::string{} : it->second;
+        }
+
+        bool onGuiThread() {
+            const auto* application = QCoreApplication::instance();
+            return application != nullptr && application->thread() == QThread::currentThread();
+        }
+
+    } // namespace
 
     DesktopExternalCommandPort::DesktopExternalCommandPort(
         QUrl samBaseUrl, LocalOpenPaths paths, std::vector<std::filesystem::path> allowedOpenRoots)
         : sam_(std::move(samBaseUrl)),
           localOpen_(std::move(paths), OpenPathPolicy{std::move(allowedOpenRoots)}) {}
 
-    ports::ExternalCommandResult
-    DesktopExternalCommandPort::execute(const ports::ExternalCommand& command) {
-        if (QCoreApplication::instance() == nullptr ||
-            QCoreApplication::instance()->thread() != QThread::currentThread()) {
-            return {ports::ExternalCommandStatus::Rejected,
-                    "external commands must run on the GUI thread"};
-        }
-        using Handler = ports::ExternalCommandResult (DesktopExternalCommandPort::*)(
-            const ports::ExternalCommand&);
-        static const std::map<ports::ExternalCommandKind, Handler> kHandlers{
-            {ports::ExternalCommandKind::OpenSamHome,
-             &DesktopExternalCommandPort::handleOpenSamHome},
-            {ports::ExternalCommandKind::OpenSsa, &DesktopExternalCommandPort::handleOpenSsa},
-            {ports::ExternalCommandKind::OpenPath, &DesktopExternalCommandPort::handleOpenPath},
-            {ports::ExternalCommandKind::OpenWebPage,
-             &DesktopExternalCommandPort::handleOpenWebPage},
+    ports::PreparedCommand
+    DesktopExternalCommandPort::prepare(const ports::ExternalCommand& command) const {
+        return [open = prepareByKind(command)]() -> ports::ExternalCommandResult {
+            // QDesktopServices opens from the GUI thread only.
+            if (!onGuiThread()) {
+                return {ports::ExternalCommandStatus::Rejected, "Falha interna ao abrir",
+                        "external commands must run on the GUI thread"};
+            }
+            return open();
         };
-        if (const auto it = kHandlers.find(command.kind); it != kHandlers.end()) {
-            return (this->*(it->second))(command);
-        }
-        if (auto result = localOpen_.executeConfigured(command.kind)) {
-            return *result;
-        }
-        return {ports::ExternalCommandStatus::NotImplemented,
-                "external command is not implemented"};
     }
 
-    ports::ExternalCommandResult
-    DesktopExternalCommandPort::handleOpenSamHome(const ports::ExternalCommand& command) {
-        Q_UNUSED(command);
-        return sam_.openHome();
-    }
-
-    ports::ExternalCommandResult
-    DesktopExternalCommandPort::handleOpenSsa(const ports::ExternalCommand& command) {
-        const auto it = command.parameters.find("ssa_number");
-        if (it == command.parameters.end() || it->second.empty()) {
-            return {ports::ExternalCommandStatus::Rejected, "ssa_number is required"};
+    ports::PreparedCommand
+    DesktopExternalCommandPort::prepareByKind(const ports::ExternalCommand& command) const {
+        using Kind = ports::ExternalCommandKind;
+        switch (command.kind) {
+        case Kind::OpenSamHome:
+            return [this] { return sam_.openHome(); };
+        case Kind::OpenSsa:
+            return
+                [this, number = parameter(command, "ssa_number")] { return sam_.openSsa(number); };
+        case Kind::OpenWebPage:
+            return
+                [url = parameter(command, "url")] { return SamCommandHandler::openWebPage(url); };
+        case Kind::OpenPath:
+            return localOpen_.preparePath(parameter(command, "path"));
+        case Kind::OpenInputFolder:
+            return localOpen_.prepareConfigured(&LocalOpenPaths::inputFolder);
+        case Kind::OpenProcessedFolder:
+            return localOpen_.prepareConfigured(&LocalOpenPaths::processedFolder);
+        case Kind::OpenRedundantFolder:
+            return localOpen_.prepareConfigured(&LocalOpenPaths::redundantFolder);
+        case Kind::OpenInstallationGuide:
+            return localOpen_.prepareConfigured(&LocalOpenPaths::installationGuide);
         }
-        return sam_.openSsa(it->second);
-    }
-
-    ports::ExternalCommandResult
-    DesktopExternalCommandPort::handleOpenPath(const ports::ExternalCommand& command) {
-        const auto it = command.parameters.find("path");
-        if (it == command.parameters.end() || it->second.empty()) {
-            return {ports::ExternalCommandStatus::Rejected, "path is required"};
-        }
-        return localOpen_.openPath(it->second);
-    }
-
-    ports::ExternalCommandResult
-    DesktopExternalCommandPort::handleOpenWebPage(const ports::ExternalCommand& command) {
-        const auto it = command.parameters.find("url");
-        if (it == command.parameters.end() || it->second.empty()) {
-            return {ports::ExternalCommandStatus::Rejected, "url is required"};
-        }
-        return SamCommandHandler::openWebPage(it->second);
+        return []() -> ports::ExternalCommandResult {
+            return {ports::ExternalCommandStatus::NotImplemented,
+                    "Comando ainda n\xC3\xA3o dispon\xC3\xADvel",
+                    "external command is not implemented"};
+        };
     }
 
 } // namespace ssa::platform

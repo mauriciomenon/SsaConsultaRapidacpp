@@ -373,13 +373,13 @@ TEST_CASE("local opener rejects a relative path and control characters before re
     const ssa::platform::LocalOpenCommandHandler opener(
         {}, ssa::platform::OpenPathPolicy({directories.root}));
     const CurrentDirectoryGuard currentDirectory{QString::fromStdString(directories.root.string())};
-    const auto relative = opener.openPath("child.txt");
-    const auto control = opener.openPath((directories.root / "chi\nld.txt").string());
+    const auto relative = opener.preparePath("child.txt")();
+    const auto control = opener.preparePath((directories.root / "chi\nld.txt").string())();
 
     CHECK(relative.status == ssa::ports::ExternalCommandStatus::Rejected);
-    CHECK(relative.message == "path must be absolute");
+    CHECK(relative.diagnostic == "path must be absolute");
     CHECK(control.status == ssa::ports::ExternalCommandStatus::Rejected);
-    CHECK(control.message == "path contains illegal control characters");
+    CHECK(control.diagnostic == "path contains illegal control characters");
 }
 
 TEST_CASE("open path policy rejects filesystem root as allowed root") {
