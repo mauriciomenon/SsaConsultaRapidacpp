@@ -370,9 +370,6 @@ TEST_CASE("xlsx reader cancels during byte capture before publishing sheets") {
     REQUIRE(XlsxWorkbookReader::readFirstSheet(path).rows.at(0).at(0) == "42");
 }
 
-#ifndef _WIN32
-#endif
-
 TEST_CASE("xlsx reader streams worksheet rows in bounded ordered chunks") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());

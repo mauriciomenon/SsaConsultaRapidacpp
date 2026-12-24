@@ -435,9 +435,6 @@ TEST_CASE("external import reports a source that is gone as an operational failu
     REQUIRE(workflow.importSummary->files.front().status == ssa::ports::ImportFileStatus::Failed);
 }
 
-#ifndef _WIN32
-#endif
-
 TEST_CASE("SAM import rolls back every sector when a later workbook cannot be read") {
     TempDir tempDir;
 
@@ -477,21 +474,6 @@ TEST_CASE("SAM import rolls back every sector when a later workbook cannot be re
     REQUIRE(std::filesystem::exists(corruptWorkbook));
     REQUIRE_FALSE(std::filesystem::exists(inputDirectory / "processadas"));
 }
-
-#ifndef _WIN32
-#endif
-
-#ifndef _WIN32
-#endif
-
-#ifdef _WIN32
-#endif
-
-#ifndef _WIN32
-#endif
-
-#ifndef _WIN32
-#endif
 
 TEST_CASE("sqlite import writer rejects a future schema before mutation") {
     TempDir tempDir;
@@ -860,8 +842,6 @@ TEST_CASE("import defers a source changed during capture and retries it next run
 #endif
 }
 
-#ifdef _WIN32
-#endif
 TEST_CASE("derivadas reports accepted files and keeps sheets in place on first and repeat runs") {
     const auto mode = GENERATE(0, 1, 2);
     const auto onlySheets = mode == 2 ? false : GENERATE(false, true);
@@ -2472,9 +2452,6 @@ TEST_CASE("a rescan removes the working copy a killed rescan of the same databas
     REQUIRE(std::filesystem::is_regular_file(plainFile));
 }
 
-#ifndef _WIN32
-#endif
-
 TEST_CASE("spreadsheet import workflow rejects a second instance before discovery") {
     TempDir tempDir;
 
@@ -2598,9 +2575,77 @@ TEST_CASE(
 }
 
 #ifdef _WIN32
-#endif
+// Import, lock and database on a network share. Runs only when CMake has
+// SSA_ENABLE_WINDOWS_UNC_CONTRACT=ON, with SSA_WINDOWS_UNC_TEST_ROOT naming a writable share.
+// Back since 2026-12-24 (P200): c6de10a2 cut it and left its CMake entry with nothing to run.
+TEST_CASE("Windows UNC same-machine share import contract", "[windows-unc]") {
+    const QString shareRoot =
+        QDir::fromNativeSeparators(qEnvironmentVariable("SSA_WINDOWS_UNC_TEST_ROOT"));
+    const auto shareSegments = shareRoot.split(QLatin1Char('/'), Qt::SkipEmptyParts);
+    REQUIRE(shareRoot.startsWith(QStringLiteral("//")));
+    REQUIRE(shareSegments.size() >= 2);
+    REQUIRE(shareSegments.front() != QStringLiteral("?"));
+    REQUIRE(shareSegments.front() != QStringLiteral("."));
 
-#ifndef _WIN32
+    const QTemporaryDir tempDir(shareRoot + QString::fromUtf8("/ssa_windows_unc_\xC3\xA7_XXXXXX"));
+    REQUIRE(tempDir.isValid());
+    const auto root = ssa::qt::toFileSystemPath(tempDir.path());
+    const auto inputDirectory = root / "docs_entrada";
+    const auto processedDirectory = inputDirectory / "processadas";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(inputDirectory);
+    std::filesystem::create_directories(dbPath.parent_path());
+    const auto writeSheet = [](const std::filesystem::path& path, const char* number) {
+        writeWorkbook(
+            path,
+            row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                    inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")}) +
+                row(2, {inlineCell("A2", number), inlineCell("B2", "ASE"),
+                        inlineCell("C2", "Pasta de rede"), inlineCell("D2", "2026-07-19")}));
+    };
+    const auto requireDatabaseWith = [&dbPath](const int ssaCount, const char* lastNumber) {
+        const ssa::infra::sqlite::SqliteConnection verification(
+            dbPath, ssa::infra::sqlite::SqliteOpenMode::ReadOnly);
+        REQUIRE(scalarText(verification.handle(), "PRAGMA integrity_check") == "ok");
+        REQUIRE(scalarInt(verification.handle(), "SELECT COUNT(*) FROM ssa_table") == ssaCount);
+        REQUIRE(scalarText(verification.handle(), "SELECT MAX(numero_ssa) FROM ssa_table") ==
+                lastNumber);
+    };
+    Port port(inputDirectory, dbPath, importColumns());
+
+    const auto firstWorkbook = inputDirectory / "unc-first.xlsx";
+    writeSheet(firstWorkbook, "202600801");
+    const auto first = port.rescan({ssa::ports::RescanMode::Full});
+    INFO(first.message);
+    INFO(first.diagnostic);
+    REQUIRE(first.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE_FALSE(std::filesystem::exists(firstWorkbook));
+    REQUIRE(std::filesystem::exists(processedDirectory / firstWorkbook.filename()));
+    requireDatabaseWith(1, "202600801");
+
+    const auto secondWorkbook = inputDirectory / "unc-second.xlsx";
+    writeSheet(secondWorkbook, "202600802");
+    QLockFile heldLock(ssa::qt::toQString(root / ".ssa_import.lock"));
+    heldLock.setStaleLockTime(0);
+    REQUIRE(heldLock.tryLock(0));
+    const auto locked = port.rescan({ssa::ports::RescanMode::Full});
+    INFO(locked.message);
+    INFO(locked.diagnostic);
+    REQUIRE(locked.status == ssa::ports::WorkflowStatus::Failed);
+    REQUIRE(locked.message.starts_with("import_already_running"));
+    requireClassificationMessage(locked);
+    REQUIRE(std::filesystem::exists(secondWorkbook));
+    heldLock.unlock();
+
+    // A full rescan reads the root and processadas/, so both SSAs are there.
+    const auto resumed = port.rescan({ssa::ports::RescanMode::Full});
+    INFO(resumed.message);
+    INFO(resumed.diagnostic);
+    REQUIRE(resumed.status == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE_FALSE(std::filesystem::exists(secondWorkbook));
+    REQUIRE(std::filesystem::exists(processedDirectory / secondWorkbook.filename()));
+    requireDatabaseWith(2, "202600802");
+}
 #endif
 
 // The real report of 12-06-2026 has a 40 MB sharedStrings.xml and a 80 MB sheet (120 MB of XML
@@ -2726,9 +2771,6 @@ TEST_CASE("a full rescan reports the SSA changes in its message before the file 
     }
 }
 
-#ifndef _WIN32
-#endif
-
 TEST_CASE("spreadsheet workflow skips a cover sheet and imports the following data sheet") {
     const Workspace workspace;
     const auto& [tempDir, root, inputDirectory, dbPath] = workspace;
@@ -2793,12 +2835,6 @@ TEST_CASE("deviation report row label does not overwrite the deviation count") {
 
 // Real case: a UTR points list in the input folder rejected a 2,119-workbook full rescan and
 // left the database empty, because its generic headers (description...) looked like an SSA sheet.
-#ifndef _WIN32
-#endif
-
-#ifndef _WIN32
-#endif
-
 namespace {
 
     void writeSsaWorkbook(const std::filesystem::path& path, const std::string& number,

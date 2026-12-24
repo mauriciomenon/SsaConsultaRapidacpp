@@ -1654,10 +1654,14 @@ if(SSA_BUILD_TESTS)
                          PROPERTIES LABELS "platform" TIMEOUT 15)
   endif()
 
-  # Contracts of the host guard, Qt detection and build/packaging shell scripts.
-  # The packaging half of the last one needs dpkg and says so when it is
+  # Contracts of the entry points, the host guard, Qt detection and build/packaging shell
+  # scripts. The packaging half of the last one needs dpkg and says so when it is
   # skipped.
   if(NOT WIN32)
+    add_test(
+      NAME ssa_script_entrypoint_parity
+      COMMAND bash
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/EntrypointParity.Tests.sh)
     add_test(
       NAME ssa_script_native_host_guard
       COMMAND bash
@@ -1674,7 +1678,7 @@ if(SSA_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/BuildPackagingContracts.Tests.sh
     )
     set_tests_properties(
-      ssa_script_native_host_guard ssa_script_qt_detection
+      ssa_script_entrypoint_parity ssa_script_native_host_guard ssa_script_qt_detection
       ssa_script_build_packaging PROPERTIES LABELS "platform" TIMEOUT 120)
   endif()
 endif()
