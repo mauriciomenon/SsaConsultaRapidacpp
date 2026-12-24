@@ -4,6 +4,27 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Filtros avancados, quadro "Macro": "Precisa de acao" refaz a busca na hora, como "Baixar" e os outros quadros
+  (antes a macro ficava marcada com as linhas antigas na tela).
+- Tabela principal: um clique na borda de um titulo, sem arrastar, nao muda a largura. Com a fonte acima da normal,
+  esse clique gravava a largura crescida como se voce a tivesse ajustado, e a coluna parava de acompanhar a fonte.
+- Primeira configuracao de dados: para com um aviso quando a pasta ainda tem o `ssas.db-journal` ou o `ssas.db-wal` de
+  um banco retirado a mao (antes o banco novo era criado ao lado dele, e na primeira abertura o SQLite aplicava nele o
+  que sobrou do banco antigo, o que o corrompia).
+- Analise customizada: a legenda de um grafico de barras por mes nao cita mais a "linha pontilhada: tendencia", que so
+  o grafico de linha desenha.
+- Preferencias: um arquivo de preferencias com mais de 1 MiB e guardado ao lado (`.invalido-<data>` no nome) e o
+  programa abre com as opcoes padrao e avisa, como ja fazia com um arquivo ilegivel (antes ele nao abria).
+- Abas do SAM: a aba aberta por um link que abre janela nova carrega a pagina tambem com o computador ocupado (antes
+  ela podia ficar vazia por mais de 20 segundos).
+- Ao fechar o programa com a atualizacao automatica do SAM ligada: nenhuma atualizacao nova comeca enquanto a janela
+  espera um download ou a gravacao das opcoes.
+- Log (`logs\ssa.log`): se a janela principal nao abrir, o motivo fica nele (antes so ia para o console, que o
+  programa instalado nao mostra); um valor longo num aviso de conflito da importacao nao e mais cortado no meio de
+  uma letra acentuada.
+
 ## 0.9.115 - 2026-12-21 (tag `v0.9.115`; notas em `docs/release-notes-v0.9.115.md`)
 
 ### Corrigido

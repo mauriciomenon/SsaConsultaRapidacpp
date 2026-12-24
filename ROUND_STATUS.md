@@ -1,5 +1,22 @@
 # Status Da Rodada
 
+## Branch `v0.9.116-dev` - 2026-12-24 (vale esta secao; a fila das de baixo continua)
+
+- Revisao de codigo pedida pelo dono em 2026-12-23, em dois lotes: 18 commits por assunto depois do `83d52b6b`, com commit
+  e push autorizados em 2026-12-24 ("continue, pode fazer"). So o ultimo foi compilado; os do meio, nao. O que mudou, as
+  mudancas de comportamento, os 31 itens que sobraram e a validacao: `docs/plans/2026-12-23-revisao-codigo.md` (P200 do
+  backlog). Proximo: o terceiro lote, com os itens que tem um conserto so.
+- Build e testes (2026-12-24, 04h33 a 05h01, sobre o codigo do ultimo desses commits): build do preset `dev` sem erro nem
+  aviso, `all_qmllint` limpo, suite inteira em duas partes: nivel rapido com 640 testes e os 7 lentos de tela, 0 falha,
+  3 pulados. Nao compilados: preset `release`, Linux e macOS.
+- Novos no backlog: P201 (o build incremental para depois que o Vulkan SDK e atualizado) e P202 (aba do SAM vazia com o
+  computador ocupado).
+- SAM: a pagina aceita gerar e exportar relatorio por automacao (3 de 3 exportados num Edge separado); o programa ainda
+  nao gera relatorio sozinho. Nota no P131.
+- Paridade com o Python: lado C++ medido em 2026-12-23; P70, P74 e P118 fechados sem rodar o Python e sem mudar o C++
+  (`docs/plans/2026-12-22-paridade-python-verificacao.md`, secao 10). Achado ao medir: P203 (1.372 relacoes do
+  relatorio do SAM que nenhuma tela mostra).
+
 ## Branch `v0.9.116-dev` - 2026-12-22 22h2x (vale junto com a de 05h50 abaixo)
 
 - Dono 2026-12-22: "arrumar"; a fila do inicio da 0.9.116 comecou.

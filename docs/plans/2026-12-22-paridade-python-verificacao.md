@@ -9,6 +9,11 @@ check `personal-data` do repositorio barra caminho com nome de usuario em arquiv
 
 Estado: plano escrito, nada rodado. O plano so mede: nenhuma mudanca de codigo, commit, ramo, PR ou push.
 
+Nota 2026-12-24: o lado C++ rodou em 2026-12-23 (09h48 a 09h51; `cpp\resultados-cpp.md` na pasta de trabalho) e todo
+caso saiu como a leitura dizia. As medidas, o alcance nos dados reais e a recomendacao estao na secao 10. O lado
+Python nao rodou. ENCERRADO no mesmo dia, sem rodar o Python e sem mudar o C++: o dono respondeu "continue, pode fazer"
+ao relatorio que recomendava fechar P70, P74 e P118 (linhas em `docs/backlog/concluidos.md`).
+
 ## 1. Para o dono, antes de comecar
 
 Abrir a sessao Python em `%USERPROFILE%\gitlab\ssa_consulta_rapida_pyqt6` (pasta gitlab). Conferido em 2026-12-22 23h:
@@ -427,11 +432,11 @@ SELECT COUNT(*) AS linhas_so_com_data_cadastro FROM ssa_table WHERE COALESCE(TRI
 
 ## 9. P74 (so C++): destrutor do MainViewModel
 
-- Leitura: o destrutor chama `tabs_.clear()` (`src/presentation/MainViewModel.cpp:169-178`), que espera a captura na
-  thread da tela (`src/presentation/SearchTabsViewModel.cpp:239-246`). Nos caminhos de saida ele nao espera: a saida
-  normal so fica pronta com `tabs_.capturing()` falso (`MainViewModel.cpp:468-478`, `:492-507`); a saida forcada usa
-  `std::_Exit` (`app/desktop/DesktopApplicationRuntime.cpp:60-79`); o resto cai no vigia de 20 s
-  (`app/desktop/main.cpp:62-70`).
+- Leitura: o destrutor chama `tabs_.clear()` (`src/presentation/MainViewModel.cpp:173-182`), que espera a captura na
+  thread da tela (`src/presentation/SearchTabsViewModel.cpp:240-247`). Nos caminhos de saida ele nao espera: a saida
+  normal so fica pronta com `tabs_.capturing()` falso (`MainViewModel.cpp:475-485`, `:499-514`); a saida forcada usa
+  `std::_Exit` (`app/desktop/DesktopApplicationRuntime.cpp:60-83`); o resto cai no vigia de 20 s
+  (`app/desktop/main.cpp:72-81`). Linhas conferidas em 2026-12-24, depois da revisao de codigo (P200).
 - Prova barata por execucao, com o binario `dev` que ja existe: o slot que prende uma captura e mostra que
   `closeAll()` volta em menos de 100 ms e que `capturing()` fica verdadeiro ate o worker acabar
   (`tests/integration/SearchTabsViewModelTests.cpp:738-764`).
@@ -444,24 +449,36 @@ $env:QT_QPA_PLATFORM = "offscreen"
 - O que a execucao nao cobre: nenhum teste prende uma captura e confere `shutdownReady()` falso no `MainViewModel`
   (`HeldCapture` so aparece em `SearchTabsViewModelTests.cpp:187` e `:740`; os 3 arquivos de `tests\smoke` com
   `requestShutdown` ou `shutdownReady`, `FrozenSearchQmlTest.cpp`, `PreferenceLifecycleTest.cpp` e
-  `PresentationSmokeTest.cpp`, nao usam `HeldCapture`). Esse elo fica pela leitura de `MainViewModel.cpp:471` e
-  `:499`. Prova-lo por execucao pede um slot novo de teste, que e mudanca de codigo e fica fora deste plano.
+  `PresentationSmokeTest.cpp`, nao usam `HeldCapture`). Esse elo fica pela leitura de `MainViewModel.cpp:478` e
+  `:506`. Prova-lo por execucao pede um slot novo de teste, que e mudanca de codigo e fica fora deste plano.
 
 ## 10. Decisoes do dono (preencher depois de medir)
 
 | Achado | Decisao: qual lado segue | Medido no C++ | Medido no Python | Alcance nos dados reais |
 | --- | --- | --- | --- | --- |
-| P118 (a) qtd_derivadas | filhos diretos (C++) ou todos os descendentes (Python) | | | |
-| P118 (b) cabecalho desconhecido | criar coluna (Python) ou ignorar (C++); e o que o rescan completo do C++ faz com a coluna ja criada | | | |
-| P118 (c) payload do evento | payload so com colunas do catalogo (C++) ou com todas (Python) | | | |
-| P118 (d) numero com hifen ou espaco | gravar 9 digitos (C++) ou deixar sem numero (Python) | | | |
-| P118 linha sem numero e com descricao | rejeitar a linha (C++) ou manter sem numero (Python) | | | |
-| P70 R6 aba nao reconhecida | rejeitar o arquivo (C++) ou descartar so as linhas da aba (Python); e qual criterio de aba vale | | | |
-| P70 R17 data na mescla por linha | chave unica (C++) ou a linha datada vence (Python) | | | |
-| P74 destrutor | fechar com a leitura mais o slot, ou pedir o slot novo de teste | | nao se aplica | nao se aplica |
+| P118 (a) qtd_derivadas | filhos diretos (C++) ou todos os descendentes (Python) | 1, 1 e 0, como a leitura dizia | nao rodou | as duas telas dariam numero diferente em 2.737 de 104.994 SSAs |
+| P118 (b) cabecalho desconhecido | criar coluna (Python) ou ignorar (C++); e o que o rescan completo do C++ faz com a coluna ja criada | nenhuma coluna nova; os valores ficam no `ssas.import.db` | nao rodou | nenhuma coluna do banco real sumiria num rescan completo |
+| P118 (c) payload do evento | payload so com colunas do catalogo (C++) ou com todas (Python) | igual ao controle, sem a coluna nova; nada repetido ao importar de novo | nao rodou | nao medido |
+| P118 (d) numero com hifen ou espaco | gravar 9 digitos (C++) ou deixar sem numero (Python) | 202590041 e 202590042 gravados | nao rodou | nao medido |
+| P118 linha sem numero e com descricao | rejeitar a linha (C++) ou manter sem numero (Python) | linha rejeitada, contada no log | nao rodou | 0 linhas sem numero |
+| P70 R6 aba nao reconhecida | rejeitar o arquivo (C++) ou descartar so as linhas da aba (Python); e qual criterio de aba vale | arquivo rejeitado nos 3 casos | nao rodou | 0 de 60 na amostra; no log do programa do dono, de 2026-11-25 a 2026-12-24, 39 recusas por cabecalho, nenhuma de relatorio de SSA |
+| P70 R17 data na mescla por linha | chave unica (C++) ou a linha datada vence (Python) | fica a linha do banco | nao rodou | 0 linhas so com `data_cadastro` |
+| P74 destrutor | fechar com a leitura mais o slot, ou pedir o slot novo de teste | o slot passou | nao se aplica | nao se aplica |
 
-Depois da decisao, o resultado entra como nota datada nas linhas P70, P74 e P118 do `RECOVERY_BACKLOG.md` (working
-tree; commit so com ordem). Mudanca de codigo e outro plano.
+Recomendacao do Claude (2026-12-24), aceita pelo dono no mesmo dia: fechar P70, P74 e P118 sem rodar o lado Python e sem
+mudar o C++. Com os dados de hoje so o (a) muda um numero na tela, e o do C++ e a quantidade de SSAs que tem aquela em
+"Derivada de" (`src/infra/sqlite/sql/schema.sql:175`), a mesma que o filtro dessa coluna devolve (conferido na copia do
+banco: 0 diferencas). O do Python soma os descendentes de todos os niveis e tambem as relacoes de outro tipo (Complementa
+a, Consequencia a). Nos outros pontos o C++ guarda mais (b, d) ou nao houve caso (linha sem numero, R6, R17).
+
+Achado ao medir o (a), fora destes pontos: as relacoes de outro tipo estao no banco e nenhuma tela do C++ as mostra; o
+Python mostra. E o P203 do `RECOVERY_BACKLOG.md`.
+
+O banco real tem 11.892 chaves de evento com mais de uma linha. Nao e repeticao: o esquema guarda cada versao do evento
+de proposito (`schema.sql:125-126`) e a linha do tempo junta as que so mudam o tempo corrido (P102). Conferido na copia
+do banco: mudam o tempo do dia do relatorio, a data de fim do desvio ou da parcial, ou o rotulo da reprogramacao.
+
+O resultado entrou como nota datada nas linhas P70, P74 e P118, agora em `docs/backlog/concluidos.md`.
 
 ## 11. Nao confirmado ao escrever este plano (nada foi rodado)
 

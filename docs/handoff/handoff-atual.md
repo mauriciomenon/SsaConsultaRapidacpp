@@ -21,6 +21,14 @@ medido (primeiro experimento), (4) P74 conferido por leitura e P118/P70 relidos 
 backlog). Proximo: a verificacao por execucao da paridade com uma sessao Python, pelo plano
 `docs/plans/2026-12-22-paridade-python-verificacao.md` (o dono reinicia o PC antes).
 
+Nota 2026-12-24: revisao de codigo pedida pelo dono em 2026-12-23, em dois lotes; fonte
+`docs/plans/2026-12-23-revisao-codigo.md` (P200 do backlog; tambem P201 e P202). O dono respondeu "continue, pode fazer"
+ao relatorio (12h4x): commit e push dos dois lotes (18 commits depois do `83d52b6b`); P70, P74 e P118 fechados sem rodar
+o Python e sem mudar o C++ (medidas e motivo na secao 10 de `docs/plans/2026-12-22-paridade-python-verificacao.md`).
+Proximo, em ordem: (1) terceiro lote, os itens da secao 4 daquele documento que tem um conserto so; (2) P203: a janela
+de detalhes mostrar as relacoes que so o relatorio do SAM traz, com questionario de tela antes; (3) P131: plano e
+questionario de tela para gerar sozinho os relatorios do SAM. Os outros itens da secao 4 esperam o dono.
+
 ## INICIO DA 0.9.116 (dono 2026-12-21 03h3x: "deixar para a 116 anotado ... isso tb fica no inicio da 116")
 Fila, nesta ordem, para o comeco do ramo `v0.9.116-dev` (criado depois do release 0.9.115, sem comecar):
 1. P198 (2): sobras do corte de testes de 2026-11-09 (`de03518d`): dois ganchos de teste sem chamador
@@ -257,6 +265,10 @@ So quando a tarefa pede:
   cubic na PR #22: feito, `714ccd58` a `8e30717e` e a copia 40 em `34fe0846`; fica como referencia).
 - `docs/plans/2026-12-16-complexidade-import.md`: plano da complexidade de `rescanInternal` e `importDiscoveredFiles`
   (P175).
+- `docs/plans/2026-12-22-paridade-python-verificacao.md`: plano da verificacao da paridade rodando os dois programas
+  (P70, P74, P118).
+- `docs/plans/2026-12-23-revisao-codigo.md`: a revisao de codigo de 2026-12-23 e 2026-12-24 (P200): o que saiu e por
+  que, defeitos corrigidos, mudancas de comportamento e os itens que esperam o dono. Ler antes de repor codigo tirado.
 - `docs/development/ui-rules-checklist.md`: regras de tela do dono, com data; ler antes de mudar QML e rodar a secao 3.
 - `docs/contracts/sam-ssa-analytics.md`: regras de negocio do SAM (o que cada card de etapa conta, prazos, R01-R12,
   classes de prazo 9.7).
