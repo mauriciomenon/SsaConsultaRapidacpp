@@ -32,9 +32,14 @@ namespace ssa::app::desktop {
             }
             QSaveFile file(path);
             const QByteArray format = QFileInfo(path).suffix().toLatin1();
-            return file.open(QIODevice::WriteOnly) &&
-                   image.save(&file, format.isEmpty() ? nullptr : format.constData()) &&
-                   file.commit();
+            if (file.open(QIODevice::WriteOnly) &&
+                image.save(&file, format.isEmpty() ? nullptr : format.constData()) &&
+                file.commit()) {
+                return true;
+            }
+            // The screen only says that the export failed (review 2026-12-24).
+            qWarning().noquote() << "Image file not written:" << path << file.errorString();
+            return false;
         }
 
         [[nodiscard]] bool writeSvgFile(const QString& path, const QImage& image,

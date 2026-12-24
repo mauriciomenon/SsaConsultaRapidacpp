@@ -6,6 +6,7 @@
 #include "ports/ITextFileWriter.h"
 #include "qt/FilesystemPath.h"
 
+#include <QDebug>
 #include <QSaveFile>
 
 namespace ssa::infra::exporting {
@@ -22,15 +23,14 @@ namespace ssa::infra::exporting {
             }
             QSaveFile file(name);
             file.setDirectWriteFallback(false);
-            if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-                return false;
-            }
             const auto size = static_cast<qint64>(utf8.size());
-            if (file.write(utf8.data(), size) != size) {
-                file.cancelWriting();
-                return false;
+            if (file.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                file.write(utf8.data(), size) == size && file.commit()) {
+                return true;
             }
-            return file.commit();
+            // The screen only says that the file was not written (review 2026-12-24).
+            qWarning().noquote() << "Text file not written:" << name << file.errorString();
+            return false;
         }
     };
 

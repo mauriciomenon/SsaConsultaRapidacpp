@@ -42,6 +42,14 @@ namespace {
         return 1;
     }
 
+    // What happened and, below it, the reason when there is one.
+    void printResult(const ssa::ports::WorkflowResult& result) {
+        std::cerr << result.message << '\n';
+        if (!result.diagnostic.empty()) {
+            std::cerr << result.diagnostic << '\n';
+        }
+    }
+
     void configureParser(QCommandLineParser& parser) {
         parser.setApplicationDescription("SSA Consulta Rapida CLI");
         parser.addHelpOption();
@@ -333,12 +341,8 @@ namespace ssa::app::cli {
 
     int SsaCliController::runWorkflow(const QCommandLineParser& parser,
                                       const application::SsaWorkflowService& workflows) {
-        ports::WorkflowResult result;
-        result = SsaCliWorkflowRunner::runSelected(parser, workflows);
-        std::cerr << result.message << '\n';
-        if (!result.diagnostic.empty()) {
-            std::cerr << result.diagnostic << '\n';
-        }
+        const auto result = SsaCliWorkflowRunner::runSelected(parser, workflows);
+        printResult(result);
         if (result.status == ports::WorkflowStatus::NotImplemented) {
             return 3;
         }
@@ -365,7 +369,7 @@ namespace ssa::app::cli {
         }
         request.outputPath = ssa::qt::toFileSystemPath(parser.value("export"));
         const auto result = workflows->exportFilteredList(request);
-        std::cerr << result.message << '\n';
+        printResult(result);
         return result.ok() ? 0 : 1;
     }
 

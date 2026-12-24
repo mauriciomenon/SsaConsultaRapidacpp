@@ -6,6 +6,7 @@
 #include "ports/ISsaRepository.h"
 #include "presentation/AdvancedDerivationFilterViewModel.h"
 #include "presentation/AdvancedTextFilterViewModel.h"
+#include "presentation/BackgroundTask.h"
 #include "presentation/DerivadasGraphModel.h"
 #include "presentation/FilterPanelAdvancedViewModel.h"
 #include "presentation/FilterPanelDistinctValueRequestBuilder.h"
@@ -27,6 +28,7 @@
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -2212,6 +2214,26 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!QImage(orphanPath).isNull(), 5000);
             QTest::qWait(200);
             QCOMPARE(answers(dropped).property(QStringLiteral("length")).toInt(), 0);
+        }
+
+        // Review 2026-12-24: the window only says that the export failed; the log says why.
+        void chart_image_export_logs_why_the_file_was_not_written() {
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            const auto missing = directory.filePath(QStringLiteral("missing/x"));
+            ssa::app::desktop::ChartImageExport exporter;
+            QImage image(4, 4, QImage::Format_ARGB32);
+            image.fill(Qt::darkCyan);
+
+            QTest::ignoreMessage(
+                QtWarningMsg, QRegularExpression("Image file not written: .*missing.x\\.png .+"));
+            exporter.writePng(nullptr, image, missing + QStringLiteral(".png"), {});
+            QTRY_COMPARE_WITH_TIMEOUT(ssa::presentation::backgroundTasksRunning().load(), 0, 5000);
+
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("Text file not written: .*missing.x\\.svg .+"));
+            exporter.writeSvg(nullptr, image, image.size(), missing + QStringLiteral(".svg"), {});
+            QTRY_COMPARE_WITH_TIMEOUT(ssa::presentation::backgroundTasksRunning().load(), 0, 5000);
         }
 
         // Owner 2026-12-04: the derivadas graph and the transitions diagram give their grabbed
