@@ -865,14 +865,29 @@ ApplicationWindow {
                                                         theme->property("themeName").toString());
             QVERIFY(theme->setProperty("themeName", themeName));
             // The buttons fade to the colors of the new theme (ActionButton): the picture waits.
-            constexpr int kColorFadeWaitMs = 2000;
+            constexpr int kFadeWaitMs = 2000;
             const auto* closeButton = harness.find("workflowProgressCloseButton");
             QVERIFY(closeButton);
             const auto* closeBackground = closeButton->property("background").value<QQuickItem*>();
             QVERIFY(closeBackground);
             QTRY_VERIFY_WITH_TIMEOUT(closeBackground->property("color") ==
                                          closeButton->property("effectiveBackground"),
-                                     kColorFadeWaitMs);
+                                     kFadeWaitMs);
+            // A scroll bar that is no longer needed stays in sight while it fades out (Fusion
+            // ScrollBar.qml: 450 ms, then 200 ms), over the numbers of the table: it waits too.
+            const auto barsAtRest = [&] {
+                return std::ranges::all_of(
+                    visibleItems(harness.window->contentItem()), [](const QQuickItem* item) {
+                        if (!item->inherits("QQuickScrollBar")) {
+                            return true;
+                        }
+                        const auto* thumb = item->property("contentItem").value<QQuickItem*>();
+                        return item->property("policy").toInt() ==
+                                   static_cast<int>(Qt::ScrollBarAlwaysOn) ||
+                               (thumb != nullptr && thumb->opacity() == 0.0);
+                    });
+            };
+            QTRY_VERIFY_WITH_TIMEOUT(barsAtRest(), kFadeWaitMs);
             harness.settle();
             QVERIFY(QDir{}.mkpath(directory));
             const auto save = [&](const QString& suffix) {
