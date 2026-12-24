@@ -621,7 +621,7 @@ namespace ssa::presentation {
         const auto& preferences = snapshot.samRefresh;
         samRefreshEnabled_ = preferences.enabled;
         samAutoRefreshEnabled_ = preferences.autoRefreshEnabled;
-        samIntervalMinutes_ = std::clamp(preferences.intervalMinutes, 1, 30'000);
+        samIntervalMinutes_ = ports::clampSamRefreshIntervalMinutes(preferences.intervalMinutes);
         samScrapReportRoot_ = QString::fromStdString(preferences.scrapReportRoot);
         samCaFile_ = QString::fromStdString(preferences.caFile);
         samBaseUrl_ = QString::fromStdString(preferences.baseUrl);
@@ -797,7 +797,7 @@ namespace ssa::presentation {
     }
 
     void WorkflowCommandViewModel::setSamIntervalMinutes(const int minutes) {
-        const auto value = std::clamp(minutes, 1, 30'000);
+        const auto value = ports::clampSamRefreshIntervalMinutes(minutes);
         if (samIntervalMinutes_ == value) {
             return;
         }

@@ -1,6 +1,7 @@
 // Implementation of ActivityAnalyticsSqlBuilder: metric keys and the text of the analytics queries.
 #include "query/ActivityAnalyticsSqlBuilder.h"
 
+#include "domain/SsaTypes.h"
 #include "query/SqlQueryText.h"
 
 #include <sstream>
@@ -136,6 +137,9 @@ namespace ssa::query {
             return "date(" + januaryFourth + ", printf('%+d days', " + thursdayOffset + "))";
         }
 
+        static_assert(domain::kMinFilterYear == 1900 && domain::kMaxFilterYear == 2999 &&
+                          domain::kFirstIsoWeek == 1 && domain::kLastIsoWeek == 53,
+                      "validIsoWeekExpression spells the year and the week range in its SQL");
         std::string validIsoWeekExpression(const std::string& isoYearWeek) {
             const auto year = "((" + isoYearWeek + ") / 100)";
             const auto week = "((" + isoYearWeek + ") % 100)";

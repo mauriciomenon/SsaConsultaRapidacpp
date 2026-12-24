@@ -12,6 +12,7 @@
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteImportRegistry.h"
+#include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -345,7 +346,7 @@ namespace ssa::infra::importing {
                     // source -wal file while another app keeps the database open.
                     try {
                         sqlite::backupSqliteDatabase(request.sourceDatabase, stagedDatabasePath,
-                                                     stopToken, std::chrono::milliseconds{3000},
+                                                     stopToken, sqlite::kDefaultBusyWait,
                                                      {"Falha ao copiar o banco de dados",
                                                       "sqlite backup data setup",
                                                       "sqlite backup data setup init"});
@@ -372,7 +373,7 @@ namespace ssa::infra::importing {
                                 sourceSidecar,
                                 sqlite::SqliteActivityAnalyticsProjection::sidecarPath(
                                     stagedDatabasePath),
-                                stopToken, std::chrono::milliseconds{3000},
+                                stopToken, sqlite::kDefaultBusyWait,
                                 {"Falha ao copiar o arquivo de analytics",
                                  "sqlite backup data setup analytics",
                                  "sqlite backup data setup analytics init"});
@@ -385,7 +386,7 @@ namespace ssa::infra::importing {
                             sqlite::backupSqliteDatabase(
                                 sourceRegistry,
                                 sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath),
-                                stopToken, std::chrono::milliseconds{3000},
+                                stopToken, sqlite::kDefaultBusyWait,
                                 {"Falha ao copiar o banco de importa\xC3\xA7\xC3\xA3o",
                                  "sqlite backup data setup import registry",
                                  "sqlite backup data setup import registry init"});
@@ -544,7 +545,7 @@ namespace ssa::infra::importing {
                     std::filesystem::exists(stagedSidecar)) {
                     publishedSidecars.push_back(destinationSidecar);
                     sqlite::backupSqliteDatabase(stagedSidecar, destinationSidecar, stopToken,
-                                                 std::chrono::milliseconds{3000},
+                                                 sqlite::kDefaultBusyWait,
                                                  {"Falha ao publicar o arquivo de analytics",
                                                   "sqlite backup data setup analytics publication",
                                                   "sqlite backup data setup analytics "
@@ -560,7 +561,7 @@ namespace ssa::infra::importing {
                         sqlite::SqliteImportRegistry::sidecarPath(databasePath));
                     sqlite::backupSqliteDatabase(
                         stagedRegistry, publishedSidecars.back(), stopToken,
-                        std::chrono::milliseconds{3000},
+                        sqlite::kDefaultBusyWait,
                         {"Falha ao publicar o banco de importa\xC3\xA7\xC3\xA3o",
                          "sqlite backup data setup import registry publication",
                          "sqlite backup data setup import registry publication init"});

@@ -14,19 +14,20 @@ namespace ssa::presentation {
 
     CurrentWeekViewModel::CurrentWeekViewModel(CurrentDateTime currentDateTime, QObject* parent)
         : QObject(parent), currentDateTime_(std::move(currentDateTime)) {
+        constexpr int kRefreshIntervalMs = 60 * 1000;
         refresh();
 
         timer_ = new QTimer(this);
-        timer_->setInterval(60 * 1000);
+        timer_->setInterval(kRefreshIntervalMs);
         connect(timer_, &QTimer::timeout, this, &CurrentWeekViewModel::refresh);
         timer_->start();
     }
 
-    QString CurrentWeekViewModel::value() const {
+    const QString& CurrentWeekViewModel::value() const {
         return value_;
     }
 
-    QString CurrentWeekViewModel::dateTimeLabel() const {
+    const QString& CurrentWeekViewModel::dateTimeLabel() const {
         return dateTimeLabel_;
     }
 

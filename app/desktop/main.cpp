@@ -32,6 +32,15 @@
 #define SSA_PROJECT_VERSION "0.0.0"
 #endif
 
+namespace {
+
+    // P49: the most the teardown after the event loop may take, and the exit code of the
+    // watchdog that ends the process when it takes longer.
+    constexpr std::chrono::seconds teardownLimit{20};
+    constexpr int teardownWatchdogExitCode = 3;
+
+} // namespace
+
 int main(int argc, char* argv[]) {
 #if defined(_MSC_VER) && defined(_DEBUG)
     // A debug CRT failure (heap corruption, assert) goes to stderr and ends the process instead
@@ -63,9 +72,10 @@ int main(int argc, char* argv[]) {
     // before any aboutToQuit slot that waits for a worker thread.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, [] {
         std::thread([] {
-            std::this_thread::sleep_for(std::chrono::seconds{20});
-            std::cerr << "shutdown watchdog: teardown exceeded 20 s, terminating\n";
-            std::_Exit(3);
+            std::this_thread::sleep_for(teardownLimit);
+            std::cerr << "shutdown watchdog: teardown exceeded " << teardownLimit.count()
+                      << " s, terminating\n";
+            std::_Exit(teardownWatchdogExitCode);
         }).detach();
     });
     QQuickStyle::setStyle("Fusion");

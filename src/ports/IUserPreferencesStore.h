@@ -65,7 +65,7 @@ namespace ssa::ports {
         std::string executorSectors;
         std::string scope{"consulta"};
         // Owner 2026-12-10 (P158 f, F2): 30 minutes by default (was 30000).
-        int intervalMinutes{30};
+        int intervalMinutes{kDefaultSamRefreshIntervalMinutes};
         bool enabled{false};
         bool autoRefreshEnabled{false};
 

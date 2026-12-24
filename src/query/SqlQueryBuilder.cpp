@@ -368,9 +368,19 @@ namespace ssa::query {
         // Period bounds are applied by ActivityAnalytics Executed membership and the
         // semana_executada week (no fallback to the programmed or registration week), so the
         // source predicate does not repeat them.
+        // An open end of the period is the first or the last ISO week the filters accept (the
+        // last year, 2999, has 52 weeks).
+        constexpr int kOpenPeriodFirstWeek = 190001;
+        constexpr int kOpenPeriodLastWeek = 299952;
+        static_assert(
+            kOpenPeriodFirstWeek / domain::kYearWeekMultiplier == domain::kMinFilterYear &&
+                kOpenPeriodLastWeek / domain::kYearWeekMultiplier == domain::kMaxFilterYear,
+            "the open period spells the first and the last filter year");
         auto filteredRequest = request;
-        const int first = filteredRequest.advancedFilters.executionWeekStart.value_or(190001);
-        const int last = filteredRequest.advancedFilters.executionWeekEnd.value_or(299952);
+        const int first =
+            filteredRequest.advancedFilters.executionWeekStart.value_or(kOpenPeriodFirstWeek);
+        const int last =
+            filteredRequest.advancedFilters.executionWeekEnd.value_or(kOpenPeriodLastWeek);
         filteredRequest.advancedFilters.executionWeekStart = std::nullopt;
         filteredRequest.advancedFilters.executionWeekEnd = std::nullopt;
         filteredRequest.advancedFilters.executionYear = std::nullopt;

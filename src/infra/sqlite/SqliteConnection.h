@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "infra/sqlite/SqliteProgressHandler.h"
+
 #include <sqlite3.h>
 
 #include <atomic>
@@ -35,8 +37,7 @@ namespace ssa::infra::sqlite {
       public:
         explicit SqliteConnection(const std::filesystem::path& dbPath,
                                   SqliteOpenMode mode = SqliteOpenMode::QueryOnly,
-                                  std::chrono::milliseconds busyTimeout = std::chrono::milliseconds{
-                                      3000});
+                                  std::chrono::milliseconds busyTimeout = kDefaultBusyWait);
         ~SqliteConnection();
 
         SqliteConnection(const SqliteConnection&) = delete;

@@ -63,7 +63,6 @@ namespace ssa::infra::importing {
             std::size_t summaryIndex = 0;
         };
 
-        constexpr std::size_t kMaxImportFilesPerBatch = 64;
         constexpr std::size_t kFileComparisonBlockBytes = std::size_t{64} * 1024;
         // Lock review 2026-12-17 (P2-2): the import lock file Windows is still deleting after the
         // previous batch of the same run released it is tried again for a moment; another import
@@ -1311,8 +1310,8 @@ namespace ssa::infra::importing {
         try {
             const auto lookupToken = stopToken.stop_requested() ? std::stop_token{} : stopToken;
             const auto lookupBusyWait =
-                stopToken.stop_requested() && sqliteBusyWait > std::chrono::milliseconds{250}
-                    ? std::chrono::milliseconds{250}
+                stopToken.stop_requested() && sqliteBusyWait > sqlite::kConsolidationBusyWait
+                    ? sqlite::kConsolidationBusyWait
                     : sqliteBusyWait;
             pending = writer_.pendingConsolidation(lookupToken, lookupBusyWait);
         } catch (const std::system_error& error) {

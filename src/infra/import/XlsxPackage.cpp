@@ -27,7 +27,7 @@ namespace ssa::infra::importing {
                 [this](const std::span<const char> chunk) {
                     bytes_.insert(bytes_.end(), chunk.begin(), chunk.end());
                 },
-                stopToken, 128ULL * 1024ULL * 1024ULL, afterFirstChunkRead);
+                stopToken, kMaxSourceFileBytes, afterFirstChunkRead);
             if (snapshot_.size == 0) {
                 throw XlsxFormatError("xlsx file is empty");
             }

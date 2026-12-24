@@ -27,6 +27,7 @@ namespace ssa::app::desktop {
 
         constexpr int smokeCaptureFailureExitCode = 2;
         constexpr int smokeCaptureTimeoutMs = 12000;
+        constexpr int smokeMetricsTimeoutMs = 5000;
         constexpr int defaultScreenshotDelayMs = 900;
         constexpr int smokeWindowSizeReapplyLimit = 3;
 
@@ -197,7 +198,7 @@ namespace ssa::app::desktop {
                                                           completion);
                     },
                     Qt::SingleShotConnection);
-                QTimer::singleShot(5000, &engine, [completion, metricsReported] {
+                QTimer::singleShot(smokeMetricsTimeoutMs, &engine, [completion, metricsReported] {
                     if (!*metricsReported) {
                         *metricsReported = true;
                         completion(smokeCaptureFailureExitCode);
@@ -227,7 +228,7 @@ namespace ssa::app::desktop {
                             DesktopSmokeCaptureTarget::RootWindowWithAdvancedFilters, completion);
                     },
                     Qt::SingleShotConnection);
-                QTimer::singleShot(5000, &engine, [completion, metricsReported] {
+                QTimer::singleShot(smokeMetricsTimeoutMs, &engine, [completion, metricsReported] {
                     if (!*metricsReported) {
                         *metricsReported = true;
                         completion(smokeCaptureFailureExitCode);

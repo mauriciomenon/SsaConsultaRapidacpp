@@ -84,6 +84,11 @@ namespace ssa::ports {
     inline constexpr int kMinSamColumnPercent = 30;
     inline constexpr int kMaxSamColumnPercent = 70;
     inline constexpr int kDefaultSamColumnPercent = 50;
+    // Minutes between two automatic SAM refreshes; the default is the owner's
+    // (IUserPreferencesStore.h).
+    inline constexpr int kMinSamRefreshIntervalMinutes = 1;
+    inline constexpr int kMaxSamRefreshIntervalMinutes = 30'000;
+    inline constexpr int kDefaultSamRefreshIntervalMinutes = 30;
 
     [[nodiscard]] inline bool isThemeValid(const std::string_view theme) {
         return std::ranges::any_of(
@@ -159,6 +164,10 @@ namespace ssa::ports {
 
     [[nodiscard]] inline int clampSamColumnPercent(const int value) {
         return std::clamp(value, kMinSamColumnPercent, kMaxSamColumnPercent);
+    }
+
+    [[nodiscard]] inline int clampSamRefreshIntervalMinutes(const int value) {
+        return std::clamp(value, kMinSamRefreshIntervalMinutes, kMaxSamRefreshIntervalMinutes);
     }
 
     [[nodiscard]] inline int clampDetailsPanelWidth(const int value) {

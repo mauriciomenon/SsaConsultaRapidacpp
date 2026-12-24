@@ -20,6 +20,10 @@ namespace ssa::presentation {
         constexpr auto kCanceledExportStatus = QLatin1StringView("canceled");
         // Status text of a cancel-all; while it shows, the main query counts as canceling.
         constexpr auto kCancelingMessage = QLatin1StringView("Cancelando...");
+        // Shutdown: how often the pending work is checked, and how long it may take before the
+        // window offers to force the close.
+        constexpr int kShutdownPollMs = 25;
+        constexpr int kForceCloseOfferMs = 10'000;
     } // namespace
 
     MainViewModel::MainViewModel(
@@ -108,10 +112,10 @@ namespace ssa::presentation {
                         }
                     });
         }
-        shutdownPoll_.setInterval(25);
+        shutdownPoll_.setInterval(kShutdownPollMs);
         connect(&shutdownPoll_, &QTimer::timeout, this, &MainViewModel::checkShutdownReady);
         forceCloseTimer_.setSingleShot(true);
-        forceCloseTimer_.setInterval(10'000);
+        forceCloseTimer_.setInterval(kForceCloseOfferMs);
         connect(&forceCloseTimer_, &QTimer::timeout, this, [this] {
             forceCloseAvailable_ = true;
             emit shutdownStateChanged();

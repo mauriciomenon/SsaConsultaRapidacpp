@@ -224,7 +224,7 @@ namespace ssa::presentation {
         QString samBaseUrl_;
         QString samExecutorSectors_;
         QString samScope_{QStringLiteral("consulta")};
-        int samIntervalMinutes_{30};
+        int samIntervalMinutes_{ports::kDefaultSamRefreshIntervalMinutes};
         bool samRefreshEnabled_{false};
         bool samAutoRefreshEnabled_{false};
         int importRowsPerChunk_{ports::ImportExecutionPreferencesSnapshot::kDefaultRowsPerChunk};

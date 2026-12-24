@@ -26,6 +26,9 @@ namespace ssa::app::desktop {
 
     namespace {
 
+        // Without a swapped frame in this time, the capture goes on with what is rendered.
+        constexpr int captureWithoutFrameTimeoutMs = 1500;
+
 #ifdef SSA_DESKTOP_CAPTURE_TESTING
         std::atomic<desktop_capture_testing::SaveFailure> saveFailureForTesting{
             desktop_capture_testing::SaveFailure::None};
@@ -153,7 +156,7 @@ namespace ssa::app::desktop {
             },
             Qt::SingleShotConnection);
         window.requestUpdate();
-        QTimer::singleShot(1500, &window,
+        QTimer::singleShot(captureWithoutFrameTimeoutMs, &window,
                            [guardedWindow, outputPath, completion = completionOnce, claimCapture] {
                                if (!claimCapture()) {
                                    return;

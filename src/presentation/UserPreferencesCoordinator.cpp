@@ -19,8 +19,9 @@ namespace ssa::presentation {
     UserPreferencesCoordinator::UserPreferencesCoordinator(
         std::shared_ptr<ports::IUserPreferencesStore> preferencesStore, QObject* parent)
         : QObject(parent), preferencesStore_(std::move(preferencesStore)) {
+        constexpr int kSaveDebounceMs = 500;
         saveTimer_.setSingleShot(true);
-        saveTimer_.setInterval(500);
+        saveTimer_.setInterval(kSaveDebounceMs);
         connect(&saveTimer_, &QTimer::timeout, this, &UserPreferencesCoordinator::flushPendingSave);
         connect(&watcher_, &QFutureWatcher<void>::finished, this,
                 &UserPreferencesCoordinator::finishSave);

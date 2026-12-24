@@ -29,9 +29,10 @@ namespace ssa::presentation {
 
     UiSettingsViewModel::UiSettingsViewModel(QObject* parent)
         : QObject(parent), detailsFieldOrder_(this), detailsCompactFieldOrder_(this) {
+        constexpr int kPreferencesSaveDebounceMs = 250;
         emitDetailsWidthLayoutChanged();
         preferencesSaveDebounce_.setSingleShot(true);
-        preferencesSaveDebounce_.setInterval(250);
+        preferencesSaveDebounce_.setInterval(kPreferencesSaveDebounceMs);
         connect(&preferencesSaveDebounce_, &QTimer::timeout, this,
                 &UiSettingsViewModel::preferencesSaveRequested);
     }

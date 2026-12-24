@@ -4,6 +4,7 @@
 #include "platform/ScrapReportSamRefreshPort.h"
 
 #include "platform/SupervisedProcess.h"
+#include "ports/UserPreferenceDefaults.h"
 #include "qt/FilesystemPath.h"
 
 #include <QDir>
@@ -28,6 +29,15 @@ namespace ssa::platform {
     namespace {
 
         using namespace std::chrono_literals;
+
+        // Values of the scrap_report command line: --number-of-years, --limit (the manifest must
+        // repeat both; a result with that many rows may be truncated) and --timeout-seconds.
+        constexpr int kSamNumberOfYears = 4;
+        constexpr int kSamRowLimit = 200;
+        constexpr int kSamTimeoutSeconds = 30;
+        static_assert(ports::kMinSamRefreshIntervalMinutes == 1 &&
+                          ports::kMaxSamRefreshIntervalMinutes == 30'000,
+                      "validateRequest spells the interval range in its message");
 
         ports::SamFetchResult rejected(std::string message) {
             return {ports::WorkflowStatus::Rejected, std::move(message), {}};
@@ -58,7 +68,8 @@ namespace ssa::platform {
             if (request.scope != "consulta") {
                 return "SAM scope must be consulta";
             }
-            if (request.intervalMinutes < 1 || request.intervalMinutes > 30'000) {
+            if (request.intervalMinutes < ports::kMinSamRefreshIntervalMinutes ||
+                request.intervalMinutes > ports::kMaxSamRefreshIntervalMinutes) {
                 return "SAM interval must be between 1 and 30000 minutes";
             }
             if (request.processTimeout <= 0ms) {
@@ -161,8 +172,8 @@ namespace ssa::platform {
                 root.value(QStringLiteral("runtime_mode")).toString() == QStringLiteral("rest") &&
                 root.value(QStringLiteral("profile")).toString() == QStringLiteral("panorama") &&
                 root.value(QStringLiteral("verify_tls")).toBool(false) && count && *count > 0 &&
-                filters.value(QStringLiteral("number_of_years")).toInt() == 4 &&
-                filters.value(QStringLiteral("limit")).toInt() == 200 &&
+                filters.value(QStringLiteral("number_of_years")).toInt() == kSamNumberOfYears &&
+                filters.value(QStringLiteral("limit")).toInt() == kSamRowLimit &&
                 filters.value(QStringLiteral("include_details")).toBool(false) &&
                 executorSectors.size() == 1 &&
                 executorSectors.first().toString() == request.sector && telemetryRecords == count &&
@@ -249,12 +260,12 @@ namespace ssa::platform {
                                                       QStringLiteral("--executor-sector"),
                                                       QString::fromStdString(sector),
                                                       QStringLiteral("--number-of-years"),
-                                                      QStringLiteral("4"),
+                                                      QString::number(kSamNumberOfYears),
                                                       QStringLiteral("--limit"),
-                                                      QStringLiteral("200"),
+                                                      QString::number(kSamRowLimit),
                                                       QStringLiteral("--include-details"),
                                                       QStringLiteral("--timeout-seconds"),
-                                                      QStringLiteral("30"),
+                                                      QString::number(kSamTimeoutSeconds),
                                                       QStringLiteral("--ca-file"),
                                                       qt::toQString(request.caFile),
                                                       QStringLiteral("--output-json"),
@@ -282,7 +293,7 @@ namespace ssa::platform {
                 discardArtifacts();
                 return failed("SAM refresh returned an invalid manifest");
             }
-            if (artifact->manifestRows >= 200) {
+            if (artifact->manifestRows >= static_cast<std::size_t>(kSamRowLimit)) {
                 discardArtifacts();
                 return rejected("SAM refresh result may be truncated at the configured limit");
             }

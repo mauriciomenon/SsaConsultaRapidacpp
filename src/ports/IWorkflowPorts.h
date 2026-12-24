@@ -3,6 +3,7 @@
 #pragma once
 
 #include "domain/SsaTypes.h"
+#include "ports/UserPreferenceDefaults.h"
 
 #include <chrono>
 #include <cstdint>
@@ -230,7 +231,7 @@ namespace ssa::ports {
         std::string baseUrl;
         std::vector<std::string> executorSectors;
         std::string scope = "consulta";
-        int intervalMinutes = 30;
+        int intervalMinutes = kDefaultSamRefreshIntervalMinutes;
         std::chrono::milliseconds processTimeout{180'000};
         std::size_t rowsPerChunk{ImportExecutionOptions::kDefaultRowsPerChunk};
         std::chrono::milliseconds sqliteBusyWait{ImportExecutionOptions::kDefaultSqliteBusyWait};

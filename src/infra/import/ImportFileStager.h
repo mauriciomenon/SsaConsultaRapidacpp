@@ -14,6 +14,10 @@
 
 namespace ssa::infra::importing {
 
+    // The most files in one import batch. The stager and the workflow port cut a larger request
+    // into batches of this size.
+    inline constexpr std::size_t kMaxImportFilesPerBatch = 64;
+
     struct StagedImportFile {
         std::filesystem::path workbookPath;
         std::vector<std::filesystem::path> consolidationSources;

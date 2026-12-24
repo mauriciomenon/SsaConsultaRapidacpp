@@ -59,6 +59,7 @@ namespace ssa::app::desktop {
 
     void DesktopApplicationRuntime::forceShutdown() {
         constexpr qint64 forceShutdownTimeoutMs = 5'000;
+        constexpr int forceShutdownPollMs = 25;
         static QElapsedTimer drainTimer;
         if (!drainTimer.isValid()) {
             drainTimer.start();
@@ -67,14 +68,17 @@ namespace ssa::app::desktop {
         if (status == ssa::platform::ForceStopRequestStatus::Drained) {
             std::_Exit(EXIT_SUCCESS);
         }
-        if (status == ssa::platform::ForceStopRequestStatus::Failed && drainTimer.elapsed() < 25) {
+        // Logged only while less than one poll interval has passed since the first call: as a
+        // rule that is the first call, not every poll.
+        if (status == ssa::platform::ForceStopRequestStatus::Failed &&
+            drainTimer.elapsed() < forceShutdownPollMs) {
             qCritical() << "Forced shutdown could not signal process cleanup";
         }
         if (drainTimer.elapsed() >= forceShutdownTimeoutMs) {
             qCritical() << "Forced shutdown timed out before process drain";
             std::_Exit(EXIT_FAILURE);
         }
-        QTimer::singleShot(25, QCoreApplication::instance(),
+        QTimer::singleShot(forceShutdownPollMs, QCoreApplication::instance(),
                            &DesktopApplicationRuntime::forceShutdown);
     }
 

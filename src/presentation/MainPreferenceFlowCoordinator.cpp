@@ -317,6 +317,9 @@ namespace ssa::presentation {
             emit this->statusErrorRequested("Informe um nome para salvar o filtro");
             return;
         }
+        static_assert(ports::kMaxSavedFilterNameLength == 128U &&
+                          ports::kMaxSavedFilterCount == 200U,
+                      "the two messages below spell these limits");
         if (filterName.size() > static_cast<qsizetype>(ports::kMaxSavedFilterNameLength)) {
             emit this->statusErrorRequested("Nome do filtro excede 128 caracteres");
             return;

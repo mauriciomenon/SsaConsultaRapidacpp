@@ -71,7 +71,7 @@ namespace ssa::infra::importing {
                         throw std::runtime_error("cannot write staged file copy");
                     }
                 },
-                stopToken, 128ULL * 1024ULL * 1024ULL,
+                stopToken, kMaxSourceFileBytes,
                 [&request] {
                     if (!request.afterFirstChunkWritten) {
                         return;

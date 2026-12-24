@@ -17,6 +17,15 @@
 
 namespace ssa::app::desktop {
 
+    namespace {
+
+        // The log file rotates when a record would take it past this size; this many files are
+        // kept, the current one included.
+        constexpr std::uintmax_t logFileMaximumBytes = 1024ULL * 1024ULL;
+        constexpr std::size_t logFileMaximumCount = 3;
+
+    } // namespace
+
     class DesktopLogSink::HandlerState final {
       public:
         class Reservation final {
@@ -36,7 +45,8 @@ namespace ssa::app::desktop {
         };
 
         explicit HandlerState(const std::filesystem::path& configDirectory)
-            : writer_(DesktopLogSink::logFilePath(configDirectory), 1024ULL * 1024ULL, 3) {}
+            : writer_(DesktopLogSink::logFilePath(configDirectory), logFileMaximumBytes,
+                      logFileMaximumCount) {}
 
         void reserveHandler() {
             const std::scoped_lock lock(handlerMutex_);
