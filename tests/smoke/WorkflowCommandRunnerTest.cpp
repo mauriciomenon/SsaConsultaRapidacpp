@@ -794,20 +794,33 @@ namespace {
                      qPrintable(issues.join(QLatin1Char('\n'))));
         }
 
+        void the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with_data() {
+            QTest::addColumn<QString>("finalSituation");
+            QTest::addColumn<QString>("lineEnd");
+            // A newer terminal row decided another situation than the one of the row named.
+            QTest::newRow("decided by a newer terminal row") << "SCA" << "; vale SCA";
+            // Second review of P204: a situation the import could not read when the run ended
+            // is left out of the line, never shown as the one of an earlier batch.
+            QTest::newRow("not read when the run ended") << "" << "";
+        }
+
         // Codex review 2026-12-24 of P204: the line said the SSA stayed in the situation of the
         // terminal row it names; a newer terminal row may have decided another one.
         void the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with() {
+            QFETCH(const QString, finalSituation);
+            QFETCH(const QString, lineEnd);
             // The wait of this slot follows the measured speed (MeasuredWait.h); the base is
             // the fixed wait of the older slots of this file.
             constexpr int kFinishBaseMs = 1000;
             auto importPort = std::make_shared<ReportImportPort>();
             importPort->summary.openAfterTerminalRows = 1;
-            importPort->summary.openAfterTerminalExamples.push_back({.ssa = "202600953",
-                                                                     .openSituation = "ADM",
-                                                                     .openFile = "novo.xlsx",
-                                                                     .terminalSituation = "STE",
-                                                                     .terminalFile = "antigo.xlsx",
-                                                                     .finalSituation = "SCA"});
+            importPort->summary.openAfterTerminalExamples.push_back(
+                {.ssa = "202600953",
+                 .openSituation = "ADM",
+                 .openFile = "novo.xlsx",
+                 .terminalSituation = "STE",
+                 .terminalFile = "antigo.xlsx",
+                 .finalSituation = finalSituation.toStdString()});
             ssa::presentation::WorkflowCommandViewModel model(
                 std::make_shared<ssa::application::SsaWorkflowService>(importPort));
             QSignalSpy finished(
@@ -818,10 +831,12 @@ namespace {
                                       ssa::tests::measuredWaitMs(kFinishBaseMs));
 
             const auto issues = model.reportIssues();
-            QVERIFY2(issues.contains(QStringLiteral(
-                         "SSA 202600953: novo.xlsx traz a situa\u00E7\u00E3o ADM, com data "
-                         "posterior \u00E0 de antigo.xlsx, que trouxe STE; vale SCA")),
-                     qPrintable(issues.join(QLatin1Char('\n'))));
+            QVERIFY2(
+                issues.contains(
+                    QStringLiteral("SSA 202600953: novo.xlsx traz a situa\u00E7\u00E3o ADM, com "
+                                   "data posterior \u00E0 de antigo.xlsx, que trouxe STE") +
+                    lineEnd),
+                qPrintable(issues.join(QLatin1Char('\n'))));
         }
 
         // A database count the port could not read leaves no row, never a made-up number.

@@ -1255,6 +1255,40 @@ namespace ssa::infra::importing {
             }
         }
 
+        // For a run written in several batches. The batch that named an SSA told the situation
+        // it left, and a later batch may have written a newer terminal row of the SSA: the
+        // situation is read again when the run ends. One that cannot be read stays empty, and
+        // the report then tells none (logged). A locked database is not waited for, as above.
+        void refreshFinalSituations(ports::ImportSummary& summary,
+                                    const std::filesystem::path& databasePath,
+                                    const std::stop_token& stopToken) {
+            if (summary.openAfterTerminalExamples.empty()) {
+                return;
+            }
+            for (auto& example : summary.openAfterTerminalExamples) {
+                example.finalSituation.clear();
+            }
+            try {
+                const sqlite::SqliteConnection sqlite(databasePath);
+                sqlite::SqliteBusyHandler busy(sqlite.handle(), stopToken,
+                                               std::chrono::milliseconds{0});
+                sqlite::SqliteStatement situation(
+                    sqlite.handle(), "SELECT situacao FROM ssa_table WHERE numero_ssa = ?1",
+                    busy.cancellationObserved());
+                for (auto& example : summary.openAfterTerminalExamples) {
+                    situation.bindTextOneBased(1, example.ssa);
+                    if (situation.step()) {
+                        example.finalSituation = situation.columnText(0);
+                    }
+                    situation.resetAndClearBindings();
+                }
+            } catch (const std::exception& error) {
+                qWarning().noquote()
+                    << "Cannot read the final situation of an SSA for the import report:"
+                    << error.what();
+            }
+        }
+
         // Level of the Completed progress line: a canceled run warns, a failed one is an error.
         ports::WorkflowProgressLevel completionLevel(const ports::WorkflowResult& result) {
             if (result.ok()) {
@@ -1505,6 +1539,7 @@ namespace ssa::infra::importing {
         }
         ports::ImportSummary totalSummary;
         totalSummary.files.reserve(request.files.size());
+        std::unordered_set<std::string> openAfterTerminalSsas;
         std::string diagnostic;
         bool warning = false;
         bool informationalWarningsOnly = true;
@@ -1541,7 +1576,8 @@ namespace ssa::infra::importing {
             }
             const ProgressContext progress{
                 &request.progress,       batchStart, request.files.size(),
-                completedBatchCount + 1, false,      &reportedNewSamSectors};
+                completedBatchCount + 1, false,      &reportedNewSamSectors,
+                &openAfterTerminalSsas};
             const auto batchResult = runBatch(batchRequest, progress);
             ++completedBatchCount;
             if (batchResult.importSummary) {
@@ -1573,6 +1609,7 @@ namespace ssa::infra::importing {
                     totalSummary.files.push_back({.source = qt::toUtf8(file.filename()),
                                                   .status = ports::ImportFileStatus::Canceled});
                 }
+                refreshFinalSituations(totalSummary, databasePath_, stopToken);
                 return complete(withSummary(
                     {ports::WorkflowStatus::Canceled,
                      "import_xlsx_to_sqlite canceled batch=" + std::to_string(completedBatchCount),
@@ -1591,6 +1628,7 @@ namespace ssa::infra::importing {
                                      warning, std::move(diagnostic)};
         result.informationalWarningOnly =
             warning && informationalWarningsOnly && !hadFailure && !hadRejection;
+        refreshFinalSituations(totalSummary, databasePath_, stopToken);
         return complete(withSummary(std::move(result), totalSummary));
     }
 
@@ -2508,8 +2546,23 @@ namespace ssa::infra::importing {
             totalSummary.duplicateRows = writeSummary.duplicateRows;
             totalSummary.discardedRepeatRows = writeSummary.discardedRepeatRows;
             totalSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
-            importSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
-            importSummary.openAfterTerminalExamples = writeSummary.openAfterTerminalExamples;
+            // One count and one line for each SSA of the whole run: every batch of a large
+            // selection that brings a newer open row of the SSA warns of it again.
+            std::unordered_set<std::string> localOpenAfterTerminalSsas;
+            auto& openAfterTerminalSsas =
+                progress != nullptr && progress->openAfterTerminalSsas != nullptr
+                    ? *progress->openAfterTerminalSsas
+                    : localOpenAfterTerminalSsas;
+            for (const auto& example : writeSummary.openAfterTerminalExamples) {
+                if (!openAfterTerminalSsas.insert(example.ssa).second) {
+                    continue;
+                }
+                ++importSummary.openAfterTerminalRows;
+                if (importSummary.openAfterTerminalExamples.size() <
+                    ports::ImportSummary::kMaxExamples) {
+                    importSummary.openAfterTerminalExamples.push_back(example);
+                }
+            }
             importSummary.inserts = writeSummary.rowsInserted;
             importSummary.updates = writeSummary.rowsUpdated;
             importSummary.verified = writeSummary.rowsVerified;

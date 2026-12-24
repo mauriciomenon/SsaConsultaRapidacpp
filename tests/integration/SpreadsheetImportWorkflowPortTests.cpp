@@ -3057,6 +3057,88 @@ TEST_CASE("P204 an SSA with an open row newer than a terminal one is counted and
     CHECK(example.finalSituation == "STE");
 }
 
+// Second review of P204, 2026-12-24: a selection above 64 files is written in batches, and each
+// batch counted the SSA again and named the situation it left, not the one the run ends with.
+TEST_CASE("P204 an import in batches counts an SSA once and tells the situation the last batch "
+          "leaves") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const std::string number = "202600955";
+    // The first batch of 64: the terminal row, the open row after it and 62 other SSAs.
+    constexpr int kOtherSsas = 62;
+    std::vector<std::filesystem::path> selection{root / "SSA_01-07-2026_0900AM.xlsx",
+                                                 root / "SSA_02-07-2026_0900AM.xlsx"};
+    writeSsaWorkbook(selection[0], number, "STE", "Done");
+    writeSsaWorkbook(selection[1], number, "ADM", "Open again");
+    for (int index = 0; index < kOtherSsas; ++index) {
+        selection.push_back(root / ("SSA_03-07-2026_0900AM (" + std::to_string(index) + ").xlsx"));
+        writeSsaWorkbook(selection.back(), std::to_string(202601200 + index), "ADM", "Filler");
+    }
+    // The second batch: one more open row after the stored terminal one, then a newer terminal row.
+    selection.push_back(root / "SSA_10-07-2026_0900AM.xlsx");
+    writeSsaWorkbook(selection.back(), number, "ADM", "Still open");
+    selection.push_back(root / "SSA_15-07-2026_0900AM.xlsx");
+    writeSsaWorkbook(selection.back(), number, "SCA", "Canceled");
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
+
+    const auto result = port.importExternalFiles({.files = selection});
+
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.message.find("batches=2 ") != std::string::npos);
+    REQUIRE(result.importSummary.has_value());
+    REQUIRE(result.importSummary->openAfterTerminalRows == 1);
+    REQUIRE(result.importSummary->openAfterTerminalExamples.size() == 1);
+    const auto& example = result.importSummary->openAfterTerminalExamples.front();
+    CHECK(example.openFile == "SSA_02-07-2026_0900AM.xlsx");
+    CHECK(example.terminalFile == "SSA_01-07-2026_0900AM.xlsx");
+    CHECK(example.finalSituation == "SCA");
+}
+
+// Second review of P204, 2026-12-24: the pair inside one run was logged by the writer, after it
+// read the stored row; a stored row the writer refuses left the pair out of the log.
+TEST_CASE("P204 an open row newer than a terminal one of the same run is logged before the "
+          "database is written") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto stored = root / "SSA_04-07-2026_0900AM.xlsx";
+    const auto terminal = root / "SSA_05-07-2026_0900AM.xlsx";
+    const auto open = root / "SSA_10-07-2026_0900AM.xlsx";
+    writeSsaWorkbook(stored, "202600956", "ADM", "Stored");
+    writeSsaWorkbook(terminal, "202600956", "STE", "Done");
+    writeSsaWorkbook(open, "202600956", "ADM", "Open again");
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
+    REQUIRE(port.importExternalFiles({.files = {stored}}).ok());
+    // A stored field order the writer cannot read: it refuses the run when it reaches this SSA.
+    sqlite3* db = openDatabase(dbPath);
+    // The search index rebuild started by the import reads concurrently, as any reader may.
+    constexpr int kReaderWaitMs = 5000;
+    REQUIRE(sqlite3_busy_timeout(db, kReaderWaitMs) == SQLITE_OK);
+    REQUIRE(sqlite3_exec(db, "UPDATE ssa_table SET campos_rank = 'v9'", nullptr, nullptr,
+                         nullptr) == SQLITE_OK);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    static QStringList logged;
+    logged.clear();
+    const auto previous =
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+            if (text.startsWith("Import open row newer than terminal")) {
+                logged << text;
+            }
+        });
+    const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+
+    const auto result = port.importExternalFiles({.files = {terminal, open}});
+
+    INFO(result.message);
+    REQUIRE_FALSE(result.ok());
+    REQUIRE(logged.size() == 1);
+    CHECK(logged.front().contains("202600956"));
+}
+
 TEST_CASE("P13 sqlite import lets dash overwrite and clears its obsolete original") {
     TempDir tempDir;
     const auto dbPath = std::filesystem::path{tempDir.path().toStdString()} / "ssas.db";

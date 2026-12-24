@@ -156,7 +156,8 @@ namespace ssa::presentation {
         // STE/SCA". "Aberta" there is every situation but STE and SCA, an empty one and SCC
         // included (SsaImportPolicy::isOpenAfterTerminal), so the line tells the situation and
         // does not call it open. It ends with the situation the SSA is left with, which a newer
-        // terminal row may have decided. Claude choice, not asked to the owner: the wording.
+        // terminal row may have decided; a situation the import could not read when the run
+        // ended is left out. Claude choice, not asked to the owner: the wording.
         QString openAfterTerminalText(const ports::ImportOpenAfterTerminal& example) {
             const auto file = [](const std::string& name) {
                 return name.empty() ? QStringLiteral("arquivo sem nome")
@@ -165,11 +166,16 @@ namespace ssa::presentation {
             const auto situation = example.openSituation.empty()
                                        ? QStringLiteral("vazia")
                                        : QString::fromStdString(example.openSituation);
-            return QStringLiteral("SSA %1: %2 traz a situa\u00E7\u00E3o %3, com data posterior "
-                                  "\u00E0 de %4, que trouxe %5; vale %6")
-                .arg(QString::fromStdString(example.ssa), file(example.openFile), situation,
-                     file(example.terminalFile), QString::fromStdString(example.terminalSituation),
-                     QString::fromStdString(example.finalSituation));
+            const auto line =
+                QStringLiteral("SSA %1: %2 traz a situa\u00E7\u00E3o %3, com data posterior "
+                               "\u00E0 de %4, que trouxe %5")
+                    .arg(QString::fromStdString(example.ssa), file(example.openFile), situation,
+                         file(example.terminalFile),
+                         QString::fromStdString(example.terminalSituation));
+            return example.finalSituation.empty()
+                       ? line
+                       : line + QStringLiteral("; vale %1")
+                                    .arg(QString::fromStdString(example.finalSituation));
         }
 
         QString importResultMessage(const ports::WorkflowResult& result, QString prefix,

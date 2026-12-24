@@ -30,6 +30,9 @@ namespace ssa::infra::importing {
 
     // Open rows dated after a terminal row of the same SSA, named in the import report. The
     // counter beside each list holds the real total; a list stops at ImportSummary::kMaxExamples.
+    // Second review of P204, 2026-12-24: the list of a write (SsaImportWriteSummary) does not
+    // stop there. It has every SSA, because the report leaves out the SSAs an earlier batch of
+    // the same run already counted before it cuts the list.
     using OpenAfterTerminalExamples = std::vector<ports::ImportOpenAfterTerminal>;
 
     inline void addOpenAfterTerminal(OpenAfterTerminalExamples& examples,
@@ -40,17 +43,15 @@ namespace ssa::infra::importing {
                         more.begin() + static_cast<std::ptrdiff_t>((std::min)(room, more.size())));
     }
 
-    // `written` is the row the SSA ends the run with.
+    // `written` is the row the SSA ends the write with. For the list of a write: no cut.
     inline void addOpenAfterTerminal(OpenAfterTerminalExamples& examples, const SsaImportRow& open,
                                      const SsaImportRow& terminal, const SsaImportRow& written) {
-        if (examples.size() < ports::ImportSummary::kMaxExamples) {
-            examples.push_back({.ssa = rowValue(open, "numero_ssa"),
-                                .openSituation = rowValue(open, "situacao"),
-                                .openFile = rowValue(open, "arquivo_origem"),
-                                .terminalSituation = rowValue(terminal, "situacao"),
-                                .terminalFile = rowValue(terminal, "arquivo_origem"),
-                                .finalSituation = rowValue(written, "situacao")});
-        }
+        examples.push_back({.ssa = rowValue(open, "numero_ssa"),
+                            .openSituation = rowValue(open, "situacao"),
+                            .openFile = rowValue(open, "arquivo_origem"),
+                            .terminalSituation = rowValue(terminal, "situacao"),
+                            .terminalFile = rowValue(terminal, "arquivo_origem"),
+                            .finalSituation = rowValue(written, "situacao")});
     }
 
     enum class SpreadsheetMappingStatus {

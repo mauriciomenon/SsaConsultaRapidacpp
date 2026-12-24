@@ -1110,25 +1110,29 @@ namespace ssa::infra::sqlite {
                 // One warning per scope: the rows of the run among themselves, the newest open
                 // row of the run against a stored terminal row, and a stored open row against
                 // the terminal row of the run. The SSA is counted and named once, with the
-                // situation it ends the run with: a newer terminal row may decide another one.
+                // situation it ends the write with: a newer terminal row may decide another one.
+                // The resolver already logged the first pair, before the database was read.
                 const auto& oldestTerminal =
                     index < rows.oldestTerminal.size() ? rows.oldestTerminal[index] : kNoOpenRow;
                 bool openAfterTerminalNamed = false;
                 const auto warnOpenAfterTerminal = [&](const importing::SsaImportRow& open,
-                                                       const importing::SsaImportRow& terminal) {
+                                                       const importing::SsaImportRow& terminal,
+                                                       const bool alreadyLogged = false) {
                     if (!domain::SsaImportPolicy::isOpenAfterTerminal(open, terminal)) {
                         return;
                     }
-                    qWarning().noquote()
-                        << QString::fromStdString(domain::SsaImportPolicy::describeConflict(
-                               terminal, open, {.openAfterTerminal = true}));
+                    if (!alreadyLogged) {
+                        qWarning().noquote()
+                            << QString::fromStdString(domain::SsaImportPolicy::describeConflict(
+                                   terminal, open, {.openAfterTerminal = true}));
+                    }
                     if (!std::exchange(openAfterTerminalNamed, true)) {
                         ++summary.openAfterTerminalRows;
                         importing::addOpenAfterTerminal(summary.openAfterTerminalExamples, open,
                                                         terminal, merged.values);
                     }
                 };
-                warnOpenAfterTerminal(newestOpen, oldestTerminal);
+                warnOpenAfterTerminal(newestOpen, oldestTerminal, true);
                 warnOpenAfterTerminal(newestOpen.empty() ? normalizedRow : newestOpen, existing);
                 warnOpenAfterTerminal(existing,
                                       oldestTerminal.empty() ? normalizedRow : oldestTerminal);

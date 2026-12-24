@@ -646,7 +646,12 @@ differ this list says what changed.
   (`ImportOpenAfterTerminal::finalSituation`). The newest terminal row decides it, and it is
   not always the row the line names: with STE, then the open row, then SCA, the line is
   "... que trouxe STE; vale SCA". "Vale" is the verb the help of the window already uses
-  ("Vale a versao mais recente"). An SSA is one line and counts once. A failed derivadas
+  ("Vale a versao mais recente"). An SSA is one line and counts once. Corrected the same day
+  (second external review): that now holds also for a selection of more than 64 files, which
+  is written in batches (before, the SSA counted once for each batch that warned of it, and
+  the line kept the situation the first of those batches left). Such a run reads the
+  situation again when it ends; when it cannot (database in use) the line has no "; vale S"
+  and ends at "... que trouxe STE". A failed derivadas
   synchronization after the SSA sheets were written is
   such a partial run too (`Failed` stays, owner decision of 2026-11-11); a run undone before
   its commit has `accepted` 0 (`markUncommitted`) and stays "Falha". Claude
@@ -658,7 +663,8 @@ differ this list says what changed.
   `a_sheet_that_is_not_of_ssa_is_ignored_and_no_issue`,
   `an_import_that_applied_files_and_failed_on_others_is_partial_not_a_failure`,
   `an_open_ssa_newer_than_a_terminal_one_names_the_ssa_and_the_files` and
-  `the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with`;
+  `the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with` (two data rows: the
+  situation a newer terminal row decided, and the one the run could not read);
   `WorkflowProgressDialogQmlTest.cpp`,
   `report_shows_ignorado_whole_and_names_the_open_ssa_newer_than_a_terminal_one`.
   Found with that slot and fixed: the widths of the fixed columns were measured once, so a

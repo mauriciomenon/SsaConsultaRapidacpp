@@ -279,6 +279,25 @@ Equal snapshots and repeated rows:
   "P204 an SSA with an open row newer than a terminal one is counted and named
   once when the database already has a row of it" (stored terminal, stored
   open).
+  Corrected the same day (second external review): "counted and named once per
+  run" and "the resolver no longer logs", above, held only in part. A selection
+  of more than `kMaxImportFilesPerBatch` (64) files is written in batches
+  (`importExternalFiles`), each with its own resolve, write and commit, and the
+  summaries are added: the SSA counted once for each batch that warned of it,
+  and its example kept the situation the first of those batches left. Now the
+  port counts and names an SSA once in the whole run
+  (`ProgressContext::openAfterTerminalSsas`; the list of one write is not cut at
+  `kMaxExamples`, the list of the run is), and a run in batches reads `situacao`
+  of the named SSAs from the database when it ends (`refreshFinalSituations`). A
+  situation it cannot read stays empty and is logged (a database in use is not
+  waited for), and the report line then ends without it. The resolver logs the
+  pair of the rows of one run again, before the database is read: the writer
+  may refuse the run at a stored row (a `campos_rank` it cannot read), and the
+  pair was then left out of the log. The writer still counts and names that
+  pair and does not log it a second time. Tests: "P204 an import in batches
+  counts an SSA once and tells the situation the last batch leaves" and "P204 an
+  open row newer than a terminal one of the same run is logged before the
+  database is written".
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
   preserved, valid/invalid rows, inserts, updates, verified rows, unchanged
   rows, conflicts, consolidation, and no-survivor counts with the committed
