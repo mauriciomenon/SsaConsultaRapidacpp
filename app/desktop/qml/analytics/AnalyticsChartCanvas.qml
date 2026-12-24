@@ -531,11 +531,12 @@ Item {
     function legendEntries() {
         const entries = [];
         for (let seriesIndex = 0; seriesIndex < root.seriesCount; ++seriesIndex) {
-            // The tag the bars show (initials or sector code), only where the bars show it.
+            // The tag the bars show (initials or sector code), only where the bars show it. The trend
+            // of a monthly model is drawn by the line chart only, so a bar legend does not name it.
             entries.push({
                 "name": seriesName(seriesIndex),
                 "color": seriesColor(seriesIndex),
-                "hasTrend": hasTrend(seriesIndex),
+                "hasTrend": root.chartType === "trendLine" && hasTrend(seriesIndex),
                 "tag": root.showSeriesTags && root.seriesCount >= 2 ? seriesTag(seriesIndex) : ""
             });
         }

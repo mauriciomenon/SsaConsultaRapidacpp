@@ -585,6 +585,17 @@ TestCase {
         compare(total[0].tag, "");
     }
 
+    // 2026-12-24: a monthly model carries trend values whatever the chart; only the line chart draws
+    // the dotted line, and the legend of the bars named it too.
+    function test_the_legend_names_the_trend_only_where_it_is_drawn() {
+        const item = createChart(trendLineComponent);
+        compare(item.legendEntries[0].hasTrend, true);
+        for (const type of ["bar", "stackedBar", "percentStackedBar"]) {
+            item.chartType = type;
+            compare(item.legendEntries[0].hasTrend, false, type);
+        }
+    }
+
     function test_multi_row_legend_grows_the_card() {
         const oneRow = createChart(stackedBarComponent);
         const oneRowLegend = findChildByObjectName(oneRow, "analyticsChartLegend");
