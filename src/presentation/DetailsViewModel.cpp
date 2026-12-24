@@ -179,8 +179,11 @@ namespace ssa::presentation {
         relationLoading_ = false;
         recordRelationError_.clear();
         directChildrenRelationError_.clear();
-        setCurrentRelationIndex(0);
+        currentRelationIndex_ = 0;
         emit changed();
+        // After changed(), as setRecord does, and always: the relation count of canSelect*
+        // changed even when the index was already 0.
+        emit relationNavigationChanged();
         if (statusChanged) {
             emit relationStatusChanged();
         }

@@ -1125,6 +1125,23 @@ namespace {
             QCOMPARE(fields->labels(), QStringList({"No SSA"}));
         }
 
+        void clearing_the_details_turns_the_relation_buttons_off() {
+            // The first relation is the current one (index 0): clearing changes only how many
+            // relations there are, and the signal of canSelect* was not emitted for that.
+            ssa::presentation::DetailsViewModel details;
+            details.setRecord(ssa::domain::SsaRecord{
+                {{"numero_ssa", "202500003"}, {"numero_ssa_relacionada_1", "202500004"}}});
+            QVERIFY(details.canSelectNextRelation());
+            QCOMPARE(details.currentRelationIndex(), 0);
+            QSignalSpy navigationSpy(
+                &details, &ssa::presentation::DetailsViewModel::relationNavigationChanged);
+
+            details.clearRecord();
+
+            QVERIFY(!details.canSelectNextRelation());
+            QCOMPARE(navigationSpy.count(), 1);
+        }
+
         void details_relation_query_is_async_latest_wins_and_discards_stale_result() {
             auto repository = std::make_shared<SlowDetailsRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
