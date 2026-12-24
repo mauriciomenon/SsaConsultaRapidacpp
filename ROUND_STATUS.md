@@ -1,6 +1,21 @@
 # Status Da Rodada
 
-## Branch `v0.9.116-dev` - 2026-12-24 (vale esta secao; a fila das de baixo continua)
+## Branch `v0.9.116-dev` - 2026-12-24 15h2x (vale esta secao, junto com a de baixo)
+
+- Terceiro lote da revisao (P200): 8 commits, `b1a5dc35` a `c042a959`, 92 arquivos. Push e PR para a `master`
+  autorizados pelo dono (14h43 e 15h19); merge, tag e release, nao. Item por item: secao 8 de
+  `docs/plans/2026-12-23-revisao-codigo.md`.
+- Novo do dono (15h2x): o resultado de uma importacao boa parece uma falha (P204). Causas lidas, nada mexido ainda.
+- Antes dos ajustes pedidos pelos revisores: build do `dev` as 14h24, 276 passos, 0 erro e 0 aviso; nivel rapido as
+  14h30 (bateria, CPU 88%) parado em 639 de 648, 3 falhas: um teste novo com defeito (corrigido e passou) e 2 dos 3
+  testes de tela do `cmake/RunHermeticGuiSmoke.cmake`, mortos pelo limite fixo de 60 s (P194).
+- Depois dos ajustes: compilacao conferida arquivo por arquivo, `cppcheck`, formato e os hooks dos 8 commits, limpos.
+  NAO rodou ainda sobre o codigo final: build inteiro, nivel rapido, `all_qmllint`, os 7 lentos, `semgrep`, `release`,
+  Linux, macOS e janela real.
+- Achado: no nivel rapido a velocidade nunca e medida (`scripts/lazy_scripts/test-windows.ps1`, "sem medicao de
+  velocidade"), entao as esperas do P194 valem a base nele. Correcao nesta rodada, com o limite dos 3 testes acima.
+
+## Branch `v0.9.116-dev` - 2026-12-24 (a fila das de baixo continua)
 
 - Revisao de codigo pedida pelo dono em 2026-12-23, em dois lotes: 18 commits por assunto depois do `83d52b6b`, com commit
   e push autorizados em 2026-12-24 ("continue, pode fazer"). So o ultimo foi compilado; os do meio, nao. O que mudou, as

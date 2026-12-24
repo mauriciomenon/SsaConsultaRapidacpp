@@ -29,6 +29,27 @@ Proximo, em ordem: (1) terceiro lote, os itens da secao 4 daquele documento que 
 de detalhes mostrar as relacoes que so o relatorio do SAM traz, com questionario de tela antes; (3) P131: plano e
 questionario de tela para gerar sozinho os relatorios do SAM. Os outros itens da secao 4 esperam o dono.
 
+## ESTADO 2026-12-24 15h2x (vale esta secao)
+- Ordens do dono de hoje: 12h57, compilar, testar e usar a tela sem perguntar, com relatorio so quando ele pedir; 14h43,
+  commit e push ja, PR do ramo para a `master` "quando achar adequado", sempre um portatil em
+  `%USERPROFILE%\Downloads\Temp\binarios_recentes` alem do `dist`, GitHub, GitLab e os clones locais sempre iguais;
+  15h19, "liberado fazer". Merge, tag e release continuam so com ordem dele.
+- Terceiro lote da revisao (P200) em 8 commits, `b1a5dc35` a `c042a959`: 15 dos 31 itens da secao 4 de
+  `docs/plans/2026-12-23-revisao-codigo.md`; o que mudou e a validacao, na secao 8 dele.
+- Falta sobre o codigo final: build, nivel rapido, `all_qmllint`, os 7 lentos, `semgrep`, janela real, `release`,
+  Linux e macOS. Antes dos ultimos ajustes o build passou (0 erro, 0 aviso) e o nivel rapido parou em 639 de 648, com 3
+  falhas.
+- NOVO, dono 15h2x: a importacao de 178 arquivos dele gravou tudo e mesmo assim aparece como "Falha ao importar
+  arquivos", com 30 linhas de "Erro" ("esse monte de erro e isso aqui nao ta legal nao"). Causas lidas no codigo e
+  recomendacao: P204 do backlog.
+- Limite de tempo dos testes (P194; dono 15h20: "a gente ja tinha trabalhado nisso nao?"): sim, em 14, 17 e 21/12.
+  Ficaram de fora o limite de 60 s de `cmake/RunHermeticGuiSmoke.cmake`, que derrubou 2 dos 3 testes, e o nivel rapido
+  inteiro, que nao mede a velocidade. Entra nesta rodada, sem aumentar tempo fixo.
+- Proximo, em ordem: (1) build e testes do codigo final; (2) P204; (3) os limites do P194; (4) portatil; (5) PR e
+  resposta a cada comentario; (6) P202 em janela real; (7) P203 e P131, plano e questionario de tela.
+- Armadilhas: na bateria com a CPU ocupada um teste de tela leva mais de 5 vezes o tempo normal: ler a linha `Maquina:`
+  do log antes de concluir. O `ssa_qml_sam_tabs_tests` nao terminou em 120 s nessa rodada, causa nao provada (P202).
+
 ## INICIO DA 0.9.116 (dono 2026-12-21 03h3x: "deixar para a 116 anotado ... isso tb fica no inicio da 116")
 Fila, nesta ordem, para o comeco do ramo `v0.9.116-dev` (criado depois do release 0.9.115, sem comecar):
 1. P198 (2): sobras do corte de testes de 2026-11-09 (`de03518d`): dois ganchos de teste sem chamador

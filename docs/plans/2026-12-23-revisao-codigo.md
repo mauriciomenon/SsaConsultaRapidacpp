@@ -14,6 +14,8 @@ foi compilado e testado:
 As mudancas de comportamento dos dois estao na secao 3. O que so testes usam, o que pede redesenho e o que e regra de
 negocio ou texto de tela fica na secao 4, para o dono decidir.
 
+Nota 2026-12-24 15h2x: o terceiro lote (secao 8) fez 15 dos 31 itens da secao 4; os outros 16 continuam la.
+
 Levantamento: jscpd `--min-tokens 70` (12 copias antigas, 0,15%), cppcheck `unusedFunction`, busca de include por
 camada (nenhum include de Qt ou SQLite em `domain`, `query`, `ports` e `application`; nenhum SQL em `presentation`
 nem na QML), dois inventarios por script (numeros soltos e nomes sem chamador) e leitura por Codex, OpenCode e pi.
@@ -168,6 +170,9 @@ O journal foi provado fora do repositorio com o SQLite: um programa morto no mei
 
 Itens 1 a 10: do primeiro lote. Itens 11 em diante: da varredura; os conferidos no codigo vem antes dos que so tem o
 relato do subagente.
+
+Nota 2026-12-24 15h2x: feitos no terceiro lote (secao 8): 4, 5, 11, 12, 13, 15, 18, 20 (menos o CI do Windows sem
+WebEngine), 21, 22, 24, 26, 27, 28 e 31. Abertos: 1, 2, 3, 6, 7, 8, 9, 10, 14, 16, 17, 19, 23, 25, 29 e 30.
 
 1. Codigo de producao que so testes usam: `isPriorityColumnValue`, `makeTextFilterTokenSet`,
    `derivationGraphFingerprintMatches`, `readDerivationGraph`, `setSaveFailure`, 11 ganchos do `SupervisedProcess`
@@ -374,3 +379,48 @@ seguinte (`Qt.callLater`); o Qt ve a mudanca e avisa o Chromium. Nao usa chave d
   sao provavelmente o mesmo mecanismo.
 
 Scripts e saidas: `%USERPROFILE%\Downloads\Temp\revisao_2026-12-23\sam_diag\`.
+
+## 8. Terceiro lote (2026-12-24, commits `b1a5dc35` a `c042a959`)
+
+Os 15 itens da secao 4 que tem um conserto so (dono: "continue, pode fazer").
+
+| Item | O que mudou | Teste novo |
+| --- | --- | --- |
+| 4 | "Cancelando" e um campo do `StatusViewModel`, nao mais o texto da tela | `status_canceling_follows_the_call_not_the_text` |
+| 5, 24 | Os codigos que a infra escreve e a tela le ficam em `src/ports/WorkflowCodes.h`; "somente leitura" vem do codigo do SQLite | `every_reason_of_a_file_not_applied_has_a_text`, `a_lock_message_gives_back_the_process_it_names` |
+| 11 | Os avisos do banco vao para o log. A transacao que o SQLite ja encerrou nao e desfeita de novo: cancelar no meio da gravacao termina como cancelado, nao como falha | `SqliteReadTransactionTests.cpp`, `SqliteRepositoryTests.cpp` |
+| 12 | `--reset-db` guarda a janela de alerta das analises | `ActivityAnalyticsInitializerTests.cpp` |
+| 13 | "Cancelar" e "Cancelar tudo" deixam terminar a gravacao das opcoes | `cancel_all_lets_a_running_save_of_the_options_end` |
+| 15 | A primeira configuracao recusa um `ssas.db` que ela nao consegue abrir | `DataSetupBootstrapTests.cpp` |
+| 18 | O motivo de um arquivo nao gravado (CSV, texto, imagem) vai para o log | `ExportPortTests.cpp`, `writeExportFileThatFailsLogsTheReason`, `chart_image_export_logs_why_the_file_was_not_written` |
+| 20 | O teste `[windows-unc]` voltou; `EntrypointParity.Tests.sh` roda no ctest (menos no Windows); a conferencia da altura da aba conta as abas | os proprios |
+| 21 | "Recuperar de arquivo" soma os temas do usuario que faltam | `options_import_adds_the_missing_user_themes`, `options_import_names_the_user_themes_over_the_limit` |
+| 22 | O campo de semana vai ate a ultima do ano; a recusa sai em portugues | `isoWeeksInYearIsTheLastWeekOfTheYear`, `dashboard_year_without_a_week_53_moves_the_week_to_52`, `aRefusedSelectionSaysWhyInTheWordsOfTheScreen` |
+| 26 | O texto de uma excecao vai para o log; a tela mostra um texto em portugues | `an_exception_ends_the_command_with_a_public_text`, `an_export_that_throws_shows_a_public_text_and_logs_the_exception` |
+| 27 | Os motivos de uma analise sem dados sao constantes de `domain`, com o texto na presentation | `everyReasonOfAnAnalysisHasATextOfTheScreen` |
+| 28 | Abrir pasta ou arquivo confere o caminho num worker (`IExternalCommandPort::prepare`) e abre na thread da tela | `CommandViewModelTest.cpp` |
+| 31 | "Cancelar" da barra, "x" da aba do SAM, Sobre, Ajuda e downloads do SAM usam os botoes do programa | `tst_StatusPill.qml`, `tst_SamArea.qml` |
+
+Achados no caminho, corrigidos: "Compactar banco" cancelado ou com falha dizia que tinha terminado, e `--vacuum-analyze`
+com falha saia com 0; uma trava de banco que nao se consegue criar aparecia como "banco em uso".
+
+Textos de tela novos, escolha do Claude (o dono nao foi perguntado): os motivos dos itens 22, 26 e 27, a trava que nao
+se consegue criar, os temas "nao lidos" e "lidos em parte". Efeito do item 31: o "Cancelar" tem no minimo 100 px de
+largura e os botoes da lista de downloads, 30 px de altura.
+
+Testes antigos que mudaram porque o pedido mudou o que eles fixavam: `PresentationSmokeFakes.h`,
+`StartupOptionsTests.cpp`, `SqliteSearchIndexTests.cpp`, `ExportPortTests.cpp`,
+`failurePublishesObjectiveErrorWithoutData`, `customSeriesSendsTheStateFilterAndNamesItInTheTitle` e
+`details_relation_query_exposes_failure_without_erasing_local_record`. Nenhum teste nem assert removido (trava).
+
+Validacao:
+
+- Plano, antes de editar: Codex, pi e omp. Diff: pi em duas partes e omp. O Codex parou no limite de uso e o Devin na
+  cota diaria. Do pi: 5 achados, os 5 corrigidos. Do omp: 2, ja existiam e nao entraram (destruir o `CommandViewModel`
+  dentro de um slot de `runningChanged`; falta de memoria ao montar a tarefa).
+- Build do `dev` as 14h24: 276 passos, 0 erro, 0 aviso. Nivel rapido as 14h30, na bateria: parado em 639 de 648, 3
+  falhas (um teste novo com defeito, corrigido; 2 pelo limite fixo de 60 s, P194).
+- Depois dos ajustes da revisao: compilacao conferida nos 17 arquivos mexidos, `cppcheck` em 55, `clang-format` em 70,
+  `qmlformat` em 12 e os hooks dos 8 commits, todos limpos. `gitleaks`, dados pessoais e trava de testes: limpos.
+- Ainda nao rodou sobre o codigo final: build inteiro, nivel rapido, `all_qmllint`, os 7 lentos, `semgrep`, o teste UNC,
+  os testes novos vistos falhar sem a correcao, janela real, `release`, Linux e macOS.
