@@ -124,6 +124,9 @@ namespace ssa::presentation {
         [[nodiscard]] ExportViewModel::ExportSource exportSource();
         void handleActivityStateChanged();
         void checkShutdownReady();
+        // The work that requestCancelAll stops; hasActiveOperations adds the work it only waits
+        // for, which alone must not show "Cancelando..." (review 2026-12-24).
+        [[nodiscard]] bool hasCancelableOperations();
         [[nodiscard]] bool hasActiveOperations();
 
         BrowseViewModel browse_;

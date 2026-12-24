@@ -153,12 +153,8 @@ namespace ssa::presentation {
         return canceling_;
     }
 
-    bool UserPreferencesCoordinator::canCancel() const {
-        return running_ && !canceling_;
-    }
-
     void UserPreferencesCoordinator::cancel() {
-        if (!canCancel()) {
+        if (!running_ || canceling_) {
             return;
         }
         canceling_ = true;

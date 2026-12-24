@@ -489,18 +489,14 @@ namespace ssa::presentation {
             }
             reportLoading_ = false;
             reportError_.clear();
+            const auto failure = tr("Falha ao gerar relat\xC3\xB3rio");
             if (!canceled && error) {
-                try {
-                    std::rethrow_exception(error);
-                } catch (const std::exception& exception) {
-                    reportError_ = QString::fromUtf8(exception.what());
-                } catch (...) {
-                    reportError_ = tr("Falha interna ao gerar relat\xC3\xB3rio");
-                }
+                reportError_ = publicErrorMessage(error, failure);
             } else if (!canceled && result) {
                 if (!result->ok) {
-                    reportError_ = QString::fromStdString(result->error);
-                    qWarning().noquote() << "Macro report failed:" << reportError_;
+                    reportError_ = failure;
+                    qWarning().noquote()
+                        << "Macro report failed:" << QString::fromStdString(result->error);
                 } else {
                     reportChart_ = reportChartMap(result->rows, operation.periodLabel);
                     reportRows_.reserve(static_cast<int>(result->rows.size()));

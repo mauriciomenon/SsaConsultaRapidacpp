@@ -605,6 +605,13 @@ differ this list says what changed.
   Confirmation requests process-tree termination without blocking the GUI.
 - Public errors never contain raw SQLite messages, exception text, or local
   paths. The corresponding diagnostic is written only to the application log.
+  [2026-12-24] Until this date seven places broke it: exports, the commands that
+  open a folder, a file or a page, the relations of the details, the macro
+  report, a refused analysis, the reason of an analysis without data, and an
+  import with no progress window. Three places still show the technical text, and
+  tests fix each one: the notice of an options file that cannot be read ("Motivo:
+  ..."), the refusal of "Recuperar de arquivo" ("Arquivo recusado: ..."), and
+  "Erros e avisos" of the progress window when the run has no report by file.
 - If applying filter state B fails, the controls keep B for retry or undo while
   the table continues showing the last successful result with an explicit
   failure message.

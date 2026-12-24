@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QObject>
 #include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTest>
 #include <QTimer>
@@ -99,7 +100,7 @@ namespace {
         }
 
         void save(const ssa::ports::UserPreferencesSnapshot& snapshot,
-                  std::stop_token = {}) const override {
+                  const std::stop_token stopToken = {}) const override {
             std::unique_lock lock(mutex_);
             const auto call = ++saveCalls_;
             if (call == 1) {
@@ -107,7 +108,14 @@ namespace {
                 condition_.notify_all();
                 condition_.wait(lock, [this] { return releaseFirstSave_; });
             }
+            stopObserved_ = stopObserved_ || stopToken.stop_requested();
             savedDensities_.push_back(snapshot.density);
+        }
+
+        // A save that ended was asked to stop.
+        [[nodiscard]] bool stopObserved() const {
+            const std::scoped_lock lock(mutex_);
+            return stopObserved_;
         }
 
         [[nodiscard]] bool waitForFirstSave(const std::chrono::milliseconds timeout) const {
@@ -135,6 +143,7 @@ namespace {
         mutable int saveCalls_ = 0;
         mutable bool firstSaveStarted_ = false;
         mutable bool releaseFirstSave_ = false;
+        mutable bool stopObserved_ = false;
     };
 
     // P114: the first load fails until the file is set aside, like a corrupt preferences.json.
@@ -272,6 +281,28 @@ namespace {
             QCOMPARE(preferences->saveCount(), 1);
             QCOMPARE(QString::fromStdString(preferences->snapshot().density),
                      QString("comfortable"));
+        }
+
+        // Review 2026-12-24: "Cancelar" stops the running work (an import, a query), never the
+        // write of an option just chosen; alone, that write offers nothing to cancel.
+        void cancel_all_lets_a_running_save_of_the_options_end() {
+            auto preferences = std::make_shared<BlockingPreferencesStore>();
+            ssa::presentation::MainViewModel model(
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+                std::make_shared<FakeCommands>(), preferences);
+            const auto release = qScopeGuard([&] { preferences->releaseFirstSave(); });
+            model.ui()->setDensity("comfortable");
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->waitForFirstSave(std::chrono::milliseconds{0}),
+                                     2000);
+            QVERIFY(!model.canCancelActivity());
+
+            model.requestCancelAll();
+            QVERIFY(!model.browse()->status()->canceling());
+            preferences->releaseFirstSave();
+
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->savedDensities(),
+                                      std::vector<std::string>({"comfortable"}), 1000);
+            QVERIFY(!preferences->stopObserved());
         }
 
         void graceful_shutdown_persists_latest_snapshot_without_blocking() {

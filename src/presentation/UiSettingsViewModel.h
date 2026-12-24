@@ -272,6 +272,11 @@ namespace ssa::presentation {
         // the reason for the screen.
         Q_INVOKABLE QString renameUserTheme(const QString& name, const QString& newName);
         Q_INVOKABLE QString deleteUserTheme(const QString& name);
+        // "Recuperar de arquivo" (review 2026-12-24): adds the themes that are missing here; one
+        // with the same name stays as it is. Returns the names over ports::kMaxUserThemes. Saves
+        // nothing: the caller saves the options it recovers.
+        [[nodiscard]] QStringList
+        addUserThemes(const std::map<std::string, ports::UserThemeSnapshot>& themes);
         [[nodiscard]] static int minimumBottomPaneHeight() {
             return ports::kMinBottomPaneHeight;
         }

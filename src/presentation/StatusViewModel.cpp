@@ -5,11 +5,11 @@ namespace ssa::presentation {
 
     StatusViewModel::StatusViewModel(QObject* parent) : QObject(parent) {}
 
-    QString StatusViewModel::message() const {
+    const QString& StatusViewModel::message() const {
         return message_;
     }
 
-    QString StatusViewModel::error() const {
+    const QString& StatusViewModel::error() const {
         return error_;
     }
 
@@ -17,8 +17,19 @@ namespace ssa::presentation {
         return loading_;
     }
 
+    bool StatusViewModel::canceling() const {
+        return canceling_;
+    }
+
     void StatusViewModel::setMessage(const QString& value) {
         message_ = value;
+        canceling_ = false;
+        emit changed();
+    }
+
+    void StatusViewModel::setCanceling(const QString& value) {
+        message_ = value;
+        canceling_ = true;
         emit changed();
     }
 

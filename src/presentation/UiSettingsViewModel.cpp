@@ -300,6 +300,26 @@ namespace ssa::presentation {
         return {};
     }
 
+    QStringList UiSettingsViewModel::addUserThemes(
+        const std::map<std::string, ports::UserThemeSnapshot>& themes) {
+        QStringList leftOut;
+        const auto countBefore = userThemes_.size();
+        for (const auto& [name, colors] : themes) {
+            if (userThemes_.contains(name)) {
+                continue;
+            }
+            if (userThemes_.size() < ports::kMaxUserThemes) {
+                userThemes_.emplace(name, colors);
+            } else {
+                leftOut << QString::fromStdString(name);
+            }
+        }
+        if (userThemes_.size() != countBefore) {
+            emit userThemesChanged();
+        }
+        return leftOut;
+    }
+
     void UiSettingsViewModel::setSamColumnPercent(const int value) {
         const int bounded = ports::clampSamColumnPercent(value);
         if (samColumnPercent_ == bounded) {
