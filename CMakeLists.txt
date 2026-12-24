@@ -831,6 +831,13 @@ if(SSA_BUILD_TESTS)
   else()
     set(SSA_SLOW_TEST_BASE_SECONDS 190 70 30 70 30 30 30)
   endif()
+  # P194: these keep their fixed TIMEOUT, and a wait inside each of them follows
+  # the same measured speed (cmake/RunHermeticGuiSmoke.cmake and
+  # tests/smoke/MeasuredWait.h), so the Windows test runner measures the speed
+  # for them too.
+  set(SSA_MEASURED_WAIT_TESTS
+      ssa_qml_popup_smoke_1580 ssa_qml_popup_smoke_1180
+      ssa_qml_layout_smoke_1180x760 ssa_qml_theme_gallery_tests)
   add_subdirectory(tests/slow_gui_timeouts)
   include(CTest)
   include(Catch)

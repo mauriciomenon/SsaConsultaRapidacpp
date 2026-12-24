@@ -21,7 +21,8 @@ param(
 # selection holds one of them, this script measures the speed of the machine (a short reference test run twice, a
 # floor on battery) and passes it to ctest in
 # SSA_TEST_SPEED_PERCENT; ctest multiplies each slow test base (CMakeLists.txt, SSA_SLOW_TEST_BASE_SECONDS) by it, through
-# cmake/SsaSlowTestTimeouts.cmake.in. Without this script the factor is 1 and the bases apply.
+# cmake/SsaSlowTestTimeouts.cmake.in. Without this script the factor is 1 and the bases apply. The same factor reaches
+# the waits inside the GUI tests of SSA_MEASURED_WAIT_TESTS, whose TIMEOUT stays fixed (P194).
 
 $ErrorActionPreference = "Stop"
 # Owner 2026-12-14 (P167 (2)): two tests read real data; when the selection holds one of them, scripts/lib/real_data_tests.ps1
@@ -71,11 +72,19 @@ if ($Regex) { $selection += @("-R", $Regex) }
 
 # Owner 2026-12-14: the measured limit is only for the long GUI tests. A selection without them runs at once, with no
 # speed probe; every other test keeps its own TIMEOUT. The list comes from SSA_SLOW_TESTS (CMakeLists.txt).
-$slowListPath = Join-Path $buildDir 'tests\slow_gui_timeouts\slow_gui_tests.txt'
-if (-not (Test-Path -LiteralPath $slowListPath)) {
-    throw "Missing $slowListPath; build again with scripts\lazy_scripts\build-windows.ps1 -Preset $Preset."
+# P194 (2026-12-24): a selection with a test of SSA_MEASURED_WAIT_TESTS (CMakeLists.txt) is measured too. Those tests
+# keep their fixed TIMEOUT, but a wait inside them follows the measured speed (cmake/RunHermeticGuiSmoke.cmake,
+# tests/smoke/MeasuredWait.h); the quick level holds them and ran without the measure, so on battery the base killed them.
+$listDir = Join-Path $buildDir 'tests\slow_gui_timeouts'
+$slowListPath = Join-Path $listDir 'slow_gui_tests.txt'
+$measuredWaitListPath = Join-Path $listDir 'measured_wait_tests.txt'
+foreach ($listPath in $slowListPath, $measuredWaitListPath) {
+    if (-not (Test-Path -LiteralPath $listPath)) {
+        throw "Missing $listPath; build again with scripts\lazy_scripts\build-windows.ps1 -Preset $Preset."
+    }
 }
 $slowTests = @(Get-Content -LiteralPath $slowListPath)
+$measuredWaitTests = @(Get-Content -LiteralPath $measuredWaitListPath)
 if ($Quick) {
     # Owner 2026-12-17 (test levels: quick, the area, full; "de acordo"): the quick level leaves out the slow GUI tests
     # and runs the rest in parallel. Measured 2026-12-17 on 8 processors (4 jobs): 611 tests in 151 s; the full
@@ -89,13 +98,15 @@ if ($Quick) {
 $selected = & ctest --test-dir $buildDir -N @selection | Select-String -Pattern 'Test\s+#\d+: (.+?)\s*$' |
     ForEach-Object { $_.Matches[0].Groups[1].Value }
 $slowSelected = @($selected | Where-Object { $_ -in $slowTests })
+$measuredWaitSelected = @($selected | Where-Object { $_ -in $measuredWaitTests })
 $percent = 0
-if ($slowSelected.Count -eq 0) {
-    Write-Output "Nenhum teste lento de tela nesta selecao: sem medicao de velocidade."
+if ($slowSelected.Count + $measuredWaitSelected.Count -eq 0) {
+    Write-Output "Nenhum teste de tela que segue a velocidade medida nesta selecao: sem medicao de velocidade."
 }
 else {
     $percent = if ($SpeedPercent -gt 0) { $SpeedPercent } else { Measure-HostSpeedPercent -BuildDir $buildDir -Load $load }
     Write-Output "Limite dos $($slowSelected.Count) testes lentos de tela da selecao: base do CMakeLists.txt x $percent%"
+    Write-Output "Esperas internas dos $($measuredWaitSelected.Count) testes de tela de limite fixo da selecao: base x $percent%"
 }
 
 $realDataVariables = @()

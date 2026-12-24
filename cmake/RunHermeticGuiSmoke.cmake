@@ -40,13 +40,19 @@ if(WIN32)
   list(APPEND QT_ENVIRONMENT "QT_QPA_FONTDIR=$ENV{WINDIR}/Fonts")
 endif()
 
+# Only bounds a hang: with every core busy the window needs more than the former 12 s. The base
+# is the limit at speed factor 1 and follows the speed the test runner measured (P194: on battery
+# two of the three smokes passed the fixed 60 s), below the TIMEOUT of the tests (CMakeLists.txt).
+set(SMOKE_BASE_SECONDS 60)
+include("${CMAKE_CURRENT_LIST_DIR}/SsaMeasuredSeconds.cmake")
+ssa_measured_seconds(SMOKE_LIMIT_SECONDS ${SMOKE_BASE_SECONDS})
+
 execute_process(
   COMMAND "${CMAKE_COMMAND}" -E env ${QT_ENVIRONMENT} "${APP}" ${ARGUMENTS}
   RESULT_VARIABLE result
   OUTPUT_VARIABLE output
   ERROR_VARIABLE error
-  # Only bounds a hang: with every core busy the window needs more than the former 12 s.
-  TIMEOUT 60)
+  TIMEOUT ${SMOKE_LIMIT_SECONDS})
 
 set(COMBINED "${output}${error}")
 set(LOG_FILE "${WORK_DIR}/root/config/logs/ssa.log")
@@ -55,7 +61,10 @@ if(EXISTS "${LOG_FILE}")
   string(APPEND COMBINED "${log_output}")
 endif()
 if(NOT result EQUAL 0)
-  message(FATAL_ERROR "${MODE} smoke failed with ${result}\n${COMBINED}")
+  message(
+    FATAL_ERROR
+      "${MODE} smoke failed with ${result} (limit ${SMOKE_LIMIT_SECONDS} s)\n${COMBINED}"
+  )
 endif()
 if(COMBINED MATCHES "Both point size and pixel size set\\. Using pixel size\\.")
   message(
@@ -75,4 +84,7 @@ if(SCREENSHOT_SIZE LESS 1024)
 endif()
 
 message(STATUS "${COMBINED}")
-message(STATUS "${MODE} smoke wrote ${SCREENSHOT_SIZE} bytes to ${SCREENSHOT}")
+message(
+  STATUS
+    "${MODE} smoke wrote ${SCREENSHOT_SIZE} bytes to ${SCREENSHOT} (limit ${SMOKE_LIMIT_SECONDS} s)"
+)
