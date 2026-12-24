@@ -5,8 +5,9 @@
 // follow the theme and one switch, and a globe opens a new tab; owner 2026-12-08 (items 17 and 19):
 // the switch and the zoom are the saved options of Preferencias. P140 (c): a form posted into a new
 // window keeps its POST data, the page's own window.print saves a PDF, and a second window with the
-// SAM profile in use says so. Each test runs alone too: init() opens the home tab when none is open,
-// and the runner removes the saved pages at the end.
+// SAM profile in use says so. The title of the "Consulta" tab has the color and the font of the
+// theme. Each test runs alone too: init() opens the home tab when none is open, and the runner
+// removes the saved pages at the end.
 import QtCore
 import QtQuick
 import QtTest
@@ -661,6 +662,31 @@ Item {
             } finally {
                 area.countChanged.disconnect(watchNewTab);
             }
+        }
+
+        // Claude finding 2026-12-24, not asked by the owner (seen while checking item 31 of the
+        // code review; measured on an offscreen capture of the main window under a dark theme:
+        // title #010101 on a tab #3d4857). The "Consulta" tab left its title to the style, which
+        // draws it in the button text color of the system and in the font of the application.
+        // Every other tab of the program draws its title in the text color and the body font of
+        // the theme (UI rule 42), as the SAM tab beside it does.
+        function test_9p_the_consulta_tab_title_has_the_color_and_the_font_of_the_theme() {
+            const theme = Theme.themeName;
+            loadedPage(0, "Inicio teste");
+            const consulta = findChild(bar, "samSearchTabButton");
+            verify(consulta !== null, "the Consulta tab");
+            const title = consulta.contentItem;
+            compare(title.text, "Consulta");
+            try {
+                for (const name of ["ssa-dark", "classico"]) {
+                    Theme.themeName = name;
+                    verify(Qt.colorEqual(title.color, Theme.text), name + ": the title is " + title.color + ", the text of the theme is " + Theme.text);
+                }
+            } finally {
+                Theme.themeName = theme;
+            }
+            compare(title.font.family, Theme.fontFamily);
+            compare(title.font.pixelSize, Theme.fontSizeBody);
         }
     }
 }

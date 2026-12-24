@@ -853,6 +853,12 @@ slice and no longer apply.
   refused or saved) and "Abrir no navegador". The tabs do not follow the table
   selection. (Extended 2026-11-30, 0.9.105: the bar also has the zoom and the
   downloads list; see the last bullets of this section.)
+  Note 2026-12-24 (Claude finding, not asked by the owner): the title of
+  "Consulta" has the text color and the body font of the theme, as the titles
+  of the SAM tabs and of every other tab. Left to the style, it took the button
+  text color of the system (black on a dark tab) and did not follow the font
+  size option. Test: `tst_SamArea.qml`,
+  `test_9p_the_consulta_tab_title_has_the_color_and_the_font_of_the_theme`.
 - A link or form that opens a new window (`target=_blank`, `window.open`) opens
   a new SAM tab, POST data included; `window.close()` closes its tab.
 - Only the SAM origin loads in a tab: the scheme, host and port of `--sam-url`

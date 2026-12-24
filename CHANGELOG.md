@@ -28,6 +28,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   programa abre com as opcoes padrao e avisa, como ja fazia com um arquivo ilegivel (antes ele nao abria).
 - Abas do SAM: a aba aberta por um link que abre janela nova carrega a pagina tambem com o computador ocupado (antes
   ela podia ficar vazia por mais de 20 segundos).
+- Abas do SAM: o nome da aba "Consulta" usa a cor e o tamanho de letra do tema, como as outras abas (antes ficava
+  preto sobre a aba escura nos temas escuros e nao seguia o tamanho de fonte escolhido).
 - Ao fechar o programa com a atualizacao automatica do SAM ligada: nenhuma atualizacao nova comeca enquanto a janela
   espera um download ou a gravacao das opcoes.
 - Log (`logs\ssa.log`): se a janela principal nao abrir, o motivo fica nele (antes so ia para o console, que o
