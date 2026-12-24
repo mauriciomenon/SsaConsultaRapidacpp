@@ -22,6 +22,31 @@
   das 17h50 saiu com a barra da tabela por cima dos numeros; P206); depois disso, 18h00, build do `dev` e os 26 testes
   da area passaram. Dono, ~17h58 e ~18h01: aceita os textos como estao, pede "a mesma otimizacao nos testes" mais tarde
   (P205) e fica fora por umas 3 h com tela, build e testes liberados; merge, tag e release continuam so com ordem dele.
+- Nota 18h4x: publicado `c1121ce0` no GitLab e no GitHub as 18h11 (6 commits depois do `42e2f740`), sem PR ainda. O
+  Codex revisou os commits e achou 4 pontos, conferidos no codigo e corrigidos (linhas P204 e P194 do backlog): a linha
+  da SSA aberta mais nova que STE/SCA termina com a situacao que vale no fim (a linha terminal mais nova decide, nao a
+  que a linha cita), e cada SSA conta uma vez (contava duas quando as planilhas da rodada e a linha do banco davam o
+  mesmo aviso). Rodou sobre a correcao: os 2 testes novos falharam com ela desligada; 127 testes da area; nivel rapido,
+  655 testes, nenhum falhou, 3 pulados, 161 s; capturas nos dois temas olhadas. Suite completa: roda antes do push.
+- Permissoes (ordem do dono das 18h01): a sessao nao consegue gravar `~/.claude/settings.json` (o guard do Clawness
+  pede confirmacao e o dono esta fora; `blockWritesOutsideWorkingDirectories` e o hook block-heredoc recusam). Ficou
+  um script testado para o dono rodar: `Downloads\Temp\claude_config_2026-12-24\aplicar_config_claude.ps1`.
+- Nota 19h4x: commits sobre o `c1121ce0`: `cdbf1cbe` e `faa373f7` (respostas a primeira revisao externa, nota 18h4x),
+  `d4f13e42` (P204: a importacao de mais de 64 arquivos e gravada em lotes; agora a rodada conta a SSA uma vez e diz a
+  situacao que vale no fim. O registro anterior dizia "uma vez por rodada" sem o Claude ter lido o laco de lotes) e
+  `b5906fb8` (P207: o nome da aba "Consulta" na cor e na fonte do tema; achado do Claude, nao pedido pelo dono).
+  Rodou sobre o `b5906fb8` (tomada, fator medido 1,13): suite completa, 664 testes, nenhum falhou, os mesmos 3
+  pulados, 1172 s, dos quais 605 s so do `ssa_qml_help_about_tests` (P205). Cada teste novo foi visto falhar sem a
+  correcao. Janela principal antes e depois, comparada pixel a pixel nas 3 larguras do SAM: mudam so as letras de
+  "Consulta", o relogio e o cursor do campo de busca; a aba mede 54 x 21 px antes e depois (fonte do programa).
+- Terceira revisao externa (19h25, sobre `faa373f7..b5906fb8`: Codex, pi e omp; Devin sem cota), conferida no codigo,
+  4 pontos reais, corrigidos no commit seguinte a esta nota: (1) o conjunto de SSAs da rodada era alterado dentro do
+  lote; um lote que grava e depois perde o resumo por uma excecao deixava a SSA no conjunto e nenhum lote seguinte a
+  contava; (2) a lista de uma gravacao ficou sem limite (6 textos por SSA avisada) em toda importacao; (3) o log
+  repete a linha quando a linha guardada e a propria linha terminal da rodada (o mesmo arquivo importado de novo; ja
+  era assim); (4) faltam dois testes: o nome da aba seguir a opcao de tamanho de fonte, e o log ter uma linha so numa
+  importacao que da certo.
+- NAO rodou ate aqui: preset `release`, pacote, janela real, Linux, macOS, rodada na bateria, CI (ainda sem PR).
 
 ## Branch `v0.9.116-dev` - 2026-12-24 15h2x (vale junto com a de cima e a de baixo)
 

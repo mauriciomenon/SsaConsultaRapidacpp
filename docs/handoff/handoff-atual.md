@@ -51,6 +51,19 @@ questionario de tela para gerar sozinho os relatorios do SAM. Os outros itens da
 - Nota 18h1x, dono (palavra por palavra nas linhas P205 e no handoff do agente): os textos de tela do P204 ficam como
   estao ("tudo bem, agradeco por avisar"); "mais trade temos que fazer a mesma otimizacao nos testes" virou o P205; ele
   fica fora por umas 3 h com tela, build e testes liberados. Merge, tag e release continuam so com ordem dele.
+- Nota 19h4x: sobre o `c1121ce0` ha 4 commits de codigo: `cdbf1cbe`, `faa373f7`, `d4f13e42` (P204: a importacao de mais
+  de 64 arquivos, gravada em lotes, conta a SSA uma vez e diz a situacao que vale no fim) e `b5906fb8` (P207: o nome da
+  aba "Consulta" na cor e na fonte do tema; achado do Claude, nao pedido pelo dono). Suite completa sobre o `b5906fb8`:
+  664 testes, nenhum falhou, 3 pulados, 1172 s. Detalhe e a terceira revisao externa (4 pontos, corrigidos no commit
+  seguinte): `ROUND_STATUS.md`, nota 19h4x, e linhas P204 e P207 do backlog.
+- Proximo, em ordem (troca a lista acima): (1) PR para a `master` e resposta a cada comentario; (2) portatil em
+  `binarios_recentes`; (3) P202 e P207 em janela real; (4) P205: tempo por slot dos testes mais lentos
+  (`ssa_qml_help_about_tests` leva de 448 s a 605 s, metade da suite); (5) P203 e P131, plano e questionario de tela.
+- Armadilhas novas: (d) `importExternalFiles` com mais de 64 arquivos roda em lotes, cada um com resolve, gravacao e
+  commit proprios, e soma os resumos: o que vale "por rodada" precisa ser tratado na soma, nao dentro do lote; (e)
+  teste que escreve no banco logo depois de uma importacao precisa de `sqlite3_busy_timeout`: a reconstrucao do indice
+  de busca le o banco em segundo plano; (f) o teste das abas do SAM carrega `SamTabBar.qml` das fontes e, sem
+  `QT_QPA_FONTDIR=C:/Windows/Fonts`, a captura sem janela desenha caixas no lugar das letras.
 
 ## ESTADO 2026-12-24 15h2x (registro; vale a secao de 17h4x acima)
 - Ordens do dono de hoje: 12h57, compilar, testar e usar a tela sem perguntar, com relatorio so quando ele pedir; 14h43,
