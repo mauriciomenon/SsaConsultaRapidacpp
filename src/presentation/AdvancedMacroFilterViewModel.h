@@ -102,7 +102,6 @@ namespace ssa::presentation {
             bool completed{false};
         };
 
-        [[nodiscard]] static QString statusKey();
         [[nodiscard]] domain::SsaPageRequest shownRequest() const;
         [[nodiscard]] bool baixarPresetActive() const;
         void applyBaixarPreset();

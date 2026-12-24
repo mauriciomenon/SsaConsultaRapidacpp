@@ -39,6 +39,12 @@ namespace ssa::domain {
         PendingDeadline,
     };
 
+    // Registered, executed and issued count events dated in the period; the others are stocks.
+    [[nodiscard]] constexpr bool isEventMetric(const AnalyticsMetric metric) noexcept {
+        return metric == AnalyticsMetric::Registered || metric == AnalyticsMetric::Executed ||
+               metric == AnalyticsMetric::Issued;
+    }
+
     enum class TimeGrain : std::uint8_t {
         WholePeriod,
         IsoWeek,

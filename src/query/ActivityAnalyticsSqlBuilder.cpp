@@ -16,12 +16,6 @@ namespace ssa::query {
         constexpr std::string_view kAnalyticsPointTable = "activity_analytics_point";
         constexpr std::string_view kUnassigned = domain::kUnassignedDimension;
 
-        bool isEventMetric(const domain::AnalyticsMetric metric) noexcept {
-            return metric == domain::AnalyticsMetric::Registered ||
-                   metric == domain::AnalyticsMetric::Executed ||
-                   metric == domain::AnalyticsMetric::Issued;
-        }
-
         std::string metricKey(const domain::AnalyticsMetric metric) {
             switch (metric) {
             case domain::AnalyticsMetric::Registered:
@@ -519,7 +513,7 @@ namespace ssa::query {
                 throw std::invalid_argument("analytics period is invalid");
             }
             static_cast<void>(metricKey(request.metric));
-            return isEventMetric(request.metric)
+            return domain::isEventMetric(request.metric)
                        ? buildEventDimensionBase(request, quoteTableIdentifier(sourceTable))
                        : buildStockDimensionBase(request, dataset);
         }
@@ -619,8 +613,8 @@ namespace ssa::query {
         }
         static_cast<void>(metricKey(request.metric));
         const auto sourceTable = quoteTableIdentifier(sourceTable_);
-        return isEventMetric(request.metric) ? buildEventSeries(request, sourceTable)
-                                             : buildStockSeries(request, dataset_);
+        return domain::isEventMetric(request.metric) ? buildEventSeries(request, sourceTable)
+                                                     : buildStockSeries(request, dataset_);
     }
 
     SqlQuery ActivityAnalyticsSqlBuilder::buildSeries(const domain::AnalyticsRequest& request,
@@ -634,7 +628,7 @@ namespace ssa::query {
             error.has_value()) {
             throw std::invalid_argument(*error);
         }
-        if (!isEventMetric(request.metric)) {
+        if (!domain::isEventMetric(request.metric)) {
             throw std::invalid_argument("source filters are supported only for event analytics");
         }
         static_cast<void>(metricKey(request.metric));
@@ -685,7 +679,7 @@ namespace ssa::query {
         if (!domain::isValidPeriod(request.period)) {
             throw std::invalid_argument("analytics period is invalid");
         }
-        if (isEventMetric(request.metric)) {
+        if (domain::isEventMetric(request.metric)) {
             throw std::invalid_argument("event analytics has no snapshot metadata");
         }
 

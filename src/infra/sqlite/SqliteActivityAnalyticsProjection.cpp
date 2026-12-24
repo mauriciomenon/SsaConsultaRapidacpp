@@ -338,6 +338,7 @@ namespace ssa::infra::sqlite {
             // Stock metrics are never issued counts: only the role picks the sector.
             const std::string sectorColumn{
                 query::analyticsSectorColumn(domain::AnalyticsMetric::Pending, person.personRole)};
+            const auto unassigned = "'" + std::string{domain::kUnassignedDimension} + "'";
             return "INSERT INTO activity_analytics_point("
                    "dataset, observed_iso_week, metric, division, sector, person_role, person, "
                    "registration_iso_week, deadline_source_state, deadline_offset_days, count) "
@@ -346,12 +347,11 @@ namespace ssa::infra::sqlite {
                    "', division, sector, ?, person, registration_iso_week, deadline_source_state, "
                    "deadline_offset_days, COUNT(DISTINCT numero_ssa) FROM (SELECT numero_ssa, " +
                    query::analyticsDivisionSql(sectorColumn) +
-                   " AS division, COALESCE(NULLIF(UPPER(TRIM(" + sectorColumn +
-                   ")), ''), 'Nao atribuido') AS sector, COALESCE(NULLIF(TRIM(" +
-                   std::string{person.column} + "), ''), 'Nao atribuido') AS person, " +
-                   registrationWeek + " AS registration_iso_week, " + deadlineState +
-                   " AS deadline_source_state, " + deadlineOffset +
-                   " AS deadline_offset_days FROM " + quotedTable +
+                   " AS division, COALESCE(NULLIF(UPPER(TRIM(" + sectorColumn + ")), ''), " +
+                   unassigned + ") AS sector, COALESCE(NULLIF(TRIM(" + std::string{person.column} +
+                   "), ''), " + unassigned + ") AS person, " + registrationWeek +
+                   " AS registration_iso_week, " + deadlineState + " AS deadline_source_state, " +
+                   deadlineOffset + " AS deadline_offset_days FROM " + quotedTable +
                    " WHERE TRIM(COALESCE(numero_ssa, '')) <> '' AND (" +
                    (metric.predicate.empty() ? openStatusPredicate()
                                              : std::string{metric.predicate}) +

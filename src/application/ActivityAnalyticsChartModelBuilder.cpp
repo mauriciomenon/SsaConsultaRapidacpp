@@ -64,12 +64,6 @@ namespace ssa::application {
             destination += value;
         }
 
-        bool isEventMetric(const domain::AnalyticsMetric metric) noexcept {
-            return metric == domain::AnalyticsMetric::Registered ||
-                   metric == domain::AnalyticsMetric::Executed ||
-                   metric == domain::AnalyticsMetric::Issued;
-        }
-
         void validateChartRequest(const domain::AnalyticsRequest& request) {
             if (!domain::isValidPeriod(request.period)) {
                 throw std::invalid_argument("analytics period is invalid");
@@ -91,7 +85,7 @@ namespace ssa::application {
 
         bool stockDataIsKnown(const domain::AnalyticsRequest& request,
                               const domain::AnalyticsSeriesResult& result) noexcept {
-            return !isEventMetric(request.metric) &&
+            return !domain::isEventMetric(request.metric) &&
                    (!result.points.empty() || !result.observations.empty() ||
                     result.observedIsoYearWeek.has_value());
         }
@@ -211,7 +205,7 @@ namespace ssa::application {
 
         std::string staleSnapshotQuality(const domain::AnalyticsRequest& request,
                                          const domain::AnalyticsSeriesResult& result) {
-            if (isEventMetric(request.metric)) {
+            if (domain::isEventMetric(request.metric)) {
                 return {};
             }
             auto latest = result.observedIsoYearWeek;
@@ -296,7 +290,7 @@ namespace ssa::application {
 
         bool totalIsKnown(const domain::AnalyticsRequest& request,
                           const domain::AnalyticsSeriesResult& result) noexcept {
-            return isEventMetric(request.metric) || stockDataIsKnown(request, result);
+            return domain::isEventMetric(request.metric) || stockDataIsKnown(request, result);
         }
 
         void addObservedBuckets(const domain::AnalyticsRequest& request,
@@ -324,7 +318,7 @@ namespace ssa::application {
 
         std::optional<double> missingValue(const domain::AnalyticsRequest& request,
                                            const bool categoryObserved) {
-            if (isEventMetric(request.metric) || categoryObserved) {
+            if (domain::isEventMetric(request.metric) || categoryObserved) {
                 return 0.0;
             }
             return std::nullopt;

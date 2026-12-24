@@ -1,6 +1,7 @@
 // Implementation of SqlQueryBuilder: the SQL text of each query (projection, order, paging).
 #include "query/SqlQueryBuilder.h"
 
+#include "domain/ActivityAnalyticsTypes.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/ColumnValuePriorityPolicy.h"
 #include "domain/PendingAction.h"
@@ -400,14 +401,15 @@ namespace ssa::query {
         const std::string group = byDivision ? "\"division\"" : "\"sector\"";
         // bucket_key is already compact YYYYWW (e.g. 202503) for IsoWeek grain.
         const std::string week = "\"bucket_key\"";
+        const auto unassigned = "'" + std::string{domain::kUnassignedDimension} + "'";
         const std::string person =
-            "CASE WHEN \"person\" = 'Nao atribuido' THEN '-' ELSE \"person\" END";
+            "CASE WHEN \"person\" = " + unassigned + " THEN '-' ELSE \"person\" END";
 
         std::ostringstream sql;
         sql << "SELECT " << group << " AS \"group\", " << week << " AS \"week\", " << person
             << " AS \"person\", \"count\" AS \"count\" FROM (" << analytics.sql
-            << ") AS \"analytics_rows\" WHERE " << group << " <> 'Nao atribuido' ORDER BY " << group
-            << " COLLATE NOCASE ASC, " << group << " ASC, " << week << " ASC, " << person
+            << ") AS \"analytics_rows\" WHERE " << group << " <> " << unassigned << " ORDER BY "
+            << group << " COLLATE NOCASE ASC, " << group << " ASC, " << week << " ASC, " << person
             << " COLLATE NOCASE ASC, " << person << " ASC";
         return {sql.str(), analytics.bindings};
     }
