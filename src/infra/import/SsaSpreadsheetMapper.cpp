@@ -8,6 +8,7 @@
 #include "domain/ColumnCatalog.h"
 #include "domain/SamOrganizationalUnits.h"
 #include "domain/SsaImportPolicy.h"
+#include "domain/Utf8Text.h"
 #include "domain/WhitespaceTrim.h"
 #include "infra/import/SsaSpreadsheetHeaderCatalog.h"
 #include "ports/OperationError.h"
@@ -309,12 +310,8 @@ namespace ssa::infra::importing {
             const std::string_view value =
                 cell.kind == RawCell::Kind::Missing ? std::string_view{} : cell.value;
             constexpr std::size_t kLogValueBytes = 256;
-            auto length = (std::min)(value.size(), kLogValueBytes);
             // Bound diagnostic work without splitting a UTF-8 code point or changing stored data.
-            while (length > 0 && length < value.size() &&
-                   (static_cast<unsigned char>(value[length]) & 0xC0) == 0x80) {
-                --length;
-            }
+            const auto length = domain::utf8PrefixLength(value, kLogValueBytes);
             const auto text = QString::fromUtf8(value.substr(0, length));
             const auto quote = text.contains('\'') && !text.contains('"') ? '"' : '\'';
             QString result{QChar{quote}};

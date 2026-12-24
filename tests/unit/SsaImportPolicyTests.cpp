@@ -448,6 +448,27 @@ TEST_CASE("SSA import reports the first differing field of a repeat resolved by 
             "incoming_file=\"Consulta SSA - 28-05-2026_0306PM (1).xlsx\"");
 }
 
+TEST_CASE("SSA import conflict text cuts a long value between two UTF-8 characters") {
+    using Policy = ssa::domain::SsaImportPolicy;
+    Policy::MergeResult result;
+    result.conflict = true;
+    result.conflictField = "descricao_ssa";
+    const Policy::Values incoming{{"numero_ssa", "202600032"}, {"descricao_ssa", "curta"}};
+    const auto conflictText = [&](const std::string& description) {
+        const Policy::Values existing{{"numero_ssa", "202600032"}, {"descricao_ssa", description}};
+        return Policy::describeConflict(existing, incoming, result);
+    };
+    const auto expectedText = [](const std::size_t shownLetters) {
+        return "Import conflict: ssa=202600032 field=descricao_ssa existing=\"" +
+               std::string(shownLetters, 'A') +
+               "...\" incoming=\"curta\" existing_file=\"\" incoming_file=\"\"";
+    };
+
+    // The limit of 60 bytes falls between the two bytes of the accented letter: it is left out.
+    REQUIRE(conflictText(std::string(59, 'A') + "\xC3\xA3 do painel") == expectedText(59));
+    REQUIRE(conflictText(std::string(61, 'A')) == expectedText(60));
+}
+
 TEST_CASE("SSA upsert dates store whole seconds with day-first slash parsing") {
     using Policy = ssa::domain::SsaImportPolicy;
     for (const auto& [input, expected] : std::vector<std::pair<std::string, std::string>>{

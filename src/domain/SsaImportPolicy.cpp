@@ -4,6 +4,7 @@
 #include "domain/AsciiText.h"
 #include "domain/JsonString.h"
 #include "domain/SsaTypes.h"
+#include "domain/Utf8Text.h"
 #include "domain/WhitespaceTrim.h"
 
 #include <algorithm>
@@ -1290,7 +1291,7 @@ namespace ssa::domain {
                                const bool clip = true) {
             auto value = valueFor(values, key);
             if (clip && value.size() > kMaxValueLength) {
-                value.resize(kMaxValueLength);
+                value.resize(utf8PrefixLength(value, kMaxValueLength));
                 value += "...";
             }
             return "\"" + value + "\"";

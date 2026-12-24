@@ -2,7 +2,8 @@
 
 #include "platform/RotatingLogWriter.h"
 
-#include <algorithm>
+#include "domain/Utf8Text.h"
+
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -12,15 +13,6 @@ namespace ssa::platform {
 
     namespace {
         constexpr std::string_view kTruncatedSuffix = "... [truncated]";
-
-        [[nodiscard]] std::size_t utf8PrefixLength(const std::string_view text,
-                                                   const std::size_t maximumBytes) {
-            std::size_t length = maximumBytes;
-            while (length > 0 && (static_cast<unsigned char>(text[length]) & 0xC0U) == 0x80U) {
-                --length;
-            }
-            return length;
-        }
     } // namespace
 
     RotatingLogWriter::RotatingLogWriter(std::filesystem::path filePath,
@@ -52,7 +44,7 @@ namespace ssa::platform {
         const auto maximumContentBytes = static_cast<std::size_t>(maximumFileBytes_ - 1);
         if (payload.size() > maximumContentBytes) {
             payload.resize(
-                utf8PrefixLength(payload, maximumContentBytes - kTruncatedSuffix.size()));
+                domain::utf8PrefixLength(payload, maximumContentBytes - kTruncatedSuffix.size()));
             payload += kTruncatedSuffix;
         }
         const auto payloadBytes = payload.size() + 1;
