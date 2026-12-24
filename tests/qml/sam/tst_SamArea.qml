@@ -634,5 +634,30 @@ Item {
             verify(area.profile !== null, "the first area keeps its profile");
             verify(!home.failed, home.statusText);
         }
+
+        // 2026-12-24: a new-window tab left empty for over 20 s on a busy computer. Chromium hears
+        // that the page became visible only when its view is hidden while Qt takes the page over;
+        // the first loadingChanged of the new view comes from that take-over.
+        function test_9o_a_new_window_tab_is_taken_over_hidden_and_then_shown() {
+            const home = loadedPage(0, "Inicio teste");
+            const visibleAtLoad = [];
+            const watchNewTab = () => {
+                if (area.count !== 2)
+                    return;
+                const view = area.pageAt(1).view;
+                view.loadingChanged.connect(() => visibleAtLoad.push(view.visible));
+            };
+            area.countChanged.connect(watchNewTab);
+            try {
+                home.view.runJavaScript("document.getElementById('blank').click()");
+                const page = loadedPage(1, "Relatorio teste");
+                verify(visibleAtLoad.length > 1, "take-over and load: " + visibleAtLoad);
+                compare(visibleAtLoad[0], false);
+                compare(visibleAtLoad[visibleAtLoad.length - 1], true);
+                verify(page.view.visible, "the page of the new tab shows");
+            } finally {
+                area.countChanged.disconnect(watchNewTab);
+            }
+        }
     }
 }

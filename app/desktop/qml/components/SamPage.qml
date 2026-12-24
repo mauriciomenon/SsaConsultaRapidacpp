@@ -71,6 +71,21 @@ Item {
             root.view.url = url;
     }
 
+    // The page of a link that opens a new window. Qt takes the page over after the handler of the
+    // request returns, and tells Chromium that a view became visible only when it was hidden at
+    // that moment. Without it the process of the page stays at idle priority until the page
+    // arrives: with the processors busy, the tab of the tests stayed empty for over 20 s (2026-12-24).
+    function adopt(request) {
+        root.view.visible = false;
+        root.view.acceptAsNewWindow(request);
+        Qt.callLater(root.showAdopted);
+    }
+
+    function showAdopted() {
+        if (root.view !== null)
+            root.view.visible = true;
+    }
+
     // Back to the last SAM page that finished loading, else the page asked for, else the home.
     function reload() {
         if (root.view === null)

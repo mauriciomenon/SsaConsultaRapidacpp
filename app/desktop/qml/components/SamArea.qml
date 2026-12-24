@@ -72,7 +72,7 @@ Item {
         if (page === null)
             return;
         if (request !== null && page.view !== null)
-            page.view.acceptAsNewWindow(request);
+            page.adopt(request);
         else
             page.load(url);
         if (request === null || request.destination !== WebEngineNewWindowRequest.InNewBackgroundTab)
