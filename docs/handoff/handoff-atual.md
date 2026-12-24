@@ -64,6 +64,15 @@ questionario de tela para gerar sozinho os relatorios do SAM. Os outros itens da
   teste que escreve no banco logo depois de uma importacao precisa de `sqlite3_busy_timeout`: a reconstrucao do indice
   de busca le o banco em segundo plano; (f) o teste das abas do SAM carrega `SamTabBar.qml` das fontes e, sem
   `QT_QPA_FONTDIR=C:/Windows/Fonts`, a captura sem janela desenha caixas no lugar das letras.
+- Nota 20h4x: mais 3 commits: `9fcc330a` (P204, terceira revisao externa: as SSAs repetidas saem na soma dos lotes, a
+  lista de uma gravacao volta ao limite de 20, o log nao repete a linha do mesmo par), `0726490d` (P207: teste do
+  tamanho de fonte da aba "Consulta") e `5da16712` (P204, quarta leitura: teste do limite de 20 numa gravacao so).
+  Suite completa sobre o `0726490d`: 667 testes, nenhum falhou, 3 pulados, 1019 s; nivel rapido sobre o `5da16712`:
+  661 testes, nenhum falhou. A quarta leitura nao achou defeito no codigo. Detalhe: `ROUND_STATUS.md`, nota 20h4x, e
+  linhas P204 e P207 do backlog.
+- Armadilhas novas: (g) reimportar os MESMOS arquivos numa porta criada com `consolidateSources = false` so retoma a
+  consolidacao e nao le linha nenhuma (resumo vazio): teste que importa duas vezes usa a porta padrao; (h) teste que
+  ja passa antes da correcao nao prova a correcao: tirar de proposito a linha corrigida, ver o teste falhar e repor.
 
 ## ESTADO 2026-12-24 15h2x (registro; vale a secao de 17h4x acima)
 - Ordens do dono de hoje: 12h57, compilar, testar e usar a tela sem perguntar, com relatorio so quando ele pedir; 14h43,

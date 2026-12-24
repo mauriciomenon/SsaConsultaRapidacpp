@@ -47,6 +47,23 @@
   era assim); (4) faltam dois testes: o nome da aba seguir a opcao de tamanho de fonte, e o log ter uma linha so numa
   importacao que da certo.
 - NAO rodou ate aqui: preset `release`, pacote, janela real, Linux, macOS, rodada na bateria, CI (ainda sem PR).
+- Nota 20h4x: a terceira revisao externa esta respondida no `9fcc330a` (P204: as SSAs repetidas saem no ponto em que o
+  resumo do lote entra na soma; a lista de uma gravacao volta ao limite de 20; o log nao repete a linha do mesmo par)
+  e no `0726490d` (P207: teste de que o nome da aba "Consulta" segue a opcao de tamanho de fonte). Rodou sobre o
+  `0726490d` (tomada, fator medido 1,44): suite completa, 667 testes, nenhum falhou, os mesmos 3 pulados, 1019 s, dos
+  quais 414 s do `ssa_qml_help_about_tests` (P205).
+- Quarta leitura externa (20h09, sobre `9d3e4781..0726490d`): Codex e omp sem achado; Devin sem cota; pi com 3 pontos,
+  conferidos no codigo: (1) real, so de teste, respondido no `5da16712`: nenhum teste segurava o limite de 20 da lista
+  de UMA gravacao (o teste em lotes nao ve, a soma dos lotes tambem corta); teste novo com 21 SSAs numa gravacao,
+  visto falhar com o limite tirado de proposito (21 == 20); (2) nao procede: o teste em lotes falhou (20 == 21) com
+  o defeito que o pi descreveu, posto de proposito; (3) nao se aplica aos dados de hoje, sem mudanca: a linha de log
+  so repetiria se a data guardada tivesse outro formato, e as 104.994 linhas da copia do banco tem o mesmo. Detalhe:
+  linha P204 do backlog.
+- Rodou sobre o `5da16712` (muda so teste e contrato; tomada): os 13 testes da area, os 4 testes novos repetidos 15
+  vezes e o das abas do SAM, sem falha; nivel rapido, 661 testes, nenhum falhou, os mesmos 3 pulados, 153 s. A suite
+  completa NAO rodou de novo sobre ele: os 7 testes lentos de tela nao usam o arquivo mudado.
+- NAO rodou ate aqui (20h4x): preset `release`, pacote, janela real, Linux, macOS, rodada na bateria, CI (ainda sem
+  PR); um lote que grava e depois lanca excecao, de ponta a ponta (a porta nao tem ponto de teste para isso).
 
 ## Branch `v0.9.116-dev` - 2026-12-24 15h2x (vale junto com a de cima e a de baixo)
 
