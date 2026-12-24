@@ -8,6 +8,7 @@
 #include "domain/ActivityAnalyticsTypes.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/SamOrganizationalUnits.h"
+#include "domain/SsaTypes.h"
 #include "presentation/BackgroundTask.h"
 #include "qt/FilesystemPath.h"
 #include "qt/StringList.h"
@@ -113,6 +114,70 @@ namespace ssa::presentation {
             return {year, month - 1};
         }
 
+        // The text of the screen for a domain::analytics_reason or the range of the warning
+        // window; empty for any other text.
+        QString knownReasonText(const std::string_view reason) {
+            namespace reasons = domain::analytics_reason;
+            struct ReasonText {
+                std::string_view reason;
+                QStringView text;
+            };
+            static constexpr std::array kTexts{
+                ReasonText{reasons::kPartialAttentionIncomplete,
+                           u"fonte completa de aten\u00E7\u00E3o parcial n\u00E3o dispon\u00EDvel"},
+                ReasonText{reasons::kSnapshotIncomplete, u"captura anal\u00EDtica incompleta"},
+                ReasonText{reasons::kSnapshotHistoryMissing,
+                           u"hist\u00F3rico de capturas indispon\u00EDvel"},
+                ReasonText{reasons::kResultIncomplete, u"resultado anal\u00EDtico incompleto"},
+                ReasonText{reasons::kWarningWindowMissing,
+                           u"informe a janela de alerta para analisar prazos"},
+                // Claude choice 2026-12-24, not asked to the owner: the texts below. They were
+                // shown in English.
+                ReasonText{reasons::kSchemaMissing,
+                           u"dados das an\u00E1lises ainda n\u00E3o preparados"},
+                ReasonText{reasons::kMetadataMissing,
+                           u"dados das an\u00E1lises ainda n\u00E3o preparados"},
+                ReasonText{reasons::kSchemaIncompatible,
+                           u"dados das an\u00E1lises gravados por outra vers\u00E3o do programa"},
+                ReasonText{reasons::kPeriodInvalid, u"o per\u00EDodo n\u00E3o \u00E9 v\u00E1lido"},
+                ReasonText{reasons::kPeopleMissing,
+                           u"escolha ao menos uma pessoa para separar por pessoa"},
+                ReasonText{reasons::kStatesNotSupported,
+                           u"o filtro de situa\u00E7\u00E3o s\u00F3 vale para SSAs cadastradas, "
+                           u"executadas e emitidas"},
+                ReasonText{domain::kWarningWindowRangeError,
+                           u"a janela de alerta vai de 0 a 365 dias"},
+            };
+            const auto found = std::ranges::find(kTexts, reason, &ReasonText::reason);
+            return found == kTexts.end() ? QString{} : found->text.toString();
+        }
+
+        // A reason without a text here came from the analytics file: it is shown as it is.
+        QString reasonText(const std::string& reason) {
+            const auto known = knownReasonText(reason);
+            return known.isEmpty() ? QString::fromStdString(reason) : known;
+        }
+
+        // AnalyticsChartModel::qualityNote in the words of the screen, part by part.
+        QString qualityNoteText(const std::string& note) {
+            const QLatin1StringView separator{application::kQualityNoteSeparator};
+            const QLatin1StringView excluded{application::kExcludedNote};
+            const QLatin1StringView stale{application::kStaleNote};
+            auto parts = QString::fromStdString(note).split(separator);
+            for (auto& part : parts) {
+                if (part.startsWith(excluded)) {
+                    part = QStringLiteral("Itens fora do denominador: %1")
+                               .arg(part.sliced(excluded.size()));
+                } else if (part.startsWith(stale)) {
+                    part = QStringLiteral("Captura atrasada em %1 semana(s)")
+                               .arg(part.sliced(stale.size()));
+                } else {
+                    part = reasonText(part.toStdString());
+                }
+            }
+            return parts.join(separator);
+        }
+
         QVariantMap seriesMetadataMap(const domain::AnalyticsSeriesResult& series,
                                       const domain::AnalyticsMetric metric) {
             return {
@@ -123,8 +188,7 @@ namespace ssa::presentation {
                  QVariant::fromValue<qlonglong>(series.excludedForDataQuality)},
                 {QStringLiteral("complete"), series.complete},
                 {QStringLiteral("available"), series.available()},
-                {QStringLiteral("unavailableReason"),
-                 QString::fromStdString(series.unavailableReason)}};
+                {QStringLiteral("unavailableReason"), reasonText(series.unavailableReason)}};
         }
 
         QVariantList optionalValues(const std::vector<std::optional<double>>& values) {
@@ -159,7 +223,7 @@ namespace ssa::presentation {
                          chart.series.size() == 1 ? allTrends.value(0) : QVariant{allTrends});
             model.insert(QStringLiteral("total"), optionalDouble(chart.total));
             model.insert(QStringLiteral("subtitle"), QString::fromStdString(chart.subtitle));
-            model.insert(QStringLiteral("qualityText"), QString::fromStdString(chart.qualityNote));
+            model.insert(QStringLiteral("qualityText"), qualityNoteText(chart.qualityNote));
             model.insert(QStringLiteral("percentage"), chart.percentage);
             model.insert(QStringLiteral("gapsAreNoOccurrence"), chart.gapsAreNoOccurrence);
             return model;
@@ -293,7 +357,7 @@ namespace ssa::presentation {
                                                 const QString& prefix = {}) {
             const auto period = typedPeriod(selection, prefix);
             if (!domain::isValidPeriod(period)) {
-                throw std::invalid_argument("analytics period is invalid");
+                throw std::invalid_argument(domain::analytics_reason::kPeriodInvalid);
             }
             return period;
         }
@@ -400,18 +464,28 @@ namespace ssa::presentation {
                     .states = selectionStrings(selection, QStringLiteral("states"))};
         }
 
+        // A refused selection says why when the screen has a text for the reason; the log has the
+        // text of the exception.
+        QString invalidSelectionMessage(const std::string_view reason) {
+            const auto message = QStringLiteral("Sele\u00E7\u00E3o de an\u00E1lise inv\u00E1lida");
+            const auto known = knownReasonText(reason);
+            return known.isEmpty() ? message : message + QStringLiteral(": ") + known;
+        }
+
+        // The text of the screen for a failed analysis; start() wrote the exception to the log.
         QString exceptionMessage(const std::exception_ptr& error) {
+            const auto failure = QStringLiteral("Falha ao carregar an\u00E1lises");
             try {
                 // std::rethrow_exception never returns, so every path returns in a catch;
                 // cppcheck does not know it and reports a missing return.
                 // cppcheck-suppress missingReturn
                 std::rethrow_exception(error);
-            } catch (const std::exception& exception) {
-                const auto message = QString::fromUtf8(exception.what()).trimmed();
-                return message.isEmpty() ? QStringLiteral("Falha ao carregar an\u00E1lises")
-                                         : message;
+            } catch (const std::invalid_argument& exception) {
+                return knownReasonText(exception.what()).isEmpty()
+                           ? failure
+                           : invalidSelectionMessage(exception.what());
             } catch (...) {
-                return QStringLiteral("Falha interna ao carregar an\u00E1lises");
+                return publicErrorMessage(error, failure);
             }
         }
 
@@ -915,6 +989,10 @@ namespace ssa::presentation {
         return {{QStringLiteral("monday"), monday},
                 {QStringLiteral("sunday"), monday.addDays(6)},
                 {QStringLiteral("month"), month->month}};
+    }
+
+    int ActivityAnalyticsViewModel::isoWeeksInYear(const int year) const {
+        return domain::lastIsoWeekOfYear(year).value_or(domain::kLastIsoWeek);
     }
 
     QString ActivityAnalyticsViewModel::organizationalUnitLabel(const QString& rawCode) const {
@@ -1428,11 +1506,7 @@ namespace ssa::presentation {
 
     void ActivityAnalyticsViewModel::rejectSelection(const std::exception& error,
                                                      const std::optional<RequestKind> kind) {
-        const auto detail = QString::fromUtf8(error.what()).trimmed();
-        const auto message =
-            detail.isEmpty()
-                ? QStringLiteral("Sele\u00E7\u00E3o de an\u00E1lise inv\u00E1lida")
-                : QStringLiteral("Sele\u00E7\u00E3o de an\u00E1lise inv\u00E1lida: %1").arg(detail);
+        const auto message = invalidSelectionMessage(error.what());
         setErrorMessage(message, kind);
         if (kind.has_value()) {
             setRequestStatus(*kind, RequestStatus::Failed);

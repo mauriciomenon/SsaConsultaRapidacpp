@@ -24,6 +24,8 @@ namespace ssa::infra::sqlite {
 
     namespace {
 
+        namespace reasons = domain::analytics_reason;
+
         constexpr std::string_view kDataset = "SSA";
         constexpr long long kProjectionSchemaVersion =
             SqliteActivityAnalyticsProjection::kSchemaVersion;
@@ -225,7 +227,7 @@ namespace ssa::infra::sqlite {
                 throwInvalidAnalyticsData("analytics schema inspection returned no row");
             }
             if (tables.columnInt64(0) != 3) {
-                return {false, "analytics projection schema is unavailable"};
+                return {false, reasons::kSchemaMissing};
             }
 
             SqliteStatement metadata(
@@ -233,13 +235,13 @@ namespace ssa::infra::sqlite {
                 busyCancellationObserved);
             metadata.bindTextOneBased(1, std::string{kDataset});
             if (!metadata.step()) {
-                return {false, "analytics projection metadata is unavailable"};
+                return {false, reasons::kMetadataMissing};
             }
             if (sqlite3_column_type(metadata.handle(), 0) != SQLITE_INTEGER) {
                 throwInvalidAnalyticsData("analytics schema version is not an integer");
             }
             if (metadata.columnInt64(0) != kProjectionSchemaVersion) {
-                return {false, "analytics projection schema version is incompatible"};
+                return {false, reasons::kSchemaIncompatible};
             }
             return {true, {}};
         }
@@ -298,8 +300,7 @@ namespace ssa::infra::sqlite {
                 if (!complete) {
                     selection.complete = false;
                     if (selection.reason.empty()) {
-                        selection.reason =
-                            reason.empty() ? "analytics snapshot is incomplete" : reason;
+                        selection.reason = reason.empty() ? reasons::kSnapshotIncomplete : reason;
                     }
                 }
             }
@@ -530,7 +531,7 @@ namespace ssa::infra::sqlite {
             if (snapshots.buckets.empty()) {
                 if (request.grain == domain::TimeGrain::WholePeriod) {
                     result.complete = false;
-                    result.unavailableReason = "snapshot history is unavailable";
+                    result.unavailableReason = reasons::kSnapshotHistoryMissing;
                 }
                 transaction.commit();
                 return result;

@@ -514,7 +514,7 @@ namespace ssa::query {
         DimensionBase dimensionBase(const domain::AnalyticsRequest& request,
                                     const std::string& sourceTable, const std::string& dataset) {
             if (!domain::isValidPeriod(request.period)) {
-                throw std::invalid_argument("analytics period is invalid");
+                throw std::invalid_argument(domain::analytics_reason::kPeriodInvalid);
             }
             static_cast<void>(metricKey(request.metric));
             return domain::isEventMetric(request.metric)
@@ -560,8 +560,9 @@ namespace ssa::query {
                    "snapshots.\"observed_iso_week\" END) AS \"first_iso_week\", MAX(CASE WHEN "
                    "snapshots.\"complete\" = 1 THEN snapshots.\"observed_iso_week\" END) AS "
                    "\"last_iso_week\", COALESCE(MAX(snapshots.\"complete\"), 0) AS "
-                   "\"available\", CASE WHEN COUNT(snapshots.\"metric\") = 0 THEN "
-                   "'snapshot history is unavailable' WHEN MAX(snapshots.\"complete\") = 0 "
+                   "\"available\", CASE WHEN COUNT(snapshots.\"metric\") = 0 THEN '" +
+                   std::string{domain::analytics_reason::kSnapshotHistoryMissing} +
+                   "' WHEN MAX(snapshots.\"complete\") = 0 "
                    "THEN MAX(snapshots.\"reason\") ELSE '' END AS \"reason\" FROM "
                    "stock_metrics AS metrics LEFT JOIN " +
                    quoteTableIdentifier(std::string{kAnalyticsSnapshotTable}) +
@@ -674,7 +675,7 @@ namespace ssa::query {
     SqlQuery ActivityAnalyticsSqlBuilder::buildSnapshotMetadata(
         const domain::AnalyticsRequest& request) const {
         if (!domain::isValidPeriod(request.period)) {
-            throw std::invalid_argument("analytics period is invalid");
+            throw std::invalid_argument(domain::analytics_reason::kPeriodInvalid);
         }
         if (domain::isEventMetric(request.metric)) {
             throw std::invalid_argument("event analytics has no snapshot metadata");

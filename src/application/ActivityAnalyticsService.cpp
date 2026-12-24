@@ -27,7 +27,7 @@ namespace ssa::application {
         void validatePeriodAndWarning(const domain::AnalyticsPeriod& period,
                                       const std::optional<int> warningWindowDays) {
             if (!domain::isValidPeriod(period)) {
-                throw std::invalid_argument("analytics period is invalid");
+                throw std::invalid_argument(domain::analytics_reason::kPeriodInvalid);
             }
             if (warningWindowDays.has_value() &&
                 !domain::isValidWarningWindowDays(*warningWindowDays)) {
@@ -206,7 +206,7 @@ namespace ssa::application {
         } else {
             dashboard.pendingDeadlineWeekly.complete = false;
             dashboard.pendingDeadlineWeekly.unavailableReason =
-                "warning window is required for deadline analytics";
+                domain::analytics_reason::kWarningWindowMissing;
         }
         throwIfCanceled(stopToken);
         return dashboard;

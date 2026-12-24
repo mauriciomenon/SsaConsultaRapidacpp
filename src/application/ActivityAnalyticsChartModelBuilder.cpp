@@ -66,14 +66,14 @@ namespace ssa::application {
 
         void validateChartRequest(const domain::AnalyticsRequest& request) {
             if (!domain::isValidPeriod(request.period)) {
-                throw std::invalid_argument("analytics period is invalid");
+                throw std::invalid_argument(domain::analytics_reason::kPeriodInvalid);
             }
             if (request.warningWindowDays.has_value() &&
                 !domain::isValidWarningWindowDays(*request.warningWindowDays)) {
                 throw std::invalid_argument(domain::kWarningWindowRangeError);
             }
             if (domain::breakdownHasPerson(request.breakdown) && request.people.empty()) {
-                throw std::invalid_argument("person breakdown requires an explicit selection");
+                throw std::invalid_argument(domain::analytics_reason::kPeopleMissing);
             }
         }
 
@@ -230,7 +230,7 @@ namespace ssa::application {
             if (weeksBehind <= 1) {
                 return {};
             }
-            return "snapshot_stale_by_weeks=" + std::to_string(weeksBehind);
+            return kStaleNote + std::to_string(weeksBehind);
         }
 
         std::vector<std::string> temporalCategories(const domain::AnalyticsRequest& request) {
@@ -724,8 +724,9 @@ namespace ssa::application {
         model.percentage = scale == AnalyticsChartScale::Percentage;
         model.subtitle = observedSubtitle(result);
         if (!result.available()) {
-            model.qualityNote = result.unavailableReason.empty() ? "analytics_result_incomplete"
-                                                                 : result.unavailableReason;
+            model.qualityNote = result.unavailableReason.empty()
+                                    ? domain::analytics_reason::kResultIncomplete
+                                    : result.unavailableReason;
             return model;
         }
 
@@ -754,11 +755,11 @@ namespace ssa::application {
         model.percentage = scale == AnalyticsChartScale::Percentage;
         model.subtitle = observedSubtitle(result);
         if (excluded != 0) {
-            model.qualityNote = "excluded_for_data_quality=" + std::to_string(excluded);
+            model.qualityNote = kExcludedNote + std::to_string(excluded);
         }
         if (const auto stale = staleSnapshotQuality(request, result); !stale.empty()) {
             if (!model.qualityNote.empty()) {
-                model.qualityNote += " | ";
+                model.qualityNote += kQualityNoteSeparator;
             }
             model.qualityNote += stale;
         }

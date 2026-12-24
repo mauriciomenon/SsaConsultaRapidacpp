@@ -398,23 +398,23 @@ namespace ssa::domain {
 
     std::optional<std::string> validateAnalyticsRequest(const AnalyticsRequest& request) {
         if (!isValidPeriod(request.period)) {
-            return "analytics period is invalid";
+            return analytics_reason::kPeriodInvalid;
         }
         if (request.metric == AnalyticsMetric::PendingDeadline &&
             !request.warningWindowDays.has_value()) {
-            return "warning window is required for deadline analytics";
+            return analytics_reason::kWarningWindowMissing;
         }
         if (request.warningWindowDays.has_value() &&
             !isValidWarningWindowDays(*request.warningWindowDays)) {
             return kWarningWindowRangeError;
         }
         if (breakdownHasPerson(request.breakdown) && request.people.empty()) {
-            return "person breakdown requires an explicit selection";
+            return analytics_reason::kPeopleMissing;
         }
         if (!request.states.empty() && request.metric != AnalyticsMetric::Registered &&
             request.metric != AnalyticsMetric::Executed &&
             request.metric != AnalyticsMetric::Issued) {
-            return "state filter is supported only for registered, executed and issued analytics";
+            return analytics_reason::kStatesNotSupported;
         }
         return std::nullopt;
     }

@@ -158,6 +158,30 @@ namespace ssa::domain {
         return days >= 0 && days <= kMaxWarningWindowDays;
     }
 
+    // Why an analysis has no result (AnalyticsSeriesResult::unavailableReason) or a request is
+    // refused (validateAnalyticsRequest). The log shows this text; the presentation has the text
+    // of the screen for each one (review 2026-12-24).
+    namespace analytics_reason {
+        // Stored in the analytics file (activity_analytics_snapshot.reason): never change it.
+        inline constexpr const char* kPartialAttentionIncomplete =
+            "complete partial-attention source is unavailable";
+        inline constexpr const char* kSnapshotIncomplete = "analytics snapshot is incomplete";
+        inline constexpr const char* kSnapshotHistoryMissing = "snapshot history is unavailable";
+        inline constexpr const char* kSchemaMissing = "analytics projection schema is unavailable";
+        inline constexpr const char* kMetadataMissing =
+            "analytics projection metadata is unavailable";
+        inline constexpr const char* kSchemaIncompatible =
+            "analytics projection schema version is incompatible";
+        inline constexpr const char* kResultIncomplete = "analytics_result_incomplete";
+        inline constexpr const char* kWarningWindowMissing =
+            "warning window is required for deadline analytics";
+        inline constexpr const char* kPeriodInvalid = "analytics period is invalid";
+        inline constexpr const char* kPeopleMissing =
+            "person breakdown requires an explicit selection";
+        inline constexpr const char* kStatesNotSupported =
+            "state filter is supported only for registered, executed and issued analytics";
+    } // namespace analytics_reason
+
     struct AnalyticsRequest final {
         AnalyticsMetric metric{AnalyticsMetric::Registered};
         AnalyticsPeriod period;

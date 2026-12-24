@@ -37,6 +37,12 @@ namespace ssa::application {
         bool operator==(const AnalyticsChartSeries&) const = default;
     };
 
+    // The parts of AnalyticsChartModel::qualityNote: a domain::analytics_reason, or one of these
+    // two followed by a number. The presentation has the text of the screen for each part.
+    inline constexpr const char* kExcludedNote = "excluded_for_data_quality=";
+    inline constexpr const char* kStaleNote = "snapshot_stale_by_weeks=";
+    inline constexpr const char* kQualityNoteSeparator = " | ";
+
     struct AnalyticsChartModel final {
         std::vector<std::string> categories;
         std::vector<AnalyticsChartSeries> series;

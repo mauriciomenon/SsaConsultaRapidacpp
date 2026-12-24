@@ -382,6 +382,11 @@ namespace {
                     {QStringLiteral("month"), thursday.month()}};
         }
 
+        // 28 December is always in the last ISO week of its year.
+        Q_INVOKABLE int isoWeeksInYear(const int year) const {
+            return QDate(year, 12, 28).weekNumber();
+        }
+
         Q_INVOKABLE QString organizationalUnitLabel(const QString& rawCode) const {
             const auto code = rawCode.trimmed().toUpper();
             if (code == QStringLiteral("IEE")) {
@@ -1111,6 +1116,41 @@ namespace {
                          .value(QStringLiteral("warningWindowDays"))
                          .toInt(),
                      21);
+        }
+
+        // Review 2026-12-24: a year without a week 53 takes the week back to 52, on the field and
+        // in the request; the request of 2027-W53 was refused.
+        void dashboard_year_without_a_week_53_moves_the_week_to_52() {
+            QQmlEngine engine;
+            FakeAnalyticsViewModel viewModel;
+            QString error;
+            auto object = loadWindow(engine, viewModel, error);
+            QVERIFY2(object != nullptr, qPrintable(error));
+            auto* dashboard = object->findChild<QObject*>(QStringLiteral("analyticsDashboard"));
+            QVERIFY(dashboard != nullptr);
+            viewModel.completeWarningLoadWithoutValue();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.dashboardRequestCount(), 1, 1000);
+
+            for (const QString& side : {QStringLiteral("First"), QStringLiteral("Last")}) {
+                auto* year = object->findChild<QObject*>(
+                    QStringLiteral("analyticsDashboard%1Year").arg(side));
+                auto* week = object->findChild<QObject*>(
+                    QStringLiteral("analyticsDashboard%1Week").arg(side));
+                QVERIFY2(year != nullptr && week != nullptr, qPrintable(side));
+                const auto weekName = QStringLiteral("report%1Week").arg(side);
+                QVERIFY(dashboard->setProperty(qPrintable(weekName), 53));
+                QCOMPARE(week->property("value").toInt(), 53);
+
+                const int requests = viewModel.dashboardRequestCount();
+                QVERIFY(year->setProperty("value", 2027));
+                QVERIFY(QMetaObject::invokeMethod(year, "valueModified", Qt::DirectConnection));
+
+                QCOMPARE(dashboard->property(qPrintable(weekName)).toInt(), 52);
+                QCOMPARE(week->property("to").toInt(), 52);
+                QCOMPARE(week->property("value").toInt(), 52);
+                QTRY_COMPARE_WITH_TIMEOUT(viewModel.dashboardRequestCount(), requests + 1, 1000);
+                QCOMPARE(viewModel.lastDashboardSelection().value(weekName).toInt(), 52);
+            }
         }
 
         void reopening_after_a_month_turn_lets_both_tabs_reach_the_new_month() {

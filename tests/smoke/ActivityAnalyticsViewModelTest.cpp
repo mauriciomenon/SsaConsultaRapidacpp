@@ -242,6 +242,26 @@ namespace {
             QVERIFY(!QFile::exists(path));
         }
 
+        // Review 2026-12-24: the window only says that the export failed; the log says why.
+        void writeExportFileThatFailsLogsTheReason() {
+            const auto port = std::make_shared<FunctionalAnalyticsPort>();
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(port), nullptr,
+                std::make_shared<const ssa::infra::exporting::AtomicTextFileWriter>());
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            QSignalSpy written(&model,
+                               &ssa::presentation::ActivityAnalyticsViewModel::exportFileWritten);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("Text file not written: .*missing.x\\.csv .+"));
+
+            model.writeExportFile(directory.filePath(QStringLiteral("missing/x.csv")),
+                                  QStringLiteral("header\r\n"));
+
+            QTRY_COMPARE_WITH_TIMEOUT(written.count(), 1, 5000);
+            QVERIFY(!written.front().at(0).toBool());
+        }
+
         void customAnalysisStartsImmediatelyAndOnlyLatestPublishes() {
             struct Gate final {
                 std::atomic_int calls{0};
@@ -537,13 +557,134 @@ namespace {
             };
             ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
             QSignalSpy failedSpy(&model, &ssa::presentation::ActivityAnalyticsViewModel::failed);
+            // Review 2026-12-24: the text of the exception goes to the log, not to the screen.
+            QTest::ignoreMessage(QtWarningMsg,
+                                 "Activity analytics query failed: analytics exploded");
 
             model.loadCustomSeries(testRequest());
 
             QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
-            QCOMPARE(model.errorMessage(), QStringLiteral("analytics exploded"));
+            QCOMPARE(model.errorMessage(), QStringLiteral("Falha ao carregar an\u00E1lises"));
             QCOMPARE(failedSpy.count(), 1);
             QVERIFY(model.customSeries().isEmpty());
+        }
+
+        // Review 2026-12-24: the window gets the reasons of the analyses in its own words; the
+        // first five texts are the ones it already had.
+        void everyReasonOfAnAnalysisHasATextOfTheScreen() {
+            namespace reasons = ssa::domain::analytics_reason;
+            const auto reason = std::make_shared<std::string>();
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [reason](const AnalyticsRequest&, const std::stop_token&) {
+                return AnalyticsSeriesResult{.complete = false, .unavailableReason = *reason};
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            const std::vector<std::pair<const char*, QString>> cases{
+                {reasons::kPartialAttentionIncomplete,
+                 QStringLiteral("fonte completa de aten\u00E7\u00E3o parcial n\u00E3o "
+                                "dispon\u00EDvel")},
+                {reasons::kWarningWindowMissing,
+                 QStringLiteral("informe a janela de alerta para analisar prazos")},
+                {reasons::kSnapshotIncomplete, QStringLiteral("captura anal\u00EDtica incompleta")},
+                {reasons::kSnapshotHistoryMissing,
+                 QStringLiteral("hist\u00F3rico de capturas indispon\u00EDvel")},
+                {reasons::kResultIncomplete, QStringLiteral("resultado anal\u00EDtico incompleto")},
+                {reasons::kSchemaMissing, {}},
+                {reasons::kMetadataMissing, {}},
+                {reasons::kSchemaIncompatible, {}},
+                {reasons::kPeriodInvalid, {}},
+                {reasons::kPeopleMissing, {}},
+                {reasons::kStatesNotSupported, {}},
+            };
+            for (const auto& [code, text] : cases) {
+                *reason = code;
+                model.loadCustomSeries(testRequest());
+                QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+                const auto shown =
+                    model.customSeries().value(QStringLiteral("unavailableReason")).toString();
+                QVERIFY2(!shown.isEmpty() && shown != QLatin1StringView{code}, code);
+                if (!text.isEmpty()) {
+                    QCOMPARE(shown, text);
+                }
+                QCOMPARE(model.customSeries().value(QStringLiteral("qualityText")).toString(),
+                         shown);
+            }
+
+            // A reason written in the analytics file by another version is shown as it is.
+            *reason = "reason of another version";
+            model.loadCustomSeries(testRequest());
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+            QCOMPARE(model.customSeries().value(QStringLiteral("unavailableReason")).toString(),
+                     QStringLiteral("reason of another version"));
+        }
+
+        void bothQualityNotesOfADeadlineAnalysisAreTextsOfTheScreen() {
+            auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
+                using ssa::domain::DeadlineClass;
+                return AnalyticsSeriesResult{
+                    .points = {AnalyticsPoint{.division = "DIV",
+                                              .deadlineClass = DeadlineClass::OnTime,
+                                              .count = 5},
+                               AnalyticsPoint{.division = "DIV",
+                                              .deadlineClass =
+                                                  DeadlineClass::NotApplicableOrUnknown,
+                                              .count = 3}},
+                    .observedIsoYearWeek = 202610,
+                    .excludedForDataQuality = 3,
+                    .observations = {{.bucketKey = "", .observedIsoYearWeek = 202610}}};
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            auto request = testRequest();
+            request.metric = ssa::domain::AnalyticsMetric::PendingDeadline;
+            request.warningWindowDays = 30;
+
+            model.loadCustomSeries(request);
+
+            QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
+            QVERIFY2(model.errorMessage().isEmpty(), qPrintable(model.errorMessage()));
+            QCOMPARE(model.customSeries().value(QStringLiteral("qualityText")).toString(),
+                     QStringLiteral("Itens fora do denominador: 3 | Captura atrasada em 3 "
+                                    "semana(s)"));
+        }
+
+        // Review 2026-12-24: the week fields of the window end at the last week of their year.
+        void isoWeeksInYearIsTheLastWeekOfTheYear() {
+            const ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            QCOMPARE(model.isoWeeksInYear(2020), 53);
+            QCOMPARE(model.isoWeeksInYear(2021), 52);
+            QCOMPARE(model.isoWeeksInYear(2025), 52);
+            QCOMPARE(model.isoWeeksInYear(2026), 53);
+            QCOMPARE(model.isoWeeksInYear(0), 53);
+        }
+
+        // Review 2026-12-24: a refused selection says why in the words of the screen, or only
+        // that it was refused; it showed the English text of the program.
+        void aRefusedSelectionSaysWhyInTheWordsOfTheScreen() {
+            ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            QVariantMap selection{
+                {QStringLiteral("metric"), 0},     {QStringLiteral("firstYear"), 2026},
+                {QStringLiteral("firstWeek"), 20}, {QStringLiteral("lastYear"), 2026},
+                {QStringLiteral("lastWeek"), 13},  {QStringLiteral("grain"), 0},
+                {QStringLiteral("personRole"), 2},
+            };
+            QVERIFY(!model.requestCustomSeries(selection));
+            QCOMPARE(model.errorMessage(),
+                     QStringLiteral("Sele\u00E7\u00E3o de an\u00E1lise inv\u00E1lida: o "
+                                    "per\u00EDodo n\u00E3o \u00E9 v\u00E1lido"));
+
+            selection.insert(QStringLiteral("firstWeek"), 1);
+            selection.insert(QStringLiteral("metric"), 99);
+            QVERIFY(!model.requestCustomSeries(selection));
+            QCOMPARE(model.errorMessage(),
+                     QStringLiteral("Sele\u00E7\u00E3o de an\u00E1lise inv\u00E1lida"));
+
+            QVERIFY(!model.saveWarningWindowDays(366));
+            QCOMPARE(model.errorMessage(),
+                     QStringLiteral("Sele\u00E7\u00E3o de an\u00E1lise inv\u00E1lida: a janela de "
+                                    "alerta vai de 0 a 365 dias"));
         }
 
         void replacingServiceInvalidatesOldDatabaseResults() {
@@ -784,7 +925,7 @@ namespace {
             selection.insert(QStringLiteral("metric"), 6);
             QVERIFY(model.requestCustomSeries(selection));
             QTRY_VERIFY_WITH_TIMEOUT(!model.loading(), 1000);
-            QVERIFY2(model.errorMessage().contains(QStringLiteral("state filter")),
+            QVERIFY2(model.errorMessage().contains(QStringLiteral("filtro de situa\u00E7\u00E3o")),
                      qPrintable(model.errorMessage()));
         }
 

@@ -119,6 +119,9 @@ namespace ssa::presentation {
         // week ({monday, sunday, month}); empty for an invalid day or week.
         Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekOfDate(QDate date) const;
         Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekDays(int year, int week) const;
+        // The last week of an ISO year (52 or 53), the upper end of the week fields (review
+        // 2026-12-24); 53 for a year the program does not take.
+        Q_INVOKABLE [[nodiscard]] int isoWeeksInYear(int year) const;
         Q_INVOKABLE [[nodiscard]] QString organizationalUnitLabel(const QString& rawCode) const;
         Q_INVOKABLE void clearCustomSeries();
         Q_INVOKABLE [[nodiscard]] QString customChartTitle(const QVariantMap& selection) const;
