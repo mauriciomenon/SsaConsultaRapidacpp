@@ -24,6 +24,29 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Log (`logs\ssa.log`): se a janela principal nao abrir, o motivo fica nele (antes so ia para o console, que o
   programa instalado nao mostra); um valor longo num aviso de conflito da importacao nao e mais cortado no meio de
   uma letra acentuada.
+- Primeira configuracao de dados: um `ssas.db` sem permissao de leitura e recusado com um aviso (antes ele era
+  guardado com outro nome e um banco vazio entrava no lugar).
+- Importacao e manutencao do banco: cancelar no meio de uma gravacao aparece como cancelamento (antes podia aparecer
+  como falha). "Compactar banco" cancelado, ou que falhou, aparece assim (antes o programa dizia que tinha
+  terminado); na linha de comando, `--vacuum-analyze` que falha sai com erro. Uma trava do banco que nao pode ser
+  criada (permissao ou disco) aparece assim (antes a mensagem era "O banco esta em uso por outra gravacao").
+- "Cancelar" na barra de estado e "Cancelar tudo" no menu Manutencao nao descartam mais a gravacao das opcoes que
+  estiver em andamento.
+- Linha de comando: `--reset-db`, com ou sem `--keep-history`, guarda a janela de alerta escolhida nas analises.
+- Preferencias > Outros > "Recuperar de arquivo": traz tambem os temas seus que estao no arquivo e faltam aqui. Um tema
+  com o mesmo nome fica como esta; os que passarem do limite de 50, ou vierem sem alguma cor, sao citados na mensagem.
+- Abrir pasta ou arquivo (entrada, processadas, redundantes, guia de instalacao e downloads do SAM): a tela nao trava
+  mais enquanto uma pasta de rede demora a responder.
+- Analises: o campo de semana vai ate a ultima semana do ano escolhido (52 ou 53); trocar para um ano sem a semana 53
+  volta para a 52.
+- Mensagens de tela em portugues, com o motivo tecnico so no log: exportacao, abrir pasta, arquivo ou pagina, relacoes
+  dos detalhes, relatorio da macro, analises recusadas e arquivo de importacao em uso ou alterado durante a leitura
+  (antes apareciam em ingles ou como codigo).
+- Exportar CSV, relatorio ou imagem de grafico: quando o arquivo nao e gravado, o motivo (disco cheio, acesso negado)
+  fica no log.
+- Cores do tema nos botoes "Cancelar" da barra de estado, "Fechar" de Sobre e de Ajuda, "Abrir" e "Abrir pasta" dos
+  downloads do SAM, "..." dos filtros salvos e no "x" das abas do SAM (antes seguiam as cores do Windows, e com um
+  tema escuro ficavam claros).
 
 ## 0.9.115 - 2026-12-21 (tag `v0.9.115`; notas em `docs/release-notes-v0.9.115.md`)
 
