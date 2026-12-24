@@ -34,7 +34,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   espera um download ou a gravacao das opcoes.
 - Log (`logs\ssa.log`): se a janela principal nao abrir, o motivo fica nele (antes so ia para o console, que o
   programa instalado nao mostra); um valor longo num aviso de conflito da importacao nao e mais cortado no meio de
-  uma letra acentuada.
+  uma letra acentuada; o aviso de SSA aberta mais nova que STE/SCA nao sai mais duas vezes quando o mesmo arquivo e
+  importado de novo.
 - Primeira configuracao de dados: um `ssas.db` sem permissao de leitura e recusado com um aviso (antes ele era
   guardado com outro nome e um banco vazio entrava no lugar).
 - Importacao e manutencao do banco: cancelar no meio de uma gravacao aparece como cancelamento (antes podia aparecer

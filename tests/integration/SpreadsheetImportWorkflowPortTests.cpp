@@ -70,6 +70,7 @@
 #include <system_error>
 #include <thread>
 #include <tuple>
+#include <unordered_set>
 #include <vector>
 
 #ifdef _WIN32
@@ -3137,6 +3138,126 @@ TEST_CASE("P204 an open row newer than a terminal one of the same run is logged 
     REQUIRE_FALSE(result.ok());
     REQUIRE(logged.size() == 1);
     CHECK(logged.front().contains("202600956"));
+}
+
+// Third review of P204, 2026-12-24: no test held the writer to the single line of a pair the
+// resolver logs, and the writer logged the pair again when the stored row was the terminal row
+// of the run (its file imported once more).
+TEST_CASE("P204 a pair of an open row and a terminal row is logged once") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto terminal = root / "SSA_05-07-2026_0900AM.xlsx";
+    const auto open = root / "SSA_10-07-2026_0900AM.xlsx";
+    const auto writeBoth = [&] {
+        writeSsaWorkbook(terminal, "202600957", "STE", "Done");
+        writeSsaWorkbook(open, "202600957", "ADM", "Open again");
+    };
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    // The sources are consolidated, as in the program: with the consolidation left pending the
+    // second import of the same files would only resume it, and read no row.
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns());
+    static QStringList logged;
+    logged.clear();
+    const auto previous =
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+            if (text.startsWith("Import open row newer than terminal")) {
+                logged << text;
+            }
+        });
+    const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+
+    // The rows of one run: the resolver logs the pair and the writer does not repeat it.
+    writeBoth();
+    const auto first = port.importExternalFiles({.files = {terminal, open}});
+    INFO(first.message);
+    REQUIRE(first.ok());
+    INFO("first import: " << logged.join(" || ").toStdString());
+    CHECK(logged.size() == 1);
+
+    // The same two files again: the stored row is the terminal row of the run, the same pair.
+    logged.clear();
+    writeBoth();
+    const auto again = port.importExternalFiles({.files = {terminal, open}});
+    INFO(again.message);
+    REQUIRE(again.importSummary.has_value());
+    CHECK(again.importSummary->openAfterTerminalRows == 1);
+    INFO("second import: " << logged.join(" || ").toStdString());
+    CHECK(logged.size() == 1);
+}
+
+// Third review of P204, 2026-12-24: the report lists the first 20 SSAs, and a run in batches has
+// to know every SSA a batch counted, listed or not, to count each of them once.
+TEST_CASE("P204 an import in batches counts once each SSA beyond the ones the report lists") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    constexpr auto kListed = ssa::ports::ImportSummary::kMaxExamples;
+    constexpr auto kSsas = static_cast<int>(kListed) + 1;
+    constexpr int kFirstSsa = 202601300;
+    // One workbook with a row for each of the SSAs, all in the same situation.
+    const auto writeSsas = [](const std::filesystem::path& path, const std::string& situacao) {
+        auto rows =
+            row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Situacao"),
+                    inlineCell("C1", "Descricao da SSA"), inlineCell("D1", "Data de emissao")});
+        for (int index = 0; index < kSsas; ++index) {
+            const auto line = std::to_string(index + 2);
+            rows +=
+                row(index + 2, {inlineCell(("A" + line).c_str(), std::to_string(kFirstSsa + index)),
+                                inlineCell(("B" + line).c_str(), situacao),
+                                inlineCell(("C" + line).c_str(), "Row"),
+                                inlineCell(("D" + line).c_str(), "2026-07-01")});
+        }
+        writeWorkbook(path, rows);
+    };
+    // The first batch of 64: the terminal rows, the open rows after them and 62 other SSAs.
+    constexpr int kOtherSsas = 62;
+    std::vector<std::filesystem::path> selection{root / "SSA_01-07-2026_0900AM.xlsx",
+                                                 root / "SSA_02-07-2026_0900AM.xlsx"};
+    writeSsas(selection[0], "STE");
+    writeSsas(selection[1], "ADM");
+    for (int index = 0; index < kOtherSsas; ++index) {
+        selection.push_back(root / ("SSA_03-07-2026_0900AM (" + std::to_string(index) + ").xlsx"));
+        writeSsaWorkbook(selection.back(), std::to_string(202601400 + index), "ADM", "Filler");
+    }
+    // The second batch: one more open row of each SSA after its stored terminal row.
+    selection.push_back(root / "SSA_10-07-2026_0900AM.xlsx");
+    writeSsas(selection.back(), "ADM");
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(dbPath.parent_path());
+    Port port(dbPath.parent_path() / "docs_entrada", dbPath, importColumns(), false);
+
+    const auto result = port.importExternalFiles({.files = selection});
+
+    INFO(result.message);
+    REQUIRE(result.ok());
+    REQUIRE(result.message.find("batches=2 ") != std::string::npos);
+    REQUIRE(result.importSummary.has_value());
+    CHECK(result.importSummary->openAfterTerminalRows == static_cast<std::size_t>(kSsas));
+    CHECK(result.importSummary->openAfterTerminalExamples.size() == kListed);
+}
+
+// Third review of P204, 2026-12-24: the port put an SSA in the set of the run inside the batch,
+// before the summary of the batch was safe. A batch that committed and then lost its summary (an
+// exception after the commit) left the SSA in the set, and no later batch counted it.
+TEST_CASE("P204 the SSAs of a batch enter the count of the run only with the summary of the "
+          "batch") {
+    using ssa::infra::importing::dropRepeatedOpenAfterTerminal;
+    std::unordered_set<std::string> runSsas{"202600961"};
+
+    // The summary of a batch that ended by an exception counts none; its write had counted one.
+    ssa::ports::ImportSummary lost;
+    dropRepeatedOpenAfterTerminal(lost, {"202600962"}, runSsas);
+    CHECK(runSsas == std::unordered_set<std::string>{"202600961"});
+
+    // The next batch warns of both SSAs: the run already has the first, the second is new.
+    ssa::ports::ImportSummary batch;
+    batch.openAfterTerminalRows = 2;
+    batch.openAfterTerminalExamples = {{.ssa = "202600961"}, {.ssa = "202600962"}};
+    dropRepeatedOpenAfterTerminal(batch, {"202600961", "202600962"}, runSsas);
+    CHECK(batch.openAfterTerminalRows == 1);
+    REQUIRE(batch.openAfterTerminalExamples.size() == 1);
+    CHECK(batch.openAfterTerminalExamples.front().ssa == "202600962");
+    CHECK(runSsas == std::unordered_set<std::string>{"202600961", "202600962"});
 }
 
 TEST_CASE("P13 sqlite import lets dash overwrite and clears its obsolete original") {

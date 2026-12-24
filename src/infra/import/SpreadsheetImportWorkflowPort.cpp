@@ -1539,6 +1539,7 @@ namespace ssa::infra::importing {
         }
         ports::ImportSummary totalSummary;
         totalSummary.files.reserve(request.files.size());
+        // The SSAs the batches before the current one counted as open after terminal.
         std::unordered_set<std::string> openAfterTerminalSsas;
         std::string diagnostic;
         bool warning = false;
@@ -1574,13 +1575,16 @@ namespace ssa::infra::importing {
                 batchRequest.files.insert(batchRequest.files.end(), derivadasSheets.begin(),
                                           derivadasSheets.end());
             }
+            std::vector<std::string> batchOpenAfterTerminalSsas;
             const ProgressContext progress{
-                &request.progress,       batchStart, request.files.size(),
-                completedBatchCount + 1, false,      &reportedNewSamSectors,
-                &openAfterTerminalSsas};
-            const auto batchResult = runBatch(batchRequest, progress);
+                &request.progress,          batchStart, request.files.size(),
+                completedBatchCount + 1,    false,      &reportedNewSamSectors,
+                &batchOpenAfterTerminalSsas};
+            auto batchResult = runBatch(batchRequest, progress);
             ++completedBatchCount;
             if (batchResult.importSummary) {
+                dropRepeatedOpenAfterTerminal(*batchResult.importSummary,
+                                              batchOpenAfterTerminalSsas, openAfterTerminalSsas);
                 mergeImportSummary(totalSummary, *batchResult.importSummary);
             }
             if (!batchResult.diagnostic.empty()) {
@@ -2546,23 +2550,12 @@ namespace ssa::infra::importing {
             totalSummary.duplicateRows = writeSummary.duplicateRows;
             totalSummary.discardedRepeatRows = writeSummary.discardedRepeatRows;
             totalSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
-            // One count and one line for each SSA of the whole run: every batch of a large
-            // selection that brings a newer open row of the SSA warns of it again.
-            std::unordered_set<std::string> localOpenAfterTerminalSsas;
-            auto& openAfterTerminalSsas =
-                progress != nullptr && progress->openAfterTerminalSsas != nullptr
-                    ? *progress->openAfterTerminalSsas
-                    : localOpenAfterTerminalSsas;
-            for (const auto& example : writeSummary.openAfterTerminalExamples) {
-                if (!openAfterTerminalSsas.insert(example.ssa).second) {
-                    continue;
-                }
-                ++importSummary.openAfterTerminalRows;
-                if (importSummary.openAfterTerminalExamples.size() <
-                    ports::ImportSummary::kMaxExamples) {
-                    importSummary.openAfterTerminalExamples.push_back(example);
-                }
+            // The numbers go out before the count: a summary that counts has them all.
+            if (progress != nullptr && progress->openAfterTerminalSsas != nullptr) {
+                *progress->openAfterTerminalSsas = writeSummary.openAfterTerminalSsas;
             }
+            importSummary.openAfterTerminalRows = writeSummary.openAfterTerminalRows;
+            importSummary.openAfterTerminalExamples = writeSummary.openAfterTerminalExamples;
             importSummary.inserts = writeSummary.rowsInserted;
             importSummary.updates = writeSummary.rowsUpdated;
             importSummary.verified = writeSummary.rowsVerified;

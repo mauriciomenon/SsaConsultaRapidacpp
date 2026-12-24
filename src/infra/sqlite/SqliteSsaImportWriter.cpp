@@ -1111,23 +1111,28 @@ namespace ssa::infra::sqlite {
                 // row of the run against a stored terminal row, and a stored open row against
                 // the terminal row of the run. The SSA is counted and named once, with the
                 // situation it ends the write with: a newer terminal row may decide another one.
-                // The resolver already logged the first pair, before the database was read.
+                // The resolver already logged the first pair, before the database was read. A
+                // stored row that is a row of the run (its file imported again) makes the same
+                // pair, and the same line is not logged twice.
                 const auto& oldestTerminal =
                     index < rows.oldestTerminal.size() ? rows.oldestTerminal[index] : kNoOpenRow;
                 bool openAfterTerminalNamed = false;
+                std::string loggedPair;
                 const auto warnOpenAfterTerminal = [&](const importing::SsaImportRow& open,
                                                        const importing::SsaImportRow& terminal,
                                                        const bool alreadyLogged = false) {
                     if (!domain::SsaImportPolicy::isOpenAfterTerminal(open, terminal)) {
                         return;
                     }
-                    if (!alreadyLogged) {
-                        qWarning().noquote()
-                            << QString::fromStdString(domain::SsaImportPolicy::describeConflict(
-                                   terminal, open, {.openAfterTerminal = true}));
+                    auto pair = domain::SsaImportPolicy::describeConflict(
+                        terminal, open, {.openAfterTerminal = true});
+                    if (!alreadyLogged && pair != loggedPair) {
+                        qWarning().noquote() << QString::fromStdString(pair);
                     }
+                    loggedPair = std::move(pair);
                     if (!std::exchange(openAfterTerminalNamed, true)) {
                         ++summary.openAfterTerminalRows;
+                        summary.openAfterTerminalSsas.push_back(number);
                         importing::addOpenAfterTerminal(summary.openAfterTerminalExamples, open,
                                                         terminal, merged.values);
                     }

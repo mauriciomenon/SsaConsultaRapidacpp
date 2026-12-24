@@ -298,6 +298,27 @@ Equal snapshots and repeated rows:
   counts an SSA once and tells the situation the last batch leaves" and "P204 an
   open row newer than a terminal one of the same run is logged before the
   database is written".
+  Corrected the same day (third external review): the set of the run was filled
+  inside the batch, before the summary of the batch was safe. A batch that
+  committed and then ended by an exception (`runBatch` returns a new summary for
+  it) left its SSAs in the set, and no later batch counted them. Now
+  `importDiscoveredFiles` only hands out the number of every SSA its write
+  counted (`SsaImportWriteSummary::openAfterTerminalSsas`, through
+  `ProgressContext::openAfterTerminalSsas`), and the batch loop of
+  `importExternalFiles` removes the repeats when it adds the summary of the
+  batch (`dropRepeatedOpenAfterTerminal`, `SsaImportData.h`); a batch whose
+  summary counts none leaves the set as it was. The list of one write stops at
+  `kMaxExamples` again (above, "is not cut" no longer holds): the numbers are
+  enough to count, and the list of the run is still as full as it can be. The
+  writer does not log a line equal to the one the log already has for the SSA:
+  a stored row that is a row of the run (the same file imported again) made the
+  same pair, and the line came twice (it did before P204 too). Tests: "P204 a
+  pair of an open row and a terminal row is logged once" (one run, and the same
+  files imported again), "P204 an import in batches counts once each SSA beyond
+  the ones the report lists" (21 SSAs in two batches) and "P204 the SSAs of a
+  batch enter the count of the run only with the summary of the batch". Not
+  tested: a batch that throws after its commit; the port has no seam for it,
+  and the third test covers the function with the summary such a batch gets.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
   preserved, valid/invalid rows, inserts, updates, verified rows, unchanged
   rows, conflicts, consolidation, and no-survivor counts with the committed
