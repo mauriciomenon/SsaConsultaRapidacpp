@@ -9,11 +9,11 @@
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
+#include <QDebug>
 #include <QString>
 
 #include <algorithm>
 #include <exception>
-#include <iostream>
 #include <new>
 #include <stdexcept>
 #include <system_error>
@@ -109,14 +109,36 @@ namespace ssa::infra::sqlite {
             // sqlite3_next_stmt also lists those caches, so it cannot diagnose leaked readers.
             int rc = sqlite3_close(db);
             if (rc == SQLITE_BUSY) {
-                std::clog << "sqlite close deferred: statements remain open\n";
+                qWarning().noquote() << "sqlite close deferred: statements remain open";
                 rc = sqlite3_close_v2(db);
             }
             if (rc != SQLITE_OK) {
-                std::clog << "sqlite close failed: rc=" << rc << " message=" << sqlite3_errmsg(db)
-                          << '\n';
+                qWarning().noquote()
+                    << "sqlite close failed: rc=" << rc << "message=" << sqlite3_errmsg(db);
             }
             db = nullptr;
+        }
+
+        // SQLite ends a transaction by itself after some errors (an interrupted INSERT, UPDATE or
+        // DELETE, a full disk): a ROLLBACK would then fail with "no transaction is active".
+        bool endedBySqlite(sqlite3* db) {
+            return sqlite3_get_autocommit(db) != 0;
+        }
+
+        // The rollback of a transaction that its destructor finds open.
+        void rollbackOnDestruction(sqlite3* db, const char* transaction) {
+            if (endedBySqlite(db)) {
+                return;
+            }
+            char* error = nullptr;
+            if (sqlite3_exec(db, "ROLLBACK", nullptr, nullptr, &error) != SQLITE_OK) {
+                qWarning().noquote()
+                    << transaction
+                    << "rollback failed:" << (error == nullptr ? sqlite3_errmsg(db) : error);
+            } else if (sqlite3_get_autocommit(db) == 0) {
+                qWarning().noquote() << transaction << "rollback left the transaction active";
+            }
+            sqlite3_free(error);
         }
 
         // A one-argument deterministic function of the program; a failure closes the handle.
@@ -365,18 +387,9 @@ namespace ssa::infra::sqlite {
     }
 
     SqliteReadTransaction::~SqliteReadTransaction() {
-        if (!active_) {
-            return;
+        if (active_) {
+            rollbackOnDestruction(db_, "sqlite read transaction");
         }
-        char* error = nullptr;
-        const int rc = sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, &error);
-        if (rc != SQLITE_OK) {
-            sqlite3_log(rc, "sqlite read transaction rollback failed: %s",
-                        error == nullptr ? sqlite3_errmsg(db_) : error);
-        } else if (sqlite3_get_autocommit(db_) == 0) {
-            sqlite3_log(SQLITE_ERROR, "sqlite read transaction rollback left transaction active");
-        }
-        sqlite3_free(error);
     }
 
     void SqliteReadTransaction::commit() {
@@ -427,19 +440,9 @@ namespace ssa::infra::sqlite {
     }
 
     SqliteWriteTransaction::~SqliteWriteTransaction() {
-        if (!active_) {
-            return;
+        if (active_) {
+            rollbackOnDestruction(db_, "sqlite write transaction");
         }
-        char* error = nullptr;
-        const int rc = sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, &error);
-        if (rc != SQLITE_OK) {
-            sqlite3_log(rc, "sqlite transaction destructor rollback failed: %s",
-                        error == nullptr ? sqlite3_errmsg(db_) : error);
-        } else if (sqlite3_get_autocommit(db_) == 0) {
-            sqlite3_log(SQLITE_ERROR,
-                        "sqlite transaction destructor rollback left transaction active");
-        }
-        sqlite3_free(error);
     }
 
     void SqliteWriteTransaction::commit() {
@@ -474,6 +477,11 @@ namespace ssa::infra::sqlite {
         if (!active_) {
             return;
         }
+        // Review 2026-12-24: a canceled import or cleanup was reported as a failed rollback.
+        if (endedBySqlite(db_)) {
+            active_ = false;
+            return;
+        }
         char* error = nullptr;
         const int rc = sqlite3_exec(db_, "ROLLBACK", nullptr, nullptr, &error);
         const std::string detail = error == nullptr ? sqlite3_errmsg(db_) : error;
@@ -500,6 +508,10 @@ namespace ssa::infra::sqlite {
 
     bool isDatabaseLocked(const ports::OperationError& error) noexcept {
         return (error.nativeCode() & 0xFF) == SQLITE_BUSY;
+    }
+
+    bool isDatabaseReadonly(const ports::OperationError& error) noexcept {
+        return (error.nativeCode() & 0xFF) == SQLITE_READONLY;
     }
 
     ports::WorkflowResult workflowResultForError(const std::exception& error,

@@ -261,6 +261,12 @@ namespace ssa::infra::importing {
                     }
                     std::filesystem::remove(databasePath);
                 } else if (std::filesystem::is_regular_file(databasePath) &&
+                           !std::ifstream(databasePath, std::ios::binary)) {
+                    // Review 2026-12-24: without a read it was taken for a file that is not
+                    // SQLite, renamed aside and replaced by an empty database.
+                    return {false, "Sem permiss\xC3\xA3o para ler o banco de destino",
+                            qt::toUtf8(databasePath) + ": cannot open for reading", databasePath};
+                } else if (std::filesystem::is_regular_file(databasePath) &&
                            !hasSqliteHeader(databasePath)) {
                     // Owner option A (P96 item 3): renamed just before the new database is
                     // published, so a failed setup leaves it where it was.

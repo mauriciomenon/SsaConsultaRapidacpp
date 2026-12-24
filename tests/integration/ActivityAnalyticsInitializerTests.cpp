@@ -2,11 +2,13 @@
 #include "infra/sqlite/SqliteActivityAnalyticsInitializer.h"
 
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
+#include "infra/sqlite/SqliteMaintenancePort.h"
 #include "ports/OperationError.h"
 
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <sqlite3.h>
 
 #include <chrono>
@@ -637,6 +639,54 @@ TEST_CASE("import capture over a version 1 history restarts it and keeps the war
                         "WHERE observed_iso_week<>202606") == 0);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point "
                         "WHERE observed_iso_week<>202606") == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+}
+
+// Review 2026-12-24: both database resets dropped the user's warning window with the analytics.
+TEST_CASE("a database reset keeps the warning window for the next start") {
+    const bool keepingHistory = GENERATE(false, true);
+    CAPTURE(keepingHistory);
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createFixture(directory, "ssas.db");
+    const auto start = [&path] {
+        return ssa::infra::sqlite::SqliteActivityAnalyticsInitializer::initialize(path, 202605,
+                                                                                  "2026-02-01");
+    };
+    const auto reset = [&path, keepingHistory] {
+        ssa::infra::sqlite::SqliteMaintenancePort maintenance(path);
+        return (keepingHistory ? maintenance.resetDatabaseKeepingHistory()
+                               : maintenance.resetDatabase())
+            .status;
+    };
+    const std::string sidecarTables = "SELECT COUNT(*) FROM analytics.sqlite_master WHERE "
+                                      "type='table' AND name LIKE 'activity_analytics_%'";
+
+    // Without a stored window nothing is written back.
+    REQUIRE(start().changed);
+    REQUIRE(reset() == ssa::ports::WorkflowStatus::Succeeded);
+    sqlite3* db = openReadWrite(path);
+    CHECK(scalarInt(db, sidecarTables) == 0);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+
+    REQUIRE(start().changed);
+    db = openReadWrite(path);
+    execute(db, "UPDATE activity_analytics_meta SET warning_window_days=14 WHERE dataset='SSA'");
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(reset() == ssa::ports::WorkflowStatus::Succeeded);
+    REQUIRE(reset() == ssa::ports::WorkflowStatus::Succeeded); // twice before the next start
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, sidecarTables) == 1);
+    REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    REQUIRE(start().changed);
+
+    db = openReadWrite(path);
+    CHECK(scalarInt(db, "SELECT warning_window_days FROM activity_analytics_meta "
+                        "WHERE dataset='SSA'") == 14);
+    CHECK(scalarInt(db, "SELECT schema_version FROM activity_analytics_meta "
+                        "WHERE dataset='SSA'") == 2);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_snapshot") == 6);
+    CHECK(scalarInt(db, "SELECT COUNT(*) FROM activity_analytics_point") == 0);
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 

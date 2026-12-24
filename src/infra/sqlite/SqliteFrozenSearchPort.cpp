@@ -11,12 +11,12 @@
 #include "qt/FilesystemPath.h"
 #include "query/SsaQueryService.h"
 
+#include <QDebug>
 #include <QDir>
 #include <QLockFile>
 #include <QTemporaryDir>
 #include <QUuid>
 
-#include <iostream>
 #include <system_error>
 
 namespace ssa::infra::sqlite {
@@ -48,8 +48,8 @@ namespace ssa::infra::sqlite {
                     root.entryList({prefix}, QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
                 for (const auto& folder : folders) {
                     if (!QDir(root.filePath(folder)).removeRecursively()) {
-                        std::clog << "frozen search orphan cleanup failed: "
-                                  << root.filePath(folder).toStdString() << '\n';
+                        qWarning().noquote()
+                            << "frozen search orphan cleanup failed:" << root.filePath(folder);
                     }
                 }
             }
@@ -63,7 +63,8 @@ namespace ssa::infra::sqlite {
                 std::error_code error;
                 std::filesystem::remove(path, error);
                 if (error) {
-                    std::clog << "frozen search cleanup failed: " << error.message() << '\n';
+                    qWarning().noquote() << "frozen search cleanup failed:"
+                                         << QString::fromStdString(error.message());
                 }
             }
         };

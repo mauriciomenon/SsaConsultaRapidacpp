@@ -4,6 +4,7 @@
 #pragma once
 
 #include "infra/LockFileWait.h"
+#include "ports/WorkflowCodes.h"
 #include "qt/FilesystemPath.h"
 
 #include <QCryptographicHash>
@@ -51,6 +52,15 @@ namespace ssa::infra::sqlite {
         // Who holds the lock when it was not acquired (process id 0 when the file names none).
         [[nodiscard]] LockHolder holder() const {
             return lockHolder(lock_);
+        }
+
+        // The message of a workflow result when the lock was not acquired. Only a lock in use
+        // sends the user to wait for another writer (review 2026-12-24).
+        [[nodiscard]] std::string failureMessage() const {
+            namespace codes = ports::lock_failure;
+            return lock_.error() == QLockFile::LockFailedError
+                       ? codes::message(codes::kDatabaseWriteLock, holder().pid)
+                       : codes::kDatabaseLockUnavailable;
         }
 
         // diagnostic() with the holder of the lock when the lock file names one.

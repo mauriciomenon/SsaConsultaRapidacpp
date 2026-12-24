@@ -9,9 +9,11 @@
 #include "ports/OperationError.h"
 #include "query/SqlQueryText.h"
 
+#include <QDebug>
+#include <QString>
+
 #include <atomic>
 #include <filesystem>
-#include <iostream>
 #include <stdexcept>
 #include <stop_token>
 #include <string_view>
@@ -66,11 +68,6 @@ namespace ssa::infra::sqlite {
                                        domain::ColumnCatalog::isDerivedCountColumn) ||
                    domain::ColumnCatalog::isDerivedCountColumn(request.sort.columnKey) ||
                    request.visibleColumns.empty();
-        }
-
-        bool isReadonlyDiagnostic(const std::string_view diagnostic) {
-            return diagnostic.find("readonly") != std::string_view::npos ||
-                   diagnostic.find("read-only") != std::string_view::npos;
         }
 
         bool hasDerivedCountColumns(sqlite3* db, const std::string& tableName,
@@ -180,6 +177,24 @@ namespace ssa::infra::sqlite {
             derivedCountSummaryRetryAfter_ = {};
             derivedCountSummaryInitializing_ = false;
         };
+        // Tried again after a second; the reason is logged once while it lasts.
+        const auto markUnavailable = [this](const DerivedCountSummaryFailure failure,
+                                            const char* reason, const std::string_view diagnostic) {
+            bool shouldLog = false;
+            {
+                std::unique_lock guard(derivedCountSummaryMutex_);
+                shouldLog = derivedCountSummaryFailure_ != failure;
+                derivedCountSummaryFailure_ = failure;
+                derivedCountSummaryRetryAfter_ = now_() + std::chrono::seconds{1};
+                derivedCountSummaryInitializing_ = false;
+            }
+            if (shouldLog) {
+                qWarning().noquote()
+                    << "sqlite derived count summary unavailable" << reason
+                    << QString::fromUtf8(diagnostic.data(),
+                                         static_cast<qsizetype>(diagnostic.size()));
+            }
+        };
         try {
             {
                 // Every start after the first finds it ready: no write transaction for a long
@@ -194,22 +209,11 @@ namespace ssa::infra::sqlite {
             }
             const SqliteDatabaseWriteLock writeLock(dbPath_);
             if (!writeLock.acquired()) {
-                const auto failure = writeLock.error() == QLockFile::LockFailedError
-                                         ? DerivedCountSummaryFailure::LockHeld
-                                         : DerivedCountSummaryFailure::LockError;
-                bool shouldLog = false;
-                {
-                    std::unique_lock guard(derivedCountSummaryMutex_);
-                    shouldLog = derivedCountSummaryFailure_ != failure;
-                    derivedCountSummaryFailure_ = failure;
-                    derivedCountSummaryRetryAfter_ = now_() + std::chrono::seconds{1};
-                    derivedCountSummaryInitializing_ = false;
-                }
-                if (shouldLog) {
-                    std::clog << "sqlite derived count summary unavailable while database write "
-                                 "lock cannot be acquired: "
-                              << writeLock.diagnostic() << '\n';
-                }
+                markUnavailable(
+                    writeLock.error() == QLockFile::LockFailedError
+                        ? DerivedCountSummaryFailure::LockHeld
+                        : DerivedCountSummaryFailure::LockError,
+                    "while database write lock cannot be acquired:", writeLock.diagnostic());
                 return false;
             }
             if (synchronization_.derivedCountWriteLockAcquired != nullptr) {
@@ -241,49 +245,19 @@ namespace ssa::infra::sqlite {
             return true;
         } catch (const ports::OperationError& error) {
             // Lock audit 2026-12-10 (R3): a reader refusing the commit is retried as readonly is.
-            const bool locked = isDatabaseLocked(error);
-            if (!locked && !isReadonlyDiagnostic(error.diagnostic())) {
-                std::unique_lock guard(derivedCountSummaryMutex_);
-                derivedCountSummaryInitializing_ = false;
-                throw;
+            if (isDatabaseLocked(error)) {
+                markUnavailable(DerivedCountSummaryFailure::LockHeld,
+                                "while the database is in use:", error.diagnostic());
+                return false;
             }
-            const auto failure = locked ? DerivedCountSummaryFailure::LockHeld
-                                        : DerivedCountSummaryFailure::Readonly;
-            bool shouldLog = false;
-            {
-                std::unique_lock guard(derivedCountSummaryMutex_);
-                shouldLog = derivedCountSummaryFailure_ != failure;
-                derivedCountSummaryFailure_ = failure;
-                derivedCountSummaryRetryAfter_ = now_() + std::chrono::seconds{1};
-                derivedCountSummaryInitializing_ = false;
+            if (isDatabaseReadonly(error)) {
+                markUnavailable(DerivedCountSummaryFailure::Readonly,
+                                "in readonly database:", error.diagnostic());
+                return false;
             }
-            if (shouldLog) {
-                std::clog << (locked ? "sqlite derived count summary unavailable while the "
-                                       "database is in use: "
-                                     : "sqlite derived count summary unavailable in readonly "
-                                       "database: ")
-                          << error.diagnostic() << '\n';
-            }
-            return false;
-        } catch (const std::runtime_error& error) {
-            if (!isReadonlyDiagnostic(error.what())) {
-                std::unique_lock guard(derivedCountSummaryMutex_);
-                derivedCountSummaryInitializing_ = false;
-                throw;
-            }
-            bool shouldLog = false;
-            {
-                std::unique_lock guard(derivedCountSummaryMutex_);
-                shouldLog = derivedCountSummaryFailure_ != DerivedCountSummaryFailure::Readonly;
-                derivedCountSummaryFailure_ = DerivedCountSummaryFailure::Readonly;
-                derivedCountSummaryRetryAfter_ = now_() + std::chrono::seconds{1};
-                derivedCountSummaryInitializing_ = false;
-            }
-            if (shouldLog) {
-                std::clog << "sqlite derived count summary unavailable in readonly database: "
-                          << error.what() << '\n';
-            }
-            return false;
+            std::unique_lock guard(derivedCountSummaryMutex_);
+            derivedCountSummaryInitializing_ = false;
+            throw;
         } catch (...) {
             std::unique_lock guard(derivedCountSummaryMutex_);
             derivedCountSummaryInitializing_ = false;

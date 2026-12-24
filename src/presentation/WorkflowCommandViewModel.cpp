@@ -1,6 +1,7 @@
 // Implementation of WorkflowCommandViewModel: operation messages, progress session and reports.
 #include "presentation/WorkflowCommandViewModel.h"
 
+#include "ports/WorkflowCodes.h"
 #include "presentation/BackgroundTask.h"
 #include "qt/FilesystemPath.h"
 
@@ -28,6 +29,8 @@
 namespace ssa::presentation {
 
     namespace {
+
+        namespace reasons = ports::import_reason;
 
         // Activity journal: Info lines reach logs/ssa.log only (see DesktopLogSink).
         Q_LOGGING_CATEGORY(workflowJournal, "ssa.workflow")
@@ -69,22 +72,10 @@ namespace ssa::presentation {
             return QString::fromStdString(detail);
         }
 
-        // The process the port named as the holder of a lock in use ("holder_pid=<pid>"), 0 when
-        // none.
-        qint64 lockHolderPid(const std::string& message) {
-            constexpr std::string_view kHolderKey = "holder_pid=";
-            const auto key = message.find(kHolderKey);
-            if (key == std::string::npos) {
-                return 0;
-            }
-            const auto digits = message.substr(key + kHolderKey.size());
-            return QString::fromStdString(digits.substr(0, digits.find(' '))).toLongLong();
-        }
-
         // Owner 2026-12-17 (P185, "chave por dentro"): who holds the lock. This program itself
         // (another task of it) must never be sent to the Task Manager.
         QString lockHolderNote(const std::string& message) {
-            const auto pid = lockHolderPid(message);
+            const auto pid = ports::lock_failure::holderPid(message);
             if (pid <= 0) {
                 return {};
             }
@@ -101,28 +92,34 @@ namespace ssa::presentation {
         // when an import, SAM import or rescan cannot take its locks, and who holds them. Empty for
         // any other result.
         QString lockFailureText(const std::string& message) {
-            if (message.starts_with("import_already_running")) {
+            namespace codes = ports::lock_failure;
+            if (message.starts_with(codes::kImportRunning)) {
                 return QStringLiteral(
                            "Outra importa\u00E7\u00E3o ou reescaneamento j\u00E1 est\u00E1 "
                            "em andamento. Espere terminar e tente de novo.") +
                        lockHolderNote(message);
             }
-            if (message.starts_with("database_write_lock_failed")) {
+            if (message.starts_with(codes::kDatabaseWriteLock)) {
                 return QStringLiteral(
                            "O banco est\u00E1 em uso por outra grava\u00E7\u00E3o (este programa "
                            "ou "
                            "outra c\u00F3pia aberta). Espere terminar e tente de novo.") +
                        lockHolderNote(message);
             }
-            if (message.starts_with("database_sqlite_busy")) {
+            if (message.starts_with(codes::kDatabaseBusy)) {
                 return QStringLiteral(
                     "O banco est\u00E1 em uso: outro programa grava nele agora (a vers\u00E3o "
                     "em Python ou um editor de SQLite). Feche-o e tente de novo.");
             }
-            if (message.starts_with("import_lock_failed")) {
+            if (message.starts_with(codes::kImportLockUnavailable)) {
                 return QStringLiteral(
                     "N\u00E3o foi poss\u00EDvel criar a trava da "
                     "importa\u00E7\u00E3o (permiss\u00E3o ou disco); veja o log.");
+            }
+            // Claude choice 2026-12-24, not asked to the owner: the text of the import lock above.
+            if (message.starts_with(codes::kDatabaseLockUnavailable)) {
+                return QStringLiteral("N\u00E3o foi poss\u00EDvel criar a trava do banco "
+                                      "(permiss\u00E3o ou disco); veja o log.");
             }
             return {};
         }
@@ -198,42 +195,43 @@ namespace ssa::presentation {
         }
 
         QString fileReason(const std::string& reason) {
-            if (reason == "header_not_recognized") {
+            if (reason == reasons::kHeaderNotRecognized) {
                 return QStringLiteral("cabe\u00E7alho SSA n\u00E3o reconhecido; planilha ignorada");
             }
-            if (reason == "damaged_workbook") {
+            if (reason == reasons::kDamagedWorkbook) {
                 return QStringLiteral("planilha danificada (n\u00E3o abre); ignorada e preservada");
             }
-            if (reason == "required_columns_missing") {
+            if (reason == reasons::kRequiredColumnsMissing) {
                 return QStringLiteral("colunas obrigat\u00F3rias ausentes");
             }
-            if (reason == "ambiguous_headers") {
+            if (reason == reasons::kAmbiguousHeaders) {
                 return QStringLiteral("cabe\u00E7alhos amb\u00EDguos");
             }
-            if (reason == "duplicate_conflict") {
+            if (reason == reasons::kDuplicateConflict) {
                 return QStringLiteral("conflito entre linhas duplicadas");
             }
-            if (reason == "invalid_rows") {
-                return QStringLiteral("linhas inv\u00E1lidas");
-            }
-            if (reason == "no_valid_rows") {
+            if (reason == reasons::kNoValidRows) {
                 return QStringLiteral("nenhuma linha v\u00E1lida");
             }
-            if (reason == "sam_rejected") {
+            if (reason == reasons::kSamRejected) {
                 return QStringLiteral("arquivo rejeitado pelo SAM");
             }
-            if (reason == "batch_rejected") {
+            if (reason == reasons::kBatchRejected) {
                 return QStringLiteral("lote revertido por erro em outro arquivo");
             }
-            if (reason == "operation_failed") {
+            if (reason == reasons::kOperationFailed) {
                 return QStringLiteral("falha operacional");
             }
-            if (reason == "canceled") {
+            if (reason == reasons::kCanceled) {
                 return QStringLiteral("opera\u00E7\u00E3o cancelada");
             }
-            if (reason == "derivadas_not_run") {
-                return QStringLiteral("n\u00E3o importada: a importa\u00E7\u00E3o das SSAs "
-                                      "n\u00E3o foi conclu\u00EDda");
+            // Claude choice 2026-12-24, not asked to the owner: these two showed the code.
+            if (reason == reasons::kSourceInUse) {
+                return QStringLiteral("arquivo aberto em outro programa; feche-o e importe de "
+                                      "novo");
+            }
+            if (reason == reasons::kSourceChangedDuringRead) {
+                return QStringLiteral("arquivo alterado durante a leitura; importe de novo");
             }
             return QString::fromStdString(reason);
         }
@@ -257,10 +255,10 @@ namespace ssa::presentation {
             if (!applied || !file.reason.empty()) {
                 const auto reason = !file.reason.empty() ? file.reason
                                     : file.status == ports::ImportFileStatus::NoValidRows
-                                        ? std::string{"no_valid_rows"}
+                                        ? std::string{reasons::kNoValidRows}
                                     : file.status == ports::ImportFileStatus::Canceled
-                                        ? std::string{"canceled"}
-                                        : std::string{"operation_failed"};
+                                        ? std::string{reasons::kCanceled}
+                                        : std::string{reasons::kOperationFailed};
                 details.push_back(file.detail.empty() ? fileReason(reason)
                                                       : fileReason(reason) + QStringLiteral(": ") +
                                                             QString::fromStdString(file.detail));
@@ -1053,7 +1051,9 @@ namespace ssa::presentation {
             emit progressErrorLine(diagnostic);
         }
         if (reportIssues_.isEmpty() && (!result.ok() || canceled)) {
-            const auto reason = result.message.empty() ? message : workflowDetail(result.message);
+            // A cancel is told by its text, never by the code of the port (review 2026-12-24).
+            const auto reason =
+                canceled || result.message.empty() ? message : workflowDetail(result.message);
             reportIssues_.push_back(reason);
             emit progressErrorLine(reason);
         }
@@ -1137,12 +1137,21 @@ namespace ssa::presentation {
             setResult(message, true, result.warning, false, dataChanged);
             return;
         }
-        auto message = importResultMessage(result, failureMessage(), progressSessionActive_);
+        // The code and the reason go to the log entry below, not to the status bar (review
+        // 2026-12-24; gui-behavior.md, public errors).
+        auto message = importResultMessage(result, failureMessage(), true);
         // Without a progress window (it lists the guidance itself) a lock in use shows what to
         // do instead of the technical code.
-        if (const auto lockText = lockFailureText(result.message);
-            !progressSessionActive_ && !lockText.isEmpty()) {
-            message = lockText;
+        if (!progressSessionActive_) {
+            if (const auto lockText = lockFailureText(result.message); !lockText.isEmpty()) {
+                message = lockText;
+            } else if (!result.importSummary) {
+                // "Banco em uso" is an answer of the lock check, not the check that failed.
+                message = (operation_ == Operation::CheckWriteLock
+                               ? tr("Falha ao verificar trava do banco")
+                               : message) +
+                          tr(": detalhe no log");
+            }
         }
         finishProgressSession(result, message, false);
         emit logEntryRequested(QStringLiteral("Error"), QStringLiteral("Workflow"),

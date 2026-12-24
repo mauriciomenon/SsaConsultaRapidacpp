@@ -1,6 +1,7 @@
 // QtTest smoke tests of the workflow command runner and view model: terminals, cancel, SAM timer.
 #include "presentation/WorkflowCommandRunner.h"
 #include "application/SsaWorkflowService.h"
+#include "ports/WorkflowCodes.h"
 #include "presentation/WorkflowCommandViewModel.h"
 
 #include <QCoreApplication>
@@ -965,6 +966,13 @@ namespace {
                      QStringLiteral("O banco est\u00E1 em uso: outro programa grava nele agora "
                                     "(a vers\u00E3o em Python ou um editor de SQLite). Feche-o e "
                                     "tente de novo."));
+
+            port->lockCheck = {ssa::ports::WorkflowStatus::Failed,
+                               ssa::ports::lock_failure::kDatabaseLockUnavailable};
+            check(4);
+            QCOMPARE(model.lastMessage(),
+                     QStringLiteral("N\u00E3o foi poss\u00EDvel criar a trava do banco "
+                                    "(permiss\u00E3o ou disco); veja o log."));
         }
 
         // Owner 2026-12-17 (P191): "Substituir relacoes" first shows the counts and the first
@@ -1046,6 +1054,97 @@ namespace {
                      qPrintable(own));
             QVERIFY(!own.contains(QStringLiteral("Gerenciador de Tarefas")));
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Review 2026-12-24: the process number leaves src/infra and reaches the screen through the
+        // same two functions, so neither side can change the form alone.
+        void a_lock_message_gives_back_the_process_it_names() {
+            namespace locks = ssa::ports::lock_failure;
+            const auto named = locks::message(locks::kImportRunning, 4242);
+            QVERIFY(named.starts_with(locks::kImportRunning));
+            QCOMPARE(locks::holderPid(named + " ignored=0"), std::int64_t{4242});
+            QCOMPARE(locks::message(locks::kImportRunning, 0), std::string{locks::kImportRunning});
+            QCOMPARE(locks::holderPid(locks::kImportRunning), std::int64_t{0});
+        }
+
+        // Review 2026-12-24: "source_in_use" and "source_changed_during_read" reached the report as
+        // the code itself.
+        void every_reason_of_a_file_not_applied_has_a_text() {
+            const auto& codes = ssa::ports::import_reason::kAll;
+            auto importPort = std::make_shared<ReportImportPort>();
+            for (const auto* code : codes) {
+                ssa::ports::ImportFileResult file;
+                file.source = std::string{code} + ".xlsx";
+                file.status = ssa::ports::ImportFileStatus::Rejected;
+                file.reason = code;
+                importPort->summary.files.push_back(std::move(file));
+            }
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+
+            const auto rows = model.fileReportRows();
+            QCOMPARE(rows.size(), static_cast<qsizetype>(codes.size()));
+            for (std::size_t index = 0; index < codes.size(); ++index) {
+                const auto detail =
+                    rows.at(static_cast<qsizetype>(index)).toMap().value("detail").toString();
+                QVERIFY2(!detail.isEmpty() && detail != QString::fromLatin1(codes[index]),
+                         codes[index]);
+            }
+        }
+
+        // Review 2026-12-24 (gui-behavior.md, public errors): an operation without a progress
+        // window put the English text of the port in the status bar.
+        void a_failure_without_a_progress_window_points_to_the_log() {
+            auto port = std::make_shared<SizingMaintenancePort>();
+            port->lockCheck = {ssa::ports::WorkflowStatus::Failed, "sqlite maintenance failed",
+                               false, "disk I/O error"};
+            // No derivadas port: the orphan count fails with the text of the service.
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(nullptr, nullptr, port));
+            QSignalSpy results(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
+            QSignalSpy log(&model, &ssa::presentation::WorkflowCommandViewModel::logEntryRequested);
+
+            model.checkWriteLock();
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QCOMPARE(model.lastMessage(),
+                     QStringLiteral("Falha ao verificar trava do banco: detalhe no log"));
+            QCOMPARE(log.count(), 1);
+            QCOMPARE(log.at(0).at(2).toString(), QStringLiteral("sqlite maintenance failed"));
+            QCOMPARE(log.at(0).at(3).toString(), QStringLiteral("disk I/O error"));
+
+            model.cleanOrphanDerivations();
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 2, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QCOMPARE(model.lastMessage(),
+                     QStringLiteral("Falha ao contar refer\u00EAncias \u00F3rf\u00E3s: detalhe no "
+                                    "log"));
+            QCOMPARE(log.count(), 2);
+        }
+
+        // Review 2026-12-24: the list of a canceled session showed "workflow canceled".
+        void a_canceled_session_lists_its_text_not_the_code_of_the_port() {
+            auto importPort = std::make_shared<BlockingImportPort>();
+            const auto releaseTerminal = qScopeGuard([&] { importPort->releaseTerminal(); });
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.rescanIncremental();
+            QVERIFY(importPort->waitUntilStarted(std::chrono::seconds{1}));
+            model.cancel();
+            QTRY_VERIFY_WITH_TIMEOUT(importPort->stopObserved(), 1000);
+            importPort->releaseTerminal();
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+
+            QCOMPARE(model.reportIssues(), QStringList{QStringLiteral("Reescaneamento cancelado")});
         }
 
         void view_model_publishes_one_canceled_terminal() {

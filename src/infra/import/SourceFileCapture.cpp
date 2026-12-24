@@ -3,6 +3,8 @@
 
 #include "infra/import/SourceFileCapture.h"
 
+#include "ports/WorkflowCodes.h"
+
 #include <QDateTime>
 
 #include <algorithm>
@@ -42,7 +44,7 @@ namespace ssa::infra::importing {
                     const auto error = GetLastError();
                     if (sharedWrite_ && error == ERROR_SHARING_VIOLATION) {
                         // An exclusive writer denies even shared reads: retry on the next run.
-                        throw SourceReadDeferred{"source_in_use",
+                        throw SourceReadDeferred{ports::import_reason::kSourceInUse,
                                                  "win32_error=" + std::to_string(error)};
                     }
                     throw std::system_error(static_cast<int>(error), std::system_category(),
@@ -336,7 +338,7 @@ namespace ssa::infra::importing {
         checkCanceled();
         const auto after = source.snapshot();
         if (before != after || copied != before.size || !identical) {
-            throw SourceReadDeferred{"source_changed_during_read",
+            throw SourceReadDeferred{ports::import_reason::kSourceChangedDuringRead,
                                      "before={" + before.diagnostic() + "} after={" +
                                          after.diagnostic() + "} copied=" + std::to_string(copied) +
                                          " copies_identical=" + (identical ? "true" : "false")};

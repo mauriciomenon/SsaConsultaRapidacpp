@@ -236,6 +236,12 @@ Equal snapshots and repeated rows:
   written and the damaged one is reported `Failed`.
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
+- [2026-12-24] The reason of a file that was not applied (`damaged_workbook` and
+  the others) and the code of the lock that stopped a run have one list,
+  `src/ports/WorkflowCodes.h`. The log and the command line show the code; the
+  screen shows the text that `WorkflowCommandViewModel.cpp` gives to it. Tests:
+  `every_reason_of_a_file_not_applied_has_a_text` and
+  `a_lock_message_gives_back_the_process_it_names`.
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
   preserved, valid/invalid rows, inserts, updates, verified rows, unchanged
   rows, conflicts, consolidation, and no-survivor counts with the committed

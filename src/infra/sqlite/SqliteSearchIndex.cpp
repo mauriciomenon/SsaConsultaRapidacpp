@@ -15,7 +15,6 @@
 #include <QSaveFile>
 #include <QTemporaryFile>
 
-#include <iostream>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -163,7 +162,9 @@ namespace ssa::infra::sqlite {
     void SqliteSearchIndex::logFallback(const std::string_view reason) {
         std::scoped_lock guard(mutex_);
         if (loggedFallbackReasons_.emplace(reason).second) {
-            std::clog << "sqlite general search uses LIKE: " << reason << '\n';
+            qInfo().noquote() << "sqlite general search uses LIKE:"
+                              << QString::fromUtf8(reason.data(),
+                                                   static_cast<qsizetype>(reason.size()));
         }
     }
 

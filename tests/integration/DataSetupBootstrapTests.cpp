@@ -13,6 +13,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <QFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include <chrono>
@@ -21,6 +22,10 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace {
 
@@ -202,6 +207,47 @@ TEST_CASE("DataSetupPort rejects an existing destination without changing its by
 
     REQUIRE_FALSE(result.ok);
     REQUIRE(result.message == "O banco de destino j\xC3\xA1 existe");
+    REQUIRE(readBytes(databasePath) == original);
+}
+
+// Review 2026-12-24: a database the setup could not read was taken for a file that is not SQLite,
+// renamed aside and replaced by an empty one.
+TEST_CASE("DataSetupPort leaves a destination it cannot read in its place") {
+    const TemporaryDirectory temporary;
+    const auto projectRoot = temporary.path() / "selected-root";
+    const auto databasePath = projectRoot / "data" / "ssas.db";
+    std::filesystem::create_directories(databasePath.parent_path());
+    {
+        std::ofstream output(databasePath, std::ios::binary);
+        output << std::string_view{"SQLite format 3\0", 16} << "existing-database-sentinel";
+    }
+    const auto original = readBytes(databasePath);
+    ssa::infra::importing::DataSetupPort port(ssa::platform::publishFileExclusively);
+    ssa::ports::DataSetupResult result;
+    {
+#ifdef _WIN32
+        // Another program holds the file: it can be renamed, not read.
+        const HANDLE held = CreateFileW(databasePath.c_str(), GENERIC_READ, FILE_SHARE_DELETE,
+                                        nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        REQUIRE(held != INVALID_HANDLE_VALUE);
+        const auto released = qScopeGuard([held] { CloseHandle(held); });
+#else
+        std::filesystem::permissions(databasePath, std::filesystem::perms::none);
+        const auto readable = qScopeGuard([&databasePath] {
+            std::filesystem::permissions(databasePath, std::filesystem::perms::owner_all);
+        });
+        if (std::ifstream{databasePath}) {
+            SKIP("this user reads a file without a read permission");
+        }
+#endif
+        result = port.execute(
+            {.action = ssa::ports::DataSetupAction::CreateEmpty, .projectRoot = projectRoot});
+    }
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE_FALSE(result.ok);
+    REQUIRE(result.message == "Sem permiss\xC3\xA3o para ler o banco de destino");
     REQUIRE(readBytes(databasePath) == original);
 }
 

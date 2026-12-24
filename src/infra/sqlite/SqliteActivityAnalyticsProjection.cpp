@@ -32,9 +32,13 @@ namespace ssa::infra::sqlite {
         constexpr std::string_view kDataset = "SSA";
 
         // P130 item 4: the sidecar SQL here spells the warning window range (the meta CHECK and
-        // three reads of it); the build stops if the domain range changes without it.
+        // the reads of it); the build stops if the domain range changes without it.
         static_assert(domain::kMaxWarningWindowDays == 365,
                       "update 'BETWEEN 0 AND 365' in the analytics sidecar SQL");
+
+        // Written by a database reset; below every kSchemaVersion, so it always reads as outdated.
+        constexpr int kResetSchemaVersion = 0;
+        static_assert(kResetSchemaVersion < SqliteActivityAnalyticsProjection::kSchemaVersion);
 
         struct StockMetric final {
             std::string_view key;
@@ -52,7 +56,7 @@ namespace ssa::infra::sqlite {
 
         constexpr std::array kMetrics{
             StockMetric{"partial_attention", "0", false,
-                        "complete partial-attention source is unavailable", false},
+                        domain::analytics_reason::kPartialAttentionIncomplete, false},
             StockMetric{"spg", "UPPER(TRIM(COALESCE(situacao, ''))) = 'SPG'", true, "", false},
             StockMetric{"apg", "UPPER(TRIM(COALESCE(situacao, ''))) = 'APG'", true, "", false},
             StockMetric{"apl", "UPPER(TRIM(COALESCE(situacao, ''))) = 'APL'", true, "", false},
@@ -101,6 +105,17 @@ namespace ssa::infra::sqlite {
                              "Falha ao atualizar an\xC3\xA1lises");
         }
 
+        // The lookup is finalized on return: an open read of sqlite_master during a DROP, CREATE
+        // or COMMIT is how a DROP got SQLITE_LOCKED here before (audit 2026-12-01 C3).
+        bool sidecarTableExists(sqlite3* db, const std::string_view name,
+                                const std::atomic_bool* busyCancellationObserved) {
+            SqliteStatement table(
+                db, "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND name=?",
+                busyCancellationObserved);
+            table.bindTextOneBased(1, std::string{name});
+            return table.step();
+        }
+
         void validateContext(const ActivityAnalyticsCaptureContext& context) {
             const domain::IsoWeek week{context.observedIsoYearWeek / 100,
                                        context.observedIsoYearWeek % 100};
@@ -125,13 +140,15 @@ namespace ssa::infra::sqlite {
             std::string_view ddl;
         };
 
+        constexpr AnalyticsTable kMetaTable{
+            "activity_analytics_meta",
+            "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_meta("
+            "dataset TEXT PRIMARY KEY NOT NULL, schema_version INTEGER NOT NULL, "
+            "active_source_revision TEXT NOT NULL, baseline_iso_week INTEGER NOT NULL, "
+            "warning_window_days INTEGER CHECK(warning_window_days BETWEEN 0 AND 365))"};
+
         constexpr std::array kTables{
-            AnalyticsTable{
-                "activity_analytics_meta",
-                "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_meta("
-                "dataset TEXT PRIMARY KEY NOT NULL, schema_version INTEGER NOT NULL, "
-                "active_source_revision TEXT NOT NULL, baseline_iso_week INTEGER NOT NULL, "
-                "warning_window_days INTEGER CHECK(warning_window_days BETWEEN 0 AND 365))"},
+            kMetaTable,
             AnalyticsTable{
                 "activity_analytics_snapshot",
                 "CREATE TABLE IF NOT EXISTS analytics.activity_analytics_snapshot("
@@ -265,14 +282,8 @@ namespace ssa::infra::sqlite {
         }
 
         bool pointsChecked(sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
-            {
-                SqliteStatement table(db,
-                                      "SELECT 1 FROM analytics.sqlite_master WHERE type='table' "
-                                      "AND name='activity_analytics_check'",
-                                      busyCancellationObserved);
-                if (!table.step()) {
-                    return false;
-                }
+            if (!sidecarTableExists(db, "activity_analytics_check", busyCancellationObserved)) {
+                return false;
             }
             SqliteStatement checked(db,
                                     "SELECT 1 FROM analytics.activity_analytics_check "
@@ -380,14 +391,8 @@ namespace ssa::infra::sqlite {
         sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
         // Both lookups are finalized before the drop: an open statement keeps its table
         // (sqlite_master included) locked.
-        {
-            SqliteStatement present(db,
-                                    "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
-                                    "name='activity_analytics_meta'",
-                                    busyCancellationObserved);
-            if (!present.step()) {
-                return {};
-            }
+        if (!sidecarTableExists(db, kMetaTable.name, busyCancellationObserved)) {
+            return {};
         }
         OutdatedSchemaReset outcome{.dropped = true};
         {
@@ -427,16 +432,30 @@ namespace ssa::infra::sqlite {
         restore.executeAndReset();
     }
 
+    std::string SqliteActivityAnalyticsProjection::resetSidecarSql(sqlite3* db) {
+        std::string sql{kDropSidecarTablesSql};
+        if (!sidecarTableExists(db, kMetaTable.name, nullptr)) {
+            return sql;
+        }
+        SqliteStatement window(db,
+                               "SELECT warning_window_days FROM analytics.activity_analytics_meta "
+                               "WHERE dataset=? AND TYPEOF(warning_window_days)='integer' AND "
+                               "warning_window_days BETWEEN 0 AND 365");
+        window.bindTextOneBased(1, std::string{kDataset});
+        if (!window.step()) {
+            return sql;
+        }
+        return sql + "; " + std::string{kMetaTable.ddl} +
+               "; INSERT INTO analytics.activity_analytics_meta(dataset, schema_version, "
+               "active_source_revision, baseline_iso_week, warning_window_days) VALUES('" +
+               std::string{kDataset} + "', " + std::to_string(kResetSchemaVersion) + ", '', 0, " +
+               std::to_string(window.columnInt64(0)) + ")";
+    }
+
     bool SqliteActivityAnalyticsProjection::pendingRuleCurrent(
         sqlite3* db, const std::atomic_bool* busyCancellationObserved) {
-        {
-            SqliteStatement table(db,
-                                  "SELECT 1 FROM analytics.sqlite_master WHERE type='table' AND "
-                                  "name='activity_analytics_rule'",
-                                  busyCancellationObserved);
-            if (!table.step()) {
-                return false;
-            }
+        if (!sidecarTableExists(db, "activity_analytics_rule", busyCancellationObserved)) {
+            return false;
         }
         SqliteStatement rule(db,
                              "SELECT 1 FROM analytics.activity_analytics_rule "
@@ -465,15 +484,8 @@ namespace ssa::infra::sqlite {
             transaction = std::make_unique<SqliteWriteTransaction>(db, busyCancellationObserved);
         }
         const auto outdated = dropOutdatedSchema(db, busyCancellationObserved);
-        // Read and closed before the schema changes below: an open read of sqlite_master during
-        // CREATE, DML and COMMIT is how a DROP got SQLITE_LOCKED here before (audit 2026-12-01 C3).
-        const bool pointTablePresent = [&] {
-            SqliteStatement pointTable(db,
-                                       "SELECT 1 FROM analytics.sqlite_master WHERE type='table' "
-                                       "AND name='activity_analytics_point'",
-                                       busyCancellationObserved);
-            return pointTable.step();
-        }();
+        const bool pointTablePresent =
+            sidecarTableExists(db, "activity_analytics_point", busyCancellationObserved);
         ensureSchema(db, busyCancellationObserved);
         throwIfCanceled(stopToken);
         if (pointTablePresent && alreadyCaptured(db, context, busyCancellationObserved)) {

@@ -20,6 +20,7 @@
 #include "infra/sqlite/SqliteSsaEventRecordWriter.h"
 #include "infra/sqlite/SqliteSsaSourceValueWriter.h"
 #include "ports/OperationError.h"
+#include "ports/WorkflowCodes.h"
 #include "qt/FilesystemPath.h"
 #include "query/SqlQueryText.h"
 
@@ -907,10 +908,10 @@ namespace ssa::infra::sqlite {
             try {
                 transaction->rollback();
             } catch (const ports::OperationError& error) {
-                sqlite3_log(SQLITE_ERROR, "sqlite import rollback failed: %s",
-                            error.diagnostic().c_str());
+                qWarning().noquote() << "sqlite import rollback failed:"
+                                     << QString::fromStdString(error.diagnostic());
             } catch (const std::exception& error) {
-                sqlite3_log(SQLITE_ERROR, "sqlite import rollback failed: %s", error.what());
+                qWarning().noquote() << "sqlite import rollback failed:" << error.what();
             }
         }
 
@@ -1423,7 +1424,8 @@ namespace ssa::infra::sqlite {
         auto session = startSession(replaceAll, std::move(stopToken));
         if (session.write(rows, fileCount, skippedRows).conflictRows > 0) {
             session.rollback();
-            throw ports::OperationError("SSA import was rejected", "duplicate_conflict");
+            throw ports::OperationError("SSA import was rejected",
+                                        ports::import_reason::kDuplicateConflict);
         }
         return session.finish();
     }

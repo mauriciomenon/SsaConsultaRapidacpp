@@ -24,8 +24,7 @@
 #include <chrono>
 #include <cstdio>
 #include <future>
-#include <iostream>
-#include <sstream>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -215,11 +214,23 @@ TEST_CASE("a search fallback reason is logged again after the index served searc
         SKIP("runtime SQLite lacks FTS5 trigram");
     }
     SearchFixture fixture;
-    std::ostringstream captured;
-    auto* const previous = std::clog.rdbuf(captured.rdbuf());
-    const auto restore = qScopeGuard([previous] { std::clog.rdbuf(previous); });
-    const auto timesLogged = [&captured](const std::string_view line, const std::size_t from) {
-        const auto text = captured.str();
+    static std::mutex capturedMutex;
+    static std::string captured;
+    captured.clear();
+    const auto previous =
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+            if (text.startsWith("sqlite general search uses LIKE:")) {
+                const std::scoped_lock guard(capturedMutex);
+                captured += text.toStdString() + '\n';
+            }
+        });
+    const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+    const auto capturedText = [] {
+        const std::scoped_lock guard(capturedMutex);
+        return captured;
+    };
+    const auto timesLogged = [&capturedText](const std::string_view line, const std::size_t from) {
+        const auto text = capturedText();
         int times = 0;
         for (auto at = text.find(line, from); at != std::string::npos;
              at = text.find(line, at + 1)) {
@@ -234,11 +245,11 @@ TEST_CASE("a search fallback reason is logged again after the index served searc
         REQUIRE_FALSE(fixture.attached(disabled));
         REQUIRE(timesLogged("uses LIKE: FTS5 disabled or unavailable", 0) == 1);
     }
-    // Declared after the capture: destroyed first, so its worker stops before std::clog is
+    // Declared after the capture: destroyed first, so its worker stops before the handler is
     // restored. The rebuild never takes the write lock, so the test waits for it to publish.
     SqliteSearchIndex index(fixture.path);
     REQUIRE(awaitCurrent(fixture, index));
-    const auto served = captured.str().size();
+    const auto served = capturedText().size();
     fixture.execute("UPDATE ssa_table SET descricao_ssa='changed' WHERE id=1");
     REQUIRE_FALSE(fixture.attached(index));
     REQUIRE(timesLogged("uses LIKE: index missing, stale or rebuilding", served) == 1);

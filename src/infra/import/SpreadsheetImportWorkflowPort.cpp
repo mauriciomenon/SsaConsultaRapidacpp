@@ -21,6 +21,7 @@
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteRescanChangeClassifier.h"
 #include "ports/OperationError.h"
+#include "ports/WorkflowCodes.h"
 #include "qt/FilesystemPath.h"
 
 #include <QByteArray>
@@ -51,6 +52,8 @@
 namespace ssa::infra::importing {
 
     namespace {
+
+        namespace reasons = ports::import_reason;
 
         struct WorkflowFailure {
             std::size_t failedFiles = 0;
@@ -740,8 +743,6 @@ namespace ssa::infra::importing {
             }
         };
 
-        enum class ImportLockFailureOrigin { Corpus, Database };
-
         std::string_view importLockDiagnostic(const QLockFile::LockError error) {
             switch (error) {
             case QLockFile::NoError:
@@ -805,8 +806,8 @@ namespace ssa::infra::importing {
             for (auto& file : summary.files) {
                 // Files reverted because another file broke the batch count as rejected; only
                 // the file that caused it (its own reason recorded) stays failed.
-                const bool reverted =
-                    abortedByFile && (file.reason.empty() || file.reason == "batch_rejected");
+                const bool reverted = abortedByFile && (file.reason.empty() ||
+                                                        file.reason == reasons::kBatchRejected);
                 if (file.status != ports::ImportFileStatus::Ignored &&
                     (file.status != ports::ImportFileStatus::Failed || reverted)) {
                     file.status = reverted ? ports::ImportFileStatus::Rejected : status;
@@ -827,13 +828,14 @@ namespace ssa::infra::importing {
                 if (file.reason.empty()) {
                     switch (file.status) {
                     case ports::ImportFileStatus::Rejected:
-                        file.reason = "batch_rejected";
+                        file.reason = reasons::kBatchRejected;
                         break;
                     case ports::ImportFileStatus::Failed:
-                        file.reason = abortedByFile ? "batch_rejected" : "operation_failed";
+                        file.reason =
+                            abortedByFile ? reasons::kBatchRejected : reasons::kOperationFailed;
                         break;
                     case ports::ImportFileStatus::Canceled:
-                        file.reason = "canceled";
+                        file.reason = reasons::kCanceled;
                         break;
                     default:
                         break;
@@ -875,23 +877,21 @@ namespace ssa::infra::importing {
             return summary;
         }
 
-        // Owner 2026-12-17 (P185, "chave por dentro"): the message names the process that holds a
-        // lock in use (holder_pid=<pid>), so the screen can say which one to close.
-        ports::WorkflowResult
-        importLockFailure(const QLockFile::LockError error,
-                          const ports::ImportSummary& summary = {},
-                          const std::string_view diagnostic = {},
-                          const ImportLockFailureOrigin origin = ImportLockFailureOrigin::Corpus,
-                          const qint64 holderPid = 0) {
-            auto message = lockFailureMessage(
-                origin == ImportLockFailureOrigin::Database ? "database_write_lock_failed"
-                : error == QLockFile::LockFailedError       ? "import_already_running"
-                                                            : "import_lock_failed",
-                holderPid);
-            return withSummary({ports::WorkflowStatus::Failed, std::move(message), false,
-                                diagnostic.empty() ? std::string{importLockDiagnostic(error)}
-                                                   : std::string{diagnostic}},
-                               summary);
+        // The lock of the import folder. Owner 2026-12-17 (P185, "chave por dentro"): the message
+        // names the process that holds a lock in use (holder_pid=<pid>), so the screen can say
+        // which one to close.
+        ports::WorkflowResult importLockFailure(const QLockFile::LockError error,
+                                                const ports::ImportSummary& summary,
+                                                std::string diagnostic,
+                                                const qint64 holderPid = 0) {
+            namespace codes = ports::lock_failure;
+            return withSummary(
+                {ports::WorkflowStatus::Failed,
+                 codes::message(error == QLockFile::LockFailedError ? codes::kImportRunning
+                                                                    : codes::kImportLockUnavailable,
+                                holderPid),
+                 false, std::move(diagnostic)},
+                summary);
         }
 
         ports::WorkflowResult canceled(const char* operation) {
@@ -925,13 +925,12 @@ namespace ssa::infra::importing {
             LockHolder holder;
             locks.corpus = acquireImportLock(corpusPath, error, holder, stopToken);
             if (!locks.corpus) {
-                locks.failure =
-                    stopToken.stop_requested()
-                        ? canceledFiles()
-                        : importLockFailure(error, failedFiles(),
-                                            std::string{importLockDiagnostic(error)} +
-                                                lockHolderText(holder),
-                                            ImportLockFailureOrigin::Corpus, holder.pid);
+                locks.failure = stopToken.stop_requested()
+                                    ? canceledFiles()
+                                    : importLockFailure(error, failedFiles(),
+                                                        std::string{importLockDiagnostic(error)} +
+                                                            lockHolderText(holder),
+                                                        holder.pid);
                 return locks;
             }
             auto database = std::make_unique<sqlite::SqliteDatabaseWriteLock>(
@@ -942,16 +941,15 @@ namespace ssa::infra::importing {
             }
             // Released in the old order (the database lock, then the corpus lock) before the
             // failure result is built.
-            const auto databaseError = database->error();
+            const auto databaseMessage = database->failureMessage();
             const auto databaseDiagnostic = database->diagnosticWithHolder();
-            const auto databaseHolder = database->holder();
             database.reset();
             locks.corpus.reset();
-            locks.failure =
-                stopToken.stop_requested()
-                    ? canceledFiles()
-                    : importLockFailure(databaseError, failedFiles(), databaseDiagnostic,
-                                        ImportLockFailureOrigin::Database, databaseHolder.pid);
+            locks.failure = stopToken.stop_requested()
+                                ? canceledFiles()
+                                : withSummary({ports::WorkflowStatus::Failed, databaseMessage,
+                                               false, databaseDiagnostic},
+                                              failedFiles());
             return locks;
         }
 
@@ -1190,8 +1188,8 @@ namespace ssa::infra::importing {
         ports::WorkflowResult failed(const char* operation, const ImportStagingResult& files,
                                      const SsaImportWriteSummary& summary,
                                      const std::size_t failedFiles, std::string diagnostic) {
-            auto message =
-                workflowMessage(operation, files, summary, {failedFiles, "operation_failed"});
+            auto message = workflowMessage(operation, files, summary,
+                                           {failedFiles, reasons::kOperationFailed});
             if (diagnostic.starts_with("file=")) {
                 const auto separator = diagnostic.find(';');
                 message += " " + diagnostic.substr(0, separator);
@@ -2070,7 +2068,7 @@ namespace ssa::infra::importing {
                                                    : operationError->diagnostic()));
             }
             auto& fileResult = importSummary.files[stagedFile.summaryIndex];
-            const bool operationalFailure = reason == "operation_failed";
+            const bool operationalFailure = reason == reasons::kOperationFailed;
             fileResult.status = operationalFailure ? ports::ImportFileStatus::Failed
                                                    : ports::ImportFileStatus::Rejected;
             fileResult.reason = std::string{reason};
@@ -2183,10 +2181,10 @@ namespace ssa::infra::importing {
                     return abortRun(canceled(operation));
                 }
                 if (!atomicBatch) {
-                    isolateFileFailure(file, "operation_failed", error.what());
+                    isolateFileFailure(file, reasons::kOperationFailed, error.what());
                     continue;
                 }
-                fileResult.reason = "operation_failed";
+                fileResult.reason = reasons::kOperationFailed;
                 fileResult.detail = error.what();
                 ++failedFiles;
                 return abortRun(failed(operation, files, totalSummary, failedFiles,
@@ -2194,13 +2192,13 @@ namespace ssa::infra::importing {
             } catch (const ports::OperationError& error) {
                 applyChunkedWorkbookResult();
                 if (!atomicBatch) {
-                    const auto reason = error.diagnostic() == "duplicate_conflict"
-                                            ? std::string_view{"duplicate_conflict"}
-                                            : std::string_view{"operation_failed"};
+                    const auto reason = error.diagnostic() == reasons::kDuplicateConflict
+                                            ? std::string_view{reasons::kDuplicateConflict}
+                                            : std::string_view{reasons::kOperationFailed};
                     isolateFileFailure(file, reason, error.diagnostic());
                     continue;
                 }
-                fileResult.reason = "operation_failed";
+                fileResult.reason = reasons::kOperationFailed;
                 fileResult.detail = error.diagnostic();
                 ++failedFiles;
                 return abortRun(
@@ -2215,7 +2213,7 @@ namespace ssa::infra::importing {
                     dynamic_cast<const XlsxFormatError*>(&exc) != nullptr) {
                     commitFile();
                     fileResult.status = ports::ImportFileStatus::Ignored;
-                    fileResult.reason = "damaged_workbook";
+                    fileResult.reason = reasons::kDamagedWorkbook;
                     fileResult.detail = exc.what();
                     ++importSummary.ignored;
                     ++importSummary.preserved;
@@ -2228,10 +2226,10 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 if (!atomicBatch) {
-                    isolateFileFailure(file, "operation_failed", exc.what());
+                    isolateFileFailure(file, reasons::kOperationFailed, exc.what());
                     continue;
                 }
-                fileResult.reason = "operation_failed";
+                fileResult.reason = reasons::kOperationFailed;
                 fileResult.detail = exc.what();
                 ++failedFiles;
                 return abortRun(failed(operation, files, totalSummary, failedFiles,
@@ -2260,7 +2258,7 @@ namespace ssa::infra::importing {
             totalSummary.invalidDescriptionRows += batch.invalidDescriptionRows;
             totalSummary.invalidDateRows += batch.invalidDateRows;
             if (!samRejectionReason.empty()) {
-                fileResult.reason = "sam_rejected";
+                fileResult.reason = reasons::kSamRejected;
                 const auto cause = samRejectionReason + " file=" + file.originalFilename;
                 return abortRun({ports::WorkflowStatus::Rejected,
                                  workflowMessage(operation, files, totalSummary, {0, cause})});
@@ -2270,10 +2268,10 @@ namespace ssa::infra::importing {
                 // A mapped sheet was already written before the unknown sheet: the
                 // workbook is rejected as a whole, never committed as "ignored".
                 if (!atomicBatch) {
-                    isolateFileFailure(file, "header_not_recognized");
+                    isolateFileFailure(file, reasons::kHeaderNotRecognized);
                     continue;
                 }
-                fileResult.reason = "header_not_recognized";
+                fileResult.reason = reasons::kHeaderNotRecognized;
                 return abortRun({ports::WorkflowStatus::Rejected,
                                  std::string{operation} +
                                      " header_not_recognized file=" + file.originalFilename});
@@ -2281,7 +2279,7 @@ namespace ssa::infra::importing {
             if (batch.mappingStatus == SpreadsheetMappingStatus::HeaderNotRecognized) {
                 commitFile();
                 fileResult.status = ports::ImportFileStatus::Ignored;
-                fileResult.reason = "header_not_recognized";
+                fileResult.reason = reasons::kHeaderNotRecognized;
                 ++importSummary.ignored;
                 ++importSummary.preserved;
                 ignoredWorkbook = true;
@@ -2290,27 +2288,27 @@ namespace ssa::infra::importing {
             }
             if (batch.mappingStatus == SpreadsheetMappingStatus::RequiredColumnsMissing) {
                 if (!atomicBatch) {
-                    isolateFileFailure(file, "required_columns_missing");
+                    isolateFileFailure(file, reasons::kRequiredColumnsMissing);
                     continue;
                 }
-                fileResult.reason = "required_columns_missing";
+                fileResult.reason = reasons::kRequiredColumnsMissing;
                 return abortRun({ports::WorkflowStatus::Rejected,
                                  std::string{operation} +
                                      " required_columns_missing file=" + file.originalFilename});
             }
             if (batch.mappingStatus == SpreadsheetMappingStatus::AmbiguousHeaders) {
                 if (!atomicBatch) {
-                    isolateFileFailure(file, "ambiguous_headers");
+                    isolateFileFailure(file, reasons::kAmbiguousHeaders);
                     continue;
                 }
-                fileResult.reason = "ambiguous_headers";
+                fileResult.reason = reasons::kAmbiguousHeaders;
                 return abortRun(
                     {ports::WorkflowStatus::Rejected,
                      std::string{operation} + " ambiguous_headers file=" + file.originalFilename});
             }
             if (validRows == 0 && replaceAll) {
                 fileResult.status = ports::ImportFileStatus::NoValidRows;
-                fileResult.reason = "no_valid_rows";
+                fileResult.reason = reasons::kNoValidRows;
                 return abortRun(
                     {ports::WorkflowStatus::Rejected, std::string{operation} + " no_valid_rows"});
             }
@@ -2333,17 +2331,17 @@ namespace ssa::infra::importing {
                     if (error.code() == std::make_error_code(std::errc::operation_canceled)) {
                         return abortRun(canceled(operation));
                     }
-                    fileResult.reason = "operation_failed";
+                    fileResult.reason = reasons::kOperationFailed;
                     ++failedFiles;
                     return abortRun(failed(operation, files, totalSummary, failedFiles,
                                            "file=" + file.originalFilename + "; " + error.what()));
                 } catch (const ports::OperationError& error) {
                     // An invalid row rejects its own file before it joins the run.
                     if (!atomicBatch) {
-                        isolateFileFailure(file, "operation_failed", error.diagnostic());
+                        isolateFileFailure(file, reasons::kOperationFailed, error.diagnostic());
                         continue;
                     }
-                    fileResult.reason = "operation_failed";
+                    fileResult.reason = reasons::kOperationFailed;
                     ++failedFiles;
                     return abortRun(
                         failed(operation, files, totalSummary, failedFiles,
@@ -2364,7 +2362,7 @@ namespace ssa::infra::importing {
                  return outcome.hasValidRows;
              }))) {
             const std::string emptyBatchError =
-                batchRejectionError.empty() ? "no_valid_rows" : batchRejectionError;
+                batchRejectionError.empty() ? reasons::kNoValidRows : batchRejectionError;
             if (!atomicBatch && (importSummary.rejected > 0 || importSummary.failed > 0)) {
                 try {
                     writeSession->rollback();
@@ -2551,7 +2549,7 @@ namespace ssa::infra::importing {
                 if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
                     auto& fileResult = importSummary.files[file.summaryIndex];
                     fileResult.status = ports::ImportFileStatus::Failed;
-                    fileResult.reason = "operation_failed";
+                    fileResult.reason = reasons::kOperationFailed;
                     ++importSummary.failed;
                     ++importSummary.preserved;
                     unconsolidatedStaging.files.push_back(file);
@@ -2573,7 +2571,7 @@ namespace ssa::infra::importing {
                 }
                 if (const auto error = stager_.retainOwnedSource(file); !error.empty()) {
                     fileResult.status = ports::ImportFileStatus::Failed;
-                    fileResult.reason = "operation_failed";
+                    fileResult.reason = reasons::kOperationFailed;
                     --importSummary.accepted;
                     ++importSummary.failed;
                     importFailed = true;

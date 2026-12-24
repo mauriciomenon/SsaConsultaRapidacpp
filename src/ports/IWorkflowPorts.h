@@ -316,7 +316,8 @@ namespace ssa::ports {
         // Owner 2026-12-17 ("de banco travado etc tambem ali"): whether another writer holds the
         // database - the program's write lock (message database_write_lock_failed with its
         // holder) or a SQLite write lock of another program (database_sqlite_busy) - else
-        // NoChanges. Writes nothing; a write lock left by a process that died is taken over.
+        // NoChanges; database_lock_unavailable when the lock file cannot be created. Writes
+        // nothing; a write lock left by a process that died is taken over.
         [[nodiscard]] virtual WorkflowResult checkWriteLock(std::stop_token stopToken = {}) = 0;
     };
 

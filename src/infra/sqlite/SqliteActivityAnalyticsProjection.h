@@ -56,7 +56,7 @@ namespace ssa::infra::sqlite {
         static void moveTablesOutOfMain(sqlite3* db,
                                         const std::atomic_bool* busyCancellationObserved = nullptr);
 
-        // Drops every sidecar table (database reset).
+        // Drops every sidecar table.
         static constexpr std::string_view kDropSidecarTablesSql =
             "DROP TABLE IF EXISTS analytics.activity_analytics_check; "
             "DROP TABLE IF EXISTS analytics.activity_analytics_rule; "
@@ -76,6 +76,11 @@ namespace ssa::infra::sqlite {
         static void
         restoreWarningWindow(sqlite3* db, const OutdatedSchemaReset& reset,
                              const std::atomic_bool* busyCancellationObserved = nullptr);
+
+        // The SQL of a database reset: kDropSidecarTablesSql and, when the user stored a warning
+        // window, a metadata row of an outdated schema that carries it, which the next start or
+        // import reads through dropOutdatedSchema (review 2026-12-24: the reset erased it).
+        [[nodiscard]] static std::string resetSidecarSql(sqlite3* db);
 
         // Restarts an outdated history first, so every caller (startup or import) gets it.
         [[nodiscard]] static ActivityAnalyticsCaptureResult

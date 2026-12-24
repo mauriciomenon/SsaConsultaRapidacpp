@@ -140,6 +140,10 @@ namespace ssa::infra::sqlite {
     // connection, a statement still open, and is a bug to report, not a database in use.
     [[nodiscard]] bool isDatabaseLocked(const ports::OperationError& error) noexcept;
 
+    // True when the failing call had to write and the file, or its folder, is write protected
+    // (SQLITE_READONLY, with its extended codes).
+    [[nodiscard]] bool isDatabaseReadonly(const ports::OperationError& error) noexcept;
+
     // Result of a workflow that ended on `error`: `canceled` when SQLite was canceled
     // (operation_canceled), else `failed` with the diagnostic of an OperationError or the text of
     // any other error.
