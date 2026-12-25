@@ -28,8 +28,8 @@
 #include <windows.h>
 #include <winternl.h>
 #elif defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
+#include <cstdio>
 #include <fcntl.h>
-#include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #if defined(__linux__)

@@ -17,8 +17,8 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 #elif defined(__FreeBSD__)
+#include <cstdio>
 #include <fcntl.h>
-#include <stdio.h>
 #endif
 
 namespace ssa::platform {
