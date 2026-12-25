@@ -547,6 +547,41 @@ ApplicationWindow {
             QCOMPARE(output->property("count").toInt(), 4);
         }
 
+        // P206: a bar that is not needed is out of sight at once; the fade of the Fusion style kept
+        // it over the numbers of the last column for 0.65 s.
+        void report_lists_that_fit_show_no_scroll_bar() {
+            FakeWorkflowViewModel workflow;
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            harness.window->resize(1280, 650);
+            const auto* tableBar =
+                qobject_cast<QQuickItem*>(harness.find("workflowProgressTableScrollBar"));
+            const auto* issuesBar =
+                qobject_cast<QQuickItem*>(harness.find("workflowProgressIssuesScrollBar"));
+            QVERIFY(tableBar);
+            QVERIFY(issuesBar);
+            const auto showReport = [&](const int rows) {
+                workflow.start();
+                workflow.populateReport(rows);
+                workflow.reportIssues = {QStringLiteral("planilha.xlsx: aviso")};
+                workflow.finish();
+                harness.settle();
+            };
+            constexpr int kRowsBelowTheFold = 500;
+            constexpr int kRowsThatFit = 2;
+            showReport(kRowsBelowTheFold);
+            QTRY_VERIFY_WITH_TIMEOUT(tableBar->isVisible(), 1000);
+            showReport(kRowsThatFit);
+            // The rows are laid out on the next polish; the bars leave in the same step as the
+            // policy.
+            QTRY_COMPARE_WITH_TIMEOUT(tableBar->property("policy").toInt(),
+                                      static_cast<int>(Qt::ScrollBarAsNeeded), 1000);
+            QVERIFY(!tableBar->isVisible());
+            const auto* issues = qobject_cast<QQuickItem*>(harness.find("workflowProgressErrors"));
+            QVERIFY(issues && issues->isVisible());
+            QTRY_VERIFY_WITH_TIMEOUT(!issuesBar->isVisible(), 1000);
+        }
+
         void report_table_fits_and_uses_real_cells() {
             constexpr int reportRowCount = 500;
             FakeWorkflowViewModel workflow;
@@ -740,6 +775,7 @@ ApplicationWindow {
             QVERIFY(scrollBar);
             QCOMPARE(scrollBar->property("policy").toInt(),
                      static_cast<int>(Qt::ScrollBarAlwaysOn));
+            QVERIFY(scrollBar->property("visible").toBool());
             bool sawLogLine = false;
             for (auto* item : visibleItems(harness.window->contentItem())) {
                 if (item->objectName() == QStringLiteral("workflowProgressLogLine")) {
@@ -853,6 +889,7 @@ ApplicationWindow {
             QVERIFY(issuesBar);
             QCOMPARE(issuesBar->property("policy").toInt(),
                      static_cast<int>(Qt::ScrollBarAlwaysOn));
+            QVERIFY(issuesBar->property("visible").toBool());
             QVERIFY2(
                 harness.report().contains(QStringLiteral(
                     "SSA 202600951: SSA_10-07-2026.xlsx traz a situa\u00E7\u00E3o ADM, com data "

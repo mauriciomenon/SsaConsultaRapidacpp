@@ -566,7 +566,11 @@ ApplicationWindow {
                             readonly property real rowWidth: width - (tableScrollBar.policy === ScrollBar.AlwaysOn ? tableScrollBar.width : 0)
                             ScrollBar.vertical: ScrollBar {
                                 id: tableScrollBar
+                                objectName: "workflowProgressTableScrollBar"
                                 policy: tableView.contentHeight > tableView.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                                // P206: a bar that stops being needed leaves at once; the 0.65 s fade of
+                                // the style covered the numbers of the last column.
+                                visible: policy === ScrollBar.AlwaysOn
                             }
                             delegate: Rectangle {
                                 id: fileRow
@@ -654,6 +658,7 @@ ApplicationWindow {
                     ScrollBar.vertical: ScrollBar {
                         objectName: "workflowProgressIssuesScrollBar"
                         policy: issuesView.contentHeight > issuesView.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                        visible: policy === ScrollBar.AlwaysOn
                     }
                     delegate: TextEdit {
                         required property string modelData
@@ -703,6 +708,7 @@ ApplicationWindow {
             ScrollBar.vertical: ScrollBar {
                 objectName: "workflowProgressOutputScrollBar"
                 policy: outputView.contentHeight > outputView.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                visible: policy === ScrollBar.AlwaysOn
             }
             delegate: TextEdit {
                 required property string lineText
