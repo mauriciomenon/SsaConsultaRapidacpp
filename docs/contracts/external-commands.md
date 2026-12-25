@@ -26,8 +26,13 @@ the UI and CLI must be able to show it.
   program opens", "a macOS application bundle is never opened") are diagnostics since then.
 - A command has two steps. `IExternalCommandPort::prepare` checks the request and may wait for the
   disk or the network, so the desktop calls it on a worker. The function it returns opens the address
-  and runs on the GUI thread (`QDesktopServices`); on another thread it answers `Failed` and opens
-  nothing. The function reads the port: who calls it keeps the port alive.
+  and runs on the GUI thread (`QDesktopServices`); on another thread it answers `Failed` (wrong: it
+  is `Rejected`, see the correction below) and opens nothing. The function reads the port: who
+  calls it keeps the port alive.
+  Correction 2026-12-24 (review of pull request 25): on another thread the answer is `Rejected`, not
+  `Failed` as written above. The code kept the status it had before the two steps (the diagnostic is
+  "external commands must run on the GUI thread"), and the test
+  `a_command_of_the_real_port_opens_nothing_outside_the_gui_thread` holds it.
 
 ## Command Kinds
 

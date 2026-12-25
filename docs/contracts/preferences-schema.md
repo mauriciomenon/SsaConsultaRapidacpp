@@ -274,6 +274,9 @@ Current fields:
 - [2026-12-24] A preferences file over 1 MiB is unreadable and is moved aside under the P114 rule
   above, whatever schema version it says: no version writes one that large. Before, the size check
   failed inside `setAsideUnreadable` too, the file stayed in place and the app did not open.
+  (Review of pull request 25) The rule is for the file the app reads when it opens. A file over the
+  limit chosen in "Recuperar de arquivo" is only refused and stays where it is
+  (`JsonUserPreferencesStore::loadFile`).
 - At most 200 saved filters are accepted. Names are limited to 128 characters and filter
   expressions are limited to 4096 characters.
 - Missing `sam_refresh` uses safe defaults during migration. The feature and

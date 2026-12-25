@@ -745,7 +745,12 @@ namespace {
             QVERIFY(model.reportIssues().contains(QStringLiteral("bad.xlsx: falha operacional")));
             QCOMPARE(log.at(0).at(0).toString(), QStringLiteral("Error"));
 
+            // A run that applied nothing: the applied file and its inserts leave the summary too
+            // (review of pull request 25).
             importPort->summary.accepted = 0;
+            importPort->summary.discovered = 1;
+            importPort->summary.inserts = 0;
+            importPort->summary.files.erase(importPort->summary.files.begin());
             model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
             QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 1000);
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
