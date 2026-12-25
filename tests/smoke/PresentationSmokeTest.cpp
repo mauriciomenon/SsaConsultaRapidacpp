@@ -3291,6 +3291,9 @@ namespace {
         // sort at once, as a header click does, over every display column by its whole name; an
         // unknown key or the sort already shown changes nothing.
         void browse_sort_is_set_from_preferences() {
+            // The two waits of this slot for a query follow the measured speed (MeasuredWait.h);
+            // the base is the fixed wait the slot had for its last query.
+            constexpr int kQueryBaseMs = 2000;
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
             auto preferences = std::make_shared<FakePreferences>();
@@ -3320,6 +3323,12 @@ namespace {
             browse->setSort("nao_existe", false);
             QCOMPARE(sortChanged.count(), 1);
             QCOMPARE(browse->sortColumnKey(), QString{"situacao"});
+            // Each query runs on a thread of its own and the fake records the requests as they
+            // arrive. Without this wait the ascending query could reach the fake after the
+            // descending one, and the last request the fake holds stayed the older one (Release
+            // package run of 2026-12-25 on a loaded machine; 3 of 24 runs with 8 copies at once).
+            QTRY_COMPARE_WITH_TIMEOUT(repository->requests().size(), std::size_t{1},
+                                      ssa::tests::measuredWaitMs(kQueryBaseMs));
             browse->setSort("situacao", false);
             QCOMPARE(sortChanged.count(), 2);
             QVERIFY(!browse->sortAscending());
@@ -3327,7 +3336,7 @@ namespace {
                                          repository->requests().back().sort.columnKey ==
                                              "situacao" &&
                                          !repository->requests().back().sort.ascending,
-                                     2000);
+                                     ssa::tests::measuredWaitMs(kQueryBaseMs));
             QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().sortColumnKey,
                                       std::string{"situacao"}, 1000);
             QVERIFY(!preferences->snapshot().sortAscending);

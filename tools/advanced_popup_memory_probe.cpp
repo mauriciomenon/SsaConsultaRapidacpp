@@ -73,6 +73,9 @@ namespace {
 int main(int argc, char* argv[]) {
     qputenv("QT_QPA_PLATFORM", "offscreen");
     qputenv("QT_QUICK_CONTROLS_STYLE", "Fusion");
+    // The caller reads the metric from this program's output; without a terminal a Qt built with
+    // journald (Arch Linux) sends qInfo to the journal and the output stays empty.
+    qputenv("QT_FORCE_STDERR_LOGGING", "1");
     QGuiApplication application(argc, argv);
     QCommandLineParser parser;
     parser.addHelpOption();
