@@ -4,6 +4,18 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.117 - 2026-12-25 (tag `v0.9.117`; notas em `docs/release-notes-v0.9.117.md`)
+
+### Adicionado
+
+- FreeBSD 15.1 amd64: o programa compila a partir do codigo-fonte com o Qt e o SQLite do `pkg`. Nao ha pacote pronto,
+  e as abas do SAM ficam de fora quando o Qt instalado nao tem o WebEngine (o SAM abre no navegador).
+
+### Corrigido
+
+- Importacao de arquivos, janela de resultado: a barra de rolagem some na hora quando todas as linhas cabem (antes ela
+  ficava a vista por cerca de 0,65 s, por cima dos numeros da ultima coluna).
+
 ## 0.9.116 - 2026-12-25 (tag `v0.9.116`; notas em `docs/release-notes-v0.9.116.md`)
 
 ### Corrigido
