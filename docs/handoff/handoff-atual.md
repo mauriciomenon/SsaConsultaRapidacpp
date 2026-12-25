@@ -73,6 +73,21 @@ questionario de tela para gerar sozinho os relatorios do SAM. Os outros itens da
 - Armadilhas novas: (g) reimportar os MESMOS arquivos numa porta criada com `consolidateSources = false` so retoma a
   consolidacao e nao le linha nenhuma (resumo vazio): teste que importa duas vezes usa a porta padrao; (h) teste que
   ja passa antes da correcao nao prova a correcao: tirar de proposito a linha corrigida, ver o teste falhar e repor.
+- Nota 23h0x: PR 25 aberto as 20h40 (`v0.9.116-dev` para a `master`). No `6498a743` o job `windows` falhou em 1 teste
+  e "DeepSource: C & C++" falhou sem ser lido; o resto passou. Os 8 comentarios dos robos foram conferidos no codigo:
+  5 procedem (`6e01a540`, `ed78e8b8`, `b92d912d`), 3 nao. O teste do `windows` tinha uma espera que ja nascia
+  verdadeira; corrigido no `5dd0f958` (uma espera a mais, nenhum assert mudou; escolha do Claude). Detalhe:
+  `ROUND_STATUS.md`, nota 23h0x, e linhas P204 e P194 do backlog.
+- Dono, 22h4x: "crie pontos de entrega, estabilizacoes que chegam ao main, releases quando valer. nao saia alterando
+  tudo ad infinitum sem commit push pr e politicas de branch,". Leitura do Claude: fechar este ramo antes de abrir
+  trabalho novo. Proximo, em ordem (troca as listas acima): (1) push e respostas aos 8 comentarios do PR 25; (2) merge
+  na `master` com o `windows` verde e a ordem do dono para `git push origin master`; (3) portatil do commit final em
+  `binarios_recentes`; (4) release 0.9.116 quando o dono mandar; (5) o resto (P202 e P207 em janela real, P205, P203,
+  P131) num ramo novo `v0.9.117-dev`, depois do merge.
+- Armadilhas novas: (i) uma espera `QTRY_COMPARE` por um valor que o objeto ja tem nao espera nada: antes de ler um
+  arquivo salvo em segundo plano, esperar um valor que so o salvamento novo traz; (j) a suite completa com a maquina
+  carregada por outra sessao segura a trava de build por mais de uma hora e para testes por tempo: ver a CPU e os
+  processos antes de comecar (`Get-Process` ordenado por CPU) e avisar a sessao dona, sem parar processo dos outros.
 
 ## ESTADO 2026-12-24 15h2x (registro; vale a secao de 17h4x acima)
 - Ordens do dono de hoje: 12h57, compilar, testar e usar a tela sem perguntar, com relatorio so quando ele pedir; 14h43,

@@ -64,6 +64,49 @@
   completa NAO rodou de novo sobre ele: os 7 testes lentos de tela nao usam o arquivo mudado.
 - NAO rodou ate aqui (20h4x): preset `release`, pacote, janela real, Linux, macOS, rodada na bateria, CI (ainda sem
   PR); um lote que grava e depois lanca excecao, de ponta a ponta (a porta nao tem ponto de teste para isso).
+- Nota 23h0x, PR 25 (`v0.9.116-dev` para a `master`, aberto as 20h40, sem merge). Checks do `6498a743`: passaram
+  `linux`, `macos`, os dois `sam-tabs`, lint, CodeQL, gitleaks, trufflehog, personal-data, a trava de remocao de
+  testes, backlog-check e os robos de revisao; `windows` falhou em 1 de 667 testes
+  (`options_user_default_keeps_filters_widths_and_sam_refresh`: 1 filtro salvo onde esperava 2); "DeepSource: C & C++"
+  falhou e NAO foi lido (os apontamentos so aparecem no painel dele, com o login do dono, como no P165 e no P175).
+- Os 8 comentarios dos robos do PR 25, conferidos no codigo. Procedem 5: (cubic 2) o leitor de XLSX perguntava ao
+  consumidor depois de ler a linha seguinte ao pedaco, entao um defeito nessa linha ainda terminava o arquivo como
+  falha: `6e01a540`, com o caso que sobra escrito no contrato (um salto de numeracao que enche o pedaco); (cubic 6) o
+  log da exportacao de imagem dizia "Unknown error" para sufixo sem formato de imagem: `ed78e8b8`; (cubic 4, 5 e 7) os
+  dados de um teste e duas frases de contrato: `b92d912d`. Nao procedem 3: (Amazon Q) o `QDebug` ja poe o espaco entre
+  os itens; (cubic 1) a lista da rodada tem sempre min(20, SSAs contadas); (cubic 3) `skippedRows` conta so as linhas
+  lidas, de proposito, como o contrato diz.
+- Leitura externa dessas respostas (21h12 a 21h27: Codex, pi e omp; Devin nao tentado, sem cota o dia todo): pi sem
+  achado. Codex: 1 defeito real na primeira forma do conserto da exportacao (o `QImageWriter` ficava vivo durante o
+  `commit` do `QSaveFile`, e a doc do Qt da o dispositivo ao writer pela vida toda dele); corrigido antes do commit, o
+  writer acaba antes do `commit`. Codex e omp: a frase errada do contrato `external-commands.md` ficava sem aviso;
+  agora ela mesma aponta a correcao. omp: num erro de dispositivo o log usaria o texto do writer; o log so usa o motivo
+  do writer para formato sem suporte, o resto e do arquivo.
+- O teste que falhou no `windows` existe na `master` desde 09/12 e este ramo nao mexeu nele. O defeito e do teste: a
+  espera dele por `main_layout == "a"` ja nasce verdadeira, e ele lia o arquivo salvo antes de os salvamentos chegarem
+  (um salvamento pedido com outro em curso espera o laco de eventos). Reproduzido aqui com a fila de trabalho presa ate
+  a leitura (o mesmo 1 contra 2) e corrigido no `5dd0f958` com UMA espera acrescentada, pelo `"b"` antes do "Carregar
+  padrao"; nenhum assert mudou e o programa nao mudou. Escolha do Claude, nao pedida pelo dono. Com a espera, o slot
+  passou 20 vezes seguidas e o executavel inteiro passou (93 slots, 32,6 s).
+- Suite completa das 21h19 sobre as respostas (antes dos dois ultimos ajustes): NAO saiu limpa. 665 de 669 sem falha,
+  nenhum assert falhou, 4 testes parados por tempo (`ssa_qt_presentation_tests`, `ssa_qml_sam_tabs_tests`,
+  `ssa_qml_analytics_charts_tests`, `ssa_qml_help_about_tests`), 4579 s com a trava de build (21h19 a 22h36). Causa
+  medida as 22h41: 6 processos `powershell.exe` de outra sessao (experimentos de `scada_revisao_2026-12-24`), sem
+  processo pai, usavam 3,7 dos 8 nucleos desde 20h29 e 21h05; a sessao dona foi avisada e o Claude nao tocou neles. As
+  22h50 a CPU estava em 18%.
+- Dono, 22h4x, palavra por palavra: "crie pontos de entrega, estabilizacoes que chegam ao main, releases quando valer.
+  nao saia alterando tudo ad infinitum sem commit push pr e politicas de branch,". Leitura do Claude: fechar este ramo
+  (commit, push, respostas no PR, merge na `master` com o `windows` verde) antes de abrir trabalho novo; o proximo
+  trabalho vai num ramo novo depois do merge.
+- Rodou sobre o `5dd0f958` (tomada, fator medido 1,30, 22h54 a 23h14): suite completa, 669 testes, nenhum falhou, os
+  mesmos 3 pulados, 1191 s, dos quais 555 s do `ssa_qml_help_about_tests`; os 4 que tinham parado por tempo passaram
+  (`ssa_qt_presentation_tests` 32,8 s, `ssa_qml_sam_tabs_tests` 18,5 s, `ssa_qml_analytics_charts_tests` 70,0 s). Antes
+  dos commits: os 2 testes novos falharam sem as correcoes (21h10: "xlsx row index out of supported range" e o log com
+  "Unknown error"); rotulo `import`, 211 de 211, e a area, 29 de 29 (21h16). Pacote do `6498a743` (20h56) aberto sem
+  janela numa copia do banco, sem erro no log; portatil em `binarios_recentes`.
+- NAO rodou (23h2x): testes do preset `release` (o CI do PR roda), janela real (dono no computador), Linux e macOS
+  locais (o CI do PR passou nos dois no `6498a743`), rodada na bateria, tempo por slot do P205, Devin (sem cota);
+  "DeepSource: C & C++" nao lido.
 
 ## Branch `v0.9.116-dev` - 2026-12-24 15h2x (vale junto com a de cima e a de baixo)
 
