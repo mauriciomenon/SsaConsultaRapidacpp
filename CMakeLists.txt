@@ -122,6 +122,8 @@ if(NOT MSVC)
       "#include <stop_token>
       #include <thread>
       int main() { std::jthread worker{[](std::stop_token) {}}; }")
+  # Compile only: linking a thread needs -pthread there, which has nothing to do with the question.
+  set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
   check_cxx_source_compiles("${ssa_stop_token_source}" SSA_HAS_STOP_TOKEN)
   if(NOT SSA_HAS_STOP_TOKEN)
     set(CMAKE_REQUIRED_FLAGS -fexperimental-library)
@@ -132,6 +134,7 @@ if(NOT MSVC)
       add_link_options(-fexperimental-library)
     endif()
   endif()
+  unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
 endif()
 
 # After the fetched dependencies, so only project code gets the warning level.
