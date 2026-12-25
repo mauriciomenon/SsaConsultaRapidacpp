@@ -2889,6 +2889,9 @@ namespace {
         // item 25, leaves the saved filters, the column widths and Atualizacao SAM as they are now,
         // also when they changed after the default was saved.
         void options_user_default_keeps_filters_widths_and_sam_refresh() {
+            // The wait added to this slot follows the measured speed (MeasuredWait.h); the base is
+            // the fixed wait of the older slots of this file.
+            constexpr int kSavedBaseMs = 1000;
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
             auto preferences =
@@ -2906,6 +2909,12 @@ namespace {
             QVERIFY(model.columns()->setColumnWidth("situacao", 120));
             QMetaObject::invokeMethod(model.columnFlow(), "applyColumnSettings");
             model.ui()->setMainLayout("b");
+            // The store has "a" from the start, so the wait for "a" below ended at once and the
+            // slot read the store before the saves above reached it: a save asked while another
+            // one runs waits for the event loop (Windows CI of pull request 25: 1 saved filter).
+            // With "b" saved first, that wait is for the save the restore makes.
+            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().mainLayout),
+                                      QString("b"), ssa::tests::measuredWaitMs(kSavedBaseMs));
 
             flow->restoreAllUserDefaults();
             QCOMPARE(model.ui()->mainLayout(), QString("a"));
