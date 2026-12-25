@@ -6,6 +6,9 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 ## Estado operacional e remotes
 
 - Ler `ROUND_STATUS.md` antes de interpretar sincronizacao, CI ou falha de push.
+- Nota 2026-12-25 (dono: "esse tipo de documento nao sobe"): o status da rodada e o handoff sairam do Git e ficam so
+  no clone de trabalho, em `docs/local/ROUND_STATUS.md` e `docs/local/handoff/` (pasta ignorada). Nunca commitar nem
+  forcar com `git add -f`. Onde um documento citar `ROUND_STATUS.md` ou `docs/handoff/`, ler ali.
 - `origin` busca no GitHub `mauriciomenon/SsaConsultaRapidacpp` e publica no
   GitHub e no GitLab por duas `pushurl`; `gitlab` busca no GitLab.
 - `schottge` (GitHub `schottge-menon`, conta suspensa) continua configurado,
