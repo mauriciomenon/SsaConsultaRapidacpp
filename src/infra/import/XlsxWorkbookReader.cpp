@@ -580,6 +580,15 @@ namespace ssa::infra::importing {
             }
 
             void startRow() {
+                // A consumer that may leave the sheet is asked before this row is read (review of
+                // pull request 25). Without one the full chunk still waits for the row, as the
+                // P69 text cap test counts.
+                if (skipRestOfSheet_ && pendingRows_.size() == rowsPerChunk_) {
+                    flush(false);
+                    if (skipped_) {
+                        return;
+                    }
+                }
                 currentRow_.clear();
                 currentRawRow_.clear();
                 if (expectedColumns_ > 0) {

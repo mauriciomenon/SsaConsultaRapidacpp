@@ -26,7 +26,10 @@ namespace ssa::infra::importing {
                    const std::function<void()>& afterFirstChunkRead = {});
         // skipRestOfSheet is asked after each chunk that is not the last of its sheet. True ends
         // that sheet there: its other rows are neither parsed nor checked, no chunk with
-        // lastInSheet comes for it, and the next sheet follows (P204).
+        // lastInSheet comes for it, and the next sheet follows (P204). With it the full chunk is
+        // handed over as the next row starts, before that row is read. One case reads a row
+        // first: a gap in the row numbers that fills the chunk with empty rows is known only
+        // from the row after the gap.
         static void readSheetChunks(const std::filesystem::path& filePath, std::size_t rowsPerChunk,
                                     const SheetChunkConsumer& consume,
                                     const std::stop_token& stopToken = {},

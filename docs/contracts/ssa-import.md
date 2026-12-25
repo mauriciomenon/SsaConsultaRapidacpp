@@ -257,6 +257,13 @@ Equal snapshots and repeated rows:
   still decompresses the sheet to its end; only the XML parse stops. Tests: "P204
   xlsx reader leaves the rest of a sheet its consumer does not want" and "P204 a
   workbook that is not of SSA is ignored without the rest of its sheet".
+  Changed the same day (review of pull request 25): the reader asks as the row
+  after the chunk starts, before it reads that row. Before, that row was read
+  and checked first, so a defect in that very row still ended the file as
+  `Failed`. One case still reads a row first: a gap in the row numbers that
+  fills the chunk with empty rows is known only from the row after the gap.
+  Test: "P204 xlsx reader asks its consumer before it reads the row after a
+  full chunk".
 - [2026-12-24] (P204) `ImportSummary::openAfterTerminalExamples` names the first
   `ImportSummary::kMaxExamples` (20) open rows dated after a terminal row of the
   same SSA: the SSA, the situation and the file of the open row, the situation
