@@ -29,6 +29,35 @@ Proximo, em ordem: (1) terceiro lote, os itens da secao 4 daquele documento que 
 de detalhes mostrar as relacoes que so o relatorio do SAM traz, com questionario de tela antes; (3) P131: plano e
 questionario de tela para gerar sozinho os relatorios do SAM. Os outros itens da secao 4 esperam o dono.
 
+Nota 2026-12-25 00h1x: o ponto de entrega do ramo `v0.9.116-dev` e a release 0.9.116 (ordem do dono de 2026-12-24
+~23h50); vale a secao ESTADO de 2026-12-25 logo abaixo, e a proxima sessao comeca pela lista "INICIO DA 0.9.117" dela.
+
+## ESTADO 2026-12-25 00h1x (release 0.9.116; vale esta secao, a de 2026-12-24 17h4x abaixo fica como registro)
+- Dono, 2026-12-24 ~23h4x, a pergunta "Posso mesclar o PR 25 na `master` e rodar `git push origin master` para igualar
+  o GitLab, assim que o check `windows` passar?": "sim". ~23h50: "vamos caminhar a um ponto de entrega definido em
+  release ok, ao final ter uma compilacao final release tag handoff docs mds atualziados etc. comece imediatamente
+  atualziando handoff e mds por causa do tamanho do contexto, ja em 86%". Leitura do Claude: fechar este ramo com a
+  release 0.9.116. Na mesma mensagem ele mostrou o `glab` do Windows com login feito (16h12).
+- Feito: commit `release: 0.9.116` (secao 0.9.116 do `CHANGELOG.md` e `docs/release-notes-v0.9.116.md`); so muda
+  documento, o codigo e o do `7e305b59`. Checks do PR 25 no `7e305b59`, lidos as 00h11: `linux`, `macos`, os dois
+  `sam-tabs`, CodeQL e os rapidos passaram, `windows` ainda rodando, "DeepSource: C & C++" falhou sem ser lido. O
+  pacote do `7e305b59` (sem testes) abriu numa copia do banco e nao tem dado pessoal (`ROUND_STATUS.md`, secao de
+  2026-12-25).
+- Proximo, em ordem (rito em `docs/development/build-run-test.md`, "Release (tag)"): (1) CI do PR 25 verde no commit
+  de release; (2) merge do PR 25 com commit de merge (o repositorio nao aceita squash) e `master` igual no GitHub e no
+  GitLab; (3) tag `v0.9.116` no commit de merge; (4) pacotes locais na tag: `scripts\package-windows.ps1 -Release
+  -Version 0.9.116` e, no clone WSL, `scripts/package-debian.sh --release --version 0.9.116 --skip-tests` com
+  `QT_DIR=$HOME/6.12.1/gcc_64`; (5) abrir o pacote numa copia do banco (nenhuma linha `database is locked` nem
+  `Activity analytics unavailable` no log) e varrer os pacotes (caminho com usuario, e-mail, nome da maquina); (6)
+  push da tag e `gh release create v0.9.116` com zip, instalador, `.deb` e `SHA256SUMS`; (7) secao "Resultado do
+  release 0.9.116" nas notas da versao. macOS e arm64 (`release.yml`) continuam segurados.
+- INICIO DA 0.9.117 (ramo `v0.9.117-dev`, que so abre com ordem do dono, depois do release): (1) P205, tempo por slot
+  dos testes mais lentos (`ssa_qml_help_about_tests` leva de 414 s a 605 s, metade da suite); (2) P202 e P207 em
+  janela real; (3) P203 e P131, plano e questionario de tela; (4) resto do P194: as esperas fixas dos testes e o
+  limite fixo de 60 s do `ssa_qt_presentation_tests` (33 s com fator 1,3); (5) outras esperas `QTRY` por um valor que
+  o objeto ja tem (armadilha (i) abaixo); (6) os itens da secao 4 de `docs/plans/2026-12-23-revisao-codigo.md` que
+  esperam o dono; (7) "DeepSource: C & C++" do PR 25, nao lido (so no painel, com o login do dono).
+
 ## ESTADO 2026-12-24 17h4x (vale esta secao; a de 15h2x abaixo fica como registro)
 - Quarto lote em 4 commits de codigo: `3e475f3d` (o teste do SAM registra `ActionButton`), `cdb592eb` (P194),
   `ec7749fd` e `772d4bb3` (P204). O que cada um muda e o que foi medido: linhas P204, P194 e P202 do backlog.
@@ -359,7 +388,8 @@ So quando a tarefa pede:
 - `docs/development/approved-test-removals.md`: remocoes de teste aprovadas pelo dono (a trava do CI le este arquivo);
   `docs/development/rules-history.md`: texto antigo de regras trocadas.
 - `CHANGELOG.md` (152 KB: ler so a secao da versao) e `docs/release-notes-v0.9.112.md`: o que cada versao entregou e o
-  resultado do ultimo release.
+  resultado do ultimo release. Nota 2026-12-25: ha um arquivo de notas por versao; o da versao corrente e
+  `docs/release-notes-v0.9.116.md`, e o resultado do release fica na ultima secao dele.
 - `%USERPROFILE%\FERRAMENTAS.md`: ferramentas instaladas, versao e caminho;
   `%USERPROFILE%\git\.clawness\tools\trava_remocao_testes\TESTES.md`: regras de teste e de teste visual.
 

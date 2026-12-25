@@ -1,5 +1,34 @@
 # Status Da Rodada
 
+## Branch `v0.9.116-dev` - 2026-12-25 00h1x (release 0.9.116; vale junto com a de 2026-12-24 17h4x, logo abaixo)
+
+- Ordem do dono, 2026-12-24. ~22h45: "crie pontos de entrega, estabilizacoes que chegam ao main, releases quando
+  valer. nao saia alterando tudo ad infinitum sem commit push pr e politicas de branch,". ~23h4x, a pergunta "Posso
+  mesclar o PR 25 na `master` e rodar `git push origin master` para igualar o GitLab, assim que o check `windows`
+  passar?": "sim". ~23h50: "vamos caminhar a um ponto de entrega definido em release ok, ao final ter uma compilacao
+  final release tag handoff docs mds atualziados etc. comece imediatamente atualziando handoff e mds por causa do
+  tamanho do contexto, ja em 86%". Leitura do Claude: o ponto de entrega deste ramo e a release 0.9.116.
+- Checks do PR 25 no `7e305b59` (o codigo que vai para a release), lidos as 00h11: passaram `linux` (28m05s), `macos`
+  (16m54s), os dois `sam-tabs`, Analysis (CodeQL), lint, a trava de remocao de testes, backlog-check, gitleaks,
+  trufflehog, personal-data e os robos de revisao (Greptile: nenhum problema acionavel); `windows` ainda rodando
+  (comecou 23h24; o resultado entra na secao "Resultado do release 0.9.116" das notas da versao); "DeepSource:
+  C & C++" falhou e NAO foi lido (os apontamentos so aparecem no painel dele, com o login do dono).
+- Pacote do `7e305b59` (00h05, sem testes, saida 0): o portatil abriu sem janela numa copia do banco (saida 0 em 28 s,
+  tabela 1290/104994, nenhuma linha `database is locked` nem `Activity analytics unavailable` no log); zip, instalador
+  e portatil extraidos (1741, 1742 e 1742 arquivos) sem caminho com usuario, nome da maquina nem e-mail.
+- Commit `release: 0.9.116`: secao 0.9.116 do `CHANGELOG.md` (o que estava em "Nao publicado") e
+  `docs/release-notes-v0.9.116.md`. So muda documento; o codigo e o do `7e305b59`.
+- Depois, na ordem do rito (`docs/development/build-run-test.md`, "Release (tag)"): CI do PR 25 verde no commit de
+  release, merge com commit de merge (o repositorio nao aceita squash), `master` igual no GitHub e no GitLab, tag
+  `v0.9.116` no commit de merge, pacotes locais Windows amd64 e Debian amd64 feitos na tag, abertos numa copia do
+  banco e varridos (caminho com usuario, e-mail, nome da maquina), release no GitHub com zip, instalador, `.deb` e
+  `SHA256SUMS`. macOS e arm64 (`release.yml`) continuam segurados. O resultado entra na secao "Resultado do release
+  0.9.116" de `docs/release-notes-v0.9.116.md`.
+- NAO rodou ate este commit: testes do preset `release` (rodam no pacote da tag), janela real (P202, P207), rodada na
+  bateria. "DeepSource: C & C++" do PR 25 nao foi lido.
+- Fica para o ramo seguinte (`v0.9.117-dev`, que so abre com ordem do dono): a lista "INICIO DA 0.9.117" de
+  `docs/handoff/handoff-atual.md`.
+
 ## Branch `v0.9.116-dev` - 2026-12-24 17h4x (vale esta secao, junto com as de baixo)
 
 - Quarto lote, 4 commits de codigo: `3e475f3d` (o teste do SAM registra `ActionButton`; ele falhava no `42e2f740`),

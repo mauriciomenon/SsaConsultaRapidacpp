@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.116 - 2026-12-25 (tag `v0.9.116`; notas em `docs/release-notes-v0.9.116.md`)
+
 ### Corrigido
 
 - Importacao de arquivos, janela de resultado: uma planilha que nao e de SSA aparece como "Ignorado" na coluna
