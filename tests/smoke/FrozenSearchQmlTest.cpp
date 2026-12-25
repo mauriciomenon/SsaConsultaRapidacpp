@@ -97,16 +97,30 @@ namespace {
     }
 
     // Puts the table at its first or last column as the scroll bar does: the end is originX +
-    // contentWidth - width, and loading the last columns can move it, so it is set twice.
-    void scrollTable(QQuickItem& body, const bool toTheEnd) {
-        constexpr int kPasses = 2;
-        constexpr int kSettleMs = 100;
-        for (int pass = 0; pass < kPasses; ++pass) {
+    // contentWidth - width. The table lays a jump out on a later frame, and laying the last
+    // columns out can move the end, so the position is set again until the table is there with
+    // that edge column laid out. Two sets with a fixed wait of 100 ms each ran before that layout
+    // once on the macOS CI (2026-12-25): the resize edge of the last column stayed 148 px past
+    // the table.
+    [[nodiscard]] bool scrollTable(QQuickItem& body, const bool toTheEnd) {
+        constexpr int kLayoutBaseMs = 5000; // the default wait of QTRY_VERIFY and QTest::qWaitFor
+        constexpr qreal kPositionTolerancePx = 0.5;
+        // True when the table is already there; else it moves the table, to be asked again.
+        const auto arrived = [&body, toTheEnd] {
             const qreal end = body.property("contentWidth").toReal() - body.width();
-            body.setProperty("contentX",
-                             body.property("originX").toReal() + (toTheEnd ? end : 0.0));
-            QTest::qWait(kSettleMs);
-        }
+            const qreal target = body.property("originX").toReal() + (toTheEnd ? end : 0.0);
+            const int columns = body.property("columns").toInt();
+            const int edgeColumn = body.property(toTheEnd ? "rightColumn" : "leftColumn").toInt();
+            const int wantedColumn = toTheEnd ? columns - 1 : 0;
+            // A table with no column yet has no edge column: -1 is no column, not the last one.
+            if (columns > 0 && edgeColumn == wantedColumn &&
+                qAbs(body.property("contentX").toReal() - target) < kPositionTolerancePx) {
+                return true;
+            }
+            body.setProperty("contentX", target);
+            return false;
+        };
+        return QTest::qWaitFor(arrived, ssa::tests::measuredWaitMs(kLayoutBaseMs));
     }
 
     // The real Main.qml over fake ports.
@@ -836,7 +850,7 @@ namespace {
                                          5000);
             }
             // The shared window may come scrolled from another slot (as tst_SsaTableHeader.qml).
-            scrollTable(*body, scrolledToTheEnd);
+            QVERIFY2(scrollTable(*body, scrolledToTheEnd), "the table did not reach the column");
             const auto key = scrolledToTheEnd ? visible.back() : visible.at(1);
             const auto cellWidth = [&window, &key] {
                 const auto* loaded = loadedHeaderCell(*window, key);
@@ -899,7 +913,7 @@ namespace {
             QVERIFY(visible.size() > 2);
             auto* body = visualItem(*window->contentItem(), QStringLiteral("ssaTableBodyView"));
             QVERIFY(body != nullptr);
-            scrollTable(*body, false);
+            QVERIFY2(scrollTable(*body, false), "the table did not reach the column");
             const auto key = visible.at(2);
             QQuickItem* cell = nullptr;
             QTRY_VERIFY_WITH_TIMEOUT((cell = loadedHeaderCell(*window, key)) != nullptr, 5000);
