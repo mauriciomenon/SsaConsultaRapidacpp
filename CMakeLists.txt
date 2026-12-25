@@ -114,6 +114,26 @@ endif()
 
 include(cmake/Dependencies.cmake)
 
+# libc++ 19 (the system library of FreeBSD 15.1, whatever clang compiles) hides std::jthread and
+# std::stop_token behind -fexperimental-library. Added only where the plain compile fails.
+if(NOT MSVC)
+  include(CheckCXXSourceCompiles)
+  set(ssa_stop_token_source
+      "#include <stop_token>
+      #include <thread>
+      int main() { std::jthread worker{[](std::stop_token) {}}; }")
+  check_cxx_source_compiles("${ssa_stop_token_source}" SSA_HAS_STOP_TOKEN)
+  if(NOT SSA_HAS_STOP_TOKEN)
+    set(CMAKE_REQUIRED_FLAGS -fexperimental-library)
+    check_cxx_source_compiles("${ssa_stop_token_source}" SSA_HAS_EXPERIMENTAL_STOP_TOKEN)
+    unset(CMAKE_REQUIRED_FLAGS)
+    if(SSA_HAS_EXPERIMENTAL_STOP_TOKEN)
+      add_compile_options(-fexperimental-library)
+      add_link_options(-fexperimental-library)
+    endif()
+  endif()
+endif()
+
 # After the fetched dependencies, so only project code gets the warning level.
 if(MSVC)
   add_compile_options(/W4)

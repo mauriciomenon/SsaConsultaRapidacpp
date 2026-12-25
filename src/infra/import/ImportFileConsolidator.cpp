@@ -27,8 +27,9 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <winternl.h>
-#elif defined(__APPLE__) || defined(__linux__)
+#elif defined(__APPLE__) || defined(__linux__) || defined(__FreeBSD__)
 #include <fcntl.h>
+#include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #if defined(__linux__)
@@ -399,6 +400,10 @@ namespace ssa::infra::importing {
             const int result = static_cast<int>(syscall(
                 SYS_renameat2, sourceDirectory.native(), source.filename().c_str(),
                 destinationDirectory.native(), destination.filename().c_str(), RENAME_NOREPLACE));
+#elif defined(__FreeBSD__)
+            const int result = ::renameat2(sourceDirectory.native(), source.filename().c_str(),
+                                           destinationDirectory.native(),
+                                           destination.filename().c_str(), RENAME_NOREPLACE);
 #else
 #error "Atomic anchored no-replace rename is not implemented for this platform"
 #endif
