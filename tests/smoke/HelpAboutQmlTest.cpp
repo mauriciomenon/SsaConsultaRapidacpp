@@ -2574,6 +2574,19 @@ namespace {
                     window->contentItem(), QPointF{action->width() / 2.0, action->height() / 2.0});
                 QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, center.toPoint());
             };
+            // The table lays itself out again a moment after a page arrives (relayoutTimer of
+            // SsaTable.qml), and a click on a menu opened in between is lost: with the first page
+            // arriving after the window, 8 of 8 runs failed without this wait and 0 of 8 with it
+            // (P194, package run of 2026-12-25).
+            QVERIFY(mainTable->property("relayoutPendingForSmoke").isValid());
+            const auto headerAtRest = [&] {
+                return !viewModel.browse()->status()->loading() &&
+                       !mainTable->property("relayoutPendingForSmoke").toBool() &&
+                       QQuickTest::qWaitForPolish(window);
+            };
+            constexpr int kHeaderRestBaseMs = 1000;
+            const int headerRestWaitMs = ssa::tests::measuredWaitMs(kHeaderRestBaseMs);
+            QTRY_VERIFY_WITH_TIMEOUT(headerAtRest(), headerRestWaitMs);
             auto headerHandles = locateHeaderMenu();
             QTRY_VERIFY_WITH_TIMEOUT((!(headerHandles = locateHeaderMenu()).cell.isNull() &&
                                       !headerHandles.menu.isNull()),
@@ -2694,6 +2707,7 @@ namespace {
 
             viewModel.browse()->sortByColumn(1);
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->sortColumnKey().isEmpty(), 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(headerAtRest(), headerRestWaitMs);
             QTRY_VERIFY_WITH_TIMEOUT((!(headerHandles = locateHeaderMenu()).cell.isNull() &&
                                       !headerHandles.menu.isNull()),
                                      1000);
@@ -2714,6 +2728,7 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!preferencesCoordinator->running(), 1000);
             const auto saveCountBeforeHide = preferences->saveCount();
 
+            QTRY_VERIFY_WITH_TIMEOUT(headerAtRest(), headerRestWaitMs);
             QTRY_VERIFY_WITH_TIMEOUT((!(headerHandles = locateHeaderMenu()).cell.isNull() &&
                                       !headerHandles.menu.isNull()),
                                      1000);
@@ -2731,6 +2746,7 @@ namespace {
 
             const auto visibleColumnsBeforeHide = viewModel.browse()->visibleColumns().size();
             // numero_ssa is the row identity and cannot be hidden; hide another column.
+            QTRY_VERIFY_WITH_TIMEOUT(headerAtRest(), headerRestWaitMs);
             QTRY_VERIFY_WITH_TIMEOUT(
                 (!(headerHandles = locateHeaderMenu(QStringLiteral("situacao"))).cell.isNull() &&
                  !headerHandles.menu.isNull()),
