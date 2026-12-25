@@ -2236,6 +2236,30 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(ssa::presentation::backgroundTasksRunning().load(), 0, 5000);
         }
 
+        // Review of pull request 25: a suffix with no image format fails in the encoder, and the
+        // file has no error to tell then ("Unknown error" was the whole reason in the log).
+        void chart_image_export_logs_the_reason_of_the_image_encoder() {
+            const QTemporaryDir directory;
+            QVERIFY(directory.isValid());
+            ssa::app::desktop::ChartImageExport exporter;
+            QImage image(4, 4, QImage::Format_ARGB32);
+            image.fill(Qt::darkCyan);
+
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression(
+                    "Image file not written: .*x\\.noformat Unsupported image format$"));
+            exporter.writePng(nullptr, image, directory.filePath(QStringLiteral("x.noformat")), {});
+            QTRY_COMPARE_WITH_TIMEOUT(ssa::presentation::backgroundTasksRunning().load(), 0, 5000);
+
+            // A file that does not open never reaches the encoder: the reason is still the file's.
+            QTest::ignoreMessage(
+                QtWarningMsg,
+                QRegularExpression("Image file not written: .*gone.x\\.png (?!Unknown error$).+"));
+            exporter.writePng(nullptr, image, directory.filePath(QStringLiteral("gone/x.png")), {});
+            QTRY_COMPARE_WITH_TIMEOUT(ssa::presentation::backgroundTasksRunning().load(), 0, 5000);
+        }
+
         // Owner 2026-12-04: the derivadas graph and the transitions diagram give their grabbed
         // image to the C++ writer the app passes; the pixels match the QML-only path.
         void graph_and_transitions_png_go_through_the_cpp_writer() {

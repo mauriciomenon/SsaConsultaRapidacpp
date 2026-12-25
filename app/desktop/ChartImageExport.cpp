@@ -9,6 +9,7 @@
 #include <QBuffer>
 #include <QDebug>
 #include <QFileInfo>
+#include <QImageWriter>
 #include <QSaveFile>
 #include <QUrl>
 
@@ -31,14 +32,25 @@ namespace ssa::app::desktop {
                 return false;
             }
             QSaveFile file(path);
-            const QByteArray format = QFileInfo(path).suffix().toLatin1();
-            if (file.open(QIODevice::WriteOnly) &&
-                image.save(&file, format.isEmpty() ? nullptr : format.constData()) &&
-                file.commit()) {
+            QString encoderReason;
+            bool encoded = false;
+            if (file.open(QIODevice::WriteOnly)) {
+                // What QImage::save does, with the reason of the encoder kept for the log. Qt
+                // hands the device to the writer for its whole life: it ends before the commit.
+                QImageWriter writer(&file, QFileInfo(path).suffix().toLatin1());
+                encoded = writer.write(image);
+                if (writer.error() == QImageWriter::UnsupportedFormatError) {
+                    encoderReason = writer.errorString();
+                }
+            }
+            if (encoded && file.commit()) {
                 return true;
             }
-            // The screen only says that the export failed (review 2026-12-24).
-            qWarning().noquote() << "Image file not written:" << path << file.errorString();
+            // The screen only says that the export failed (review 2026-12-24). The encoder has a
+            // reason of its own for a suffix with no image format; any other failure is of the
+            // file (it did not open, the bytes were refused or the commit failed).
+            qWarning().noquote() << "Image file not written:" << path
+                                 << (encoderReason.isEmpty() ? file.errorString() : encoderReason);
             return false;
         }
 
