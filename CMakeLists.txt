@@ -1711,4 +1711,18 @@ if(SSA_BUILD_TESTS)
       ssa_script_entrypoint_parity ssa_script_native_host_guard ssa_script_qt_detection
       ssa_script_build_packaging PROPERTIES LABELS "platform" TIMEOUT 120)
   endif()
+  # The FreeBSD port covers the program, not the developer tools: the benchmarks read memory and
+  # processor time from /proc, and the Qt detection script of the other hosts expects /bin/bash.
+  # ctest lists them as "Not Run (Disabled)".
+  if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+    set_tests_properties(
+      ssa_prefetch_benchmark_smoke
+      ssa_sqlite_read_connection_benchmark_smoke
+      ssa_sqlite_status_last_benchmark_smoke
+      ssa_import_normalization_benchmark_first_pass_smoke
+      ssa_import_writer_idempotent_reopen_benchmark_smoke
+      ssa_import_rss_250k
+      ssa_script_qt_detection
+      PROPERTIES DISABLED TRUE)
+  endif()
 endif()
