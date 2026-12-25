@@ -18,8 +18,11 @@ namespace ssa::presentation {
         constexpr auto kLogErrorLevel = QLatin1StringView("Error");
         constexpr auto kLogStatusSource = QLatin1StringView("Status");
         constexpr auto kCanceledExportStatus = QLatin1StringView("canceled");
-        // Status text of a cancel-all; while it shows, the main query counts as canceling.
         constexpr auto kCancelingMessage = QLatin1StringView("Cancelando...");
+        // Shutdown: how often the pending work is checked, and how long it may take before the
+        // window offers to force the close.
+        constexpr int kShutdownPollMs = 25;
+        constexpr int kForceCloseOfferMs = 10'000;
     } // namespace
 
     MainViewModel::MainViewModel(
@@ -108,10 +111,10 @@ namespace ssa::presentation {
                         }
                     });
         }
-        shutdownPoll_.setInterval(25);
+        shutdownPoll_.setInterval(kShutdownPollMs);
         connect(&shutdownPoll_, &QTimer::timeout, this, &MainViewModel::checkShutdownReady);
         forceCloseTimer_.setSingleShot(true);
-        forceCloseTimer_.setInterval(10'000);
+        forceCloseTimer_.setInterval(kForceCloseOfferMs);
         connect(&forceCloseTimer_, &QTimer::timeout, this, [this] {
             forceCloseAvailable_ = true;
             emit shutdownStateChanged();
@@ -375,25 +378,25 @@ namespace ssa::presentation {
         if (tabs_.frozenActive()) {
             return tabs_.activeBrowse()->backgroundWorkRunning();
         }
-        const bool queryCancelable =
-            browse_.status()->loading() && browse_.status()->message() != kCancelingMessage;
+        const bool queryCancelable = browse_.status()->loading() && !browse_.status()->canceling();
+        // The write of the options is not listed: canceling an import must not lose an option
+        // just chosen (review 2026-12-24). It takes a moment, and closing the program ends it.
         return queryCancelable || (browse_.backgroundWorkRunning() && !backgroundCanceling_) ||
                actions_.workflows()->canCancel() || actions_.exports()->canCancel() ||
-               databaseSwitch_.canCancel() || dataSetup_.canCancel() || preferences_.canCancel() ||
+               databaseSwitch_.canCancel() || dataSetup_.canCancel() ||
                preferencesFlow_.canCancel() || (analytics_ && analytics_->canCancel());
     }
 
     bool MainViewModel::cancelingActivity() {
         if (tabs_.frozenActive()) {
             return tabs_.activeBrowse()->status()->loading() &&
-                   tabs_.activeBrowse()->status()->message() ==
-                       QStringLiteral("Cancelando consulta...");
+                   tabs_.activeBrowse()->status()->canceling();
         }
         return backgroundCanceling_ || actions_.workflows()->canceling() ||
                actions_.exports()->canceling() || databaseSwitch_.canceling() ||
                dataSetup_.canceling() || preferences_.canceling() || preferencesFlow_.canceling() ||
                (analytics_ && analytics_->canceling()) ||
-               (browse_.status()->loading() && browse_.status()->message() == kCancelingMessage);
+               (browse_.status()->loading() && browse_.status()->canceling());
     }
 
     void MainViewModel::requestCancelAll() {
@@ -402,7 +405,7 @@ namespace ssa::presentation {
             emit activityStateChanged();
             return;
         }
-        const bool hadActivity = hasActiveOperations();
+        const bool hadActivity = hasCancelableOperations();
         backgroundCanceling_ = backgroundCanceling_ || browse_.backgroundWorkRunning();
         browse_.cancelBackgroundWork();
         actions_.workflows()->cancel();
@@ -413,11 +416,10 @@ namespace ssa::presentation {
             analytics_->cancel();
         }
         preferencesFlow_.cancel();
-        preferences_.cancel();
         timeline_.cancel();
         stageIndicators_.cancel();
         if (hadActivity) {
-            browse_.status()->setMessage(kCancelingMessage);
+            browse_.status()->setCanceling(kCancelingMessage);
         }
         emit activityStateChanged();
     }
@@ -437,6 +439,9 @@ namespace ssa::presentation {
         } catch (...) {
             qWarning() << "Failed to build final preferences snapshot: unknown error";
         }
+        // Closing can wait (a SAM download, the options file): the timer would start a refresh
+        // meanwhile, which the cancel below does not reach.
+        actions_.workflows()->stopAutomaticSamRefresh();
         requestCancelAll();
         if (analytics_) {
             analytics_->shutdown();
@@ -462,24 +467,26 @@ namespace ssa::presentation {
             return;
         }
         requestCancelAll();
+        preferences_.cancel();
         emit forcedShutdownRequested();
+    }
+
+    bool MainViewModel::hasCancelableOperations() {
+        return actions_.workflows()->running() || actions_.exports()->running() ||
+               databaseSwitch_.running() || dataSetup_.running() || preferencesFlow_.running() ||
+               browse_.backgroundWorkRunning() || timeline_.running() ||
+               stageIndicators_.running() || (analytics_ && analytics_->hasActiveOperations());
     }
 
     bool MainViewModel::hasActiveOperations() {
         // Real work owners only: the status loading flag is presentation state (P49). A SAM
         // download or PDF print still writing keeps the program open, so its file is not cut.
-        return tabs_.capturing() || actions_.workflows()->running() ||
-               actions_.exports()->running() || databaseSwitch_.running() || dataSetup_.running() ||
-               actions_.commands()->running() || preferences_.running() ||
-               preferencesFlow_.running() || browse_.backgroundWorkRunning() ||
-               timeline_.running() || stageIndicators_.running() ||
-               actions_.samPage()->activeTransfers() > 0 ||
-               (analytics_ && analytics_->hasActiveOperations());
+        return hasCancelableOperations() || tabs_.capturing() || actions_.commands()->running() ||
+               preferences_.running() || actions_.samPage()->activeTransfers() > 0;
     }
 
     void MainViewModel::handleActivityStateChanged() {
-        if (!hasActiveOperations() && !cancelingActivity() &&
-            browse_.status()->message() == kCancelingMessage) {
+        if (!hasActiveOperations() && !cancelingActivity() && browse_.status()->canceling()) {
             browse_.status()->setMessage(QStringLiteral("Opera\u00E7\u00E3o cancelada"));
             if (!browse_.status()->error().isEmpty()) {
                 browse_.status()->setError({});

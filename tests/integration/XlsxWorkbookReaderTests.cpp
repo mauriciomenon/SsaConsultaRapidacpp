@@ -370,9 +370,6 @@ TEST_CASE("xlsx reader cancels during byte capture before publishing sheets") {
     REQUIRE(XlsxWorkbookReader::readFirstSheet(path).rows.at(0).at(0) == "42");
 }
 
-#ifndef _WIN32
-#endif
-
 TEST_CASE("xlsx reader streams worksheet rows in bounded ordered chunks") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
@@ -402,6 +399,78 @@ TEST_CASE("xlsx reader streams worksheet rows in bounded ordered chunks") {
     REQUIRE(values.size() == 2'005);
     REQUIRE(values.front() == "0");
     REQUIRE(values.back() == "2004");
+}
+
+TEST_CASE("P204 xlsx reader leaves the rest of a sheet its consumer does not want") {
+    using ssa::infra::importing::SpreadsheetTable;
+    using ssa::infra::importing::XlsxWorkbookReader;
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "skipped.xlsx";
+    // Sheet 1 ends with a row out of order, which the reader refuses when it reads it.
+    writeMultiSheetWorkbook(
+        path, {R"xml(<c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row>)xml"
+               R"xml(<row r="1"><c r="A1"><v>3</v></c>)xml",
+               R"xml(<c r="A1"><v>42</v></c>)xml"});
+    std::vector<std::string> values;
+    std::vector<bool> lastFlags;
+    const auto collect = [&](SpreadsheetTable chunk, const bool, const bool lastInSheet) {
+        values.push_back(chunk.rows.at(0).at(0));
+        lastFlags.push_back(lastInSheet);
+    };
+
+    REQUIRE_THROWS_WITH(XlsxWorkbookReader::readSheetChunks(path, 1, collect),
+                        Catch::Matchers::ContainsSubstring("xlsx rows are not ordered"));
+
+    values.clear();
+    lastFlags.clear();
+    // Asked after the first chunk of sheet 1 only: the only chunk of sheet 2 is its last.
+    std::size_t asked = 0;
+    XlsxWorkbookReader::readSheetChunks(path, 1, collect, {}, {}, [&] {
+        ++asked;
+        return true;
+    });
+
+    REQUIRE(values == std::vector<std::string>{"1", "42"});
+    REQUIRE(lastFlags == std::vector<bool>{false, true});
+    REQUIRE(asked == 1);
+}
+
+// Review of pull request 25: the consumer was asked only after the row that follows the chunk had
+// been read and checked, so a defect in that very row still ended the file as failed.
+TEST_CASE("P204 xlsx reader asks its consumer before it reads the row after a full chunk") {
+    using ssa::infra::importing::SpreadsheetTable;
+    using ssa::infra::importing::XlsxWorkbookReader;
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const auto path = std::filesystem::path{tempDir.path().toStdString()} / "next-row.xlsx";
+    // The row after the first chunk of sheet 1 has a number the reader refuses as the row starts.
+    writeMultiSheetWorkbook(
+        path, {R"xml(<c r="A1"><v>1</v></c></row><row r="0"><c r="A0"><v>2</v></c>)xml",
+               R"xml(<c r="A1"><v>42</v></c>)xml"});
+    std::vector<std::string> values;
+    std::vector<bool> lastFlags;
+    const auto collect = [&](SpreadsheetTable chunk, const bool, const bool lastInSheet) {
+        values.push_back(chunk.rows.at(0).at(0));
+        lastFlags.push_back(lastInSheet);
+    };
+
+    // A consumer that stays in the sheet still sees the defect.
+    REQUIRE_THROWS_WITH(
+        XlsxWorkbookReader::readSheetChunks(path, 1, collect, {}, {}, [] { return false; }),
+        Catch::Matchers::ContainsSubstring("xlsx row index out of supported range"));
+
+    values.clear();
+    lastFlags.clear();
+    std::size_t asked = 0;
+    XlsxWorkbookReader::readSheetChunks(path, 1, collect, {}, {}, [&] {
+        ++asked;
+        return true;
+    });
+
+    REQUIRE(values == std::vector<std::string>{"1", "42"});
+    REQUIRE(lastFlags == std::vector<bool>{false, true});
+    REQUIRE(asked == 1);
 }
 
 TEST_CASE("xlsx reader streams a worksheet XML entry larger than the buffered entry limit") {

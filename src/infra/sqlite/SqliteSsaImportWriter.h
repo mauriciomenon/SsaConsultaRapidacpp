@@ -26,6 +26,10 @@ namespace ssa::infra::importing {
 
 namespace ssa::infra::sqlite {
 
+    // The wait on a locked database of the two consolidation journal calls when their caller
+    // names none, and the most a canceled import waits to look for a pending consolidation.
+    inline constexpr std::chrono::milliseconds kConsolidationBusyWait{250};
+
     class SqliteSsaImportWriterTestAccess;
 
     class SqliteSsaImportWriterAccess final {
@@ -93,26 +97,25 @@ namespace ssa::infra::sqlite {
                                        std::string tableName = "ssa_table",
                                        SynchronizationSignals synchronization = {});
 
-        static void
-        createEmpty(const std::filesystem::path& databasePath,
-                    const std::vector<domain::ColumnDef>& columns,
-                    const std::string& tableName = "ssa_table",
-                    std::chrono::milliseconds sqliteBusyWait = std::chrono::milliseconds{3'000});
+        static void createEmpty(const std::filesystem::path& databasePath,
+                                const std::vector<domain::ColumnDef>& columns,
+                                const std::string& tableName = "ssa_table",
+                                std::chrono::milliseconds sqliteBusyWait = kDefaultBusyWait);
 
         // Convenience single-batch write. Multi-file imports should use WriteSession
         // to keep one transaction across batches.
         [[nodiscard]] importing::SsaImportWriteSummary
         write(const importing::ResolvedSsaImportRows& rows, std::size_t fileCount,
               std::size_t skippedRows, bool replaceAll, std::stop_token stopToken = {}) const;
-        [[nodiscard]] WriteSession startSession(
-            bool replaceAll, std::stop_token stopToken = {},
-            std::chrono::milliseconds sqliteBusyWait = std::chrono::milliseconds{3'000}) const;
+        [[nodiscard]] WriteSession
+        startSession(bool replaceAll, std::stop_token stopToken = {},
+                     std::chrono::milliseconds sqliteBusyWait = kDefaultBusyWait) const;
         [[nodiscard]] std::vector<importing::ImportConsolidationMove> pendingConsolidation(
             const std::stop_token& stopToken = {},
-            std::chrono::milliseconds sqliteBusyWait = std::chrono::milliseconds{250}) const;
+            std::chrono::milliseconds sqliteBusyWait = kConsolidationBusyWait) const;
         void completeConsolidation(
             const std::vector<importing::ImportConsolidationMove>& moves,
-            std::chrono::milliseconds sqliteBusyWait = std::chrono::milliseconds{250}) const;
+            std::chrono::milliseconds sqliteBusyWait = kConsolidationBusyWait) const;
 
       private:
         std::filesystem::path databasePath_;

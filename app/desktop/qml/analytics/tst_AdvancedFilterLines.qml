@@ -85,6 +85,11 @@ Item {
         property string reportTitle: ""
         property string reportText: ""
         property var reportChart: ({})
+        // As the view model: a report macro starts its report and clears the selection.
+        onSelectedMacroChanged: {
+            if (selectedMacro === "ssas_executadas_setor")
+                selectedMacro = "";
+        }
     }
 
     QtObject {
@@ -831,6 +836,35 @@ Item {
                 tryVerify(() => rowTwoFirst.y === Theme.filterRowHeight + Theme.gap + grid.macroCellHeight + Theme.gap, 5000, "row 2 sits below tall row 1");
             } finally {
                 macroModel.reportError = "";
+            }
+        }
+
+        // 2026-12-24: every macro that writes a filter searches at once, as the other cards do; before,
+        // only "Baixar" did and "Precisa de acao" stayed selected over the old rows. A report macro
+        // writes no filter, so it asks for no search.
+        function test_a_macro_that_writes_a_filter_applies_at_once() {
+            macroModel.options = ["ssas_executadas_setor", "ssas_para_baixar", "precisa_de_acao"].map(value => ({
+                        "label": value,
+                        "value": value
+                    }));
+            const grid = sixTextCardGrid([]);
+            verify(grid !== null);
+            const box = findChild(grid, "macroSelector");
+            verify(box !== null);
+            compare(box.count, 3);
+            let searches = 0;
+            grid.applyRequested.connect(() => ++searches);
+            try {
+                for (const [index, expected] of [[0, 0], [1, 1], [2, 1]]) {
+                    macroModel.selectedMacro = "";
+                    searches = 0;
+                    box.currentIndex = index;
+                    box.activated(index);
+                    compare(searches, expected, macroModel.options[index].value);
+                }
+            } finally {
+                macroModel.selectedMacro = "";
+                macroModel.options = [];
             }
         }
     }

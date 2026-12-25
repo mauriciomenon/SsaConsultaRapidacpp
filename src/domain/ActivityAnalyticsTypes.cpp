@@ -1,5 +1,5 @@
 // Implementation of the activity analytics rules: ISO week and month math, bucket keys, tags,
-// linear trend, deadline classes and request validation.
+// deadline classes and request validation.
 #include "domain/ActivityAnalyticsTypes.h"
 
 #include "domain/AsciiText.h"
@@ -10,7 +10,6 @@
 #include <chrono>
 #include <cmath>
 #include <initializer_list>
-#include <numeric>
 #include <stdexcept>
 
 namespace ssa::domain {
@@ -385,32 +384,6 @@ namespace ssa::domain {
         return {.first = isoWeekForThursday(firstThursday), .last = last};
     }
 
-    std::vector<double> linearTrend(const std::span<const double> values) {
-        if (values.size() < 2) {
-            return {};
-        }
-        const auto count = static_cast<double>(values.size());
-        const double meanX = (count - 1.0) / 2.0;
-        const double meanY = std::accumulate(values.begin(), values.end(), 0.0) / count;
-
-        double numerator = 0.0;
-        double denominator = 0.0;
-        for (std::size_t index = 0; index < values.size(); ++index) {
-            const double centeredX = static_cast<double>(index) - meanX;
-            numerator += centeredX * (values[index] - meanY);
-            denominator += centeredX * centeredX;
-        }
-        const double slope = numerator / denominator;
-        const double intercept = meanY - slope * meanX;
-
-        std::vector<double> trend;
-        trend.reserve(values.size());
-        for (std::size_t index = 0; index < values.size(); ++index) {
-            trend.push_back(intercept + slope * static_cast<double>(index));
-        }
-        return trend;
-    }
-
     std::string divisionOfSector(const std::string_view sector) {
         const auto code = trimAscii(sector);
         if (code.empty() || equalsIgnoreAsciiCase(code, kUnassignedDimension)) {
@@ -425,41 +398,25 @@ namespace ssa::domain {
 
     std::optional<std::string> validateAnalyticsRequest(const AnalyticsRequest& request) {
         if (!isValidPeriod(request.period)) {
-            return "analytics period is invalid";
+            return analytics_reason::kPeriodInvalid;
         }
         if (request.metric == AnalyticsMetric::PendingDeadline &&
             !request.warningWindowDays.has_value()) {
-            return "warning window is required for deadline analytics";
+            return analytics_reason::kWarningWindowMissing;
         }
         if (request.warningWindowDays.has_value() &&
             !isValidWarningWindowDays(*request.warningWindowDays)) {
             return kWarningWindowRangeError;
         }
         if (breakdownHasPerson(request.breakdown) && request.people.empty()) {
-            return "person breakdown requires an explicit selection";
+            return analytics_reason::kPeopleMissing;
         }
         if (!request.states.empty() && request.metric != AnalyticsMetric::Registered &&
             request.metric != AnalyticsMetric::Executed &&
             request.metric != AnalyticsMetric::Issued) {
-            return "state filter is supported only for registered, executed and issued analytics";
+            return analytics_reason::kStatesNotSupported;
         }
         return std::nullopt;
-    }
-
-    RegistrationCohort registrationCohort(const std::optional<int> registrationIsoYearWeek,
-                                          const AnalyticsPeriod& period) noexcept {
-        if (!registrationIsoYearWeek.has_value() || !isValidPeriod(period)) {
-            return RegistrationCohort::RegistrationUnknown;
-        }
-        const int first = period.first.year * 100 + period.first.week;
-        const int last = period.last.year * 100 + period.last.week;
-        if (*registrationIsoYearWeek < first) {
-            return RegistrationCohort::RegisteredBeforePeriod;
-        }
-        if (*registrationIsoYearWeek <= last) {
-            return RegistrationCohort::RegisteredInPeriod;
-        }
-        return RegistrationCohort::RegistrationUnknown;
     }
 
     DeadlineClass classifyDeadline(const std::string_view sourceState,

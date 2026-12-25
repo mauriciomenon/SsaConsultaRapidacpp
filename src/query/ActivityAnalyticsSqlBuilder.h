@@ -48,7 +48,6 @@ namespace ssa::query {
         [[nodiscard]] SqlQuery buildPersonAreas(const domain::AnalyticsRequest& request) const;
         [[nodiscard]] SqlQuery buildEventAvailability() const;
         [[nodiscard]] SqlQuery buildStockAvailability() const;
-        [[nodiscard]] SqlQuery buildAvailability() const;
         [[nodiscard]] SqlQuery buildSnapshotMetadata(const domain::AnalyticsRequest& request) const;
 
       private:

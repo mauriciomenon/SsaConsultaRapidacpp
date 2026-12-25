@@ -62,6 +62,8 @@ namespace ssa::platform {
         [[nodiscard]] std::size_t startsInFlightCount();
         // True when a grace wait of terminateTree ran a poll since the last call; clears it.
         [[nodiscard]] bool takeGraceWaitEntered();
+        // Holds a started process before its registration is checked, until set back to false.
+        void setHoldAfterStart(bool enabled);
         void setUntrackedStopFailure(bool enabled);
         void recordTrackedStopFailure();
         void recordUntrackableStopFailure();

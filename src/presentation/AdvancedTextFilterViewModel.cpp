@@ -1,9 +1,9 @@
 // Implementation of AdvancedTextFilterViewModel: card rows, roles and filter expression updates.
 #include "presentation/AdvancedTextFilterViewModel.h"
 
-#include "domain/ColumnCatalog.h"
 #include "domain/TextFilterToken.h"
 #include "presentation/AdvancedTextFilterRowModelFactory.h"
+#include "presentation/FilterPanelCanonicalizer.h"
 #include "presentation/FilterPanelStateHelpers.h"
 
 #include <utility>
@@ -23,11 +23,6 @@ namespace ssa::presentation {
                 }
             }
             return values;
-        }
-
-        QString executorColumnKey() {
-            const auto key = domain::ColumnCatalog::executorColumnKey();
-            return QString::fromUtf8(key.data(), static_cast<qsizetype>(key.size()));
         }
 
     } // namespace
@@ -159,7 +154,7 @@ namespace ssa::presentation {
             return;
         }
         quickSector_ = std::move(value);
-        publishChangedFor(executorColumnKey());
+        publishChangedFor(filterpanel::executorColumnKey());
     }
 
     void AdvancedTextFilterViewModel::refreshFromState() {
@@ -170,7 +165,7 @@ namespace ssa::presentation {
 
     QString AdvancedTextFilterViewModel::effectiveTextFilter(const QString& key) const {
         auto expression = textFilter(key);
-        if (key.trimmed() != executorColumnKey() || quickSector_.trimmed().isEmpty()) {
+        if (key.trimmed() != filterpanel::executorColumnKey() || quickSector_.trimmed().isEmpty()) {
             return expression;
         }
         return QString::fromStdString(filterpanel::executorFilterWithQuickSector(

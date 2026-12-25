@@ -22,6 +22,9 @@ namespace ssa::infra::importing {
 
     namespace {
 
+        // The most one soffice conversion may take.
+        constexpr std::chrono::minutes kConversionTimeout{3};
+
         std::filesystem::path executableFromEnvironment() {
             const auto value = qEnvironmentVariable("SSA_SOFFICE_PATH");
             if (!value.isEmpty()) {
@@ -124,7 +127,7 @@ namespace ssa::infra::importing {
              .arguments = {"--headless", "--convert-to", "xlsx", "--outdir",
                            qt::toUtf8(qt::toFileSystemPath(conversionDirectory.path())), "--",
                            qt::toUtf8(source)},
-             .timeout = std::chrono::minutes{3}},
+             .timeout = kConversionTimeout},
             stopToken);
         if (processResult.status == ports::ExternalProcessStatus::Canceled) {
             const auto cleanupDiagnostic = cleanupConversionDirectory();

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "domain/SsaTypes.h"
+#include "ports/UserPreferenceDefaults.h"
 
 #include <chrono>
 #include <cstdint>
@@ -69,7 +70,24 @@ namespace ssa::ports {
         std::optional<ImportDerivadasResult> derivadas;
     };
 
+    // One open row dated after a terminal (STE/SCA) row of the same SSA: the situation and the
+    // file of each, for the import report (owner 2026-12-24, P204). finalSituation is the one
+    // the SSA ends the run with: the newest terminal row decides it, and that is not always
+    // the row compared here (STE, then the open row, then SCA). It is empty when a run written
+    // in several batches could not read it from the database at its end.
+    struct ImportOpenAfterTerminal {
+        std::string ssa;
+        std::string openSituation;
+        std::string openFile;
+        std::string terminalSituation;
+        std::string terminalFile;
+        std::string finalSituation;
+    };
+
     struct ImportSummary {
+        // The report names at most this many of a kind; the counter holds the real total (P96).
+        static constexpr std::size_t kMaxExamples = 20;
+
         std::size_t discovered = 0;
         std::size_t accepted = 0;
         std::size_t rejected = 0;
@@ -91,6 +109,8 @@ namespace ssa::ports {
         std::size_t conflicts = 0;
         // Open rows dated after a terminal row of the same SSA: a stale file or a wrong date.
         std::size_t openAfterTerminalRows = 0;
+        // The first kMaxExamples of openAfterTerminalRows.
+        std::vector<ImportOpenAfterTerminal> openAfterTerminalExamples;
         std::size_t consolidated = 0;
         std::size_t noSurvivor = 0;
         // SSAs in the database when the run started and ended; empty when counting failed.
@@ -230,7 +250,7 @@ namespace ssa::ports {
         std::string baseUrl;
         std::vector<std::string> executorSectors;
         std::string scope = "consulta";
-        int intervalMinutes = 30;
+        int intervalMinutes = kDefaultSamRefreshIntervalMinutes;
         std::chrono::milliseconds processTimeout{180'000};
         std::size_t rowsPerChunk{ImportExecutionOptions::kDefaultRowsPerChunk};
         std::chrono::milliseconds sqliteBusyWait{ImportExecutionOptions::kDefaultSqliteBusyWait};
@@ -315,7 +335,8 @@ namespace ssa::ports {
         // Owner 2026-12-17 ("de banco travado etc tambem ali"): whether another writer holds the
         // database - the program's write lock (message database_write_lock_failed with its
         // holder) or a SQLite write lock of another program (database_sqlite_busy) - else
-        // NoChanges. Writes nothing; a write lock left by a process that died is taken over.
+        // NoChanges; database_lock_unavailable when the lock file cannot be created. Writes
+        // nothing; a write lock left by a process that died is taken over.
         [[nodiscard]] virtual WorkflowResult checkWriteLock(std::stop_token stopToken = {}) = 0;
     };
 

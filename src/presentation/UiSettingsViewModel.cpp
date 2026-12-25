@@ -29,9 +29,10 @@ namespace ssa::presentation {
 
     UiSettingsViewModel::UiSettingsViewModel(QObject* parent)
         : QObject(parent), detailsFieldOrder_(this), detailsCompactFieldOrder_(this) {
+        constexpr int kPreferencesSaveDebounceMs = 250;
         emitDetailsWidthLayoutChanged();
         preferencesSaveDebounce_.setSingleShot(true);
-        preferencesSaveDebounce_.setInterval(250);
+        preferencesSaveDebounce_.setInterval(kPreferencesSaveDebounceMs);
         connect(&preferencesSaveDebounce_, &QTimer::timeout, this,
                 &UiSettingsViewModel::preferencesSaveRequested);
     }
@@ -297,6 +298,26 @@ namespace ssa::presentation {
         emit settingsChanged();
         emit userThemeReplaced(name, base);
         return {};
+    }
+
+    QStringList UiSettingsViewModel::addUserThemes(
+        const std::map<std::string, ports::UserThemeSnapshot>& themes) {
+        QStringList leftOut;
+        const auto countBefore = userThemes_.size();
+        for (const auto& [name, colors] : themes) {
+            if (userThemes_.contains(name)) {
+                continue;
+            }
+            if (userThemes_.size() < ports::kMaxUserThemes) {
+                userThemes_.emplace(name, colors);
+            } else {
+                leftOut << QString::fromStdString(name);
+            }
+        }
+        if (userThemes_.size() != countBefore) {
+            emit userThemesChanged();
+        }
+        return leftOut;
     }
 
     void UiSettingsViewModel::setSamColumnPercent(const int value) {

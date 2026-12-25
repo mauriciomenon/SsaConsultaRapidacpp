@@ -44,6 +44,10 @@ for entrypoint in "${entrypoints[@]}"; do
   (cd "${probe_dir}" && "${path}" --help >/dev/null)
 done
 
+# With no scripts in the probe folder, the Debian smoke reaches `ctest --test-dir ""`, which runs
+# the tests of the current folder. Under ctest that folder is the build: this whole suite again.
+cd "${probe_dir}"
+
 # shellcheck disable=SC1091
 source "${repo_root}/scripts/smoke-debian-core.sh"
 debian_default_output="$(

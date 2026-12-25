@@ -16,7 +16,8 @@ namespace ssa::infra::sqlite {
 
     using SqliteSynchronizationSemaphore = std::counting_semaphore<INT_MAX>;
 
-    // The wait of a busy handler on a locked database when its caller names none.
+    // The wait on a locked database when the caller names none: the busy timeout of a connection
+    // and the wait of a busy handler.
     inline constexpr std::chrono::milliseconds kDefaultBusyWait{3000};
     // Owner 2026-12-16 (P180 (b)): a read of the main window (table, details, filter values,
     // stage cards, export) waits while an import writes the database (69 s in a 37-file import)

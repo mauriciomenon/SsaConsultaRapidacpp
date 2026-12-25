@@ -20,15 +20,6 @@
 namespace ssa::presentation {
     namespace {
         constexpr int kActiveFilterRefreshDelayMs = 120;
-        QString statusColumnKey() {
-            const auto key = domain::ColumnCatalog::statusColumnKey();
-            return QString::fromUtf8(key.data(), static_cast<qsizetype>(key.size()));
-        }
-
-        QString executorColumnKey() {
-            const auto key = domain::ColumnCatalog::executorColumnKey();
-            return QString::fromUtf8(key.data(), static_cast<qsizetype>(key.size()));
-        }
 
         QVariantMap summaryEntryMap(const filterpanel::FilterSummaryEntry& entry) {
             QVariantMap map;
@@ -237,10 +228,6 @@ namespace ssa::presentation {
         emit changed();
     }
 
-    const QStringList& FilterPanelViewModel::weekColumnKeys() const {
-        return weekColumnKeys_;
-    }
-
     QObject* FilterPanelViewModel::advanced() const {
         return advanced_;
     }
@@ -327,7 +314,7 @@ namespace ssa::presentation {
     }
 
     filterpanel::StatusFilterTerms FilterPanelViewModel::statusFilterTerms() const {
-        const auto statusKey = statusColumnKey();
+        const auto statusKey = filterpanel::statusColumnKey();
         if (const auto advancedExpression = state_.advanced().textFilter(statusKey).toStdString();
             !advancedExpression.empty()) {
             return {domain::parseTextFilterTokens(advancedExpression), {}};
@@ -341,7 +328,7 @@ namespace ssa::presentation {
     // Only exact terms move to the advanced filter; with typed terms the column filter keeps
     // them and receives the exact ones, so its meaning never changes behind the user.
     void FilterPanelViewModel::applyStatusFilterTerms(const filterpanel::StatusFilterTerms& terms) {
-        const auto statusKey = statusColumnKey();
+        const auto statusKey = filterpanel::statusColumnKey();
         bool advancedChanged = false;
         bool columnChanged = false;
         if (terms.typed.empty()) {
@@ -457,7 +444,8 @@ namespace ssa::presentation {
             }
         } else if (action == "executor_combined") {
             const bool sectorChanged = state_.setQuickSector({});
-            const bool textChanged = state_.advanced().setTextFilter(executorColumnKey(), {});
+            const bool textChanged =
+                state_.advanced().setTextFilter(filterpanel::executorColumnKey(), {});
             didChange = sectorChanged || textChanged;
             if (sectorChanged) {
                 sector_.refreshFromState();
@@ -469,7 +457,7 @@ namespace ssa::presentation {
             }
         } else if (action == "advanced_text") {
             didChange = state_.advanced().setTextFilter(key, {});
-            if (didChange && key.trimmed() == executorColumnKey()) {
+            if (didChange && key.trimmed() == filterpanel::executorColumnKey()) {
                 sector_.refreshFromState();
             }
         } else if (action == "advanced_year") {
@@ -598,13 +586,6 @@ namespace ssa::presentation {
         state_.writePreferences(snapshot);
     }
 
-    void FilterPanelViewModel::addColumnFilter() {
-        if (!columns_.applyFilterFor(state_.columnKey(), state_.columnValue())) {
-            return;
-        }
-        state_.setColumnValue(QString{});
-    }
-
     void FilterPanelViewModel::resetFilters() {
         state_.clear();
         {
@@ -705,7 +686,8 @@ namespace ssa::presentation {
 
     void FilterPanelViewModel::handleAdvancedTextFilterApplied(const QString& key,
                                                                const QString& expression) {
-        if (key.trimmed() != executorColumnKey() || state_.quickSector().trimmed().isEmpty()) {
+        if (key.trimmed() != filterpanel::executorColumnKey() ||
+            state_.quickSector().trimmed().isEmpty()) {
             normalizeAdvancedFilterOverlap();
             return;
         }

@@ -39,12 +39,15 @@ namespace ssa::infra::importing {
         std::string reason_;
     };
 
+    // The most bytes of one source file: captureSourceFile refuses a larger file before it reads
+    // it, and the import preflight rejects it (ImportFileStager.cpp).
+    inline constexpr std::uintmax_t kMaxSourceFileBytes = 128ULL * 1024ULL * 1024ULL;
+
     // The consumer owns each copied chunk before returning. No source handle escapes.
     [[nodiscard]] SourceFileSnapshot
     captureSourceFile(const std::filesystem::path& path,
                       const std::function<void(std::span<const char>)>& consume,
-                      std::stop_token stopToken = {},
-                      std::uintmax_t maxBytes = 128ULL * 1024ULL * 1024ULL,
+                      std::stop_token stopToken = {}, std::uintmax_t maxBytes = kMaxSourceFileBytes,
                       const std::function<void()>& afterFirstChunkRead = {});
 
     [[nodiscard]] std::optional<SourceFileSnapshot>

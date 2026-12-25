@@ -6,6 +6,9 @@ Sem acentos/cedilha/emojis/emdash em codigo, chat e mensagens tecnicas.
 ## Estado operacional e remotes
 
 - Ler `ROUND_STATUS.md` antes de interpretar sincronizacao, CI ou falha de push.
+- Nota 2026-12-25 (dono: "esse tipo de documento nao sobe"): o status da rodada e o handoff sairam do Git e ficam so
+  no clone de trabalho, em `docs/local/ROUND_STATUS.md` e `docs/local/handoff/` (pasta ignorada). Nunca commitar nem
+  forcar com `git add -f`. Onde um documento citar `ROUND_STATUS.md` ou `docs/handoff/`, ler ali.
 - `origin` busca no GitHub `mauriciomenon/SsaConsultaRapidacpp` e publica no
   GitHub e no GitLab por duas `pushurl`; `gitlab` busca no GitLab.
 - `schottge` (GitHub `schottge-menon`, conta suspensa) continua configurado,
@@ -217,6 +220,9 @@ Aplicar a TODO popup/dropdown do projeto:
   que o runner exporta para os testes); nao usar numero solto em `isExposed()`.
   Nota 2026-12-21 (P194): a espera da carga do QML (`status() != QQmlComponent::Loading`) usa
   `ssa::tests::qmlLoadWaitMs()` (mesma conta, base de 5000 ms); fixture que desiste da carga grava um erro nao vazio.
+  Nota 2026-12-24 (P194): o limite de `cmake/RunHermeticGuiSmoke.cmake` (base de 60 s) segue a mesma velocidade, e o
+  runner mede tambem quando a selecao tem um teste de `SSA_MEASURED_WAIT_TESTS` (`CMakeLists.txt`), entao o `-Quick`
+  mede. A conta dos scripts CMake e uma so: `cmake/SsaMeasuredSeconds.cmake`.
 - (Dono 2026-12-17, niveis de teste, "de acordo") Rapido: `scripts\lazy_scripts\test-windows.ps1 -Quick` (sem os 7
   lentos de tela, o resto em paralelo; medido 2026-12-17: 611 testes em 151 s contra 1014 s da suite inteira) a cada
   mudanca; da area:

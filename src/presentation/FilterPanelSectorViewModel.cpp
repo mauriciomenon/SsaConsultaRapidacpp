@@ -1,7 +1,6 @@
 // Implementation of FilterPanelSectorViewModel: sector options, selector values and selected index.
 #include "presentation/FilterPanelSectorViewModel.h"
 
-#include "domain/ColumnCatalog.h"
 #include "domain/TextFilterToken.h"
 #include "presentation/FilterPanelCanonicalizer.h"
 #include "qt/StringList.h"
@@ -14,17 +13,12 @@ namespace ssa::presentation {
 
     namespace {
 
-        QString executorColumnKey() {
-            const auto key = domain::ColumnCatalog::executorColumnKey();
-            return QString::fromUtf8(key.data(), static_cast<qsizetype>(key.size()));
-        }
-
         QString effectiveQuickSector(const filterpanel::FilterPanelState& state) {
             if (!state.quickSector().trimmed().isEmpty()) {
                 return state.quickSector();
             }
             const auto tokens = domain::parseTextFilterTokens(
-                state.advanced().textFilter(executorColumnKey()).toStdString());
+                state.advanced().textFilter(filterpanel::executorColumnKey()).toStdString());
             if (tokens.ordered.size() != 1 ||
                 tokens.ordered.front().filterOperator != domain::TextFilterOperator::Equals) {
                 return {};
@@ -46,7 +40,7 @@ namespace ssa::presentation {
 
     bool FilterPanelSectorViewModel::hasMultipleSectorSelections() const {
         const auto tokens = domain::parseTextFilterTokens(
-            state_.advanced().textFilter(executorColumnKey()).toStdString());
+            state_.advanced().textFilter(filterpanel::executorColumnKey()).toStdString());
         int selectedCount = 0;
         for (const auto& token : tokens.ordered) {
             if (token.filterOperator == domain::TextFilterOperator::Equals && ++selectedCount > 1) {

@@ -1,6 +1,7 @@
 // Implementation of ActivityAnalyticsSqlBuilder: metric keys and the text of the analytics queries.
 #include "query/ActivityAnalyticsSqlBuilder.h"
 
+#include "domain/SsaTypes.h"
 #include "query/SqlQueryText.h"
 
 #include <sstream>
@@ -15,12 +16,6 @@ namespace ssa::query {
         constexpr std::string_view kAnalyticsSnapshotTable = "activity_analytics_snapshot";
         constexpr std::string_view kAnalyticsPointTable = "activity_analytics_point";
         constexpr std::string_view kUnassigned = domain::kUnassignedDimension;
-
-        bool isEventMetric(const domain::AnalyticsMetric metric) noexcept {
-            return metric == domain::AnalyticsMetric::Registered ||
-                   metric == domain::AnalyticsMetric::Executed ||
-                   metric == domain::AnalyticsMetric::Issued;
-        }
 
         std::string metricKey(const domain::AnalyticsMetric metric) {
             switch (metric) {
@@ -142,6 +137,9 @@ namespace ssa::query {
             return "date(" + januaryFourth + ", printf('%+d days', " + thursdayOffset + "))";
         }
 
+        static_assert(domain::kMinFilterYear == 1900 && domain::kMaxFilterYear == 2999 &&
+                          domain::kFirstIsoWeek == 1 && domain::kLastIsoWeek == 53,
+                      "validIsoWeekExpression spells the year and the week range in its SQL");
         std::string validIsoWeekExpression(const std::string& isoYearWeek) {
             const auto year = "((" + isoYearWeek + ") / 100)";
             const auto week = "((" + isoYearWeek + ") % 100)";
@@ -516,10 +514,10 @@ namespace ssa::query {
         DimensionBase dimensionBase(const domain::AnalyticsRequest& request,
                                     const std::string& sourceTable, const std::string& dataset) {
             if (!domain::isValidPeriod(request.period)) {
-                throw std::invalid_argument("analytics period is invalid");
+                throw std::invalid_argument(domain::analytics_reason::kPeriodInvalid);
             }
             static_cast<void>(metricKey(request.metric));
-            return isEventMetric(request.metric)
+            return domain::isEventMetric(request.metric)
                        ? buildEventDimensionBase(request, quoteTableIdentifier(sourceTable))
                        : buildStockDimensionBase(request, dataset);
         }
@@ -562,8 +560,9 @@ namespace ssa::query {
                    "snapshots.\"observed_iso_week\" END) AS \"first_iso_week\", MAX(CASE WHEN "
                    "snapshots.\"complete\" = 1 THEN snapshots.\"observed_iso_week\" END) AS "
                    "\"last_iso_week\", COALESCE(MAX(snapshots.\"complete\"), 0) AS "
-                   "\"available\", CASE WHEN COUNT(snapshots.\"metric\") = 0 THEN "
-                   "'snapshot history is unavailable' WHEN MAX(snapshots.\"complete\") = 0 "
+                   "\"available\", CASE WHEN COUNT(snapshots.\"metric\") = 0 THEN '" +
+                   std::string{domain::analytics_reason::kSnapshotHistoryMissing} +
+                   "' WHEN MAX(snapshots.\"complete\") = 0 "
                    "THEN MAX(snapshots.\"reason\") ELSE '' END AS \"reason\" FROM "
                    "stock_metrics AS metrics LEFT JOIN " +
                    quoteTableIdentifier(std::string{kAnalyticsSnapshotTable}) +
@@ -619,8 +618,8 @@ namespace ssa::query {
         }
         static_cast<void>(metricKey(request.metric));
         const auto sourceTable = quoteTableIdentifier(sourceTable_);
-        return isEventMetric(request.metric) ? buildEventSeries(request, sourceTable)
-                                             : buildStockSeries(request, dataset_);
+        return domain::isEventMetric(request.metric) ? buildEventSeries(request, sourceTable)
+                                                     : buildStockSeries(request, dataset_);
     }
 
     SqlQuery ActivityAnalyticsSqlBuilder::buildSeries(const domain::AnalyticsRequest& request,
@@ -634,7 +633,7 @@ namespace ssa::query {
             error.has_value()) {
             throw std::invalid_argument(*error);
         }
-        if (!isEventMetric(request.metric)) {
+        if (!domain::isEventMetric(request.metric)) {
             throw std::invalid_argument("source filters are supported only for event analytics");
         }
         static_cast<void>(metricKey(request.metric));
@@ -673,19 +672,12 @@ namespace ssa::query {
                 {dataset_}};
     }
 
-    SqlQuery ActivityAnalyticsSqlBuilder::buildAvailability() const {
-        const auto sourceTable = quoteTableIdentifier(sourceTable_);
-        return {"WITH " + stockMetricsCte() + ' ' + eventAvailabilityUnion(sourceTable) +
-                    " UNION ALL " + stockAvailabilitySelect() + " ORDER BY \"metric\"",
-                {dataset_}};
-    }
-
     SqlQuery ActivityAnalyticsSqlBuilder::buildSnapshotMetadata(
         const domain::AnalyticsRequest& request) const {
         if (!domain::isValidPeriod(request.period)) {
-            throw std::invalid_argument("analytics period is invalid");
+            throw std::invalid_argument(domain::analytics_reason::kPeriodInvalid);
         }
-        if (isEventMetric(request.metric)) {
+        if (domain::isEventMetric(request.metric)) {
             throw std::invalid_argument("event analytics has no snapshot metadata");
         }
 

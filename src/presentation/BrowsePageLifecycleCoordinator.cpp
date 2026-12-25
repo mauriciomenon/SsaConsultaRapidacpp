@@ -20,7 +20,7 @@ namespace ssa::presentation {
     void BrowsePageLifecycleCoordinator::markRequestCanceling() {
         status_.setLoading(true);
         status_.setError({});
-        status_.setMessage("Cancelando consulta...");
+        status_.setCanceling("Cancelando consulta...");
     }
 
     void BrowsePageLifecycleCoordinator::markRequestReplaced() {

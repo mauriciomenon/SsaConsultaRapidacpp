@@ -8,6 +8,7 @@
 #include "domain/TextFilterToken.h"
 #include "presentation/AdvancedWeekFilterViewModel.h"
 #include "presentation/AsyncOperationErrorLog.h"
+#include "presentation/FilterPanelCanonicalizer.h"
 
 #include <QDate>
 #include <QStringList>
@@ -254,7 +255,7 @@ namespace ssa::presentation {
             const bool baixar = baixarPresetActive();
             const bool pendingAction = pendingActionPresetActive();
             if (baixar) {
-                advancedState_.removeTextFilter(statusKey());
+                advancedState_.removeTextFilter(filterpanel::statusColumnKey());
                 advancedState_.setDerivationMode(QString::fromUtf8(
                     domain::derivationModeKey(domain::DerivationFilterMode::All)));
             }
@@ -365,16 +366,12 @@ namespace ssa::presentation {
         emit changed();
     }
 
-    QString AdvancedMacroFilterViewModel::statusKey() {
-        return QString::fromUtf8(domain::ColumnCatalog::statusColumnKey());
-    }
-
     // Compared as parsed terms: "!SCA" (written before M6, still in saved filters and
     // preferences) and "!=SCA" are the same "diferente de" term.
     bool AdvancedMacroFilterViewModel::baixarPresetActive() const {
         return domain::sameTextFilterTokens(
                    domain::parseTextFilterTokens(
-                       advancedState_.textFilter(statusKey()).toStdString()),
+                       advancedState_.textFilter(filterpanel::statusColumnKey()).toStdString()),
                    domain::parseTextFilterTokens(
                        domain::ColumnCatalog::downloadableStatusFilterExpression())) &&
                advancedState_.derivationMode() == QString::fromUtf8(domain::derivationModeKey(
@@ -390,7 +387,7 @@ namespace ssa::presentation {
 
     void AdvancedMacroFilterViewModel::applyBaixarPreset() {
         advancedState_.setTextFilter(
-            statusKey(),
+            filterpanel::statusColumnKey(),
             QString::fromUtf8(domain::ColumnCatalog::downloadableStatusFilterExpression()));
         advancedState_.setDerivationMode(QString::fromUtf8(
             domain::derivationModeKey(domain::DerivationFilterMode::ClosedDerived)));
@@ -492,18 +489,14 @@ namespace ssa::presentation {
             }
             reportLoading_ = false;
             reportError_.clear();
+            const auto failure = tr("Falha ao gerar relat\xC3\xB3rio");
             if (!canceled && error) {
-                try {
-                    std::rethrow_exception(error);
-                } catch (const std::exception& exception) {
-                    reportError_ = QString::fromUtf8(exception.what());
-                } catch (...) {
-                    reportError_ = tr("Falha interna ao gerar relat\xC3\xB3rio");
-                }
+                reportError_ = publicErrorMessage(error, failure);
             } else if (!canceled && result) {
                 if (!result->ok) {
-                    reportError_ = QString::fromStdString(result->error);
-                    qWarning().noquote() << "Macro report failed:" << reportError_;
+                    reportError_ = failure;
+                    qWarning().noquote()
+                        << "Macro report failed:" << QString::fromStdString(result->error);
                 } else {
                     reportChart_ = reportChartMap(result->rows, operation.periodLabel);
                     reportRows_.reserve(static_cast<int>(result->rows.size()));

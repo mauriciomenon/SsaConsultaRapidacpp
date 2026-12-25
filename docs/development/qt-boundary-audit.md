@@ -1190,3 +1190,10 @@ Source line numbers refer to this working tree and can shift with subsequent edi
 Later change (2026-12-06, P147 a): `MainSelectionFlowCoordinator::openSelectedSsa` had no caller
 and was removed with its `BrowseViewModel` member and constructor parameter. Its row above records
 the baseline; `openSsa` is the only slot left.
+
+Later change (2026-12-24, P200): members with no caller were removed: `weekColumnKeys` of
+`AdvancedWeekFilterViewModel` and of `FilterPanelViewModel`, `isYearValid` and `isWeekValid`,
+`ColumnSettingsModel::setColumnVisible`, `FilterPanelViewModel::addColumnFilter`, and the
+`Q_PROPERTY` lines `lastWarning` and `lastCanceled` of `WorkflowCommandViewModel` (the getters
+stay). `ColumnSettingsModel::resetDefaults` and `SearchTabsViewModel::clear` are no longer
+`Q_INVOKABLE`. The rows above record the baseline.

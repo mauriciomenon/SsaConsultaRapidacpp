@@ -45,6 +45,7 @@
 #include <QString>
 #include <QTest>
 #include <QThreadPool>
+#include <QTimer>
 #include <QUrl>
 #include <QVariantMap>
 
@@ -851,6 +852,30 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
         }
 
+        void shutdown_that_waits_stops_the_timed_sam_refresh() {
+            // The program can stay open for minutes behind a SAM download: the timer that fired
+            // then started a new refresh, which nothing canceled.
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>());
+            ssa::ports::UserPreferencesSnapshot preferences;
+            preferences.samRefresh.enabled = true;
+            preferences.samRefresh.autoRefreshEnabled = true;
+            auto* workflows = model.actions()->workflows();
+            workflows->applyPreferences(preferences);
+            const auto timers = workflows->findChildren<QTimer*>();
+            QCOMPARE(timers.size(), 1);
+            QVERIFY(timers.front()->isActive());
+            model.actions()->samPage()->transferStarted();
+
+            model.requestShutdown();
+
+            QVERIFY(!model.shutdownReady());
+            QVERIFY(!timers.front()->isActive());
+            model.actions()->samPage()->transferFinished();
+            QTRY_VERIFY_WITH_TIMEOUT(model.shutdownReady(), 3000);
+        }
+
         void shutdown_waits_for_a_background_write() {
             // Owner 2026-12-04 (GUI-thread sweep item 7): an export or another write started by
             // runInBackground holds the exit until it ends, so its file is not cut.
@@ -1100,6 +1125,23 @@ namespace {
             QCOMPARE(fields->labels(), QStringList({"No SSA"}));
         }
 
+        void clearing_the_details_turns_the_relation_buttons_off() {
+            // The first relation is the current one (index 0): clearing changes only how many
+            // relations there are, and the signal of canSelect* was not emitted for that.
+            ssa::presentation::DetailsViewModel details;
+            details.setRecord(ssa::domain::SsaRecord{
+                {{"numero_ssa", "202500003"}, {"numero_ssa_relacionada_1", "202500004"}}});
+            QVERIFY(details.canSelectNextRelation());
+            QCOMPARE(details.currentRelationIndex(), 0);
+            QSignalSpy navigationSpy(
+                &details, &ssa::presentation::DetailsViewModel::relationNavigationChanged);
+
+            details.clearRecord();
+
+            QVERIFY(!details.canSelectNextRelation());
+            QCOMPARE(navigationSpy.count(), 1);
+        }
+
         void details_relation_query_is_async_latest_wins_and_discards_stale_result() {
             auto repository = std::make_shared<SlowDetailsRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1139,7 +1181,8 @@ namespace {
                 ssa::domain::SsaRecord{{{"numero_ssa", "error"}, {"situacao", "APV"}}});
 
             QTRY_VERIFY_WITH_TIMEOUT(!details.relationLoading(), 1000);
-            QCOMPARE(details.relationError(), QString("relation query failed"));
+            QCOMPARE(details.relationError(),
+                     QStringLiteral("Falha ao consultar rela\u00E7\u00F5es"));
             QCOMPARE(details.selectedSsaNumber(), QString("error"));
             QCOMPARE(details.relationCount(), 1);
         }
@@ -1254,6 +1297,31 @@ namespace {
             QVERIFY(QThreadPool::globalInstance()->waitForDone(2000));
             QTest::qWait(300);
             QCOMPARE(succeededSpy.size(), 1);
+        }
+
+        // Review 2026-12-24: "canceling" was read from the text of the status bar, which has two
+        // wordings, so a query canceled by its own owner did not count.
+        void status_canceling_follows_the_call_not_the_text() {
+            ssa::presentation::StatusViewModel status;
+            QSignalSpy changed(&status, &ssa::presentation::StatusViewModel::changed);
+            status.setCanceling(QStringLiteral("Parando"));
+            QVERIFY(status.canceling());
+            QCOMPARE(status.message(), QStringLiteral("Parando"));
+            QCOMPARE(changed.count(), 1);
+            status.setMessage(QStringLiteral("Cancelando..."));
+            QVERIFY(!status.canceling());
+            QCOMPARE(changed.count(), 2);
+
+            auto repository = std::make_shared<SlowCancelPageRepository>();
+            ssa::presentation::MainViewModel model(
+                std::make_shared<ssa::query::SsaQueryService>(repository),
+                std::make_shared<FakeCommands>());
+            model.browse()->load();
+            QTRY_VERIFY_WITH_TIMEOUT(repository->firstStarted(), 2000);
+            QVERIFY(!model.cancelingActivity());
+            model.browse()->cancelBackgroundWork();
+            QVERIFY(model.cancelingActivity());
+            QTRY_VERIFY_WITH_TIMEOUT(!model.cancelingActivity(), 3000);
         }
 
         void page_query_unknown_column_reports_failure_and_allows_retry() {
@@ -2161,6 +2229,30 @@ namespace {
             QVERIFY(firstStillRunning);
         }
 
+        // Review 2026-12-24 (gui-behavior.md, public errors): the status bar showed the text of
+        // the exception.
+        void an_export_that_throws_shows_a_public_text_and_logs_the_exception() {
+            class ThrowingExportPort final : public ssa::ports::IExportPort {
+              public:
+                ssa::ports::WorkflowResult
+                exportFilteredList(const ssa::ports::ExportFilteredListRequest&,
+                                   std::stop_token = {}) override {
+                    throw std::runtime_error("disk path=/private/list.csv rc=13");
+                }
+            };
+            ssa::presentation::ExportViewModel viewModel(
+                std::make_shared<ssa::application::SsaWorkflowService>(
+                    nullptr, std::make_shared<ThrowingExportPort>()),
+                [] { return ssa::domain::SsaPageRequest{}; });
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression("ExportViewModel worker failed:.*rc=13"));
+
+            viewModel.exportFilteredList(QUrl::fromLocalFile("/tmp/ssa-export.csv"));
+
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.lastStatus(), QString("failed"), 1000);
+            QCOMPARE(viewModel.lastMessage(), QStringLiteral("Falha ao exportar dados"));
+        }
+
         void application_shutdownKeepsEventsResponsiveUntilAllTerminals() {
             auto exportPort = std::make_shared<DelayedTerminalExportPort>();
             auto workflows =
@@ -2690,6 +2782,78 @@ namespace {
                              "n\xC3\xA3o lidos: Meu tema."));
         }
 
+        // Review 2026-12-24: "Recuperar de arquivo" brings the themes of the user that are missing
+        // here and puts the one the file names on screen (the theme before it stayed); a theme
+        // with the same name keeps its colors. "Descartar" brings no deleted theme back.
+        void options_import_adds_the_missing_user_themes() {
+            auto initial = ssa::ports::defaultUserPreferences();
+            initial.theme = "nord";
+            initial.userThemes = {{"Meu", {.base = "nord", .colors = {{"accent", "#aa0000"}}}}};
+            auto file = ssa::ports::defaultUserPreferences();
+            file.theme = "Do arquivo";
+            file.userThemes = {
+                {"Meu", {.base = "paper", .colors = {{"accent", "#00bb00"}}}},
+                {"Do arquivo", {.base = "gruvbox", .colors = {{"text", "#010203"}}}}};
+            // The reader names a theme that lost a color as it names one left out whole.
+            file.ignoredKeys = {"user_themes.Do arquivo", "user_themes.Estragado"};
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            preferences->setFile(file);
+            ssa::presentation::MainViewModel model(
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+                std::make_shared<FakeCommands>(), preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            auto* ui = model.ui();
+
+            flow->beginOptionsEdit();
+            flow->importFrom(QUrl::fromLocalFile(QStringLiteral("/opcoes/outro.json")));
+            QTRY_COMPARE_WITH_TIMEOUT(ui->theme(), QString("Do arquivo"), 1000);
+            QVERIFY(flow->defaultsMessage().endsWith(QStringLiteral(
+                " Temas n\u00E3o lidos: Estragado. Temas lidos em parte: Do arquivo.")));
+            QCOMPARE(ui->userThemes().size(), 2);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().theme, std::string("Do arquivo"),
+                                      1000);
+            const auto saved = preferences->snapshot();
+            QVERIFY(saved.userThemes.at("Meu") == initial.userThemes.at("Meu"));
+            QVERIFY(saved.userThemes.at("Do arquivo") == file.userThemes.at("Do arquivo"));
+
+            QCOMPARE(ui->deleteUserTheme("Do arquivo"), QString{});
+            flow->discardOptionsEdit();
+            QVERIFY(!ui->userThemes().contains("Do arquivo"));
+            QCOMPARE(ui->theme(), QString("gruvbox"));
+        }
+
+        void options_import_names_the_user_themes_over_the_limit() {
+            const ssa::ports::UserThemeSnapshot theme{.base = "nord", .colors = {}};
+            auto initial = ssa::ports::defaultUserPreferences();
+            for (std::size_t index = 1; index < ssa::ports::kMaxUserThemes; ++index) {
+                initial.userThemes.emplace("Tema " + std::to_string(index), theme);
+            }
+            auto file = ssa::ports::defaultUserPreferences();
+            file.userThemes = {{"A cabe", theme}, {"B sobra", theme}, {"Tema 1", theme}};
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            preferences->setFile(file);
+            ssa::presentation::MainViewModel model(
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>()),
+                std::make_shared<FakeCommands>(), preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+
+            flow->importFrom(QUrl::fromLocalFile(QStringLiteral("/opcoes/outro.json")));
+            QTRY_COMPARE_WITH_TIMEOUT(
+                flow->defaultsMessage(),
+                QString("Op\xC3\xA7\xC3\xB5"
+                        "es recuperadas de outro.json. C\xC3\xB3pia em "
+                        "ssa_cpp_preferences.backup-20261203-120000.json. Temas "
+                        "n\xC3\xA3o lidos: B sobra."),
+                1000);
+            QCOMPARE(model.ui()->userThemes().size(),
+                     static_cast<qsizetype>(ssa::ports::kMaxUserThemes));
+            QVERIFY(model.ui()->userThemes().contains("A cabe"));
+        }
+
         // Plan finding 12 (2026-12-03): a value changed just before a restore, whose delayed save
         // is still waiting, must not come back once the save queue drains.
         void options_restore_wins_over_a_change_still_waiting_to_be_saved() {
@@ -2725,6 +2889,9 @@ namespace {
         // item 25, leaves the saved filters, the column widths and Atualizacao SAM as they are now,
         // also when they changed after the default was saved.
         void options_user_default_keeps_filters_widths_and_sam_refresh() {
+            // The wait added to this slot follows the measured speed (MeasuredWait.h); the base is
+            // the fixed wait of the older slots of this file.
+            constexpr int kSavedBaseMs = 1000;
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
             auto preferences =
@@ -2742,6 +2909,12 @@ namespace {
             QVERIFY(model.columns()->setColumnWidth("situacao", 120));
             QMetaObject::invokeMethod(model.columnFlow(), "applyColumnSettings");
             model.ui()->setMainLayout("b");
+            // The store has "a" from the start, so the wait for "a" below ended at once and the
+            // slot read the store before the saves above reached it: a save asked while another
+            // one runs waits for the event loop (Windows CI of pull request 25: 1 saved filter).
+            // With "b" saved first, that wait is for the save the restore makes.
+            QTRY_COMPARE_WITH_TIMEOUT(QString::fromStdString(preferences->snapshot().mainLayout),
+                                      QString("b"), ssa::tests::measuredWaitMs(kSavedBaseMs));
 
             flow->restoreAllUserDefaults();
             QCOMPARE(model.ui()->mainLayout(), QString("a"));

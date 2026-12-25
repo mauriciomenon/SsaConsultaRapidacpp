@@ -5,6 +5,7 @@
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
 #include "ports/ISsaRepository.h"
+#include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
 
 #include <QFile>
@@ -30,6 +31,14 @@ namespace ssa::infra::exporting {
     namespace {
 
         constexpr std::size_t kExportPageSize = 500;
+        // What the user reads; the reason, in English, is the diagnostic (review 2026-12-24: the
+        // status bar showed the English text. Claude's wording, not asked to the owner).
+        constexpr const char* kExportFailed = "Falha ao exportar dados";
+        constexpr const char* kWriteFailed =
+            "Falha ao gravar o arquivo de exporta\xC3\xA7\xC3\xA3o";
+        constexpr const char* kPathInvalid =
+            "O caminho do arquivo de exporta\xC3\xA7\xC3\xA3o n\xC3\xA3o \xC3\xA9 v\xC3\xA1lido";
+
         struct OutputPathValidation {
             ports::WorkflowResult result;
             std::filesystem::path normalizedPath;
@@ -123,16 +132,22 @@ namespace ssa::infra::exporting {
             return domain::ColumnCatalog::visibleKeysOrDefault(std::move(columns));
         }
 
-        ports::WorkflowResult rejected(std::string message) {
-            return {ports::WorkflowStatus::Rejected, std::move(message)};
+        ports::WorkflowResult rejected(std::string message, std::string diagnostic) {
+            return {ports::WorkflowStatus::Rejected, std::move(message), false,
+                    std::move(diagnostic)};
         }
 
-        ports::WorkflowResult failed(std::string message) {
-            return {ports::WorkflowStatus::Failed, std::move(message)};
+        ports::WorkflowResult failed(std::string message, std::string diagnostic) {
+            return {ports::WorkflowStatus::Failed, std::move(message), false,
+                    std::move(diagnostic)};
         }
 
         ports::WorkflowResult canceled() {
-            return {ports::WorkflowStatus::Canceled, "csv export canceled"};
+            return {ports::WorkflowStatus::Canceled, "Exporta\xC3\xA7\xC3\xA3o cancelada"};
+        }
+
+        std::string fileError(const char* step, const QFile& output) {
+            return std::string{step} + ": " + output.errorString().toStdString();
         }
 
         bool samePathOrChildOf(const std::filesystem::path& path,
@@ -146,36 +161,50 @@ namespace ssa::infra::exporting {
 
         OutputPathValidation validateOutputPath(const std::filesystem::path& outputPath) {
             if (outputPath.empty()) {
-                return {rejected("export output path is required"), {}};
+                return {rejected("Informe o arquivo de destino da exporta\xC3\xA7\xC3\xA3o",
+                                 "export output path is required"),
+                        {}};
             }
             const auto fileName = outputPath.filename();
             if (fileName.empty() || fileName == "." || fileName == "..") {
-                return {rejected("export output file name is invalid"), {}};
+                return {rejected("O nome do arquivo de exporta\xC3\xA7\xC3\xA3o n\xC3\xA3o "
+                                 "\xC3\xA9 v\xC3\xA1lido",
+                                 "export output file name is invalid"),
+                        {}};
             }
             if (outputPath.extension() != ".csv") {
-                return {rejected("export output path must use .csv extension"), {}};
+                return {rejected("O arquivo de exporta\xC3\xA7\xC3\xA3o precisa terminar em .csv",
+                                 "export output path must use .csv extension"),
+                        {}};
             }
             const auto parent = outputPath.parent_path().empty() ? std::filesystem::current_path()
                                                                  : outputPath.parent_path();
             if (!parent.empty() && !std::filesystem::exists(parent)) {
-                return {rejected("export output directory does not exist"), {}};
+                return {rejected("A pasta do arquivo de exporta\xC3\xA7\xC3\xA3o n\xC3\xA3o existe",
+                                 "export output directory does not exist"),
+                        {}};
             }
             const auto normalizedParent = std::filesystem::weakly_canonical(parent);
             if (normalizedParent.empty()) {
-                return {rejected("export output directory is invalid"), {}};
+                return {rejected(kPathInvalid, "export output directory is invalid"), {}};
             }
             const auto normalizedOutput =
                 std::filesystem::weakly_canonical(normalizedParent / fileName);
             if (!samePathOrChildOf(normalizedOutput.parent_path(), normalizedParent)) {
-                return {rejected("export output path escapes output directory"), {}};
+                return {rejected(kPathInvalid, "export output path escapes output directory"), {}};
             }
             if (std::filesystem::exists(normalizedOutput) &&
                 std::filesystem::is_regular_file(normalizedOutput)) {
-                return {rejected("export output file already exists"), {}};
+                return {rejected("O arquivo de exporta\xC3\xA7\xC3\xA3o j\xC3\xA1 existe; escolha "
+                                 "outro nome",
+                                 "export output file already exists"),
+                        {}};
             }
             if (std::filesystem::exists(normalizedOutput) &&
                 std::filesystem::is_directory(normalizedOutput)) {
-                return {rejected("export output path is a directory"), {}};
+                return {rejected("O caminho escolhido \xC3\xA9 uma pasta; escolha um arquivo .csv",
+                                 "export output path is a directory"),
+                        {}};
             }
             return {{ports::WorkflowStatus::Succeeded, {}}, normalizedOutput};
         }
@@ -199,7 +228,10 @@ namespace ssa::infra::exporting {
                 labels = query.visibleColumns;
             } else if (labels.size() != query.visibleColumns.size()) {
                 return {
-                    rejected("export header count does not match selected columns"), {}, {}, {}};
+                    rejected(kExportFailed, "export header count does not match selected columns"),
+                    {},
+                    {},
+                    {}};
             }
             return {{ports::WorkflowStatus::Succeeded, {}},
                     outputPath.normalizedPath,
@@ -213,19 +245,21 @@ namespace ssa::infra::exporting {
                                                 const std::stop_token& stopToken) {
             const auto& columns = query.visibleColumns;
             std::string rowBuffer;
+            bool writeFailed = false;
             const auto result = repository.readAll(
                 query,
-                [&output, &columns,
-                 &rowBuffer](const domain::SsaRecord& row) -> std::optional<std::string> {
+                [&output, &columns, &rowBuffer,
+                 &writeFailed](const domain::SsaRecord& row) -> std::optional<std::string> {
                     buildCsvRow(rowBuffer, row, columns);
                     if (!writeFully(output, rowBuffer)) {
-                        return "failed while writing export output file";
+                        writeFailed = true;
+                        return fileError("failed while writing export output file", output);
                     }
                     return std::nullopt;
                 },
                 stopToken);
             if (!result.ok()) {
-                return failed(result.error);
+                return failed(writeFailed ? kWriteFailed : kExportFailed, result.error);
             }
             return {ports::WorkflowStatus::Succeeded,
                     "exported " + std::to_string(result.rowCount) + " rows"};
@@ -253,38 +287,46 @@ namespace ssa::infra::exporting {
             QTemporaryFile output(outputPath + QStringLiteral(".XXXXXX.tmp"));
             output.setAutoRemove(true);
             if (!output.open()) {
-                return failed("failed to open export output file");
+                return failed("N\xC3\xA3o foi poss\xC3\xADvel criar o arquivo de "
+                              "exporta\xC3\xA7\xC3\xA3o",
+                              fileError("failed to open export output file", output));
             }
             if (!writeFully(output, csvHeader(prepared.headerLabels))) {
-                return failed("failed while writing export output file");
+                return failed(kWriteFailed,
+                              fileError("failed while writing export output file", output));
             }
             auto result = writeFilteredRows(output, *repository_, prepared.query, stopToken);
             if (!result.ok()) {
                 return result;
             }
             if (!output.flush()) {
-                return failed("failed while flushing export output file");
+                return failed(kWriteFailed,
+                              fileError("failed while flushing export output file", output));
             }
             output.close();
             if (!output.rename(outputPath)) {
                 // P114: an antivirus lock or a denied folder is not "another operation".
                 if (QFileInfo::exists(outputPath)) {
-                    return failed("export output file was created by another operation");
+                    return failed("O arquivo de exporta\xC3\xA7\xC3\xA3o foi criado por outro "
+                                  "programa; escolha outro nome",
+                                  "export output file was created by another operation");
                 }
-                return failed("failed to move export output file into place: " +
-                              output.errorString().toStdString());
+                return failed(kWriteFailed,
+                              fileError("failed to move export output file into place", output));
             }
             output.setAutoRemove(false);
             return result;
+        } catch (const ports::OperationError& exc) {
+            return failed(exc.what(), exc.diagnostic());
         } catch (const std::system_error& exc) {
             if (exc.code() == std::make_error_code(std::errc::operation_canceled)) {
                 return canceled();
             }
-            return failed(exc.what());
+            return failed(kExportFailed, exc.what());
         } catch (const std::exception& exc) {
-            return failed(exc.what());
+            return failed(kExportFailed, exc.what());
         } catch (...) {
-            return failed("unknown export failure");
+            return failed(kExportFailed, "unknown export failure");
         }
     }
 

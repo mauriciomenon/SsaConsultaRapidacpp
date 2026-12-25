@@ -8,6 +8,8 @@
 #include <QVariantMap>
 #include <QtConcurrentRun>
 
+#include <utility>
+
 namespace ssa::presentation {
 
     SearchTabsViewModel::FrozenTab::FrozenTab(ports::FrozenSearchSnapshot snapshot,
@@ -222,8 +224,7 @@ namespace ssa::presentation {
         // its result because stop was requested; capturing() stays true until then (P49).
         stopSource_.request_stop();
         activeIndex_ = 0;
-        auto closed = std::move(tabs_);
-        tabs_.clear();
+        auto closed = std::exchange(tabs_, {});
         emit entriesChanged();
         emit changed();
         // Shutdown and a database switch cancel everything; the windows stay tracked (P73e).

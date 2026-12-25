@@ -20,6 +20,7 @@
 #include "infra/sqlite/SqliteSsaEventRecordWriter.h"
 #include "infra/sqlite/SqliteSsaSourceValueWriter.h"
 #include "ports/OperationError.h"
+#include "ports/WorkflowCodes.h"
 #include "qt/FilesystemPath.h"
 #include "query/SqlQueryText.h"
 
@@ -907,10 +908,10 @@ namespace ssa::infra::sqlite {
             try {
                 transaction->rollback();
             } catch (const ports::OperationError& error) {
-                sqlite3_log(SQLITE_ERROR, "sqlite import rollback failed: %s",
-                            error.diagnostic().c_str());
+                qWarning().noquote() << "sqlite import rollback failed:"
+                                     << QString::fromStdString(error.diagnostic());
             } catch (const std::exception& error) {
-                sqlite3_log(SQLITE_ERROR, "sqlite import rollback failed: %s", error.what());
+                qWarning().noquote() << "sqlite import rollback failed:" << error.what();
             }
         }
 
@@ -1006,7 +1007,6 @@ namespace ssa::infra::sqlite {
             summary.skippedRows += batchSummary.skippedRows;
             summary.duplicateRows += rows.duplicateRows;
             summary.conflictRows += rows.conflictRows;
-            summary.openAfterTerminalRows += rows.openAfterTerminalRows;
             summary.discardedRepeatRows += rows.discardedRepeatRows;
             importing::SsaImportBatchWriteSummary result;
             result.duplicateRows = rows.duplicateRows;
@@ -1107,19 +1107,37 @@ namespace ssa::infra::sqlite {
                     qWarning().noquote() << QString::fromStdString(
                         domain::SsaImportPolicy::describeConflict(existing, normalizedRow, merged));
                 }
-                // One warning per scope: the newest open row of the run against a stored
-                // terminal row, and a stored open row against the terminal row of the run.
+                // One warning per scope: the rows of the run among themselves, the newest open
+                // row of the run against a stored terminal row, and a stored open row against
+                // the terminal row of the run. The SSA is counted and named once, with the
+                // situation it ends the write with: a newer terminal row may decide another one.
+                // The resolver already logged the first pair, before the database was read. A
+                // stored row that is a row of the run (its file imported again) makes the same
+                // pair, and the same line is not logged twice.
                 const auto& oldestTerminal =
                     index < rows.oldestTerminal.size() ? rows.oldestTerminal[index] : kNoOpenRow;
+                bool openAfterTerminalNamed = false;
+                std::string loggedPair;
                 const auto warnOpenAfterTerminal = [&](const importing::SsaImportRow& open,
-                                                       const importing::SsaImportRow& terminal) {
-                    if (domain::SsaImportPolicy::isOpenAfterTerminal(open, terminal)) {
+                                                       const importing::SsaImportRow& terminal,
+                                                       const bool alreadyLogged = false) {
+                    if (!domain::SsaImportPolicy::isOpenAfterTerminal(open, terminal)) {
+                        return;
+                    }
+                    auto pair = domain::SsaImportPolicy::describeConflict(
+                        terminal, open, {.openAfterTerminal = true});
+                    if (!alreadyLogged && pair != loggedPair) {
+                        qWarning().noquote() << QString::fromStdString(pair);
+                    }
+                    loggedPair = std::move(pair);
+                    if (!std::exchange(openAfterTerminalNamed, true)) {
                         ++summary.openAfterTerminalRows;
-                        qWarning().noquote()
-                            << QString::fromStdString(domain::SsaImportPolicy::describeConflict(
-                                   terminal, open, {.openAfterTerminal = true}));
+                        summary.openAfterTerminalSsas.push_back(number);
+                        importing::addOpenAfterTerminal(summary.openAfterTerminalExamples, open,
+                                                        terminal, merged.values);
                     }
                 };
+                warnOpenAfterTerminal(newestOpen, oldestTerminal, true);
                 warnOpenAfterTerminal(newestOpen.empty() ? normalizedRow : newestOpen, existing);
                 warnOpenAfterTerminal(existing,
                                       oldestTerminal.empty() ? normalizedRow : oldestTerminal);
@@ -1423,7 +1441,8 @@ namespace ssa::infra::sqlite {
         auto session = startSession(replaceAll, std::move(stopToken));
         if (session.write(rows, fileCount, skippedRows).conflictRows > 0) {
             session.rollback();
-            throw ports::OperationError("SSA import was rejected", "duplicate_conflict");
+            throw ports::OperationError("SSA import was rejected",
+                                        ports::import_reason::kDuplicateConflict);
         }
         return session.finish();
     }

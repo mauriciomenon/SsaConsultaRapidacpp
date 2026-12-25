@@ -95,9 +95,11 @@ namespace ssa::infra::importing {
             resolved.sources.push_back(group.winnerSource());
             resolved.newestOpen.push_back(group.newestOpen());
             resolved.oldestTerminal.push_back(group.oldestTerminal());
+            // Logged here, before the database is read: the writer may refuse the run at a
+            // stored row, and the pair would be left out of the log. The writer counts and
+            // names the SSA, and does not log this pair again.
             if (domain::SsaImportPolicy::isOpenAfterTerminal(group.newestOpen(),
                                                              group.oldestTerminal())) {
-                ++resolved.openAfterTerminalRows;
                 qWarning().noquote() << QString::fromStdString(
                     domain::SsaImportPolicy::describeConflict(
                         group.oldestTerminal(), group.newestOpen(), {.openAfterTerminal = true}));

@@ -13,7 +13,6 @@ namespace ssa::presentation {
 
     class AdvancedWeekFilterViewModel final : public QObject {
         Q_OBJECT
-        Q_PROPERTY(QStringList weekColumnKeys READ weekColumnKeys CONSTANT)
         Q_PROPERTY(QString weekColumnKey READ weekColumnKey WRITE setWeekColumnKey NOTIFY changed)
         Q_PROPERTY(QString yearFilter READ yearFilter WRITE setYearFilter NOTIFY changed)
         Q_PROPERTY(QString weekFilter READ weekFilter WRITE setWeekFilter NOTIFY changed)
@@ -34,7 +33,6 @@ namespace ssa::presentation {
         AdvancedWeekFilterViewModel(filterpanel::FilterPanelAdvancedState& state,
                                     QStringList weekColumnKeys, QObject* parent = nullptr);
 
-        [[nodiscard]] QStringList weekColumnKeys() const;
         [[nodiscard]] QString weekColumnKey() const;
         void setWeekColumnKey(const QString& value);
         [[nodiscard]] QString yearFilter() const;
@@ -53,8 +51,6 @@ namespace ssa::presentation {
         void setExecutionWeekStartFilter(const QString& value);
         [[nodiscard]] QString executionWeekEndFilter() const;
         void setExecutionWeekEndFilter(const QString& value);
-        Q_INVOKABLE [[nodiscard]] bool isYearValid(const QString& value) const;
-        Q_INVOKABLE [[nodiscard]] bool isWeekValid(const QString& value) const;
         Q_INVOKABLE [[nodiscard]] bool isYearWeekValid(const QString& value) const;
         Q_INVOKABLE [[nodiscard]] int currentYearWeek() const;
         [[nodiscard]] static int isoYearWeek(const QDate& date);

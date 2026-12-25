@@ -5,8 +5,9 @@
 // follow the theme and one switch, and a globe opens a new tab; owner 2026-12-08 (items 17 and 19):
 // the switch and the zoom are the saved options of Preferencias. P140 (c): a form posted into a new
 // window keeps its POST data, the page's own window.print saves a PDF, and a second window with the
-// SAM profile in use says so. Each test runs alone too: init() opens the home tab when none is open,
-// and the runner removes the saved pages at the end.
+// SAM profile in use says so. The title of the "Consulta" tab has the color and the font of the
+// theme. Each test runs alone too: init() opens the home tab when none is open, and the runner
+// removes the saved pages at the end.
 import QtCore
 import QtQuick
 import QtTest
@@ -218,6 +219,9 @@ Item {
             // The real close mark inside the tab, not the area function.
             const closeMark = findChild(bar, "closeSamTabButton_1");
             verify(closeMark !== null, "close mark of tab 1");
+            // P200: the drawing of the search tabs, in the theme colors; it was a letter in the
+            // text color of Windows.
+            compare(closeMark.symbol, "close");
             closeMark.click();
             compare(area.count, 1);
             compare(area.currentIndex, 0);
@@ -633,6 +637,74 @@ Item {
             compare(page.statusText, "O SAM já está aberto em outra janela deste programa: feche-a e abra a aba de novo");
             verify(area.profile !== null, "the first area keeps its profile");
             verify(!home.failed, home.statusText);
+        }
+
+        // 2026-12-24: a new-window tab left empty for over 20 s on a busy computer. Chromium hears
+        // that the page became visible only when its view is hidden while Qt takes the page over;
+        // the first loadingChanged of the new view comes from that take-over.
+        function test_9o_a_new_window_tab_is_taken_over_hidden_and_then_shown() {
+            const home = loadedPage(0, "Inicio teste");
+            const visibleAtLoad = [];
+            const watchNewTab = () => {
+                if (area.count !== 2)
+                    return;
+                const view = area.pageAt(1).view;
+                view.loadingChanged.connect(() => visibleAtLoad.push(view.visible));
+            };
+            area.countChanged.connect(watchNewTab);
+            try {
+                home.view.runJavaScript("document.getElementById('blank').click()");
+                const page = loadedPage(1, "Relatorio teste");
+                verify(visibleAtLoad.length > 1, "take-over and load: " + visibleAtLoad);
+                compare(visibleAtLoad[0], false);
+                compare(visibleAtLoad[visibleAtLoad.length - 1], true);
+                verify(page.view.visible, "the page of the new tab shows");
+            } finally {
+                area.countChanged.disconnect(watchNewTab);
+            }
+        }
+
+        // Claude finding 2026-12-24, not asked by the owner (seen while checking item 31 of the
+        // code review; measured on an offscreen capture of the main window under a dark theme:
+        // title #010101 on a tab #3d4857). The "Consulta" tab left its title to the style, which
+        // draws it in the button text color of the system and in the font of the application.
+        // Every other tab of the program draws its title in the text color and the body font of
+        // the theme (UI rule 42), as the SAM tab beside it does.
+        function test_9p_the_consulta_tab_title_has_the_color_and_the_font_of_the_theme() {
+            const theme = Theme.themeName;
+            loadedPage(0, "Inicio teste");
+            const consulta = findChild(bar, "samSearchTabButton");
+            verify(consulta !== null, "the Consulta tab");
+            const title = consulta.contentItem;
+            compare(title.text, "Consulta");
+            try {
+                for (const name of ["ssa-dark", "classico"]) {
+                    Theme.themeName = name;
+                    verify(Qt.colorEqual(title.color, Theme.text), name + ": the title is " + title.color + ", the text of the theme is " + Theme.text);
+                }
+            } finally {
+                Theme.themeName = theme;
+            }
+            compare(title.font.family, Theme.fontFamily);
+            compare(title.font.pixelSize, Theme.fontSizeBody);
+        }
+
+        // External review 2026-12-24: test_9p reads the size under the normal font only, where
+        // the body size of the theme is also the size of the application font (12 px), so a
+        // fixed 12 passed it.
+        function test_9q_the_consulta_tab_title_follows_the_font_size_option() {
+            const size = Theme.fontSize;
+            loadedPage(0, "Inicio teste");
+            const title = findChild(bar, "samSearchTabButton").contentItem;
+            try {
+                Theme.fontSize = "normal";
+                const normal = title.font.pixelSize;
+                Theme.fontSize = "largest";
+                verify(Theme.fontSizeBody > normal, "the largest body font, " + Theme.fontSizeBody + " px, is bigger than " + normal + " px");
+                compare(title.font.pixelSize, Theme.fontSizeBody);
+            } finally {
+                Theme.fontSize = size;
+            }
         }
     }
 }

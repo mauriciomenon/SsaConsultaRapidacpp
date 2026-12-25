@@ -321,6 +321,94 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // Brought back from the cut of 2026-11-09 (de03518d), which left its hook without a
+        // caller (P198).
+        void process_registration_exception_is_reported_and_tree_is_drained() {
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            const auto cleanup = qScopeGuard([] {
+                ssa::platform::supervised_process_testing::setRegistrationFailure(false);
+                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
+            });
+            ssa::platform::SupervisedProcessRequest request;
+            request.program = QCoreApplication::applicationFilePath();
+            request.arguments = {QStringLiteral("--sentinel-child"),
+                                 root.filePath(QStringLiteral("registration-failure.pid"))};
+            request.timeout = std::chrono::seconds{5};
+            ssa::platform::supervised_process_testing::setRegistrationFailure(true);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression(QStringLiteral(
+                                     "SupervisedProcess::started program=.*injected process "
+                                     "registration failure")));
+
+            const auto result = ssa::platform::SupervisedProcess::run(request);
+
+            QCOMPARE(result.status, ssa::platform::SupervisedProcessStatus::StartFailed);
+            QCOMPARE(result.diagnostic, QStringLiteral("injected process registration failure"));
+            QCOMPARE(ssa::platform::supervised_process_testing::registeredTreeCount(),
+                     std::size_t{0});
+            QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
+            ssa::platform::supervised_process_testing::setRegistrationFailure(false);
+            request.timeout = std::chrono::milliseconds{100};
+            QCOMPARE(ssa::platform::SupervisedProcess::run(request).status,
+                     ssa::platform::SupervisedProcessStatus::TimedOut);
+        }
+
+        // Codex review 2026-12-22: the slot above starts no descendant, so a registration failure
+        // that stopped only the leader still passed. Here the tree has a live descendant first.
+        void registration_failure_stops_the_whole_process_tree() {
+            namespace hooks = ssa::platform::supervised_process_testing;
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            auto request = validRequest(root);
+            request.executorSectors = {"TREE"};
+            const auto sentinelPath = root.filePath(QStringLiteral("registration-tree.pid"));
+            QVERIFY(qputenv("SSA_TEST_SENTINEL_PATH", sentinelPath.toUtf8()));
+            qint64 descendantPid = -1;
+            const auto cleanup = qScopeGuard([&] {
+                hooks::setHoldAfterStart(false);
+                hooks::setRegistrationFailure(false);
+                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
+                if (processExists(descendantPid)) {
+                    terminateProcessForTesting(descendantPid);
+                }
+                qunsetenv("SSA_TEST_SENTINEL_PATH");
+            });
+            hooks::setRegistrationFailure(true);
+            hooks::setHoldAfterStart(true);
+            QTest::ignoreMessage(QtWarningMsg,
+                                 QRegularExpression(QStringLiteral(
+                                     "SupervisedProcess::started program=.*injected process "
+                                     "registration failure")));
+            const auto programPath = QCoreApplication::applicationFilePath().toStdString();
+
+            // Only the worker uses the port, so it lives there.
+            auto future = QtConcurrent::run([&] {
+                return ssa::platform::ScrapReportSamRefreshPort{programPath}.fetch(request);
+            });
+            // An early QVERIFY return must not leave the worker using this stack frame.
+            const auto joinWorker = qScopeGuard([&] {
+                hooks::setHoldAfterStart(false);
+                future.waitForFinished();
+            });
+            QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(sentinelPath), "descendant did not start",
+                                      10'000);
+            QFile sentinel{sentinelPath};
+            QVERIFY(sentinel.open(QIODevice::ReadOnly));
+            bool validPid = false;
+            descendantPid = sentinel.readAll().trimmed().toLongLong(&validPid);
+            QVERIFY(validPid);
+            hooks::setHoldAfterStart(false);
+            future.waitForFinished();
+
+            QCOMPARE(future.result().status, ssa::ports::WorkflowStatus::Failed);
+            QCOMPARE(future.result().diagnostic,
+                     std::string{"injected process registration failure"});
+            QTRY_VERIFY2_WITH_TIMEOUT(!processExists(descendantPid),
+                                      "registration failure left a descendant running", 3'000);
+            QCOMPARE(hooks::registeredTreeCount(), std::size_t{0});
+        }
+
         void port_fetches_one_fresh_rest_artifact_per_sector() {
             QTemporaryDir root;
             QVERIFY(root.isValid());
@@ -476,6 +564,75 @@ namespace {
         }
 
 #ifndef Q_OS_WIN
+        // Brought back from the cut of 2026-11-09 (de03518d): the only setter of
+        // SSA_TEST_IGNORE_SIGTERM, which runSentinelChild still reads (P198).
+        void cancellation_waits_for_surviving_descendants_without_spinning() {
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            auto request = validRequest(root);
+            request.executorSectors = {"TREE"};
+            request.processTimeout = std::chrono::seconds{10};
+            const auto sentinelPath = root.filePath(QStringLiteral("descendant.pid"));
+            QVERIFY(qputenv("SSA_TEST_SENTINEL_PATH", sentinelPath.toUtf8()));
+            // Before the second qputenv, so a failing QVERIFY there unsets the first (Codex).
+            const auto cleanup = qScopeGuard([] {
+                qunsetenv("SSA_TEST_SENTINEL_PATH");
+                qunsetenv("SSA_TEST_IGNORE_SIGTERM");
+            });
+            // The leader dies on SIGTERM; the descendant survives the grace period until SIGKILL.
+            QVERIFY(qputenv("SSA_TEST_IGNORE_SIGTERM", "1"));
+            ssa::platform::ScrapReportSamRefreshPort port(
+                QCoreApplication::applicationFilePath().toStdString());
+            std::stop_source stopSource;
+            auto future =
+                QtConcurrent::run([&] { return port.fetch(request, stopSource.get_token()); });
+            // An early QVERIFY return must not leave the worker using this stack frame.
+            const auto joinWorker = qScopeGuard([&] {
+                stopSource.request_stop();
+                future.waitForFinished();
+            });
+            QElapsedTimer startupDeadline;
+            startupDeadline.start();
+            while (!QFileInfo::exists(sentinelPath) && startupDeadline.elapsed() < 10'000) {
+                QTest::qWait(10);
+            }
+            QVERIFY2(QFileInfo::exists(sentinelPath), "descendant did not start");
+            QFile sentinel{sentinelPath};
+            QVERIFY(sentinel.open(QIODevice::ReadOnly));
+            bool validPid = false;
+            const auto descendantPid = sentinel.readAll().trimmed().toLongLong(&validPid);
+            QVERIFY(validPid);
+            const auto killLeftover = qScopeGuard([descendantPid] {
+                if (processExists(descendantPid)) {
+                    terminateProcessForTesting(descendantPid);
+                }
+            });
+            const auto cpuMilliseconds = [] {
+                rusage usage{};
+                getrusage(RUSAGE_SELF, &usage);
+                return (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * 1000LL +
+                       (usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1000LL;
+            };
+            QElapsedTimer wall;
+            const auto cpuBefore = cpuMilliseconds();
+            wall.start();
+
+            stopSource.request_stop();
+            future.waitForFinished();
+
+            const auto cpuUsed = cpuMilliseconds() - cpuBefore;
+            QCOMPARE(future.result().status, ssa::ports::WorkflowStatus::Canceled);
+            // The grace period (500 ms) is spent waiting on a tree whose leader already
+            // exited; polling must sleep, not spin on kill(0).
+            QVERIFY2(wall.elapsed() >= 400, qPrintable(QString::number(wall.elapsed())));
+            QVERIFY2(cpuUsed < 200,
+                     qPrintable(
+                         QStringLiteral("cpu ms=%1 wall ms=%2").arg(cpuUsed).arg(wall.elapsed())));
+            // Codex review 2026-12-22: the descendant ignores SIGTERM, so only the SIGKILL after
+            // the grace period ends it; without this check a missing SIGKILL still passed.
+            QTRY_VERIFY2_WITH_TIMEOUT(!processExists(descendantPid),
+                                      "descendant survived the cancellation", 3'000);
+        }
 #endif
 
         void forced_shutdown_terminates_every_registered_process_tree() {
@@ -731,6 +888,23 @@ namespace {
             QVERIFY(port.fetch(blockedRequest).ok());
         }
 
+        // Brought back from the cut of 2026-11-08 (551f78fd), which left its hook without a
+        // caller (P198).
+        void tracked_stop_failure_cannot_clear_an_untracked_failure() {
+            const auto cleanup = qScopeGuard([] {
+                ssa::platform::supervised_process_testing::setUntrackedStopFailure(false);
+                static_cast<void>(ssa::platform::SupervisedProcess::forceStopAll());
+            });
+
+            ssa::platform::supervised_process_testing::recordUntrackableStopFailure();
+            ssa::platform::supervised_process_testing::recordTrackedStopFailure();
+            QCOMPARE(ssa::platform::SupervisedProcess::requestForceStopAll(),
+                     ssa::platform::ForceStopRequestStatus::Failed);
+
+            ssa::platform::supervised_process_testing::setUntrackedStopFailure(false);
+            QVERIFY(ssa::platform::SupervisedProcess::forceStopAll());
+        }
+
         void port_drains_noisy_process_channels_without_unbounded_diagnostics() {
             QTemporaryDir root;
             QVERIFY(root.isValid());
@@ -748,6 +922,34 @@ namespace {
         }
 
 #ifndef Q_OS_WIN
+        // Brought back from the cut of 2026-11-09 (de03518d), which left this block empty (P198).
+        void port_retains_failed_cleanup_for_a_verified_retry() {
+            if (::geteuid() == 0) {
+                QSKIP("permission cleanup failure cannot be simulated as root");
+            }
+            QTemporaryDir root;
+            QVERIFY(root.isValid());
+            auto request = validRequest(root);
+            request.executorSectors = {"IEE3"};
+            ssa::platform::ScrapReportSamRefreshPort port(
+                QCoreApplication::applicationFilePath().toStdString());
+            const auto fetch = port.fetch(request);
+            QVERIFY(fetch.ok());
+            QCOMPARE(fetch.artifacts.size(), std::size_t{1});
+            const auto outputDirectory = fetch.artifacts.front().path.parent_path();
+            std::filesystem::permissions(outputDirectory,
+                                         std::filesystem::perms::owner_read |
+                                             std::filesystem::perms::owner_exec,
+                                         std::filesystem::perm_options::replace);
+
+            QVERIFY(!port.discardArtifacts());
+            QVERIFY(std::filesystem::exists(outputDirectory));
+
+            std::filesystem::permissions(outputDirectory, std::filesystem::perms::owner_write,
+                                         std::filesystem::perm_options::add);
+            QVERIFY(port.discardArtifacts());
+            QVERIFY(!std::filesystem::exists(outputDirectory));
+        }
 #endif
 
         void service_does_not_import_partial_or_failed_fetch() {

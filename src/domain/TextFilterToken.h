@@ -46,7 +46,6 @@ namespace ssa::domain {
 
     [[nodiscard]] std::optional<TextFilterOperator>
     textFilterOperatorFromMode(std::string_view mode);
-    [[nodiscard]] std::string textFilterOperatorMode(TextFilterOperator filterOperator);
     [[nodiscard]] TextFilterUiMode textFilterUiModeFromName(std::string_view mode);
     [[nodiscard]] std::string textFilterUiModeName(TextFilterUiMode mode);
     [[nodiscard]] std::string makeTextFilterToken(std::string_view value,

@@ -131,8 +131,8 @@ Inventory of 2026-12-04 (branch `interface-relatorios`, read from the code; `P` 
 | 17 | `WorkflowCommandRunner::start` (P 195) | import, derivadas, rescan, compact, SAM refresh | stop source; one at a time | cancels and waits |
 | 18 | `SupervisedProcess::run` (`src/platform/SupervisedProcess.cpp`) | inside 17: SAM refresh, .xls conversion | stop token, job object | waited through 17; forced close ends the tree |
 | 19 | `SqliteSearchIndex` rebuild (`src/infra/sqlite/SqliteSearchIndex.cpp` 216, `std::jthread`) | stale index during a search or after an import | jthread stop token | joined when its owner is destroyed |
-| 20 | shutdown watchdog (`app/desktop/main.cpp` 65) | quit | none | ends the process 20 s after quit |
-| 21 | smoke screenshot save (`app/desktop/DesktopSmokeScreenshotCapture.cpp` 55) | `--screenshot` runs only | none | exits from its own handler |
+| 20 | shutdown watchdog (`app/desktop/main.cpp` 75) | quit | none | ends the process 20 s after quit |
+| 21 | smoke screenshot save (`app/desktop/DesktopSmokeScreenshotCapture.cpp` 58) | `--screenshot` runs only | none | exits from its own handler |
 | 22 | `QProcess::startDetached` (`src/platform/DesktopApplicationLauncher.cpp` 23) | database switch, setup | separate process | outlives this one |
 
 Found with the inventory, to handle next: close does not wait for the jobs of a frozen search tab

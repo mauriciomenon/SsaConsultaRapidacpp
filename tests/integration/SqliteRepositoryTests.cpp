@@ -13,6 +13,7 @@
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
 #include "ports/OperationError.h"
+#include "ports/WorkflowCodes.h"
 #include "qt/FilesystemPath.h"
 #include "query/SqlQueryBuilder.h"
 
@@ -22,6 +23,7 @@
 #include <QDir>
 #include <QFile>
 #include <QLockFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
 
@@ -30,6 +32,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <iostream>
 #include <latch>
@@ -482,6 +485,29 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     REQUIRE(summaryExists());
 }
 
+// Review 2026-12-24: a write protected database was known by the word "readonly" in the text of
+// the error, which also carries the path of the file; now by SQLite's result code.
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "the first page uses the computed count of a write protected database") {
+    std::filesystem::permissions(path, std::filesystem::perms::owner_read,
+                                 std::filesystem::perm_options::replace);
+    const auto writable = qScopeGuard([this] {
+        std::filesystem::permissions(path, std::filesystem::perms::owner_all,
+                                     std::filesystem::perm_options::replace);
+    });
+    if (std::ofstream{path, std::ios::app}) {
+        SKIP("this user writes to a write protected file");
+    }
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    request.excludeScaSesSte = false;
+    request.visibleColumns = {"numero_ssa", "qtd_derivadas"};
+
+    ssa::domain::SsaPageResult page;
+    REQUIRE_NOTHROW(page = repository.page(request));
+    REQUIRE(page.rows.size() == 4);
+}
+
 TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository keeps derived count reads readonly while write lock is held") {
     executeSql(path, R"SQL(
@@ -877,6 +903,21 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     }
 }
 
+// A term letter whose case folding is ASCII (U+017F, the long s, folds to "s"): ssa_fold returns
+// an ASCII value of the column as it is, so the exact filter itself ignores its ASCII case.
+TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository exact filter ignores ASCII case when the term folds to ASCII") {
+    executeSql(path,
+               "UPDATE ssa_table SET descricao_ssa = 'MASSA' WHERE numero_ssa = '202500003';"
+               "UPDATE ssa_table SET descricao_ssa = 'massa' WHERE numero_ssa = '202500002';");
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 10;
+    request.excludeScaSesSte = false;
+    request.columnFilters = {{"descricao_ssa", "=ma\xC5\xBF"
+                                               "sa"}};
+    REQUIRE(repository.page(request).totalRows == 2);
+}
+
 TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository interrupts a running query after stop") {
     executeSql(path, R"SQL(
@@ -1052,6 +1093,38 @@ TEST_CASE("sqlite maintenance cancel ends the wait for a held database write loc
     REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
 }
 
+// Review 2026-12-24: SQLite rolls back by itself a DELETE that the cancel interrupted; the rollback
+// after it failed, and the canceled reset was reported as a failed one.
+TEST_CASE("sqlite maintenance canceled in the middle of its write is canceled, not failed") {
+    const SqliteFixture fixture;
+    // Each deleted row writes a mark and counts to a billion: only the cancel ends this DELETE.
+    executeSql(fixture.path, R"SQL(
+        CREATE TABLE counted(total INTEGER);
+        CREATE TRIGGER slow_delete BEFORE DELETE ON ssa_table BEGIN
+            INSERT INTO counted VALUES (0);
+            INSERT INTO counted
+            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1000000000)
+            SELECT COUNT(*) FROM n;
+        END;
+    )SQL");
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+    std::stop_source stopSource;
+    auto operation = std::async(std::launch::async,
+                                [&] { return maintenance.resetDatabase(stopSource.get_token()); });
+
+    // The first row written creates the rollback journal: the DELETE runs, on a slow computer too.
+    const std::filesystem::path journal{fixture.path.string() + "-journal"};
+    while (!std::filesystem::exists(journal) &&
+           operation.wait_for(std::chrono::milliseconds{1}) == std::future_status::timeout) {
+    }
+    stopSource.request_stop();
+    const auto result = operation.get();
+
+    INFO(result.diagnostic);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
+    REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
+}
+
 // cubic review of PR #22: with another writer holding the lock, the wait ends at its deadline
 // instead of running on.
 TEST_CASE("database write lock gives up at the end of its wait while another writer holds it") {
@@ -1085,6 +1158,10 @@ TEST_CASE("sqlite maintenance fails and keeps the database when the write lock s
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Failed);
     REQUIRE(result.diagnostic == "sqlite database write lock is held by another process");
     REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
+    // Review 2026-12-24: the code and the owner process, which the screen turns into its text.
+    REQUIRE(result.message ==
+            ssa::ports::lock_failure::message(ssa::ports::lock_failure::kDatabaseWriteLock,
+                                              QCoreApplication::applicationPid()));
 }
 
 // Lock review 2026-12-17 (P3-1): a crash leaves the lock file behind; the next writer takes it
@@ -1237,6 +1314,21 @@ TEST_CASE("sqlite maintenance keeps committed mutation when optional vacuum is c
     REQUIRE(integrity.columnText(0) == "ok");
 }
 
+// Review 2026-12-24: the compaction writes nothing before its VACUUM, so a cancel there is the
+// answer of the whole operation. It answered "completed; optimization canceled", with sizes.
+TEST_CASE("sqlite compaction canceled before its end is canceled, not completed") {
+    const SqliteFixture fixture;
+    std::stop_source stopSource;
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(
+        fixture.path, [&stopSource]() noexcept { stopSource.request_stop(); });
+
+    const auto result = maintenance.vacuumAnalyze(stopSource.get_token());
+
+    INFO(result.message);
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Canceled);
+    REQUIRE_FALSE(result.compaction.has_value());
+}
+
 // Lock audit 2026-12-10 (R5): the data cleanup writes the main database only. Begun IMMEDIATE it
 // reserved the attached analytics sidecar too, and its COMMIT then waited for every reader of it.
 TEST_CASE("sqlite data cleanup commits while a reader holds the analytics sidecar") {
@@ -1352,6 +1444,30 @@ TEST_CASE("sqlite write lock check tells free, the lock holder and a sqlite writ
     }
     REQUIRE(maintenance.checkWriteLock().status == ssa::ports::WorkflowStatus::NoChanges);
     REQUIRE(ssa::infra::sqlite::SqliteDatabaseWriteLock(fixture.path).acquired());
+}
+
+// Review 2026-12-24: a lock file that could not be created (permission or disk) was reported as a
+// database in use, which sent the user to wait for a writer that does not exist.
+TEST_CASE("sqlite maintenance tells a lock it cannot create from a database in use") {
+#ifdef _WIN32
+    constexpr const char* kTemporaryFolder = "TMP";
+#else
+    constexpr const char* kTemporaryFolder = "TMPDIR";
+#endif
+    const SqliteFixture fixture;
+    const auto original = qgetenv(kTemporaryFolder);
+    const auto restore = qScopeGuard([&original] {
+        original.isNull() ? qunsetenv(kTemporaryFolder) : qputenv(kTemporaryFolder, original);
+    });
+    // The lock file goes to the temporary folder; here a file takes the place of that folder.
+    REQUIRE(qputenv(kTemporaryFolder, QByteArray::fromStdString(fixture.path.string())));
+    ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);
+
+    for (const auto& result : {maintenance.checkWriteLock(), maintenance.cleanData()}) {
+        INFO(result.diagnostic);
+        CHECK(result.status == ssa::ports::WorkflowStatus::Failed);
+        CHECK(result.message == ssa::ports::lock_failure::kDatabaseLockUnavailable);
+    }
 }
 
 TEST_CASE("sqlite database without derivada_de lists SSAs and fails the derivation reads cleanly") {

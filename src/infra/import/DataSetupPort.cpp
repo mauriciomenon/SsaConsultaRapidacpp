@@ -12,6 +12,7 @@
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteImportRegistry.h"
+#include "infra/sqlite/SqliteProgressHandler.h"
 #include "infra/sqlite/SqliteSsaImportWriter.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -107,6 +108,30 @@ namespace ssa::infra::importing {
             } catch (const std::filesystem::filesystem_error& error) {
                 return error.what();
             }
+        }
+
+        // A journal next to the database, or next to one of the two files that travel with it, can
+        // hold what another program (killed, or still open) was writing. SQLite applies it to
+        // whatever file has that name at the next opening: a file published there would be
+        // corrupted.
+        std::optional<ports::DataSetupResult>
+        pendingJournalRefusal(const std::filesystem::path& databasePath) {
+            for (const auto& owner :
+                 {databasePath,
+                  sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath),
+                  sqlite::SqliteImportRegistry::sidecarPath(databasePath)}) {
+                for (const auto* suffix : {"-journal", "-wal"}) {
+                    auto journal = owner;
+                    journal += suffix;
+                    if (std::filesystem::exists(journal)) {
+                        return ports::DataSetupResult{
+                            false,
+                            "A pasta de dados tem um journal pendente de um arquivo anterior",
+                            qt::toUtf8(journal), databasePath};
+                    }
+                }
+            }
+            return std::nullopt;
         }
 
         // On Windows a scanner or indexer can hold a file of the private area open for a moment
@@ -236,6 +261,12 @@ namespace ssa::infra::importing {
                     }
                     std::filesystem::remove(databasePath);
                 } else if (std::filesystem::is_regular_file(databasePath) &&
+                           !std::ifstream(databasePath, std::ios::binary)) {
+                    // Review 2026-12-24: without a read it was taken for a file that is not
+                    // SQLite, renamed aside and replaced by an empty database.
+                    return {false, "Sem permiss\xC3\xA3o para ler o banco de destino",
+                            qt::toUtf8(databasePath) + ": cannot open for reading", databasePath};
+                } else if (std::filesystem::is_regular_file(databasePath) &&
                            !hasSqliteHeader(databasePath)) {
                     // Owner option A (P96 item 3): renamed just before the new database is
                     // published, so a failed setup leaves it where it was.
@@ -254,6 +285,10 @@ namespace ssa::infra::importing {
                         std::filesystem::remove_all(entry.path());
                     }
                 }
+            }
+            // Said before the import, which can take minutes, and checked again before publishing.
+            if (const auto refusal = pendingJournalRefusal(databasePath)) {
+                return *refusal;
             }
 
             const auto temporaryTemplate = databasePath.parent_path() / ".ssa-data-setup-XXXXXX";
@@ -345,7 +380,7 @@ namespace ssa::infra::importing {
                     // source -wal file while another app keeps the database open.
                     try {
                         sqlite::backupSqliteDatabase(request.sourceDatabase, stagedDatabasePath,
-                                                     stopToken, std::chrono::milliseconds{3000},
+                                                     stopToken, sqlite::kDefaultBusyWait,
                                                      {"Falha ao copiar o banco de dados",
                                                       "sqlite backup data setup",
                                                       "sqlite backup data setup init"});
@@ -372,7 +407,7 @@ namespace ssa::infra::importing {
                                 sourceSidecar,
                                 sqlite::SqliteActivityAnalyticsProjection::sidecarPath(
                                     stagedDatabasePath),
-                                stopToken, std::chrono::milliseconds{3000},
+                                stopToken, sqlite::kDefaultBusyWait,
                                 {"Falha ao copiar o arquivo de analytics",
                                  "sqlite backup data setup analytics",
                                  "sqlite backup data setup analytics init"});
@@ -385,7 +420,7 @@ namespace ssa::infra::importing {
                             sqlite::backupSqliteDatabase(
                                 sourceRegistry,
                                 sqlite::SqliteImportRegistry::sidecarPath(stagedDatabasePath),
-                                stopToken, std::chrono::milliseconds{3000},
+                                stopToken, sqlite::kDefaultBusyWait,
                                 {"Falha ao copiar o banco de importa\xC3\xA7\xC3\xA3o",
                                  "sqlite backup data setup import registry",
                                  "sqlite backup data setup import registry init"});
@@ -472,8 +507,11 @@ namespace ssa::infra::importing {
                 // A sidecar left at the destination belongs to a removed database (the setup
                 // refuses an existing one). It may hold what no rebuild recovers (weekly history;
                 // since P103 step 3 the source values) or belong to a database created meanwhile
-                // (P96 item 5): kept aside and reported, the user decides. A journal left next to
-                // it would be applied to the file published under its name, so it stops the setup.
+                // (P96 item 5): kept aside and reported, the user decides. Such a database can also
+                // have brought a journal since the first check.
+                if (const auto refusal = pendingJournalRefusal(databasePath)) {
+                    return complete(*refusal);
+                }
                 const auto destinationSidecar =
                     sqlite::SqliteActivityAnalyticsProjection::sidecarPath(databasePath);
                 struct Leftover {
@@ -488,18 +526,6 @@ namespace ssa::infra::importing {
                      {sqlite::SqliteImportRegistry::sidecarPath(databasePath),
                       "O banco de importa\xC3\xA7\xC3\xA3o",
                       "valores de origem das planilhas preservados"}}};
-                for (const auto& leftover : leftovers) {
-                    for (const auto* suffix : {"-journal", "-wal"}) {
-                        auto journal = leftover.path;
-                        journal += suffix;
-                        if (std::filesystem::exists(journal)) {
-                            return complete(
-                                {false,
-                                 "A pasta de dados tem um journal pendente de um arquivo anterior",
-                                 qt::toUtf8(journal), databasePath});
-                        }
-                    }
-                }
                 const auto timestamp = QDateTime::currentDateTime()
                                            .toString(QStringLiteral("yyyyMMdd-HHmmss"))
                                            .toStdString();
@@ -544,7 +570,7 @@ namespace ssa::infra::importing {
                     std::filesystem::exists(stagedSidecar)) {
                     publishedSidecars.push_back(destinationSidecar);
                     sqlite::backupSqliteDatabase(stagedSidecar, destinationSidecar, stopToken,
-                                                 std::chrono::milliseconds{3000},
+                                                 sqlite::kDefaultBusyWait,
                                                  {"Falha ao publicar o arquivo de analytics",
                                                   "sqlite backup data setup analytics publication",
                                                   "sqlite backup data setup analytics "
@@ -560,7 +586,7 @@ namespace ssa::infra::importing {
                         sqlite::SqliteImportRegistry::sidecarPath(databasePath));
                     sqlite::backupSqliteDatabase(
                         stagedRegistry, publishedSidecars.back(), stopToken,
-                        std::chrono::milliseconds{3000},
+                        sqlite::kDefaultBusyWait,
                         {"Falha ao publicar o banco de importa\xC3\xA7\xC3\xA3o",
                          "sqlite backup data setup import registry publication",
                          "sqlite backup data setup import registry publication init"});

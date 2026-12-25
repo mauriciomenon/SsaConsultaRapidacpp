@@ -25,8 +25,6 @@ namespace ssa::presentation {
         Q_OBJECT
         Q_PROPERTY(QString lastMessage READ lastMessage NOTIFY lastResultChanged)
         Q_PROPERTY(bool lastSucceeded READ lastSucceeded NOTIFY lastResultChanged)
-        Q_PROPERTY(bool lastWarning READ lastWarning NOTIFY lastResultChanged)
-        Q_PROPERTY(bool lastCanceled READ lastCanceled NOTIFY lastResultChanged)
         Q_PROPERTY(bool running READ running NOTIFY runningChanged)
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
@@ -97,6 +95,8 @@ namespace ssa::presentation {
         [[nodiscard]] int importSqliteBusyWaitMs() const;
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
         void writePreferences(ports::UserPreferencesSnapshot& snapshot) const;
+        // The program is closing: the timed SAM refresh stops, and no setting starts it again.
+        void stopAutomaticSamRefresh();
 
       signals:
         void lastResultChanged();
@@ -167,6 +167,8 @@ namespace ssa::presentation {
         void startDerivations(const QVariantList& selectedFiles, ports::DerivationsSheetMode mode);
         void startProgressSession(const QString& operationLabel);
         void handleProgress(const ports::WorkflowProgress& progress);
+        // One line of "Erros e avisos", once, also sent to the log of the window.
+        void addReportIssue(const QString& line);
         void finishProgressSession(const ports::WorkflowResult& result, const QString& message,
                                    bool canceled);
         void applyResult(const ports::WorkflowResult& result);
@@ -224,9 +226,10 @@ namespace ssa::presentation {
         QString samBaseUrl_;
         QString samExecutorSectors_;
         QString samScope_{QStringLiteral("consulta")};
-        int samIntervalMinutes_{30};
+        int samIntervalMinutes_{ports::kDefaultSamRefreshIntervalMinutes};
         bool samRefreshEnabled_{false};
         bool samAutoRefreshEnabled_{false};
+        bool automaticSamRefreshStopped_{false};
         int importRowsPerChunk_{ports::ImportExecutionPreferencesSnapshot::kDefaultRowsPerChunk};
         int importSqliteBusyWaitMs_{
             ports::ImportExecutionPreferencesSnapshot::kDefaultSqliteBusyWaitMs};

@@ -446,6 +446,8 @@ Item {
                             editable: true
                             onValueModified: {
                                 root.reportFirstYear = value;
+                                // Not every year has a week 53.
+                                root.reportFirstWeek = Math.min(root.reportFirstWeek, root.analyticsViewModel.isoWeeksInYear(value));
                                 root.periodScope = 0;
                                 root.queueDashboardRefresh();
                             }
@@ -457,7 +459,7 @@ Item {
                         AppSpinBox {
                             objectName: "analyticsDashboardFirstWeek"
                             from: 1
-                            to: 53
+                            to: root.analyticsViewModel.isoWeeksInYear(root.reportFirstYear)
                             modelValue: root.reportFirstWeek
                             editable: true
                             onValueModified: {
@@ -471,6 +473,7 @@ Item {
                             color: Theme.text
                         }
                         AppSpinBox {
+                            objectName: "analyticsDashboardLastYear"
                             Layout.preferredWidth: root.yearFieldWidth
                             from: 2000
                             to: 2200
@@ -479,6 +482,7 @@ Item {
                             editable: true
                             onValueModified: {
                                 root.reportLastYear = value;
+                                root.reportLastWeek = Math.min(root.reportLastWeek, root.analyticsViewModel.isoWeeksInYear(value));
                                 root.periodScope = 0;
                                 root.queueDashboardRefresh();
                             }
@@ -490,7 +494,7 @@ Item {
                         AppSpinBox {
                             objectName: "analyticsDashboardLastWeek"
                             from: 1
-                            to: 53
+                            to: root.analyticsViewModel.isoWeeksInYear(root.reportLastYear)
                             modelValue: root.reportLastWeek
                             editable: true
                             onValueModified: {

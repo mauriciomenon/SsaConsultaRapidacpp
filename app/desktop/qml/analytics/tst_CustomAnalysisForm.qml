@@ -116,6 +116,11 @@ Item {
                 };
             }
 
+            // 28 December is always in the last ISO week of its year.
+            function isoWeeksInYear(year) {
+                return fake.isoWeekOf(new Date(year, 11, 28)).week;
+            }
+
             function currentIsoMonthSelection() {
                 return fake.isoMonthSelection(2026, 11);
             }
@@ -1131,6 +1136,28 @@ Item {
             firstWeek.value = 12;
             firstWeek.valueModified();
             compare(t.form.firstWeek, 12);
+        }
+
+        // Review 2026-12-24: a year without a week 53 takes the week back to 52, on the field and
+        // in the request; the request of 2027-W53 was refused.
+        function test_year_without_a_week_53_moves_the_week_to_52() {
+            const t = makeForm();
+            t.model.publish(scene.lists);
+            for (const side of ["First", "Last"]) {
+                const year = findChild(t.form, "analyticsCustom" + side + "Year");
+                const week = findChild(t.form, "analyticsCustom" + side + "Week");
+                const weekName = side.toLowerCase() + "Week";
+                t.form[side.toLowerCase() + "Year"] = 2026;
+                t.form[weekName] = 53;
+                compare(week.value, 53, side);
+
+                year.value = 2027;
+                year.valueModified();
+                compare(t.form[weekName], 52, side);
+                compare(week.to, 52, side);
+                compare(week.value, 52, side);
+                compare(t.form.requestSelection()[weekName], 52, side);
+            }
         }
 
         // Owner 2026-12-16 (P177 (5)): in the zero-values table, the text column "Serie" aligns

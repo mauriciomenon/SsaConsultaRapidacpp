@@ -35,7 +35,6 @@ namespace ssa::presentation {
         // A copy or read of the options file still on its worker: only the exit waits for it.
         [[nodiscard]] bool fileTaskRunning() const;
         [[nodiscard]] bool canceling() const;
-        [[nodiscard]] bool canCancel() const;
         void scheduleSave(std::function<ports::UserPreferencesSnapshot()> snapshotProvider);
         void saveNowOrSchedule(ports::UserPreferencesSnapshot snapshot);
         // Owner 2026-12-03 (A33, A34): a copy of the preferences file beside it, and another

@@ -18,6 +18,22 @@ Every command returns one explicit status:
 No command may silently ignore unsupported behavior. `NotImplemented` is valid during migration, but
 the UI and CLI must be able to show it.
 
+2026-12-24 (code review, items 33 and 34 of the third batch):
+
+- The result carries two texts. `message` is for the screen, in Portuguese, empty on success.
+  `diagnostic` is the technical reason, in English, and goes only to the log
+  (`CommandViewModel::applyResult`). The English texts quoted below ("path is not a document type the
+  program opens", "a macOS application bundle is never opened") are diagnostics since then.
+- A command has two steps. `IExternalCommandPort::prepare` checks the request and may wait for the
+  disk or the network, so the desktop calls it on a worker. The function it returns opens the address
+  and runs on the GUI thread (`QDesktopServices`); on another thread it answers `Failed` (wrong: it
+  is `Rejected`, see the correction below) and opens nothing. The function reads the port: who
+  calls it keeps the port alive.
+  Correction 2026-12-24 (review of pull request 25): on another thread the answer is `Rejected`, not
+  `Failed` as written above. The code kept the status it had before the two steps (the diagnostic is
+  "external commands must run on the GUI thread"), and the test
+  `a_command_of_the_real_port_opens_nothing_outside_the_gui_thread` holds it.
+
 ## Command Kinds
 
 - `OpenSamHome`: open the SAM home URL.
@@ -64,6 +80,9 @@ the UI and CLI must be able to show it.
   generation no longer matches. `--reset-db --keep-history` keeps the previous reset (only
   `ssa_table` and analytics). `--keep-history` without `--reset-db` is rejected. Known limit:
   both resets drop the analytics warning window with the analytics tables.
+  2026-12-24 (code review, item 26 of the third batch): that limit is gone. Both resets keep a valid
+  warning window (0 to 365 days), as a schema change of the sidecar already did
+  (`SqliteActivityAnalyticsProjection::resetSidecarSql`).
   Since 2026-11-24 (P103 step 3) the source values live in `ssas.import.db`; the total reset also
   empties `import_db.source_values`, `source_headers` and `source_files` when that file exists
   (it is never created by the reset). `--keep-history` keeps them. The fingerprint registry

@@ -193,8 +193,8 @@ namespace ssa::domain {
                     '\n';
         }
         for (const auto& [key, owner] : ranked) {
-            if (indexOf(owner) != 0) {
-                text += "e\t" + escaped(key) + '\t' + std::to_string(indexOf(owner)) + '\n';
+            if (const auto index = indexOf(owner); index != 0) {
+                text += "e\t" + escaped(key) + '\t' + std::to_string(index) + '\n';
             }
         }
         return text;

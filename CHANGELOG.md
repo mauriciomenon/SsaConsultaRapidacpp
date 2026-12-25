@@ -4,6 +4,64 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.116 - 2026-12-25 (tag `v0.9.116`; notas em `docs/release-notes-v0.9.116.md`)
+
+### Corrigido
+
+- Importacao de arquivos, janela de resultado: uma planilha que nao e de SSA aparece como "Ignorado" na coluna
+  "Status" e fica fora de "Erros e avisos" (antes aparecia como "Erro"). Uma importacao que gravou parte dos arquivos
+  e falhou em outros termina como "Importacao parcial concluida", com o numero dos que falharam (antes o titulo era
+  "Falha ao importar arquivos", mesmo com os outros gravados); na linha de comando ela continua saindo com erro. O
+  aviso de SSA aberta mais nova que STE/SCA diz, em "Erros e avisos", a SSA, a situacao, os dois arquivos e a situacao
+  que vale no fim (antes so dizia quantas, e mandava ao log), e conta cada SSA uma vez (antes a mesma SSA contava duas
+  vezes quando as planilhas da rodada e a linha ja guardada no banco davam o mesmo aviso).
+- Importacao de arquivos: uma planilha grande que nao e de SSA deixa de ser lida ate o fim e conta como ignorada
+  (antes ela passava do limite de leitura e aparecia como falha, com o motivo em ingles).
+- Filtros avancados, quadro "Macro": "Precisa de acao" refaz a busca na hora, como "Baixar" e os outros quadros
+  (antes a macro ficava marcada com as linhas antigas na tela).
+- Tabela principal: um clique na borda de um titulo, sem arrastar, nao muda a largura. Com a fonte acima da normal,
+  esse clique gravava a largura crescida como se voce a tivesse ajustado, e a coluna parava de acompanhar a fonte.
+- Primeira configuracao de dados: para com um aviso quando a pasta ainda tem o `ssas.db-journal` ou o `ssas.db-wal` de
+  um banco retirado a mao (antes o banco novo era criado ao lado dele, e na primeira abertura o SQLite aplicava nele o
+  que sobrou do banco antigo, o que o corrompia).
+- Analise customizada: a legenda de um grafico de barras por mes nao cita mais a "linha pontilhada: tendencia", que so
+  o grafico de linha desenha.
+- Preferencias: um arquivo de preferencias com mais de 1 MiB e guardado ao lado (`.invalido-<data>` no nome) e o
+  programa abre com as opcoes padrao e avisa, como ja fazia com um arquivo ilegivel (antes ele nao abria).
+- Abas do SAM: a aba aberta por um link que abre janela nova carrega a pagina tambem com o computador ocupado (antes
+  ela podia ficar vazia por mais de 20 segundos).
+- Abas do SAM: o nome da aba "Consulta" usa a cor e o tamanho de letra do tema, como as outras abas (antes ficava
+  preto sobre a aba escura nos temas escuros e nao seguia o tamanho de fonte escolhido).
+- Ao fechar o programa com a atualizacao automatica do SAM ligada: nenhuma atualizacao nova comeca enquanto a janela
+  espera um download ou a gravacao das opcoes.
+- Log (`logs\ssa.log`): se a janela principal nao abrir, o motivo fica nele (antes so ia para o console, que o
+  programa instalado nao mostra); um valor longo num aviso de conflito da importacao nao e mais cortado no meio de
+  uma letra acentuada; o aviso de SSA aberta mais nova que STE/SCA nao sai mais duas vezes quando o mesmo arquivo e
+  importado de novo.
+- Primeira configuracao de dados: um `ssas.db` sem permissao de leitura e recusado com um aviso (antes ele era
+  guardado com outro nome e um banco vazio entrava no lugar).
+- Importacao e manutencao do banco: cancelar no meio de uma gravacao aparece como cancelamento (antes podia aparecer
+  como falha). "Compactar banco" cancelado, ou que falhou, aparece assim (antes o programa dizia que tinha
+  terminado); na linha de comando, `--vacuum-analyze` que falha sai com erro. Uma trava do banco que nao pode ser
+  criada (permissao ou disco) aparece assim (antes a mensagem era "O banco esta em uso por outra gravacao").
+- "Cancelar" na barra de estado e "Cancelar tudo" no menu Manutencao nao descartam mais a gravacao das opcoes que
+  estiver em andamento.
+- Linha de comando: `--reset-db`, com ou sem `--keep-history`, guarda a janela de alerta escolhida nas analises.
+- Preferencias > Outros > "Recuperar de arquivo": traz tambem os temas seus que estao no arquivo e faltam aqui. Um tema
+  com o mesmo nome fica como esta; os que passarem do limite de 50, ou vierem sem alguma cor, sao citados na mensagem.
+- Abrir pasta ou arquivo (entrada, processadas, redundantes, guia de instalacao e downloads do SAM): a tela nao trava
+  mais enquanto uma pasta de rede demora a responder.
+- Analises: o campo de semana vai ate a ultima semana do ano escolhido (52 ou 53); trocar para um ano sem a semana 53
+  volta para a 52.
+- Mensagens de tela em portugues, com o motivo tecnico so no log: exportacao, abrir pasta, arquivo ou pagina, relacoes
+  dos detalhes, relatorio da macro, analises recusadas e arquivo de importacao em uso ou alterado durante a leitura
+  (antes apareciam em ingles ou como codigo).
+- Exportar CSV, relatorio ou imagem de grafico: quando o arquivo nao e gravado, o motivo (disco cheio, acesso negado)
+  fica no log.
+- Cores do tema nos botoes "Cancelar" da barra de estado, "Fechar" de Sobre e de Ajuda, "Abrir" e "Abrir pasta" dos
+  downloads do SAM, "..." dos filtros salvos e no "x" das abas do SAM (antes seguiam as cores do Windows, e com um
+  tema escuro ficavam claros).
+
 ## 0.9.115 - 2026-12-21 (tag `v0.9.115`; notas em `docs/release-notes-v0.9.115.md`)
 
 ### Corrigido

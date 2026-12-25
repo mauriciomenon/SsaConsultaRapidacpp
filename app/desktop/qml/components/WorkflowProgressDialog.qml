@@ -29,8 +29,6 @@ ApplicationWindow {
     property int percentage: 0
     property bool cancelRequested: false
     property bool terminal: false
-    property bool terminalSucceeded: false
-    property bool terminalCanceled: false
     property string terminalLabel: ""
     property url logFileUrl
     property string reportFeedback: ""
@@ -48,7 +46,7 @@ ApplicationWindow {
     readonly property var helpRows: [
         {
             term: "Status",
-            text: "OK: a planilha foi lida e gravada. Erro: a planilha não pode ser usada; o motivo aparece em Erros e avisos."
+            text: "OK: a planilha foi lida e gravada. Ignorado: o arquivo não é uma planilha de SSA; nada foi gravado e isso não é erro. Erro: a planilha não pode ser usada; o motivo aparece em Erros e avisos."
         },
         {
             term: "Novas / SSAs novas",
@@ -120,7 +118,7 @@ ApplicationWindow {
         },
         {
             term: "SSAs abertas mais novas que STE/SCA",
-            text: "A planilha traz como aberta uma SSA que o banco já tem como finalizada (STE) ou cancelada (SCA), com data posterior. A SSA continua finalizada ou cancelada e a situação aberta é ignorada. Em geral indica planilha antiga ou com data errada; os números das SSAs estão no log."
+            text: "A planilha traz como aberta uma SSA que o banco já tem como finalizada (STE) ou cancelada (SCA), com data posterior. A SSA continua finalizada ou cancelada e a situação aberta é ignorada. Em geral indica planilha antiga ou com data errada; as SSAs e os arquivos aparecem em Erros e avisos (quando são muitas, as demais ficam no log)."
         },
         {
             term: "Arquivos consolidados",
@@ -154,9 +152,21 @@ ApplicationWindow {
     // Tempo, size and modification time stay in the exported report only.
     readonly property var columnTitles: ["Status", "Arquivo", "Novas", "Atualizadas", "Verificadas", "Sem alteração"]
     readonly property var columnKeys: ["status", "fileName", "inserted", "updated", "verified", "unchanged"]
-    readonly property var columnSizes: columnTitles.map((title, index) => index === 1 ? 0 : Math.ceil(reportMetrics.advanceWidth(title)) + Theme.gap * 3)
+    // Every text of the Status column (fileReportRow, WorkflowCommandViewModel.cpp). The column is
+    // as wide as the widest of them and its title, so its width never follows the rows and none
+    // is cut while columnWidth() does not scale the fixed columns down (a narrow window).
+    readonly property var statusTexts: ["OK", "Ignorado", "Erro"]
+    readonly property var columnSizes: {
+        // advanceWidth() is a call and registers no dependency: reading the font redoes the sizes
+        // when the font size option changes with the window alive.
+        void reportMetrics.font;
+        return columnTitles.map((title, index) => index === 1 ? 0 : root.widestText(index === 0 ? root.statusTexts.concat([title]) : [title]) + Theme.gap * 3);
+    }
     readonly property real fixedColumnsWidth: columnSizes.reduce((total, value) => total + value, 0)
     signal copyTextRequested(string text)
+    function widestText(texts) {
+        return Math.ceil(Math.max(...texts.map(text => reportMetrics.advanceWidth(text))));
+    }
     function reportText() {
         const summary = root.summaryRows.map(row => row.label + ": " + row.value).join("\n");
         return root.title + "\n\nResumo\n" + summary + "\n\nRelatório por arquivo\n" + root.workflowViewModel.fileReportText + "\n\nErros e avisos\n" + root.issueRows.join("\n") + "\n\nLog completo\n" + root.fullOutput.join("\n") + "\n" + root.fullErrors.join("\n") + "\n";
@@ -252,8 +262,6 @@ ApplicationWindow {
         percentage = 0;
         cancelRequested = false;
         terminal = false;
-        terminalSucceeded = false;
-        terminalCanceled = false;
         terminalLabel = "";
         outputModel.clear();
         reportFeedback = "";
@@ -641,7 +649,12 @@ ApplicationWindow {
                     clip: true
                     reuseItems: true
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    // The bar stays in sight while lines are below the fold (P204: the line that
+                    // names an SSA comes last).
+                    ScrollBar.vertical: ScrollBar {
+                        objectName: "workflowProgressIssuesScrollBar"
+                        policy: issuesView.contentHeight > issuesView.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                    }
                     delegate: TextEdit {
                         required property string modelData
                         objectName: "workflowProgressIssueLine"
@@ -777,8 +790,6 @@ ApplicationWindow {
         }
         function onProgressSessionFinished(succeeded, canceled, title, message) {
             root.terminal = true;
-            root.terminalSucceeded = succeeded;
-            root.terminalCanceled = canceled;
             root.terminalLabel = title;
             root.percentage = succeeded ? 100 : root.percentage;
             root.statusText = message;

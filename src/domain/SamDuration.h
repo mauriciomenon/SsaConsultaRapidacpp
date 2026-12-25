@@ -5,11 +5,12 @@
 // has no value and sorts with the empty ones.
 #pragma once
 
-#include <charconv>
+#include "domain/SsaImportPolicy.h"
+
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <string_view>
-#include <system_error>
 
 namespace ssa::domain {
 
@@ -20,15 +21,43 @@ namespace ssa::domain {
         inline constexpr double kMinutesPerMonth = 30.0 * kMinutesPerDay;
         inline constexpr double kMinutesPerYear = 365.0 * kMinutesPerDay;
 
-        // The number at `at` (digits and one decimal point), moving `at` past it.
+        // The number at `at` (digits and one decimal point), moving `at` past it. Not
+        // std::from_chars: Apple libc++ only ships its floating-point form from macOS 26 (see
+        // SsaImportPolicy::parseDouble). Up to 15 digits both whole numbers below are exact in a
+        // double, so their one division gives the rounded value from_chars gave. A longer number
+        // (SAM writes minutes with up to 28 decimals) goes to parseDouble, which takes more
+        // digits (no value when the number does not fit in a double) but builds a stream, so it
+        // allocates. A sign, an exponent, "inf" and "nan" are not read as part of the number: a
+        // duration that has one gets no value.
         inline std::optional<double> readNumber(const std::string_view text, std::size_t& at) {
-            double value = 0.0;
-            const auto* first = text.data() + at;
-            const auto [end, error] = std::from_chars(first, text.data() + text.size(), value);
-            if (error != std::errc{} || end == first) {
+            constexpr int kExactDigits = std::numeric_limits<double>::digits10;
+            constexpr double kDecimalBase = 10.0;
+            double digits = 0.0; // the digits read, as one whole number
+            double scale = 1.0;  // 10 to the count of those after the point
+            int digitCount = 0;
+            bool pastPoint = false;
+            auto next = at;
+            for (; next < text.size(); ++next) {
+                const char character = text[next];
+                if (character == '.' && !pastPoint) {
+                    pastPoint = true;
+                } else if (character < '0' || character > '9') {
+                    break;
+                } else if (++digitCount <= kExactDigits) {
+                    digits = digits * kDecimalBase + (character - '0');
+                    scale *= pastPoint ? kDecimalBase : 1.0;
+                }
+            }
+            if (digitCount == 0) {
                 return std::nullopt;
             }
-            at += static_cast<std::size_t>(end - first);
+            double value = 0.0;
+            if (digitCount <= kExactDigits) {
+                value = digits / scale;
+            } else if (!SsaImportPolicy::parseDouble(text.substr(at, next - at), value)) {
+                return std::nullopt;
+            }
+            at = next;
             return value;
         }
 

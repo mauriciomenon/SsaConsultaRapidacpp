@@ -39,7 +39,6 @@ namespace ssa::query {
         [[nodiscard]] SqlPageQueries build(const domain::SsaPageRequest& request) const;
         [[nodiscard]] SqlPageQueries build(const domain::SsaPageRequest& request,
                                            bool useDerivedCountSummary) const;
-        [[nodiscard]] SqlQuery buildRows(const domain::SsaPageRequest& request) const;
         [[nodiscard]] SqlQuery buildRows(const domain::SsaPageRequest& request,
                                          bool useDerivedCountSummary) const;
         [[nodiscard]] SqlQuery buildCount(const domain::SsaPageRequest& request) const;
@@ -52,7 +51,6 @@ namespace ssa::query {
         [[nodiscard]] SqlQuery buildMaxValueLength(std::string_view columnKey) const;
         [[nodiscard]] std::string tableName() const;
         [[nodiscard]] const std::string& rawTableName() const noexcept;
-        [[nodiscard]] std::string derivedCountSummaryTableName() const;
 
       private:
         SearchParser parser_;

@@ -17,7 +17,6 @@ ApplicationWindow {
     // tests of the window alone give none, and the window keeps its own defaults.
     property var ui: null
     readonly property var options: root.ui === null ? ({}) : root.ui.analyticsOptions
-    readonly property int currentTabIndex: analyticsTabs.currentIndex
 
     function editOption(key, value) {
         if (root.ui !== null)

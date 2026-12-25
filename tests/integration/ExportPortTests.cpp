@@ -1,26 +1,19 @@
 // Catch2 tests of the CSV export port: full filtered list, partial output, formula prefixes.
 #include "infra/export/CsvExportPort.h"
 #include "ports/ISsaRepository.h"
-#include "qt/FilesystemPath.h"
+#include "ports/OperationError.h"
 
-#include <QScopeGuard>
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
-#include <csignal>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <functional>
+#include <memory>
 #include <sstream>
 #include <stop_token>
 #include <system_error>
-
-#ifndef _WIN32
-#include <sys/resource.h>
-#endif
 
 namespace {
 
@@ -157,6 +150,16 @@ namespace {
         std::stop_source& stopSource_;
     };
 
+    class ThrowingRepository final : public FakeRepository {
+      public:
+        [[nodiscard]] ssa::ports::SsaReadResult readAll(const ssa::domain::SsaPageRequest&,
+                                                        ssa::ports::SsaRecordConsumer,
+                                                        const std::stop_token = {}) const override {
+            throw ssa::ports::OperationError("Falha ao acessar o banco de dados",
+                                             "sqlite step failed: rc=5");
+        }
+    };
+
     std::string readFile(const std::filesystem::path& path) {
         std::ifstream input(path);
         std::ostringstream buffer;
@@ -218,9 +221,6 @@ TEST_CASE("csv export port removes partial output after a repository failure") {
     REQUIRE(std::filesystem::is_empty(std::filesystem::path{tempDir.path().toStdString()}));
 }
 
-#ifndef _WIN32
-#endif
-
 TEST_CASE("csv export port removes partial output after midstream cancellation") {
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
@@ -256,6 +256,43 @@ TEST_CASE("csv export port never replaces a destination created during export") 
     REQUIRE(readFile(outputPath) == "competing\n");
     REQUIRE(std::ranges::distance(std::filesystem::directory_iterator(tempDir.path().toStdString()),
                                   std::filesystem::directory_iterator{}) == 1);
+}
+
+// Review 2026-12-24: the status bar showed the English reason; it is the diagnostic now (log and
+// terminal), and the message is Portuguese.
+TEST_CASE("csv export port keeps the reason apart from the text the user reads") {
+    QTemporaryDir tempDir;
+    REQUIRE(tempDir.isValid());
+    const std::filesystem::path folder{tempDir.path().toStdString()};
+    ssa::ports::ExportFilteredListRequest request;
+    const auto exported = [&request](std::shared_ptr<FakeRepository> repository) {
+        return ssa::infra::exporting::CsvExportPort(std::move(repository))
+            .exportFilteredList(request);
+    };
+
+    request.outputPath = folder / "report.txt";
+    const auto wrongName = exported(std::make_shared<FakeRepository>());
+    CHECK(wrongName.status == ssa::ports::WorkflowStatus::Rejected);
+    CHECK(wrongName.message == "O arquivo de exporta\xC3\xA7\xC3\xA3o precisa terminar em .csv");
+    CHECK(wrongName.diagnostic == "export output path must use .csv extension");
+
+    request.outputPath = folder / "taken.csv";
+    std::ofstream{request.outputPath} << "kept";
+    const auto taken = exported(std::make_shared<FakeRepository>());
+    CHECK(taken.status == ssa::ports::WorkflowStatus::Rejected);
+    CHECK(taken.message ==
+          "O arquivo de exporta\xC3\xA7\xC3\xA3o j\xC3\xA1 existe; escolha outro nome");
+    CHECK(taken.diagnostic == "export output file already exists");
+    CHECK(readFile(request.outputPath) == "kept");
+
+    request.outputPath = folder / "failed.csv";
+    const auto unread = exported(std::make_shared<FailingAfterFirstRowRepository>());
+    CHECK(unread.message == "Falha ao exportar dados");
+    CHECK(unread.diagnostic == "simulated repository failure");
+    const auto locked = exported(std::make_shared<ThrowingRepository>());
+    CHECK(locked.status == ssa::ports::WorkflowStatus::Failed);
+    CHECK(locked.message == "Falha ao acessar o banco de dados");
+    CHECK(locked.diagnostic == "sqlite step failed: rc=5");
 }
 
 TEST_CASE("csv export port neutralizes formula prefixes and leading controls") {

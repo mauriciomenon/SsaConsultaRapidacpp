@@ -11,10 +11,6 @@ namespace ssa::presentation {
         filterpanel::FilterPanelAdvancedState& state, QStringList weekColumnKeys, QObject* parent)
         : QObject(parent), state_(state), weekColumnKeys_(std::move(weekColumnKeys)) {}
 
-    QStringList AdvancedWeekFilterViewModel::weekColumnKeys() const {
-        return weekColumnKeys_;
-    }
-
     QString AdvancedWeekFilterViewModel::weekColumnKey() const {
         return state_.weekColumnKey();
     }
@@ -112,22 +108,6 @@ namespace ssa::presentation {
             return;
         }
         emit changed();
-    }
-
-    bool AdvancedWeekFilterViewModel::isYearValid(const QString& value) const {
-        const auto trimmed = value.trimmed();
-        if (trimmed.isEmpty()) {
-            return true;
-        }
-        return domain::parseFilterYear(trimmed.toStdString()).has_value();
-    }
-
-    bool AdvancedWeekFilterViewModel::isWeekValid(const QString& value) const {
-        const auto trimmed = value.trimmed();
-        if (trimmed.isEmpty()) {
-            return true;
-        }
-        return domain::parseIsoWeek(trimmed.toStdString()).has_value();
     }
 
     bool AdvancedWeekFilterViewModel::isYearWeekValid(const QString& value) const {

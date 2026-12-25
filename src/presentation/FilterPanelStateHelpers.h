@@ -26,11 +26,6 @@ namespace ssa::presentation::filterpanel {
 
     [[nodiscard]] std::optional<int> parseNonNegativeInt(const QString& value);
 
-    [[nodiscard]] std::vector<std::string>
-    buildFilterSummaryParts(std::string_view quickSector,
-                            const std::map<std::string, std::string>& columnFilters,
-                            const domain::AdvancedFilterSpec& advanced);
-
     [[nodiscard]] std::vector<FilterSummaryEntry>
     buildFilterSummaryEntries(std::string_view quickSector,
                               const std::map<std::string, std::string>& columnFilters,

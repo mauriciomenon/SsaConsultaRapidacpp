@@ -1,5 +1,5 @@
-// Domain rule for the display order of column values: priority sector codes first, then numbers
-// by value, then case-insensitive text. Also tells which columns use this order.
+// Domain rule for the display order of column values: the priority sector codes, in their order,
+// and the columns that use it. The order itself is written in SQL (query/SqlQueryBuilder.cpp).
 #pragma once
 
 #include <array>
@@ -12,6 +12,5 @@ namespace ssa::domain {
 
     [[nodiscard]] bool isPriorityColumnValue(std::string_view value);
     [[nodiscard]] bool usesPriorityValueOrder(std::string_view columnKey);
-    [[nodiscard]] bool columnValueLessForDisplay(std::string_view left, std::string_view right);
 
 } // namespace ssa::domain

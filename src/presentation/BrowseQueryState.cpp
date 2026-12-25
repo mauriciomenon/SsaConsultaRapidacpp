@@ -55,11 +55,6 @@ namespace ssa::presentation {
         if (pageSize_ == boundedSize) {
             return;
         }
-        if (totalRows_ == 0) {
-            pageSize_ = boundedSize;
-            pageIndex_ = 0;
-            return;
-        }
         pageSize_ = boundedSize;
         pageIndex_ = 0;
     }

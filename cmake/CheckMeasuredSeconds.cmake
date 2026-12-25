@@ -1,0 +1,20 @@
+# Run by the test ssa_measured_seconds_follow_the_speed (tests/slow_gui_timeouts/CMakeLists.txt): the limits of
+# cmake/SsaMeasuredSeconds.cmake are base x SSA_TEST_SPEED_PERCENT rounded up, and the bases when the variable is
+# missing or is not a whole number from 100 to 300 (the last four cases print the warning of the function).
+include("${CMAKE_CURRENT_LIST_DIR}/SsaMeasuredSeconds.cmake")
+set(_bases 60 30)
+set(_percents missing 100 250 251 300 99 301 fast 1.5)
+set(_expected "60,30" "60,30" "150,75" "151,76" "180,90" "60,30" "60,30" "60,30" "60,30")
+foreach(_percent _limits IN ZIP_LISTS _percents _expected)
+  if(_percent STREQUAL "missing")
+    unset(ENV{SSA_TEST_SPEED_PERCENT})
+  else()
+    set(ENV{SSA_TEST_SPEED_PERCENT} "${_percent}")
+  endif()
+  ssa_measured_seconds(_measured ${_bases})
+  list(JOIN _measured "," _measured)
+  if(NOT _measured STREQUAL _limits)
+    message(FATAL_ERROR "SSA_TEST_SPEED_PERCENT ${_percent}: bases ${_bases} gave '${_measured}', not '${_limits}'")
+  endif()
+endforeach()
+message(STATUS "the measured limits follow SSA_TEST_SPEED_PERCENT")

@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.115
+  VERSION 0.9.116
   LANGUAGES CXX)
 
 if(MSVC
@@ -541,7 +541,6 @@ qt_add_qml_module(
   app/desktop/qml/components/DataSetupWizard.qml
   app/desktop/qml/components/FilterCard.qml
   app/desktop/qml/components/FilterNameBox.qml
-  app/desktop/qml/components/FilterFieldLabel.qml
   app/desktop/qml/components/FileWorkflowDialogs.qml
   app/desktop/qml/components/FilterTabButton.qml
   app/desktop/qml/components/FilterPanel.qml
@@ -832,6 +831,13 @@ if(SSA_BUILD_TESTS)
   else()
     set(SSA_SLOW_TEST_BASE_SECONDS 190 70 30 70 30 30 30)
   endif()
+  # P194: these keep their fixed TIMEOUT, and a wait inside each of them follows
+  # the same measured speed (cmake/RunHermeticGuiSmoke.cmake and
+  # tests/smoke/MeasuredWait.h), so the Windows test runner measures the speed
+  # for them too.
+  set(SSA_MEASURED_WAIT_TESTS
+      ssa_qml_popup_smoke_1580 ssa_qml_popup_smoke_1180
+      ssa_qml_layout_smoke_1180x760 ssa_qml_theme_gallery_tests)
   add_subdirectory(tests/slow_gui_timeouts)
   include(CTest)
   include(Catch)
@@ -1249,6 +1255,12 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qt_sam_reports_tests COMMAND ssa_qt_sam_reports_tests)
   set_tests_properties(ssa_qt_sam_reports_tests PROPERTIES LABELS "presentation" TIMEOUT 10)
 
+  add_executable(ssa_qt_commands_tests tests/smoke/CommandViewModelTest.cpp)
+  # ssa_platform: what each command opens is tested through the real desktop port.
+  target_link_libraries(ssa_qt_commands_tests PRIVATE ssa_presentation ssa_platform Qt6::Test)
+  add_test(NAME ssa_qt_commands_tests COMMAND ssa_qt_commands_tests)
+  set_tests_properties(ssa_qt_commands_tests PROPERTIES LABELS "presentation" TIMEOUT 30)
+
   # P126: the SAM tabs offscreen, on local pages, with Qt WebEngine (builds that have it).
   if(SSA_SAM_PAGE)
     add_executable(ssa_qml_sam_tabs_tests tests/qml/sam/SamTabsQuickTest.cpp)
@@ -1450,8 +1462,11 @@ if(SSA_BUILD_TESTS)
                              PRIVATE SSA_BUILD_DIR="${CMAKE_BINARY_DIR}")
   target_link_libraries(ssa_icon_artifact_tests PRIVATE Qt6::Test)
   add_test(NAME ssa_icon_artifact_tests COMMAND ssa_icon_artifact_tests)
-  set_tests_properties(ssa_icon_artifact_tests PROPERTIES LABELS "presentation"
-                                                          TIMEOUT 10)
+  # A QSKIP ends with code 0: off macOS the test read as passed without checking anything.
+  set_tests_properties(
+    ssa_icon_artifact_tests
+    PROPERTIES LABELS "presentation" TIMEOUT 10 SKIP_REGULAR_EXPRESSION
+               "macOS bundle test only")
 
   add_test(NAME ssa_gui_version COMMAND ssa_consulta_rapida --version)
   set_tests_properties(
@@ -1479,6 +1494,9 @@ if(SSA_BUILD_TESTS)
                  FAIL_REGULAR_EXPRESSION "${SSA_USER_HOME}/")
   endif()
 
+  # With PASS_REGULAR_EXPRESSION ctest ignores the exit code, and RunHermeticGuiSmoke.cmake
+  # repeats the output of the program, success mark included, in the error of a failed run:
+  # FAIL_REGULAR_EXPRESSION, which wins over the other, is what makes that run fail.
   foreach(popup_width IN ITEMS 1580 1180)
     add_test(
       NAME ssa_qml_popup_smoke_${popup_width}
@@ -1496,7 +1514,9 @@ if(SSA_BUILD_TESTS)
                  RUN_SERIAL
                  TRUE
                  PASS_REGULAR_EXPRESSION
-                 "QML_POPUP_SMOKE.*\"success\":true")
+                 "QML_POPUP_SMOKE.*\"success\":true"
+                 FAIL_REGULAR_EXPRESSION
+                 "CMake Error at")
   endforeach()
 
   add_test(
@@ -1515,7 +1535,9 @@ if(SSA_BUILD_TESTS)
                RUN_SERIAL
                TRUE
                PASS_REGULAR_EXPRESSION
-               "QML_LAYOUT_SMOKE.*\"success\":true")
+               "QML_LAYOUT_SMOKE.*\"success\":true"
+               FAIL_REGULAR_EXPRESSION
+               "CMake Error at")
 
   add_executable(ssa_qml_details_legacy_tests
                  tests/smoke/DetailsWindowSmokeTest.cpp)
@@ -1639,10 +1661,14 @@ if(SSA_BUILD_TESTS)
                          PROPERTIES LABELS "platform" TIMEOUT 15)
   endif()
 
-  # Contracts of the host guard, Qt detection and build/packaging shell scripts.
-  # The packaging half of the last one needs dpkg and says so when it is
+  # Contracts of the entry points, the host guard, Qt detection and build/packaging shell
+  # scripts. The packaging half of the last one needs dpkg and says so when it is
   # skipped.
   if(NOT WIN32)
+    add_test(
+      NAME ssa_script_entrypoint_parity
+      COMMAND bash
+              ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/EntrypointParity.Tests.sh)
     add_test(
       NAME ssa_script_native_host_guard
       COMMAND bash
@@ -1659,7 +1685,7 @@ if(SSA_BUILD_TESTS)
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/scripts/BuildPackagingContracts.Tests.sh
     )
     set_tests_properties(
-      ssa_script_native_host_guard ssa_script_qt_detection
+      ssa_script_entrypoint_parity ssa_script_native_host_guard ssa_script_qt_detection
       ssa_script_build_packaging PROPERTIES LABELS "platform" TIMEOUT 120)
   endif()
 endif()

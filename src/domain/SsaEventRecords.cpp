@@ -4,6 +4,7 @@
 #include "domain/AsciiText.h"
 #include "domain/JsonString.h"
 #include "domain/SsaImportPolicy.h"
+#include "domain/Utf8Text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -35,10 +36,7 @@ namespace ssa::domain {
             }
             head.remove_suffix(1);
             const auto stem = SsaImportPolicy::stripPythonWhitespace(head);
-            const auto characters = std::ranges::count_if(stem, [](const char byte) {
-                return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U;
-            });
-            if (stem.size() == head.size() || characters < 2 ||
+            if (stem.size() == head.size() || utf8CharacterCount(stem) < 2 ||
                 stem.find('\n') != std::string_view::npos) {
                 return {};
             }

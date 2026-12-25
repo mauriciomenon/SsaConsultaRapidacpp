@@ -1550,6 +1550,8 @@ Item {
                                         editable: true
                                         onValueModified: {
                                             root.firstYear = value;
+                                            // Not every year has a week 53.
+                                            root.firstWeek = Math.min(root.firstWeek, root.analyticsViewModel.isoWeeksInYear(value));
                                             root.onRangeTyped();
                                         }
                                     }
@@ -1570,6 +1572,7 @@ Item {
                                         editable: true
                                         onValueModified: {
                                             root.lastYear = value;
+                                            root.lastWeek = Math.min(root.lastWeek, root.analyticsViewModel.isoWeeksInYear(value));
                                             root.onRangeTyped();
                                         }
                                     }
@@ -1629,7 +1632,7 @@ Item {
                                         objectName: "analyticsCustomFirstWeek"
                                         Layout.preferredWidth: root.periodColumnWidth
                                         from: 1
-                                        to: 53
+                                        to: root.analyticsViewModel.isoWeeksInYear(root.firstYear)
                                         modelValue: root.firstWeek
                                         editable: true
                                         onValueModified: {
@@ -1648,7 +1651,7 @@ Item {
                                         objectName: "analyticsCustomLastWeek"
                                         Layout.preferredWidth: root.periodColumnWidth
                                         from: 1
-                                        to: 53
+                                        to: root.analyticsViewModel.isoWeeksInYear(root.lastYear)
                                         modelValue: root.lastWeek
                                         editable: true
                                         onValueModified: {

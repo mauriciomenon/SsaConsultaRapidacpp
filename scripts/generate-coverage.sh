@@ -7,7 +7,8 @@
 # Requires: dev-cov preset (Apple clang + -fprofile-instr-generate -fcoverage-mapping),
 #           llvm-profdata, llvm-cov, genhtml (lcov).
 #
-# Output: build/dev-cov/coverage_html/index.html
+# Output: coverage_html/index.html in the build folder of the preset
+#         (build/<system>/native/dev-cov, as CMakePresets.json names it).
 
 set -euo pipefail
 
@@ -16,7 +17,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT_DIR/scripts/lib/native_host_guard.sh"
 ssa_native_guard_repo "$ROOT_DIR" || exit 1
 ssa_native_guard_tools rm ctest llvm-profdata llvm-cov lcov genhtml || exit 1
-BUILD_DIR="${ROOT_DIR}/build/dev-cov"
+BUILD_DIR="${ROOT_DIR}/build/$(uname -s)/native/dev-cov"
 COV_DIR="${BUILD_DIR}/coverage_html"
 PROFRAW_GLOB="/tmp/ssa_cov_*.profraw"
 PROFDATA="/tmp/ssa_cov.profdata"
@@ -24,7 +25,7 @@ LCOV_RAW="/tmp/ssa_cov.lcov"
 LCOV_SRC="/tmp/ssa_cov_src.lcov"
 
 if [ ! -d "${BUILD_DIR}" ]; then
-  echo "ERROR: build/dev-cov not found. Run: cmake --preset dev-cov && cmake --build --preset dev-cov" >&2
+  echo "ERROR: ${BUILD_DIR} not found. Run: cmake --preset dev-cov && cmake --build --preset dev-cov" >&2
   exit 1
 fi
 

@@ -317,6 +317,9 @@ namespace ssa::presentation {
             emit this->statusErrorRequested("Informe um nome para salvar o filtro");
             return;
         }
+        static_assert(ports::kMaxSavedFilterNameLength == 128U &&
+                          ports::kMaxSavedFilterCount == 200U,
+                      "the two messages below spell these limits");
         if (filterName.size() > static_cast<qsizetype>(ports::kMaxSavedFilterNameLength)) {
             emit this->statusErrorRequested("Nome do filtro excede 128 caracteres");
             return;
@@ -754,6 +757,10 @@ namespace ssa::presentation {
             userDefaults_ = replacement.values.userDefaults;
             emit userDefaultsChanged();
         }
+        // Review 2026-12-24: the themes of the user in the file come too, before the sections,
+        // which may put one of them on screen. A theme with the same name stays as it is here.
+        const auto themesWithoutRoom =
+            imported ? ui_.addUserThemes(replacement.values.userThemes) : QStringList{};
         applySections(replacement.values, ports::kPreferenceSections);
         // Claude choice 2026-12-07, not asked to the owner (P154 (a) is another point, the
         // "Carregar padrao"): confirmed on its own, so closing Preferencias does not undo it, and
@@ -766,17 +773,30 @@ namespace ssa::presentation {
         const auto copied =
             copyName.isEmpty() ? QString{} : QStringLiteral(" C\u00F3pia em %1.").arg(copyName);
         if (imported) {
-            // finishRead let through only the ignored keys of user themes.
-            QStringList themes;
+            // finishRead let through only the ignored keys of user themes. A theme named there
+            // that is among the values came without some of its colors.
+            QStringList unread;
+            QStringList partlyRead;
             for (const auto& key : replacement.values.ignoredKeys) {
-                themes << QString::fromStdString(key.substr(kUserThemeKeyPrefix.size()));
+                const auto themeName = key.substr(kUserThemeKeyPrefix.size());
+                const auto shownName = QString::fromStdString(themeName);
+                if (!replacement.values.userThemes.contains(themeName)) {
+                    unread << shownName;
+                } else if (!themesWithoutRoom.contains(shownName)) {
+                    partlyRead << shownName;
+                }
             }
-            // Claude choice (PR #18 review, not asked to the owner): the wording of this note.
-            const auto unread = themes.isEmpty() ? QString{}
-                                                 : QStringLiteral(" Temas n\u00E3o lidos: %1.")
-                                                       .arg(themes.join(QStringLiteral(", ")));
-            setDefaultsMessage(QStringLiteral("Op\u00E7\u00F5es recuperadas de %1.%2%3")
-                                   .arg(replacement.source, copied, unread));
+            unread << themesWithoutRoom;
+            const auto note = [](const QString& text, const QStringList& names) {
+                return names.isEmpty() ? QString{} : text.arg(names.join(QStringLiteral(", ")));
+            };
+            // Claude choice (PR #18 review and review 2026-12-24, not asked to the owner): the
+            // wording of these notes.
+            setDefaultsMessage(
+                QStringLiteral("Op\u00E7\u00F5es recuperadas de %1.%2%3%4")
+                    .arg(replacement.source, copied,
+                         note(QStringLiteral(" Temas n\u00E3o lidos: %1."), unread),
+                         note(QStringLiteral(" Temas lidos em parte: %1."), partlyRead)));
         } else if (copyName.isEmpty()) {
             setDefaultsMessage(QStringLiteral(
                 "Nenhuma prefer\u00EAncia salva; padr\u00E3o do programa aplicado."));

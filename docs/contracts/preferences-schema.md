@@ -137,6 +137,8 @@ Current fields:
     [2026-12-13] Seven since 2026-12-08 (analytics included): "Restaurar tudo" and "Recuperar de
     arquivo" apply every section of `ports::kPreferenceSections`
     (`MainPreferenceFlowCoordinator.cpp:731`).
+    [2026-12-24] "Recuperar de arquivo" also adds the user themes of the file that are missing
+    here, before the sections, which may put one of them on screen (bullet of `user_themes` below).
 - `details_field_order`: optional ordered list of column keys (added 2026-11-11, no schema
   version change). Order of the SSA fields in the details panel and in the details window; one
   list for both views, because both show the same field set. A field outside the list is shown
@@ -202,6 +204,13 @@ Current fields:
   `saved_filters`, no section holds the key: a restore, an import or "Descartar" never removes a
   theme, and "Salvar" in the colors box writes it at once, also while Preferencias is open (the
   other options there still wait for "Aplicar"). Two windows merge the object by theme name. [2026-12-13, owner: "porque e invalido se o usuario usa o programa? ... nao valida deixa dar merda e depois apaga"; replaces the Claude choice above, kept as written] A theme left out on reading, whole or in part (another type included), is named in the ignored keys as `user_themes.<name>`, so the startup notice tells the user, and it stays in the file: the store keeps only the themes read in its baseline (`JsonUserPreferencesStore::load`), so no save takes the others out (before, the next save deleted them). Saving through the program already refuses each rule above (`UiSettingsViewModel::saveUserTheme`); a theme it saved can still be left out after an update (a new theme of the program with its name, a base or a palette key taken out) or when two windows merge past 50 themes. Tests: `JsonPreferencesStoreTests.cpp`, "json preferences keep the user themes and leave out the invalid ones" and "json preferences keep in the file the user themes they cannot read". [2026-12-13 23h40, PR #18 review, owner "corrija tudo"] A theme read only in part and then edited by the user keeps in the file the colors and keys this version did not read: `user_themes` merges by theme and then by color (`JsonUserPreferencesStore.cpp`, `mergeEntries` with depth 2); a color the user takes out still leaves the file, and a `colors` value of another type is replaced by the colors the user saves. "Recuperar de arquivo" no longer refuses a file whose only ignored keys are `user_themes.<name>`: the rest is applied and the message ends with "Temas nao lidos: <names>." (Claude choice of wording; `MainPreferenceFlowCoordinator::finishRead` and `finishBackup`); any other ignored key still refuses the file. In the ignored key, a control character of the name shows as `?` and a name over 40 characters is cut with `...` (`ignoredThemeKey`), because the key reaches the startup notice and the log. Tests: "json preferences keep the unread colors of a user theme the user edits", "json preferences name an unread user theme without control characters or excess" (`JsonPreferencesStoreTests.cpp`) and `options_import_applies_a_file_with_an_unread_user_theme_and_names_it` (`PresentationSmokeTest.cpp`).
+  [2026-12-24] Correction of "no section holds the key: a restore, an import or "Descartar" never
+  removes a theme": still true, and since this date "Recuperar de arquivo" adds the themes of the
+  file that are missing here (`UiSettingsViewModel::addUserThemes`). A theme with the same name stays
+  as it is here. Past the 50 themes, the ones that do not fit are named in the same "Temas nao lidos"
+  sentence of the message (Claude choice). "Restaurar" and "Descartar" do not add any. Tests:
+  `options_import_adds_the_missing_user_themes` and
+  `options_import_names_the_user_themes_over_the_limit` (`PresentationSmokeTest.cpp`).
 - `sam_refresh`: optional object with the local SAM REST refresh settings:
   - `scrap_report_root`: local path to the `scrap_report` project.
   - `ca_file`: local path to the CA certificate file.
@@ -262,6 +271,12 @@ Current fields:
   the key in a warning (`UserPreferencesSnapshot::ignoredKeys`, never saved).
 - Missing, non-integer, non-positive, and future schema versions are invalid.
 - Preference and filter preset JSON files are limited to 1 MiB.
+- [2026-12-24] A preferences file over 1 MiB is unreadable and is moved aside under the P114 rule
+  above, whatever schema version it says: no version writes one that large. Before, the size check
+  failed inside `setAsideUnreadable` too, the file stayed in place and the app did not open.
+  (Review of pull request 25) The rule is for the file the app reads when it opens. A file over the
+  limit chosen in "Recuperar de arquivo" is only refused and stays where it is
+  (`JsonUserPreferencesStore::loadFile`).
 - At most 200 saved filters are accepted. Names are limited to 128 characters and filter
   expressions are limited to 4096 characters.
 - Missing `sam_refresh` uses safe defaults during migration. The feature and

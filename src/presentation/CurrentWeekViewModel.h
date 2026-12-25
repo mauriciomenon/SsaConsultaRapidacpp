@@ -24,8 +24,8 @@ namespace ssa::presentation {
         explicit CurrentWeekViewModel(QObject* parent = nullptr);
         explicit CurrentWeekViewModel(CurrentDateTime currentDateTime, QObject* parent = nullptr);
 
-        [[nodiscard]] QString value() const;
-        [[nodiscard]] QString dateTimeLabel() const;
+        [[nodiscard]] const QString& value() const;
+        [[nodiscard]] const QString& dateTimeLabel() const;
 
       signals:
         void valueChanged();

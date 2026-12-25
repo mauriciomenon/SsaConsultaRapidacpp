@@ -91,8 +91,12 @@ namespace ssa::presentation {
     }
 
     void ExportViewModel::exportFilteredList(const QUrl& outputUrl) try {
+        // Texts of the three refusals: Claude's wording 2026-12-24, not asked to the owner (they
+        // were in English).
         if (exportWatcher_.isRunning()) {
-            setExportState("rejected", "an export is already running", false);
+            setExportState("rejected",
+                           QStringLiteral("J\u00E1 existe uma exporta\u00E7\u00E3o em andamento"),
+                           false);
             return;
         }
         // A factory that throws reports on the default status, as before.
@@ -101,11 +105,17 @@ namespace ssa::presentation {
         runStatus_ = source.status;
         const auto workflows = source.workflows ? std::move(source.workflows) : workflows_;
         if (!workflows) {
-            setExportState("not_implemented", "export workflow is not configured", false);
+            setExportState("not_implemented",
+                           QStringLiteral("A exporta\u00E7\u00E3o n\u00E3o est\u00E1 "
+                                          "dispon\u00EDvel"),
+                           false);
             return;
         }
         if (!outputUrl.isLocalFile()) {
-            setExportState("rejected", "export output path must be a local file", false);
+            setExportState("rejected",
+                           QStringLiteral("O destino da exporta\u00E7\u00E3o n\u00E3o \u00E9 um "
+                                          "arquivo deste computador"),
+                           false);
             return;
         }
 
@@ -166,19 +176,16 @@ namespace ssa::presentation {
             error = resultState_->error;
         }
         resultState_.reset();
-        if (error) {
-            try {
-                std::rethrow_exception(error);
-            } catch (const std::exception& exception) {
-                applyResult({ports::WorkflowStatus::Failed, exception.what()});
-            } catch (...) {
-                applyResult({ports::WorkflowStatus::Failed, "unknown export error"});
-            }
+        if (!result) {
+            // The worker logged the exception.
+            applyResult({ports::WorkflowStatus::Failed,
+                         publicErrorMessage(error, QStringLiteral("Falha ao exportar dados"))
+                             .toStdString()});
             return;
         }
-        if (!result) {
-            applyResult({ports::WorkflowStatus::Failed, "export produced no result"});
-            return;
+        if (!result->diagnostic.empty()) {
+            qWarning().noquote() << "Export not done:"
+                                 << QString::fromStdString(result->diagnostic);
         }
         applyResult(*result);
     }

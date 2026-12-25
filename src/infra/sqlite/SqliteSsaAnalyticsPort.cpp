@@ -24,6 +24,8 @@ namespace ssa::infra::sqlite {
 
     namespace {
 
+        namespace reasons = domain::analytics_reason;
+
         constexpr std::string_view kDataset = "SSA";
         constexpr long long kProjectionSchemaVersion =
             SqliteActivityAnalyticsProjection::kSchemaVersion;
@@ -75,23 +77,6 @@ namespace ssa::infra::sqlite {
             throw ports::OperationError(
                 "Falha ao salvar configura\xC3\xA7\xC3\xA3o de an\xC3\xA1lises",
                 std::move(diagnostic));
-        }
-
-        bool isEventMetric(const domain::AnalyticsMetric metric) {
-            switch (metric) {
-            case domain::AnalyticsMetric::Registered:
-            case domain::AnalyticsMetric::Executed:
-            case domain::AnalyticsMetric::Issued:
-                return true;
-            case domain::AnalyticsMetric::PartialAttention:
-            case domain::AnalyticsMetric::Spg:
-            case domain::AnalyticsMetric::Apg:
-            case domain::AnalyticsMetric::Apl:
-            case domain::AnalyticsMetric::Pending:
-            case domain::AnalyticsMetric::PendingDeadline:
-                return false;
-            }
-            throw std::invalid_argument("unknown analytics metric");
         }
 
         domain::AnalyticsMetric metricFromKey(const std::string_view key) {
@@ -242,7 +227,7 @@ namespace ssa::infra::sqlite {
                 throwInvalidAnalyticsData("analytics schema inspection returned no row");
             }
             if (tables.columnInt64(0) != 3) {
-                return {false, "analytics projection schema is unavailable"};
+                return {false, reasons::kSchemaMissing};
             }
 
             SqliteStatement metadata(
@@ -250,13 +235,13 @@ namespace ssa::infra::sqlite {
                 busyCancellationObserved);
             metadata.bindTextOneBased(1, std::string{kDataset});
             if (!metadata.step()) {
-                return {false, "analytics projection metadata is unavailable"};
+                return {false, reasons::kMetadataMissing};
             }
             if (sqlite3_column_type(metadata.handle(), 0) != SQLITE_INTEGER) {
                 throwInvalidAnalyticsData("analytics schema version is not an integer");
             }
             if (metadata.columnInt64(0) != kProjectionSchemaVersion) {
-                return {false, "analytics projection schema version is incompatible"};
+                return {false, reasons::kSchemaIncompatible};
             }
             return {true, {}};
         }
@@ -315,8 +300,7 @@ namespace ssa::infra::sqlite {
                 if (!complete) {
                     selection.complete = false;
                     if (selection.reason.empty()) {
-                        selection.reason =
-                            reason.empty() ? "analytics snapshot is incomplete" : reason;
+                        selection.reason = reason.empty() ? reasons::kSnapshotIncomplete : reason;
                     }
                 }
             }
@@ -437,7 +421,7 @@ namespace ssa::infra::sqlite {
                             const std::stop_token& stopToken, const Read& read) {
             const AnalyticsRead session(dbPath, stopToken);
             SqliteReadTransaction transaction(session.handle(), stopToken, session.cancel());
-            if (!isEventMetric(request.metric)) {
+            if (!domain::isEventMetric(request.metric)) {
                 const auto state = projectionState(session.handle(), session.cancel());
                 if (!state.available) {
                     throwInvalidAnalyticsData(state.reason);
@@ -515,7 +499,7 @@ namespace ssa::infra::sqlite {
     domain::AnalyticsSeriesResult
     SqliteSsaAnalyticsPort::series(const domain::AnalyticsRequest& request,
                                    const std::stop_token stopToken) const {
-        const bool eventMetric = isEventMetric(request.metric);
+        const bool eventMetric = domain::isEventMetric(request.metric);
         const auto seriesQuery = queryBuilder_.buildSeries(request);
         const auto metadataQuery = eventMetric ? std::optional<query::SqlQuery>{}
                                                : queryBuilder_.buildSnapshotMetadata(request);
@@ -547,7 +531,7 @@ namespace ssa::infra::sqlite {
             if (snapshots.buckets.empty()) {
                 if (request.grain == domain::TimeGrain::WholePeriod) {
                     result.complete = false;
-                    result.unavailableReason = "snapshot history is unavailable";
+                    result.unavailableReason = reasons::kSnapshotHistoryMissing;
                 }
                 transaction.commit();
                 return result;

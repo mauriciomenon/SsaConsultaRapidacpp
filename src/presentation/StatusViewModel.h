@@ -15,10 +15,13 @@ namespace ssa::presentation {
       public:
         explicit StatusViewModel(QObject* parent = nullptr);
 
-        [[nodiscard]] QString message() const;
-        [[nodiscard]] QString error() const;
+        [[nodiscard]] const QString& message() const;
+        [[nodiscard]] const QString& error() const;
         [[nodiscard]] bool loading() const;
+        // The message on screen says a cancel is under way; any other message ends it.
+        [[nodiscard]] bool canceling() const;
         void setMessage(const QString& value);
+        void setCanceling(const QString& value);
         void setQueryComplete(qlonglong totalRows, qlonglong totalRowsAll, int pageNumber,
                               int pageCount);
         void setError(const QString& value);
@@ -31,6 +34,7 @@ namespace ssa::presentation {
         QString message_{"Pronto"};
         QString error_;
         bool loading_{false};
+        bool canceling_{false};
     };
 
 } // namespace ssa::presentation

@@ -2,6 +2,7 @@
 // their result model. Contract: docs/contracts/external-commands.md.
 #pragma once
 
+#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -34,18 +35,27 @@ namespace ssa::ports {
 
     struct ExternalCommandResult {
         ExternalCommandStatus status{ExternalCommandStatus::Succeeded};
+        // For the screen, in Portuguese; empty when the command was done.
         std::string message;
+        // Why it was not done, for the log only.
+        std::string diagnostic;
 
         [[nodiscard]] bool ok() const noexcept {
             return status == ExternalCommandStatus::Succeeded;
         }
     };
 
+    // The part of a command left for the GUI thread once its checks are done.
+    using PreparedCommand = std::function<ExternalCommandResult()>;
+
     class IExternalCommandPort {
       public:
         virtual ~IExternalCommandPort() = default;
 
-        [[nodiscard]] virtual ExternalCommandResult execute(const ExternalCommand& command) = 0;
+        // Runs the checks of the command, on any thread: they may wait for the file system (a
+        // network folder), so never on the GUI thread. The function returned runs the command, or
+        // says why it was refused; it is called on the GUI thread, while the port is alive.
+        [[nodiscard]] virtual PreparedCommand prepare(const ExternalCommand& command) const = 0;
     };
 
 } // namespace ssa::ports

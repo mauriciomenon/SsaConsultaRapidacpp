@@ -9,6 +9,7 @@
 #include "infra/sqlite/SqliteImportRegistry.h"
 #include "infra/sqlite/SqliteProgressHandler.h"
 #include "ports/OperationError.h"
+#include "ports/WorkflowCodes.h"
 #include "query/SqlQueryText.h"
 
 #include <sqlite3.h>
@@ -91,7 +92,7 @@ namespace ssa::infra::sqlite {
                                query::quoteTableIdentifier(sources.columnText(0)) + "; ";
                     }
                 }
-                return sql + std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
+                return sql + SqliteActivityAnalyticsProjection::resetSidecarSql(db);
             },
             stopToken, "database reset completed", SqliteWriteBegin::Immediate);
     }
@@ -99,9 +100,9 @@ namespace ssa::infra::sqlite {
     ports::WorkflowResult
     SqliteMaintenancePort::resetDatabaseKeepingHistory(const std::stop_token stopToken) {
         return runCommittedMaintenance(
-            [](sqlite3*) {
+            [](sqlite3* db) {
                 return "DELETE FROM ssa_table; " +
-                       std::string{SqliteActivityAnalyticsProjection::kDropSidecarTablesSql};
+                       SqliteActivityAnalyticsProjection::resetSidecarSql(db);
             },
             stopToken, "database reset completed; history kept", SqliteWriteBegin::Immediate);
     }
@@ -135,9 +136,8 @@ namespace ssa::infra::sqlite {
             }
             const SqliteDatabaseWriteLock writeLock(databasePath_);
             if (!writeLock.acquired()) {
-                return {ports::WorkflowStatus::Failed,
-                        lockFailureMessage("database_write_lock_failed", writeLock.holder().pid),
-                        false, writeLock.diagnosticWithHolder()};
+                return {ports::WorkflowStatus::Failed, writeLock.failureMessage(), false,
+                        writeLock.diagnosticWithHolder()};
             }
             // A program that writes without the lock above (another copy of SQLite, the Python
             // program) holds SQLite's own write lock: BEGIN IMMEDIATE answers busy at once.
@@ -145,7 +145,7 @@ namespace ssa::infra::sqlite {
             const int beginRc =
                 sqlite3_exec(connection.handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr);
             if (beginRc == SQLITE_BUSY || beginRc == SQLITE_LOCKED) {
-                return {ports::WorkflowStatus::Failed, "database_sqlite_busy", false,
+                return {ports::WorkflowStatus::Failed, ports::lock_failure::kDatabaseBusy, false,
                         "sqlite write lock is held by another connection"};
             }
             if (beginRc != SQLITE_OK || sqlite3_exec(connection.handle(), "ROLLBACK", nullptr,
@@ -165,8 +165,12 @@ namespace ssa::infra::sqlite {
         try {
             const SqliteDatabaseWriteLock writeLock(databasePath_, kWriterLockWait, stopToken);
             if (!writeLock.acquired()) {
-                return stopToken.stop_requested() ? canceled()
-                                                  : failed(std::string{writeLock.diagnostic()});
+                if (stopToken.stop_requested()) {
+                    return canceled();
+                }
+                // The code the screen turns into "espere terminar e tente de novo", as the import.
+                return {ports::WorkflowStatus::Failed, writeLock.failureMessage(), false,
+                        std::string{writeLock.diagnostic()}};
             }
             SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite);
             SqliteBusyHandler busy(connection.handle(), stopToken);
@@ -229,18 +233,23 @@ namespace ssa::infra::sqlite {
                 return rollback(failed(error.diagnostic()));
             }
 
-            if (stopToken.stop_requested()) {
-                return succeeded(std::string{successMessage} + "; optimization canceled", true);
+            auto unoptimized = stopToken.stop_requested()
+                                   ? std::optional{canceled()}
+                                   : executeMaintenanceSql(connection, optimizationSql.c_str(),
+                                                           busy.cancellationObserved());
+            if (!unoptimized) {
+                return succeeded(successMessage);
             }
-            if (auto result = executeMaintenanceSql(connection, optimizationSql.c_str(),
-                                                    busy.cancellationObserved())) {
-                const auto suffix = result->status == ports::WorkflowStatus::Canceled
-                                        ? "; optimization canceled"
-                                        : "; optimization failed";
-                return succeeded(std::string{successMessage} + suffix, true,
-                                 std::move(result->diagnostic));
+            // With nothing written before it, the compaction is the whole operation (review
+            // 2026-12-24: canceled or failed, it answered "completed").
+            if (!mutationSql) {
+                return *std::move(unoptimized);
             }
-            return succeeded(successMessage);
+            const auto suffix = unoptimized->status == ports::WorkflowStatus::Canceled
+                                    ? "; optimization canceled"
+                                    : "; optimization failed";
+            return succeeded(std::string{successMessage} + suffix, true,
+                             std::move(unoptimized->diagnostic));
         } catch (const std::exception& error) {
             return workflowResultForError(error, canceled(), failed);
         }

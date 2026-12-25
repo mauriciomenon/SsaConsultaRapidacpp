@@ -1,6 +1,8 @@
 // QtTest smoke tests of the workflow command runner and view model: terminals, cancel, SAM timer.
 #include "presentation/WorkflowCommandRunner.h"
+#include "MeasuredWait.h"
 #include "application/SsaWorkflowService.h"
+#include "ports/WorkflowCodes.h"
 #include "presentation/WorkflowCommandViewModel.h"
 
 #include <QCoreApplication>
@@ -283,6 +285,7 @@ namespace {
     class ReportImportPort final : public ssa::ports::IImportWorkflowPort {
       public:
         ssa::ports::ImportSummary summary;
+        ssa::ports::WorkflowStatus status = ssa::ports::WorkflowStatus::Succeeded;
 
         ssa::ports::WorkflowResult
         importExternalFiles(const ssa::ports::ImportExternalFilesRequest& request,
@@ -291,7 +294,7 @@ namespace {
                               ssa::ports::WorkflowProgressLevel::Warning, 1, 8, 10, "sheet_2.xlsx",
                               "Planilha ignorada", "cabecalho desconhecido"});
             return {
-                ssa::ports::WorkflowStatus::Succeeded, "import completed", true,
+                status, "import completed", true,
                 "file=sheet_4.xlsx rejected=operation_failed detail=cannot read xlsx zip package",
                 summary};
         }
@@ -600,8 +603,10 @@ namespace {
             QCOMPARE(rows.size(), 8);
             for (qsizetype index = 0; index < 7; ++index) {
                 const auto row = rows[index].toMap();
-                QCOMPARE(row.value("status").toString(),
-                         index < 2 ? QStringLiteral("OK") : QStringLiteral("Erro"));
+                // Owner 2026-12-24 (P204): the sheet that is not of SSA (index 2) is no error.
+                QCOMPARE(row.value("status").toString(), index < 2    ? QStringLiteral("OK")
+                                                         : index == 2 ? QStringLiteral("Ignorado")
+                                                                      : QStringLiteral("Erro"));
                 QCOMPARE(row.value("inserted").toString(), QStringLiteral("1.000"));
                 QCOMPARE(row.value("updated").toString(), QStringLiteral("2.000"));
                 QCOMPARE(row.value("verified").toString(), QStringLiteral("3.000"));
@@ -670,6 +675,173 @@ namespace {
                              qPrintable(summaryRow.value("label").toString()));
                 }
             }
+        }
+
+        // Owner 2026-12-24 (P204): a sheet that is not of SSA is "Ignorado" in the table and no
+        // line of "Erros e avisos"; the damaged workbook a rescan sets aside stays an error.
+        void a_sheet_that_is_not_of_ssa_is_ignored_and_no_issue() {
+            auto importPort = std::make_shared<ReportImportPort>();
+            for (const auto* reason : {"header_not_recognized", "damaged_workbook"}) {
+                ssa::ports::ImportFileResult file;
+                file.source = std::string{reason} + ".xlsx";
+                file.status = ssa::ports::ImportFileStatus::Ignored;
+                file.reason = reason;
+                importPort->summary.files.push_back(std::move(file));
+            }
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+
+            const auto rows = model.fileReportRows();
+            QCOMPARE(rows.size(), 2);
+            QCOMPARE(rows[0].toMap().value("status").toString(), QStringLiteral("Ignorado"));
+            QVERIFY(rows[0].toMap().value("detail").toString().startsWith(
+                QStringLiteral("cabe\u00E7alho SSA n\u00E3o reconhecido")));
+            QCOMPARE(rows[1].toMap().value("status").toString(), QStringLiteral("Erro"));
+            const auto issues = model.reportIssues().join(QLatin1Char('\n'));
+            QVERIFY2(!issues.contains(QStringLiteral("header_not_recognized.xlsx")),
+                     qPrintable(issues));
+            QVERIFY2(issues.contains(QStringLiteral("damaged_workbook.xlsx: planilha danificada")),
+                     qPrintable(issues));
+        }
+
+        // Owner 2026-12-24 (P204, "esse monte de erro ... nao ta legal"): files applied and files
+        // failed is a partial import, at 100%; "Falha" is left for a run that applied nothing.
+        void an_import_that_applied_files_and_failed_on_others_is_partial_not_a_failure() {
+            auto importPort = std::make_shared<ReportImportPort>();
+            importPort->status = ssa::ports::WorkflowStatus::Failed;
+            importPort->summary.discovered = 2;
+            importPort->summary.accepted = 1;
+            importPort->summary.failed = 1;
+            importPort->summary.inserts = 3;
+            importPort->summary.files.push_back(
+                {.source = "ok.xlsx", .status = ssa::ports::ImportFileStatus::Applied});
+            importPort->summary.files.push_back({.source = "bad.xlsx",
+                                                 .status = ssa::ports::ImportFileStatus::Failed,
+                                                 .reason = "operation_failed"});
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+            QSignalSpy log(&model, &ssa::presentation::WorkflowCommandViewModel::logEntryRequested);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            QCOMPARE(finished.at(0).at(0).toBool(), true);
+            QCOMPARE(finished.at(0).at(2).toString(),
+                     QStringLiteral("Importa\u00E7\u00E3o parcial conclu\u00EDda"));
+            QVERIFY(model.lastSucceeded());
+            QVERIFY(model.lastWarning());
+            QVERIFY2(model.lastMessage().startsWith(
+                         QStringLiteral("Importa\u00E7\u00E3o parcial conclu\u00EDda: 2 arquivos "
+                                        "examinados; 1 aplicado; 1 falhou")),
+                     qPrintable(model.lastMessage()));
+            QVERIFY(model.reportIssues().contains(QStringLiteral("bad.xlsx: falha operacional")));
+            QCOMPARE(log.at(0).at(0).toString(), QStringLiteral("Error"));
+
+            // A run that applied nothing: the applied file and its inserts leave the summary too
+            // (review of pull request 25).
+            importPort->summary.accepted = 0;
+            importPort->summary.discovered = 1;
+            importPort->summary.inserts = 0;
+            importPort->summary.files.erase(importPort->summary.files.begin());
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 2, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+
+            QCOMPARE(finished.at(1).at(0).toBool(), false);
+            QCOMPARE(finished.at(1).at(2).toString(), QStringLiteral("Falha ao importar arquivos"));
+            QVERIFY(!model.lastSucceeded());
+        }
+
+        // Owner 2026-12-24 (P204): the warning named neither the SSA nor the file.
+        void an_open_ssa_newer_than_a_terminal_one_names_the_ssa_and_the_files() {
+            auto importPort = std::make_shared<ReportImportPort>();
+            importPort->summary.openAfterTerminalRows = 4;
+            importPort->summary.openAfterTerminalExamples.push_back({.ssa = "202600951",
+                                                                     .openSituation = "ADM",
+                                                                     .openFile = "novo.xlsx",
+                                                                     .terminalSituation = "STE",
+                                                                     .terminalFile = "antigo.xlsx",
+                                                                     .finalSituation = "STE"});
+            // Every situation but STE and SCA counts as open, an empty one too.
+            importPort->summary.openAfterTerminalExamples.push_back({.ssa = "202600952",
+                                                                     .openSituation = "",
+                                                                     .openFile = "novo.xlsx",
+                                                                     .terminalSituation = "SCA",
+                                                                     .terminalFile = "",
+                                                                     .finalSituation = "SCA"});
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+
+            const auto issues = model.reportIssues();
+            QVERIFY2(issues.contains(QStringLiteral(
+                         "SSA 202600951: novo.xlsx traz a situa\u00E7\u00E3o ADM, com data "
+                         "posterior \u00E0 de antigo.xlsx, que trouxe STE; vale STE")),
+                     qPrintable(issues.join(QLatin1Char('\n'))));
+            QVERIFY2(issues.contains(QStringLiteral(
+                         "SSA 202600952: novo.xlsx traz a situa\u00E7\u00E3o vazia, com data "
+                         "posterior \u00E0 de arquivo sem nome, que trouxe SCA; vale SCA")),
+                     qPrintable(issues.join(QLatin1Char('\n'))));
+            QVERIFY2(issues.contains(
+                         QStringLiteral("e mais 2 SSAs abertas mais novas que STE/SCA (no log)")),
+                     qPrintable(issues.join(QLatin1Char('\n'))));
+        }
+
+        void the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with_data() {
+            QTest::addColumn<QString>("finalSituation");
+            QTest::addColumn<QString>("lineEnd");
+            // A newer terminal row decided another situation than the one of the row named.
+            QTest::newRow("decided by a newer terminal row") << "SCA" << "; vale SCA";
+            // Second review of P204: a situation the import could not read when the run ended
+            // is left out of the line, never shown as the one of an earlier batch.
+            QTest::newRow("not read when the run ended") << "" << "";
+        }
+
+        // Codex review 2026-12-24 of P204: the line said the SSA stayed in the situation of the
+        // terminal row it names; a newer terminal row may have decided another one.
+        void the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with() {
+            QFETCH(const QString, finalSituation);
+            QFETCH(const QString, lineEnd);
+            // The wait of this slot follows the measured speed (MeasuredWait.h); the base is
+            // the fixed wait of the older slots of this file.
+            constexpr int kFinishBaseMs = 1000;
+            auto importPort = std::make_shared<ReportImportPort>();
+            importPort->summary.openAfterTerminalRows = 1;
+            importPort->summary.openAfterTerminalExamples.push_back(
+                {.ssa = "202600953",
+                 .openSituation = "ADM",
+                 .openFile = "novo.xlsx",
+                 .terminalSituation = "STE",
+                 .terminalFile = "antigo.xlsx",
+                 .finalSituation = finalSituation.toStdString()});
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1,
+                                      ssa::tests::measuredWaitMs(kFinishBaseMs));
+
+            const auto issues = model.reportIssues();
+            QVERIFY2(
+                issues.contains(
+                    QStringLiteral("SSA 202600953: novo.xlsx traz a situa\u00E7\u00E3o ADM, com "
+                                   "data posterior \u00E0 de antigo.xlsx, que trouxe STE") +
+                    lineEnd),
+                qPrintable(issues.join(QLatin1Char('\n'))));
         }
 
         // A database count the port could not read leaves no row, never a made-up number.
@@ -965,6 +1137,13 @@ namespace {
                      QStringLiteral("O banco est\u00E1 em uso: outro programa grava nele agora "
                                     "(a vers\u00E3o em Python ou um editor de SQLite). Feche-o e "
                                     "tente de novo."));
+
+            port->lockCheck = {ssa::ports::WorkflowStatus::Failed,
+                               ssa::ports::lock_failure::kDatabaseLockUnavailable};
+            check(4);
+            QCOMPARE(model.lastMessage(),
+                     QStringLiteral("N\u00E3o foi poss\u00EDvel criar a trava do banco "
+                                    "(permiss\u00E3o ou disco); veja o log."));
         }
 
         // Owner 2026-12-17 (P191): "Substituir relacoes" first shows the counts and the first
@@ -1046,6 +1225,97 @@ namespace {
                      qPrintable(own));
             QVERIFY(!own.contains(QStringLiteral("Gerenciador de Tarefas")));
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+        }
+
+        // Review 2026-12-24: the process number leaves src/infra and reaches the screen through the
+        // same two functions, so neither side can change the form alone.
+        void a_lock_message_gives_back_the_process_it_names() {
+            namespace locks = ssa::ports::lock_failure;
+            const auto named = locks::message(locks::kImportRunning, 4242);
+            QVERIFY(named.starts_with(locks::kImportRunning));
+            QCOMPARE(locks::holderPid(named + " ignored=0"), std::int64_t{4242});
+            QCOMPARE(locks::message(locks::kImportRunning, 0), std::string{locks::kImportRunning});
+            QCOMPARE(locks::holderPid(locks::kImportRunning), std::int64_t{0});
+        }
+
+        // Review 2026-12-24: "source_in_use" and "source_changed_during_read" reached the report as
+        // the code itself.
+        void every_reason_of_a_file_not_applied_has_a_text() {
+            const auto& codes = ssa::ports::import_reason::kAll;
+            auto importPort = std::make_shared<ReportImportPort>();
+            for (const auto* code : codes) {
+                ssa::ports::ImportFileResult file;
+                file.source = std::string{code} + ".xlsx";
+                file.status = ssa::ports::ImportFileStatus::Rejected;
+                file.reason = code;
+                importPort->summary.files.push_back(std::move(file));
+            }
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.importExternalFiles({QUrl::fromLocalFile("/tmp/import.xlsx")});
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+
+            const auto rows = model.fileReportRows();
+            QCOMPARE(rows.size(), static_cast<qsizetype>(codes.size()));
+            for (std::size_t index = 0; index < codes.size(); ++index) {
+                const auto detail =
+                    rows.at(static_cast<qsizetype>(index)).toMap().value("detail").toString();
+                QVERIFY2(!detail.isEmpty() && detail != QString::fromLatin1(codes[index]),
+                         codes[index]);
+            }
+        }
+
+        // Review 2026-12-24 (gui-behavior.md, public errors): an operation without a progress
+        // window put the English text of the port in the status bar.
+        void a_failure_without_a_progress_window_points_to_the_log() {
+            auto port = std::make_shared<SizingMaintenancePort>();
+            port->lockCheck = {ssa::ports::WorkflowStatus::Failed, "sqlite maintenance failed",
+                               false, "disk I/O error"};
+            // No derivadas port: the orphan count fails with the text of the service.
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(nullptr, nullptr, port));
+            QSignalSpy results(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
+            QSignalSpy log(&model, &ssa::presentation::WorkflowCommandViewModel::logEntryRequested);
+
+            model.checkWriteLock();
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 1, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QCOMPARE(model.lastMessage(),
+                     QStringLiteral("Falha ao verificar trava do banco: detalhe no log"));
+            QCOMPARE(log.count(), 1);
+            QCOMPARE(log.at(0).at(2).toString(), QStringLiteral("sqlite maintenance failed"));
+            QCOMPARE(log.at(0).at(3).toString(), QStringLiteral("disk I/O error"));
+
+            model.cleanOrphanDerivations();
+            QTRY_COMPARE_WITH_TIMEOUT(results.count(), 2, 1000);
+            QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+            QCOMPARE(model.lastMessage(),
+                     QStringLiteral("Falha ao contar refer\u00EAncias \u00F3rf\u00E3s: detalhe no "
+                                    "log"));
+            QCOMPARE(log.count(), 2);
+        }
+
+        // Review 2026-12-24: the list of a canceled session showed "workflow canceled".
+        void a_canceled_session_lists_its_text_not_the_code_of_the_port() {
+            auto importPort = std::make_shared<BlockingImportPort>();
+            const auto releaseTerminal = qScopeGuard([&] { importPort->releaseTerminal(); });
+            ssa::presentation::WorkflowCommandViewModel model(
+                std::make_shared<ssa::application::SsaWorkflowService>(importPort));
+            QSignalSpy finished(
+                &model, &ssa::presentation::WorkflowCommandViewModel::progressSessionFinished);
+
+            model.rescanIncremental();
+            QVERIFY(importPort->waitUntilStarted(std::chrono::seconds{1}));
+            model.cancel();
+            QTRY_VERIFY_WITH_TIMEOUT(importPort->stopObserved(), 1000);
+            importPort->releaseTerminal();
+            QTRY_COMPARE_WITH_TIMEOUT(finished.count(), 1, 1000);
+
+            QCOMPARE(model.reportIssues(), QStringList{QStringLiteral("Reescaneamento cancelado")});
         }
 
         void view_model_publishes_one_canceled_terminal() {
@@ -1173,6 +1443,32 @@ namespace {
             QVERIFY(QMetaObject::invokeMethod(timers.front(), "timeout", Qt::DirectConnection));
             QCOMPARE(samPort->calls(), 1);
 
+            ssa::ports::UserPreferencesSnapshot written;
+            model.writePreferences(written);
+            QCOMPARE(written.samRefresh, preferences.samRefresh);
+        }
+
+        void a_stopped_sam_timer_stays_stopped_and_keeps_the_saved_option() {
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, nullptr, nullptr, nullptr, std::make_shared<BlockingSamPort>());
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            ssa::ports::UserPreferencesSnapshot preferences;
+            preferences.samRefresh.enabled = true;
+            preferences.samRefresh.autoRefreshEnabled = true;
+            model.applyPreferences(preferences);
+            const auto timers = model.findChildren<QTimer*>();
+            QCOMPARE(timers.size(), 1);
+            QVERIFY(timers.front()->isActive());
+
+            model.stopAutomaticSamRefresh();
+            QVERIFY(!timers.front()->isActive());
+            // Options that arrive while the program closes do not start it again.
+            model.setSamIntervalMinutes(model.samIntervalMinutes() + 1);
+            QVERIFY(!timers.front()->isActive());
+            model.applyPreferences(preferences);
+            QVERIFY(!timers.front()->isActive());
+
+            // The next start still refreshes: the option of the user was not turned off.
             ssa::ports::UserPreferencesSnapshot written;
             model.writePreferences(written);
             QCOMPARE(written.samRefresh, preferences.samRefresh);

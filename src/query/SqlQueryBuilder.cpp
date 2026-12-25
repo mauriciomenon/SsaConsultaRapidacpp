@@ -1,6 +1,7 @@
 // Implementation of SqlQueryBuilder: the SQL text of each query (projection, order, paging).
 #include "query/SqlQueryBuilder.h"
 
+#include "domain/ActivityAnalyticsTypes.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/ColumnValuePriorityPolicy.h"
 #include "domain/PendingAction.h"
@@ -281,10 +282,6 @@ namespace ssa::query {
         return tableName_;
     }
 
-    std::string SqlQueryBuilder::derivedCountSummaryTableName() const {
-        return tableName_ + "_derived_counts";
-    }
-
     SqlQuery buildSelectQuery(const domain::SsaPageRequest& request, const std::string& tableName,
                               const std::string& where,
                               const std::vector<std::string>& whereBindings,
@@ -327,10 +324,6 @@ namespace ssa::query {
         return query;
     }
 
-    SqlQuery SqlQueryBuilder::buildRows(const domain::SsaPageRequest& request) const {
-        return buildRows(request, false);
-    }
-
     SqlQuery SqlQueryBuilder::buildRows(const domain::SsaPageRequest& request,
                                         const bool useDerivedCountSummary) const {
         const auto where = whereClauseFromRequest(request, parser_, predicateBuilder_);
@@ -367,9 +360,19 @@ namespace ssa::query {
         // Period bounds are applied by ActivityAnalytics Executed membership and the
         // semana_executada week (no fallback to the programmed or registration week), so the
         // source predicate does not repeat them.
+        // An open end of the period is the first or the last ISO week the filters accept (the
+        // last year, 2999, has 52 weeks).
+        constexpr int kOpenPeriodFirstWeek = 190001;
+        constexpr int kOpenPeriodLastWeek = 299952;
+        static_assert(
+            kOpenPeriodFirstWeek / domain::kYearWeekMultiplier == domain::kMinFilterYear &&
+                kOpenPeriodLastWeek / domain::kYearWeekMultiplier == domain::kMaxFilterYear,
+            "the open period spells the first and the last filter year");
         auto filteredRequest = request;
-        const int first = filteredRequest.advancedFilters.executionWeekStart.value_or(190001);
-        const int last = filteredRequest.advancedFilters.executionWeekEnd.value_or(299952);
+        const int first =
+            filteredRequest.advancedFilters.executionWeekStart.value_or(kOpenPeriodFirstWeek);
+        const int last =
+            filteredRequest.advancedFilters.executionWeekEnd.value_or(kOpenPeriodLastWeek);
         filteredRequest.advancedFilters.executionWeekStart = std::nullopt;
         filteredRequest.advancedFilters.executionWeekEnd = std::nullopt;
         filteredRequest.advancedFilters.executionYear = std::nullopt;
@@ -400,14 +403,15 @@ namespace ssa::query {
         const std::string group = byDivision ? "\"division\"" : "\"sector\"";
         // bucket_key is already compact YYYYWW (e.g. 202503) for IsoWeek grain.
         const std::string week = "\"bucket_key\"";
+        const auto unassigned = "'" + std::string{domain::kUnassignedDimension} + "'";
         const std::string person =
-            "CASE WHEN \"person\" = 'Nao atribuido' THEN '-' ELSE \"person\" END";
+            "CASE WHEN \"person\" = " + unassigned + " THEN '-' ELSE \"person\" END";
 
         std::ostringstream sql;
         sql << "SELECT " << group << " AS \"group\", " << week << " AS \"week\", " << person
             << " AS \"person\", \"count\" AS \"count\" FROM (" << analytics.sql
-            << ") AS \"analytics_rows\" WHERE " << group << " <> 'Nao atribuido' ORDER BY " << group
-            << " COLLATE NOCASE ASC, " << group << " ASC, " << week << " ASC, " << person
+            << ") AS \"analytics_rows\" WHERE " << group << " <> " << unassigned << " ORDER BY "
+            << group << " COLLATE NOCASE ASC, " << group << " ASC, " << week << " ASC, " << person
             << " COLLATE NOCASE ASC, " << person << " ASC";
         return {sql.str(), analytics.bindings};
     }

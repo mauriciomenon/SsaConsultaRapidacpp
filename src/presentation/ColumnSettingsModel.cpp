@@ -97,17 +97,6 @@ namespace ssa::presentation {
         return kMaxColumnWidth;
     }
 
-    bool ColumnSettingsModel::setColumnVisible(const int row, const bool visible) {
-        if (row < 0) {
-            return false;
-        }
-        const auto sourceRow = sourceRowFromModelRow(row);
-        if (sourceRow < 0) {
-            return false;
-        }
-        return setColumnVisibleBySourceRow(static_cast<std::size_t>(sourceRow), visible);
-    }
-
     bool ColumnSettingsModel::setColumnVisibleBySourceRow(const std::size_t sourceRow,
                                                           const bool visible) {
         if (sourceRow >= columns_.size()) {

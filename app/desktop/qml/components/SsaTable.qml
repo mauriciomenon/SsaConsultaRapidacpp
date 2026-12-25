@@ -516,6 +516,7 @@ Rectangle {
 
                         onPressed: function (mouse) {
                             headerCell.dragStartWidth = headerCell.width;
+                            headerCell.previewWidth = headerCell.dragStartWidth;
                             headerCell.dragStartX = resizeHandle.mapToItem(null, mouse.x, mouse.y).x;
                             root.previewColumnIndex = headerCell.section;
                             root.previewColumnWidth = headerCell.width;
@@ -534,14 +535,11 @@ Rectangle {
                             table.forceLayout();
                         }
                         onReleased: {
-                            if (root.columnFlow !== null && headerCell.hasColumnKey) {
-                                const changed = root.columnFlow.setColumnWidthAndApply(headerCell.columnKey, headerCell.previewWidth);
-                                if (!changed) {
-                                    headerCell.previewWidth = headerCell.modelWidth;
-                                }
-                            } else {
+                            // A click with no drag sets nothing: with a larger font a column at its
+                            // default width is drawn wider than stored, and the click stored that.
+                            const moved = headerCell.previewWidth !== headerCell.dragStartWidth;
+                            if (!moved || root.columnFlow === null || !headerCell.hasColumnKey || !root.columnFlow.setColumnWidthAndApply(headerCell.columnKey, headerCell.previewWidth))
                                 headerCell.previewWidth = headerCell.modelWidth;
-                            }
                             root.endColumnPreview();
                         }
                         // Review 2026-12-17 (pi): a drag another item or window took over ends

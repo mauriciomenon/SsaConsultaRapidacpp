@@ -511,11 +511,12 @@ namespace ssa::infra::importing {
                             const std::vector<bool>& durationStyles, const bool date1904,
                             const std::size_t rowsPerChunk,
                             const XlsxWorkbookReader::SheetChunkConsumer& consume,
-                            SpreadsheetTable metadata, std::stop_token stopToken)
+                            SpreadsheetTable metadata, std::stop_token stopToken,
+                            std::function<bool()> skipRestOfSheet = {})
                 : sharedStrings_(sharedStrings), dateStyles_(dateStyles),
                   durationStyles_(durationStyles), date1904_(date1904), rowsPerChunk_(rowsPerChunk),
-                  consume_(consume), metadata_(std::move(metadata)),
-                  readBudget_(std::move(stopToken)) {
+                  consume_(consume), skipRestOfSheet_(std::move(skipRestOfSheet)),
+                  metadata_(std::move(metadata)), readBudget_(std::move(stopToken)) {
                 if (rowsPerChunk_ == 0 || rowsPerChunk_ > kMaxWorksheetRows) {
                     throw std::invalid_argument("xlsx chunk row count is out of range");
                 }
@@ -523,11 +524,17 @@ namespace ssa::infra::importing {
             }
 
             void addData(const std::string_view data) {
+                if (skipped_) {
+                    return;
+                }
                 reader_.addData(QByteArray{data.data(), static_cast<qsizetype>(data.size())});
                 parseAvailable();
             }
 
             void finish() {
+                if (skipped_) {
+                    return;
+                }
                 parseAvailable();
                 if (!documentComplete_ || reader_.hasError()) {
                     throw XlsxFormatError("cannot parse xlsx worksheet");
@@ -537,7 +544,7 @@ namespace ssa::infra::importing {
 
           private:
             void parseAvailable() {
-                while (!reader_.atEnd()) {
+                while (!skipped_ && !reader_.atEnd()) {
                     const auto token = reader_.readNext();
                     if (token == QXmlStreamReader::Invalid &&
                         reader_.error() == QXmlStreamReader::PrematureEndOfDocumentError) {
@@ -573,6 +580,15 @@ namespace ssa::infra::importing {
             }
 
             void startRow() {
+                // A consumer that may leave the sheet is asked before this row is read (review of
+                // pull request 25). Without one the full chunk still waits for the row, as the
+                // P69 text cap test counts.
+                if (skipRestOfSheet_ && pendingRows_.size() == rowsPerChunk_) {
+                    flush(false);
+                    if (skipped_) {
+                        return;
+                    }
+                }
                 currentRow_.clear();
                 currentRawRow_.clear();
                 if (expectedColumns_ > 0) {
@@ -663,7 +679,7 @@ namespace ssa::infra::importing {
                 if (rowIndex < nextRowIndex_) {
                     throw XlsxFormatError("xlsx rows are not ordered");
                 }
-                while (nextRowIndex_ < rowIndex) {
+                while (!skipped_ && nextRowIndex_ < rowIndex) {
                     appendRow({});
                 }
                 appendRow(std::move(currentRow_), std::move(currentRawRow_));
@@ -676,6 +692,9 @@ namespace ssa::infra::importing {
             void appendRow(std::vector<std::string> row, std::vector<RawCell> rawRow = {}) {
                 if (pendingRows_.size() == rowsPerChunk_) {
                     flush(false);
+                }
+                if (skipped_) {
+                    return;
                 }
                 pendingRows_.push_back(std::move(row));
                 pendingRawRows_.push_back(std::move(rawRow));
@@ -697,6 +716,8 @@ namespace ssa::infra::importing {
                 pendingRows_.reserve(rowsPerChunk_);
                 consume_(std::move(chunk), !emittedChunk_, lastInSheet);
                 emittedChunk_ = true;
+                // The package still decompresses the rest of the sheet; only the XML parse stops.
+                skipped_ = !lastInSheet && skipRestOfSheet_ && skipRestOfSheet_();
             }
 
             QXmlStreamReader reader_;
@@ -706,6 +727,7 @@ namespace ssa::infra::importing {
             bool date1904_ = false;
             std::size_t rowsPerChunk_;
             const XlsxWorkbookReader::SheetChunkConsumer& consume_;
+            std::function<bool()> skipRestOfSheet_;
             SpreadsheetTable metadata_;
             std::vector<std::vector<std::string>> pendingRows_;
             std::vector<std::string> currentRow_;
@@ -726,6 +748,7 @@ namespace ssa::infra::importing {
             std::size_t nextRowIndex_ = 0;
             unsigned int cellStyleIndex_ = 0;
             bool emittedChunk_ = false;
+            bool skipped_ = false;
             bool documentComplete_ = false;
             XmlReadBudget readBudget_;
             XmlTextBudget textBudget_;
@@ -832,7 +855,8 @@ namespace ssa::infra::importing {
                                              const std::size_t rowsPerChunk,
                                              const SheetChunkConsumer& consume,
                                              const std::stop_token& stopToken,
-                                             const std::function<void()>& afterFirstChunkRead) {
+                                             const std::function<void()>& afterFirstChunkRead,
+                                             const std::function<bool()>& skipRestOfSheet) {
         throwIfImportCanceled(stopToken);
         OpenedWorkbook workbook(filePath, stopToken, afterFirstChunkRead);
         workbook.readRelationships(stopToken);
@@ -847,7 +871,8 @@ namespace ssa::infra::importing {
                                    rowsPerChunk,
                                    consume,
                                    workbook.sheetMetadata(sheet),
-                                   stopToken};
+                                   stopToken,
+                                   skipRestOfSheet};
             workbook.package.streamTextEntry(
                 worksheetEntry, true, [&](const std::string_view chunk) { parser.addData(chunk); },
                 stopToken);

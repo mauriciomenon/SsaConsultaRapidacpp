@@ -63,6 +63,10 @@ namespace ssa::infra::importing {
             std::size_t batchIndex = 0;
             bool rescan = false;
             std::unordered_set<std::string>* reportedNewSamSectors = nullptr;
+            // Out, for a run written in several batches: every SSA the write of this batch
+            // counted as open after terminal. The run counts and names an SSA once, when it
+            // adds the summary of the batch (dropRepeatedOpenAfterTerminal).
+            std::vector<std::string>* openAfterTerminalSsas = nullptr;
         };
 
         [[nodiscard]] ports::WorkflowResult importDiscoveredFiles(

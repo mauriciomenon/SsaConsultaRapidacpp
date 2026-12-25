@@ -236,6 +236,101 @@ Equal snapshots and repeated rows:
   written and the damaged one is reported `Failed`.
 - Public workflow status includes `NoChanges`. Per-file status is `Applied`,
   `NoChanges`, `NoValidRows`, `Rejected`, `Failed`, or `Canceled`.
+- [2026-12-24] The reason of a file that was not applied (`damaged_workbook` and
+  the others) and the code of the lock that stopped a run have one list,
+  `src/ports/WorkflowCodes.h`. The log and the command line show the code; the
+  screen shows the text that `WorkflowCommandViewModel.cpp` gives to it. Tests:
+  `every_reason_of_a_file_not_applied_has_a_text` and
+  `a_lock_message_gives_back_the_process_it_names`.
+- [2026-12-24] (P204) The per-file status also has `Ignored` (the workbook with no
+  SSA number column and the damaged workbook of P99); the list above is kept as
+  it was written.
+- [2026-12-24] (P204, owner: a good import looked like a failure) A sheet that is
+  not of SSA is read only until that is known. Once its header is not recognized
+  and it has a filled row below the header, the reader leaves the rest of that
+  sheet (`XlsxWorkbookReader::readSheetChunks`, `skipRestOfSheet`, asked after
+  each chunk) and goes on to the next sheet. The decision for the file does not
+  change (ignored, rejected, required columns missing): the other sheets are
+  still read. What changes: `skippedRows` of that file counts only the rows that
+  were read, and a defect in the rest of that sheet (rows out of order, more than
+  `kMaxXmlTokens` elements) no longer ends the file as `Failed`. The package
+  still decompresses the sheet to its end; only the XML parse stops. Tests: "P204
+  xlsx reader leaves the rest of a sheet its consumer does not want" and "P204 a
+  workbook that is not of SSA is ignored without the rest of its sheet".
+  Changed the same day (review of pull request 25): the reader asks as the row
+  after the chunk starts, before it reads that row. Before, that row was read
+  and checked first, so a defect in that very row still ended the file as
+  `Failed`. One case still reads a row first: a gap in the row numbers that
+  fills the chunk with empty rows is known only from the row after the gap.
+  Test: "P204 xlsx reader asks its consumer before it reads the row after a
+  full chunk".
+- [2026-12-24] (P204) `ImportSummary::openAfterTerminalExamples` names the first
+  `ImportSummary::kMaxExamples` (20) open rows dated after a terminal row of the
+  same SSA: the SSA, the situation and the file of the open row, the situation
+  and the file of the terminal row. `openAfterTerminalRows` keeps the real total
+  and the log line "Import open row newer than terminal" is unchanged; the
+  terminal row still wins. Test: "P204 the import summary names the SSA and the
+  files of an open row newer than a terminal one" (in one run and in two).
+  Changed the same day (external review of the lines above): each example also
+  has `finalSituation`, the situation the SSA ends the run with. The newest
+  terminal row decides it, and that is not always the row the example names
+  (STE on day 5, open on day 10, SCA on day 15: the example names the STE row
+  and ends with SCA). An SSA is counted and named once per run. Before, the
+  rows of the run among themselves and the stored row each added one, so an
+  SSA already in the database could count twice, with two examples. The writer
+  does the three comparisons (the rows of the run, the newest open row of the
+  run against a stored terminal row, a stored open row against the oldest
+  terminal row of the run) and logs each one that holds; the resolver no longer
+  logs or counts. Tests: "P204 the import summary tells the situation the SSA
+  ends with when a newer terminal row decides it" (in one run and in two) and
+  "P204 an SSA with an open row newer than a terminal one is counted and named
+  once when the database already has a row of it" (stored terminal, stored
+  open).
+  Corrected the same day (second external review): "counted and named once per
+  run" and "the resolver no longer logs", above, held only in part. A selection
+  of more than `kMaxImportFilesPerBatch` (64) files is written in batches
+  (`importExternalFiles`), each with its own resolve, write and commit, and the
+  summaries are added: the SSA counted once for each batch that warned of it,
+  and its example kept the situation the first of those batches left. Now the
+  port counts and names an SSA once in the whole run
+  (`ProgressContext::openAfterTerminalSsas`; the list of one write is not cut at
+  `kMaxExamples`, the list of the run is), and a run in batches reads `situacao`
+  of the named SSAs from the database when it ends (`refreshFinalSituations`). A
+  situation it cannot read stays empty and is logged (a database in use is not
+  waited for), and the report line then ends without it. The resolver logs the
+  pair of the rows of one run again, before the database is read: the writer
+  may refuse the run at a stored row (a `campos_rank` it cannot read), and the
+  pair was then left out of the log. The writer still counts and names that
+  pair and does not log it a second time. Tests: "P204 an import in batches
+  counts an SSA once and tells the situation the last batch leaves" and "P204 an
+  open row newer than a terminal one of the same run is logged before the
+  database is written".
+  Corrected the same day (third external review): the set of the run was filled
+  inside the batch, before the summary of the batch was safe. A batch that
+  committed and then ended by an exception (`runBatch` returns a new summary for
+  it) left its SSAs in the set, and no later batch counted them. Now
+  `importDiscoveredFiles` only hands out the number of every SSA its write
+  counted (`SsaImportWriteSummary::openAfterTerminalSsas`, through
+  `ProgressContext::openAfterTerminalSsas`), and the batch loop of
+  `importExternalFiles` removes the repeats when it adds the summary of the
+  batch (`dropRepeatedOpenAfterTerminal`, `SsaImportData.h`); a batch whose
+  summary counts none leaves the set as it was. The list of one write stops at
+  `kMaxExamples` again (above, "is not cut" no longer holds): the numbers are
+  enough to count, and the list of the run is still as full as it can be. The
+  writer does not log a line equal to the one the log already has for the SSA:
+  a stored row that is a row of the run (the same file imported again) made the
+  same pair, and the line came twice (it did before P204 too). Tests: "P204 a
+  pair of an open row and a terminal row is logged once" (one run, and the same
+  files imported again), "P204 an import in batches counts once each SSA beyond
+  the ones the report lists" (21 SSAs in two batches) and "P204 the SSAs of a
+  batch enter the count of the run only with the summary of the batch". Not
+  tested: a batch that throws after its commit; the port has no seam for it,
+  and the third test covers the function with the summary such a batch gets.
+  The fourth reading of the same day found no defect in the code and one hole
+  in the tests: the test in batches cannot see the list of one write lose its
+  limit, because the sum of the batches cuts the list too. Test added: "P204
+  one import counts every SSA and lists the first of them" (21 SSAs in one
+  write: 21 counted, 20 listed).
 - `ImportSummary` reconciles discovered, accepted, rejected, pending,
   preserved, valid/invalid rows, inserts, updates, verified rows, unchanged
   rows, conflicts, consolidation, and no-survivor counts with the committed

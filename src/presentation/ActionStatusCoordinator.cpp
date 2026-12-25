@@ -97,6 +97,11 @@ namespace ssa::presentation {
     }
 
     void ActionStatusCoordinator::onWorkflowRunning() {
+        if (workflows_.canceling()) {
+            status_.setError({});
+            status_.setCanceling(workflows_.runningMessage());
+            return;
+        }
         reportRunning(status_, workflows_.running(), workflows_.runningMessage());
     }
 

@@ -419,9 +419,8 @@ namespace ssa::infra::sqlite {
                 return stopToken.stop_requested()
                            ? importCanceled()
                            : ports::WorkflowResult{ports::WorkflowStatus::Failed,
-                                                   lockFailureMessage("database_write_lock_failed",
-                                                                      writeLock.holder().pid),
-                                                   false, writeLock.diagnosticWithHolder()};
+                                                   writeLock.failureMessage(), false,
+                                                   writeLock.diagnosticWithHolder()};
             }
             SqliteConnection connection(databasePath_, SqliteOpenMode::ReadWrite);
             SqliteBusyHandler busy(connection.handle(), stopToken, request.execution.sqliteBusyWait,

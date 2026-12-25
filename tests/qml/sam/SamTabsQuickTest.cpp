@@ -101,8 +101,8 @@ namespace {
             const QUrl theme =
                 QUrl::fromLocalFile(QDir{QStringLiteral(SSA_QML_DIR)}.filePath("Theme.qml"));
             qmlRegisterSingletonType(theme, "SsaConsultaRapida", 1, 0, "Theme");
-            for (const char* name :
-                 {"SamArea", "SamPage", "SamTabBar", "TabFace", "IconButton", "SamReportsPanel"}) {
+            for (const char* name : {"SamArea", "SamPage", "SamTabBar", "TabFace", "IconButton",
+                                     "ActionButton", "SamReportsPanel"}) {
                 qmlRegisterType(QUrl::fromLocalFile(components.filePath(QString::fromLatin1(name) +
                                                                         QStringLiteral(".qml"))),
                                 "SsaConsultaRapida", 1, 0, name);

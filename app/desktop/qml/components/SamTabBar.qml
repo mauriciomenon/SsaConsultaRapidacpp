@@ -49,6 +49,18 @@ TabBar {
         focusPolicy: Qt.NoFocus
         width: Math.min(root.maxTabWidth, implicitWidth)
         onClicked: root.area.currentIndex = -1
+
+        // The title in the color and the font of the theme, as on every other tab: left to the
+        // style, it took the button text color of the system (black on a dark tab).
+        contentItem: Label {
+            text: searchTab.text
+            textFormat: Text.PlainText
+            color: Theme.text
+            font.family: Theme.fontFamily
+            font.pixelSize: Theme.fontSizeBody
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
         background: TabFace {
             active: searchTab.checked
             hot: searchTab.hovered
@@ -82,17 +94,14 @@ TabBar {
                     font.family: Theme.fontFamily
                     font.pixelSize: Theme.fontSizeBody
                 }
-                ToolButton {
+                IconButton {
                     objectName: "closeSamTabButton_" + samTab.index
-                    text: String.fromCharCode(0xd7)
-                    flat: true
+                    symbol: "close"
+                    hint: "Fechar aba" // as on the search tabs
+                    small: true
+                    danger: true
                     focusPolicy: Qt.NoFocus
-                    implicitWidth: Theme.iconBoxSmall
-                    implicitHeight: Theme.iconBoxSmall
                     Accessible.name: "Fechar " + samTab.title
-                    ToolTip.visible: hovered
-                    ToolTip.text: "Fechar aba"
-                    ToolTip.delay: Theme.toolTipDelayMs
                     onClicked: root.area.closeTab(samTab.index)
                 }
             }

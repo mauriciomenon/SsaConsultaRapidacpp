@@ -156,39 +156,10 @@ AnalyticsChart {
         return output;
     }
 
-    function presentedQualityPart(part) {
-        if (part.indexOf("excluded_for_data_quality=") === 0)
-            return qsTr("Itens fora do denominador: %1").arg(part.split("=")[1]);
-        if (part.indexOf("snapshot_stale_by_weeks=") === 0)
-            return qsTr("Captura atrasada em %1 semana(s)").arg(part.split("=")[1]);
-        return root.presentedUnavailableReason(part);
-    }
-
-    function presentedQualityText() {
-        const text = root.chartModel && root.chartModel.qualityText ? String(root.chartModel.qualityText) : "";
-        const parts = text.split(" | ");
-        const presented = [];
-        for (let index = 0; index < parts.length; ++index)
-            presented.push(root.presentedQualityPart(parts[index]));
-        return presented.join(" | ");
-    }
-
-    function presentedUnavailableReason(reason) {
-        const labels = {
-            "complete partial-attention source is unavailable": qsTr("fonte completa de atenção parcial não disponível"),
-            "warning window is required for deadline analytics": qsTr("informe a janela de alerta para analisar prazos"),
-            "analytics snapshot is incomplete": qsTr("captura analítica incompleta"),
-            "snapshot history is unavailable": qsTr("histórico de capturas indisponível"),
-            "analytics_result_incomplete": qsTr("resultado analítico incompleto"),
-            "projection_unavailable": qsTr("projeção analítica indisponível")
-        };
-        return labels[reason] === undefined ? reason : labels[reason];
-    }
-
     function unavailableMessage() {
         if (!root.chartModel || root.chartModel.available !== false)
             return qsTr("Sem dados disponíveis para o período selecionado");
-        const reason = root.chartModel.unavailableReason ? root.presentedUnavailableReason(String(root.chartModel.unavailableReason)) : qsTr("Fonte indisponível");
+        const reason = root.chartModel.unavailableReason ? String(root.chartModel.unavailableReason) : qsTr("Fonte indisponível");
         return qsTr("Indisponível: %1").arg(reason);
     }
 
@@ -197,7 +168,7 @@ AnalyticsChart {
     series: presentedSeries
     trendValues: presentedTrendValues
     subtitle: chartModel && chartModel.subtitle ? String(chartModel.subtitle) : ""
-    qualityText: presentedQualityText()
+    qualityText: chartModel && chartModel.qualityText ? String(chartModel.qualityText) : ""
     emptyMessage: unavailableMessage()
     valueSuffix: chartType === "percentStackedBar" ? "%" : ""
     xAxisTitle: chartType === "trendLine" ? qsTr("Tempo") : qsTr("Categoria")

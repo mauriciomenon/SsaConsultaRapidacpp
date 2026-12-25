@@ -39,6 +39,12 @@ namespace ssa::domain {
         PendingDeadline,
     };
 
+    // Registered, executed and issued count events dated in the period; the others are stocks.
+    [[nodiscard]] constexpr bool isEventMetric(const AnalyticsMetric metric) noexcept {
+        return metric == AnalyticsMetric::Registered || metric == AnalyticsMetric::Executed ||
+               metric == AnalyticsMetric::Issued;
+    }
+
     enum class TimeGrain : std::uint8_t {
         WholePeriod,
         IsoWeek,
@@ -152,6 +158,30 @@ namespace ssa::domain {
         return days >= 0 && days <= kMaxWarningWindowDays;
     }
 
+    // Why an analysis has no result (AnalyticsSeriesResult::unavailableReason) or a request is
+    // refused (validateAnalyticsRequest). The log shows this text; the presentation has the text
+    // of the screen for each one (review 2026-12-24).
+    namespace analytics_reason {
+        // Stored in the analytics file (activity_analytics_snapshot.reason): never change it.
+        inline constexpr const char* kPartialAttentionIncomplete =
+            "complete partial-attention source is unavailable";
+        inline constexpr const char* kSnapshotIncomplete = "analytics snapshot is incomplete";
+        inline constexpr const char* kSnapshotHistoryMissing = "snapshot history is unavailable";
+        inline constexpr const char* kSchemaMissing = "analytics projection schema is unavailable";
+        inline constexpr const char* kMetadataMissing =
+            "analytics projection metadata is unavailable";
+        inline constexpr const char* kSchemaIncompatible =
+            "analytics projection schema version is incompatible";
+        inline constexpr const char* kResultIncomplete = "analytics_result_incomplete";
+        inline constexpr const char* kWarningWindowMissing =
+            "warning window is required for deadline analytics";
+        inline constexpr const char* kPeriodInvalid = "analytics period is invalid";
+        inline constexpr const char* kPeopleMissing =
+            "person breakdown requires an explicit selection";
+        inline constexpr const char* kStatesNotSupported =
+            "state filter is supported only for registered, executed and issued analytics";
+    } // namespace analytics_reason
+
     struct AnalyticsRequest final {
         AnalyticsMetric metric{AnalyticsMetric::Registered};
         AnalyticsPeriod period;
@@ -248,11 +278,8 @@ namespace ssa::domain {
     [[nodiscard]] std::optional<YearToDateCalendarSelection>
     yearToDateCalendarSelection(std::string_view isoDate) noexcept;
     [[nodiscard]] AnalyticsPeriod referenceMonthHistoryPeriod(IsoWeek last, int monthCount);
-    [[nodiscard]] std::vector<double> linearTrend(std::span<const double> values);
     [[nodiscard]] std::optional<std::string>
     validateAnalyticsRequest(const AnalyticsRequest& request);
-    [[nodiscard]] RegistrationCohort registrationCohort(std::optional<int> registrationIsoYearWeek,
-                                                        const AnalyticsPeriod& period) noexcept;
     // The "Status prazo" texts SAM writes (contract 9.7), compared trimmed and without ASCII case;
     // "Nao Aplica" also comes with the accented A, small or capital. classifyDeadline and the
     // SQL that repeats its rule (ActivityAnalyticsSqlBuilder, the pending action column) read

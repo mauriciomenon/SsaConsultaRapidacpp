@@ -637,8 +637,8 @@ namespace ssa::infra::preferences {
             preferences.scope = object.value("scope")
                                     .toString(QString::fromStdString(preferences.scope))
                                     .toStdString();
-            preferences.intervalMinutes = std::clamp(
-                object.value("interval_minutes").toInt(preferences.intervalMinutes), 1, 30'000);
+            preferences.intervalMinutes = ports::clampSamRefreshIntervalMinutes(
+                object.value("interval_minutes").toInt(preferences.intervalMinutes));
             preferences.enabled = object.value("enabled").toBool(false);
             preferences.autoRefreshEnabled = object.value("auto_refresh_enabled").toBool(false);
             return preferences;
@@ -674,7 +674,8 @@ namespace ssa::infra::preferences {
                     {"base_url", QString::fromStdString(preferences.baseUrl)},
                     {"executor_sectors", QString::fromStdString(preferences.executorSectors)},
                     {"scope", QString::fromStdString(preferences.scope)},
-                    {"interval_minutes", std::clamp(preferences.intervalMinutes, 1, 30'000)},
+                    {"interval_minutes",
+                     ports::clampSamRefreshIntervalMinutes(preferences.intervalMinutes)},
                     {"enabled", preferences.enabled},
                     {"auto_refresh_enabled", preferences.autoRefreshEnabled}};
         }

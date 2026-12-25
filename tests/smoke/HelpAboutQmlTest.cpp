@@ -1936,11 +1936,14 @@ namespace {
                 window->findChild<QQuickItem*>(QStringLiteral("advancedCardSelectorButton"));
             QVERIFY(panel != nullptr && lines != nullptr && grid != nullptr &&
                     cardButton != nullptr);
+            int tabBars = 0;
             for (const auto* control : cardButton->parentItem()->childItems()) {
                 if (control->inherits("QQuickTabBar")) {
+                    ++tabBars;
                     QCOMPARE(control->height(), theme->property("tabHeight").toReal());
                 }
             }
+            QCOMPARE(tabBars, 1); // with none found, the check above checked nothing
             const QDir folder(QCoreApplication::applicationDirPath());
             QVERIFY(folder.mkpath(QStringLiteral("p169")));
             const auto save = [window, &folder](const QString& name) {

@@ -4,6 +4,8 @@
 // Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
+#include "domain/Utf8Text.h"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -84,6 +86,11 @@ namespace ssa::ports {
     inline constexpr int kMinSamColumnPercent = 30;
     inline constexpr int kMaxSamColumnPercent = 70;
     inline constexpr int kDefaultSamColumnPercent = 50;
+    // Minutes between two automatic SAM refreshes; the default is the owner's
+    // (IUserPreferencesStore.h).
+    inline constexpr int kMinSamRefreshIntervalMinutes = 1;
+    inline constexpr int kMaxSamRefreshIntervalMinutes = 30'000;
+    inline constexpr int kDefaultSamRefreshIntervalMinutes = 30;
 
     [[nodiscard]] inline bool isThemeValid(const std::string_view theme) {
         return std::ranges::any_of(
@@ -114,21 +121,12 @@ namespace ssa::ports {
                });
     }
 
-    // Characters of a UTF-8 text: every byte but the continuation bytes (10xxxxxx).
-    [[nodiscard]] inline std::size_t utf8CharacterCount(const std::string_view text) {
-        constexpr unsigned kContinuationMask = 0xC0U;
-        constexpr unsigned kContinuationTag = 0x80U;
-        return static_cast<std::size_t>(std::ranges::count_if(text, [](const char byte) {
-            return (static_cast<unsigned char>(byte) & kContinuationMask) != kContinuationTag;
-        }));
-    }
-
     // A name of the user's own: not empty, not too long, and not the name of a theme of the
     // program. The theme it starts from is one of the program, not "system". The limit counts
     // characters, as the name field of the theme editor does (a name with accents is not
     // refused for its bytes).
     [[nodiscard]] inline bool isUserThemeNameValid(const std::string_view name) {
-        return !name.empty() && utf8CharacterCount(name) <= kMaxUserThemeNameLength &&
+        return !name.empty() && domain::utf8CharacterCount(name) <= kMaxUserThemeNameLength &&
                !isThemeValid(name) && name.front() != ' ' && name.back() != ' ';
     }
 
@@ -159,6 +157,10 @@ namespace ssa::ports {
 
     [[nodiscard]] inline int clampSamColumnPercent(const int value) {
         return std::clamp(value, kMinSamColumnPercent, kMaxSamColumnPercent);
+    }
+
+    [[nodiscard]] inline int clampSamRefreshIntervalMinutes(const int value) {
+        return std::clamp(value, kMinSamRefreshIntervalMinutes, kMaxSamRefreshIntervalMinutes);
     }
 
     [[nodiscard]] inline int clampDetailsPanelWidth(const int value) {

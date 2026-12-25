@@ -64,22 +64,16 @@ namespace ssa::application {
             destination += value;
         }
 
-        bool isEventMetric(const domain::AnalyticsMetric metric) noexcept {
-            return metric == domain::AnalyticsMetric::Registered ||
-                   metric == domain::AnalyticsMetric::Executed ||
-                   metric == domain::AnalyticsMetric::Issued;
-        }
-
         void validateChartRequest(const domain::AnalyticsRequest& request) {
             if (!domain::isValidPeriod(request.period)) {
-                throw std::invalid_argument("analytics period is invalid");
+                throw std::invalid_argument(domain::analytics_reason::kPeriodInvalid);
             }
             if (request.warningWindowDays.has_value() &&
                 !domain::isValidWarningWindowDays(*request.warningWindowDays)) {
                 throw std::invalid_argument(domain::kWarningWindowRangeError);
             }
             if (domain::breakdownHasPerson(request.breakdown) && request.people.empty()) {
-                throw std::invalid_argument("person breakdown requires an explicit selection");
+                throw std::invalid_argument(domain::analytics_reason::kPeopleMissing);
             }
         }
 
@@ -91,7 +85,7 @@ namespace ssa::application {
 
         bool stockDataIsKnown(const domain::AnalyticsRequest& request,
                               const domain::AnalyticsSeriesResult& result) noexcept {
-            return !isEventMetric(request.metric) &&
+            return !domain::isEventMetric(request.metric) &&
                    (!result.points.empty() || !result.observations.empty() ||
                     result.observedIsoYearWeek.has_value());
         }
@@ -211,7 +205,7 @@ namespace ssa::application {
 
         std::string staleSnapshotQuality(const domain::AnalyticsRequest& request,
                                          const domain::AnalyticsSeriesResult& result) {
-            if (isEventMetric(request.metric)) {
+            if (domain::isEventMetric(request.metric)) {
                 return {};
             }
             auto latest = result.observedIsoYearWeek;
@@ -236,7 +230,7 @@ namespace ssa::application {
             if (weeksBehind <= 1) {
                 return {};
             }
-            return "snapshot_stale_by_weeks=" + std::to_string(weeksBehind);
+            return kStaleNote + std::to_string(weeksBehind);
         }
 
         std::vector<std::string> temporalCategories(const domain::AnalyticsRequest& request) {
@@ -296,7 +290,7 @@ namespace ssa::application {
 
         bool totalIsKnown(const domain::AnalyticsRequest& request,
                           const domain::AnalyticsSeriesResult& result) noexcept {
-            return isEventMetric(request.metric) || stockDataIsKnown(request, result);
+            return domain::isEventMetric(request.metric) || stockDataIsKnown(request, result);
         }
 
         void addObservedBuckets(const domain::AnalyticsRequest& request,
@@ -324,7 +318,7 @@ namespace ssa::application {
 
         std::optional<double> missingValue(const domain::AnalyticsRequest& request,
                                            const bool categoryObserved) {
-            if (isEventMetric(request.metric) || categoryObserved) {
+            if (domain::isEventMetric(request.metric) || categoryObserved) {
                 return 0.0;
             }
             return std::nullopt;
@@ -730,8 +724,9 @@ namespace ssa::application {
         model.percentage = scale == AnalyticsChartScale::Percentage;
         model.subtitle = observedSubtitle(result);
         if (!result.available()) {
-            model.qualityNote = result.unavailableReason.empty() ? "analytics_result_incomplete"
-                                                                 : result.unavailableReason;
+            model.qualityNote = result.unavailableReason.empty()
+                                    ? domain::analytics_reason::kResultIncomplete
+                                    : result.unavailableReason;
             return model;
         }
 
@@ -760,11 +755,11 @@ namespace ssa::application {
         model.percentage = scale == AnalyticsChartScale::Percentage;
         model.subtitle = observedSubtitle(result);
         if (excluded != 0) {
-            model.qualityNote = "excluded_for_data_quality=" + std::to_string(excluded);
+            model.qualityNote = kExcludedNote + std::to_string(excluded);
         }
         if (const auto stale = staleSnapshotQuality(request, result); !stale.empty()) {
             if (!model.qualityNote.empty()) {
-                model.qualityNote += " | ";
+                model.qualityNote += kQualityNoteSeparator;
             }
             model.qualityNote += stale;
         }

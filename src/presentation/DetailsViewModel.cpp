@@ -179,8 +179,11 @@ namespace ssa::presentation {
         relationLoading_ = false;
         recordRelationError_.clear();
         directChildrenRelationError_.clear();
-        setCurrentRelationIndex(0);
+        currentRelationIndex_ = 0;
         emit changed();
+        // After changed(), as setRecord does, and always: the relation count of canSelect*
+        // changed even when the index was already 0.
+        emit relationNavigationChanged();
         if (statusChanged) {
             emit relationStatusChanged();
         }
@@ -300,15 +303,8 @@ namespace ssa::presentation {
                 emit relationStatusChanged();
             } else if (error) {
                 relationLoading_ = currentRelationQueryPending();
-                operationError.clear();
-                try {
-                    std::rethrow_exception(error);
-                } catch (const std::exception& exception) {
-                    operationError = QString::fromUtf8(exception.what());
-                } catch (...) {
-                    operationError =
-                        QStringLiteral("Falha interna ao consultar rela\u00E7\u00F5es");
-                }
+                operationError = publicErrorMessage(
+                    error, QStringLiteral("Falha ao consultar rela\u00E7\u00F5es"));
                 emit relationStatusChanged();
             } else if (operation.kind == RelationQueryKind::Record) {
                 if (!record) {

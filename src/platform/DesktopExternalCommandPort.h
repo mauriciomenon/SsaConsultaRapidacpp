@@ -20,18 +20,13 @@ namespace ssa::platform {
             QUrl samBaseUrl, LocalOpenPaths paths = {},
             std::vector<std::filesystem::path> allowedOpenRoots = {});
 
-        [[nodiscard]] ports::ExternalCommandResult
-        execute(const ports::ExternalCommand& command) override;
+        [[nodiscard]] ports::PreparedCommand
+        prepare(const ports::ExternalCommand& command) const override;
 
       private:
-        [[nodiscard]] ports::ExternalCommandResult
-        handleOpenSamHome(const ports::ExternalCommand& command);
-        [[nodiscard]] ports::ExternalCommandResult
-        handleOpenSsa(const ports::ExternalCommand& command);
-        [[nodiscard]] ports::ExternalCommandResult
-        handleOpenPath(const ports::ExternalCommand& command);
-        [[nodiscard]] ports::ExternalCommandResult
-        handleOpenWebPage(const ports::ExternalCommand& command);
+        [[nodiscard]] ports::PreparedCommand
+        prepareByKind(const ports::ExternalCommand& command) const;
+
         SamCommandHandler sam_;
         LocalOpenCommandHandler localOpen_;
     };

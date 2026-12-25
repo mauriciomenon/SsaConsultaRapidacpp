@@ -144,11 +144,13 @@ namespace ssa::tests::presentation_smoke {
 
     class FakeCommands final : public ssa::ports::IExternalCommandPort {
       public:
-        ssa::ports::ExternalCommandResult
-        execute(const ssa::ports::ExternalCommand& command) override {
-            const std::scoped_lock lock(mutex);
-            commands_.push_back(command);
-            return nextResult;
+        [[nodiscard]] ssa::ports::PreparedCommand
+        prepare(const ssa::ports::ExternalCommand& command) const override {
+            return [this, command] {
+                const std::scoped_lock lock(mutex);
+                commands_.push_back(command);
+                return nextResult;
+            };
         }
 
         [[nodiscard]] std::vector<ssa::ports::ExternalCommand> commands() const {
@@ -156,12 +158,12 @@ namespace ssa::tests::presentation_smoke {
             return commands_;
         }
 
-        ssa::ports::ExternalCommandResult nextResult{ssa::ports::ExternalCommandStatus::Succeeded,
-                                                     "ok"};
+        ssa::ports::ExternalCommandResult nextResult{
+            ssa::ports::ExternalCommandStatus::Succeeded, "ok", {}};
 
       private:
         mutable std::mutex mutex;
-        std::vector<ssa::ports::ExternalCommand> commands_;
+        mutable std::vector<ssa::ports::ExternalCommand> commands_;
     };
 
     [[nodiscard]] QVariantMap

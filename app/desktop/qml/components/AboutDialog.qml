@@ -97,9 +97,10 @@ Window {
                 Layout.fillHeight: true
                 visible: root.buildInformation.length === 0
             }
-            Button {
+            ActionButton {
                 Layout.alignment: Qt.AlignRight
                 text: "Fechar"
+                secondary: true
                 onClicked: root.close()
             }
         }

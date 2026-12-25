@@ -3,6 +3,8 @@
 
 #include "ports/OperationError.h"
 
+#include <QScopeGuard>
+#include <QStringList>
 #include <QTemporaryDir>
 
 #include <catch2/catch_test_macros.hpp>
@@ -160,6 +162,57 @@ TEST_CASE("sqlite read transaction rolls back on destruction") {
     }
 
     CHECK(sqlite3_get_autocommit(connection.handle()) != 0);
+}
+
+// Review 2026-12-24: SQLite ends by itself the transaction of an interrupted INSERT, UPDATE or
+// DELETE. The ROLLBACK that followed failed with "no transaction is active", so a canceled import
+// or cleanup was reported as a failure.
+TEST_CASE("sqlite write transaction that SQLite already ended rolls back without an error") {
+    QTemporaryDir directory;
+    REQUIRE(directory.isValid());
+    const auto path = createDatabase(directory);
+    const ssa::infra::sqlite::SqliteConnection connection(
+        path, ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+    const auto interruptedInsert = [&connection] {
+        // Prepared before the handler: SQLite also calls it while it prepares, and a statement
+        // that never ran leaves the transaction open.
+        sqlite3_stmt* insert = nullptr;
+        REQUIRE(sqlite3_prepare_v2(connection.handle(),
+                                   "INSERT INTO state SELECT value || '2' FROM state", -1, &insert,
+                                   nullptr) == SQLITE_OK);
+        // What the progress handler of a canceled operation answers.
+        sqlite3_progress_handler(connection.handle(), 1, [](void*) { return 1; }, nullptr);
+        const int rc = sqlite3_step(insert);
+        sqlite3_progress_handler(connection.handle(), 0, nullptr, nullptr);
+        sqlite3_finalize(insert);
+        return rc;
+    };
+    static QStringList reported;
+    reported.clear();
+    const auto previous =
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& text) {
+            if (text.startsWith("sqlite write transaction")) {
+                reported << text;
+            }
+        });
+    const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+
+    {
+        ssa::infra::sqlite::SqliteWriteTransaction transaction(connection.handle());
+        REQUIRE(interruptedInsert() == SQLITE_INTERRUPT);
+        REQUIRE(sqlite3_get_autocommit(connection.handle()) != 0);
+        CHECK_NOTHROW(transaction.rollback());
+        CHECK_FALSE(transaction.active());
+    }
+    {
+        const ssa::infra::sqlite::SqliteWriteTransaction transaction(connection.handle());
+        REQUIRE(interruptedInsert() == SQLITE_INTERRUPT);
+    } // the destructor has nothing to roll back either
+    CHECK(reported.isEmpty());
+
+    ssa::infra::sqlite::SqliteStatement count(connection.handle(), "SELECT COUNT(*) FROM state");
+    REQUIRE(count.step());
+    CHECK(count.columnInt64(0) == 1);
 }
 
 TEST_CASE("sqlite read transaction keeps one WAL snapshot until commit") {

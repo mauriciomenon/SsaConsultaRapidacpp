@@ -5,6 +5,7 @@
 
 #include "infra/import/CancelableFileCopy.h"
 #include "infra/import/ImportPathValidation.h"
+#include "infra/import/SourceFileCapture.h"
 #include "qt/FilesystemPath.h"
 
 #include <QDateTime>
@@ -25,9 +26,10 @@ namespace ssa::infra::importing {
 
     namespace {
 
-        constexpr std::size_t kMaxImportFilesPerBatch = 64;
-        constexpr std::uintmax_t kMaxImportFileBytes = 128ULL * 1024ULL * 1024ULL;
         constexpr std::uintmax_t kMaxImportBatchBytes = 1024ULL * 1024ULL * 1024ULL;
+        static_assert(kMaxSourceFileBytes == 134217728ULL && kMaxImportBatchBytes == 1073741824ULL,
+                      "preflightFiles spells both limits in its rejection reasons");
+
         bool isXlsxFile(const std::filesystem::path& path) {
             return lowercaseExtension(path) == ".xlsx";
         }
@@ -172,7 +174,7 @@ namespace ssa::infra::importing {
                                      "cannot read import file size: " + error.message());
                     return "file_size_unavailable";
                 }
-                if (fileBytes > kMaxImportFileBytes) {
+                if (fileBytes > kMaxSourceFileBytes) {
                     return "file_too_large max_bytes=134217728";
                 }
                 if (capBatchBytes && totalBytes > kMaxImportBatchBytes - fileBytes) {

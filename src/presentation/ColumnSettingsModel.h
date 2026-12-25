@@ -44,15 +44,14 @@ namespace ssa::presentation {
         [[nodiscard]] int minColumnWidth() const;
         [[nodiscard]] int maxColumnWidth() const;
 
-        Q_INVOKABLE [[nodiscard]] bool setColumnVisible(int row, bool visible);
         Q_INVOKABLE [[nodiscard]] bool setColumnVisibleByKey(const QString& columnKey,
                                                              bool visible);
         Q_INVOKABLE [[nodiscard]] bool setColumnWidth(const QString& columnKey, int width);
         Q_INVOKABLE [[nodiscard]] bool moveColumn(int fromRow, int toRow);
-        Q_INVOKABLE void resetDefaults();
         Q_INVOKABLE void selectAll();
         Q_INVOKABLE void setFilterText(const QString& filterText);
 
+        void resetDefaults();
         void applyPreferences(const std::vector<std::string>& visibleColumns,
                               const std::map<std::string, int>& widthByColumn);
         void applyPreferences(const ports::UserPreferencesSnapshot& snapshot);
