@@ -314,7 +314,7 @@ $global:LASTEXITCODE = 0
 '@ | Set-Content -LiteralPath (Join-Path $scriptsDir "build-windows.ps1") -Encoding ASCII
 @'
 @echo off
-echo %*>>"%SSA_TEST_CTEST_LOG%"
+echo QT_FORCE_STDERR_LOGGING=%QT_FORCE_STDERR_LOGGING% %*>>"%SSA_TEST_CTEST_LOG%"
 exit /b 0
 '@ | Set-Content -LiteralPath (Join-Path $fakeBin "ctest.cmd") -Encoding ASCII
 @'
@@ -325,6 +325,8 @@ exit /b 0
 '@ | Set-Content -LiteralPath (Join-Path $fakeBin "git.cmd") -Encoding ASCII
         $env:SSA_TEST_BUILD_ARCH = $buildMarker
         $env:SSA_TEST_CTEST_LOG = $ctestLog
+        $originalStderrLogging = $env:QT_FORCE_STDERR_LOGGING
+        Remove-Item Env:QT_FORCE_STDERR_LOGGING -ErrorAction SilentlyContinue
 
         try {
             $failure = $null
@@ -337,6 +339,11 @@ exit /b 0
 
             (Get-Content -LiteralPath $buildMarker) | Should -Be "amd64"
             (Get-Content -LiteralPath $ctestLog) | Should -Match ([regex]::Escape("--test-dir $buildDir"))
+            # 2026-12-25: without a console a failed Qt test printed nothing; the variable lives only for the suite.
+            $suiteRuns = @(Get-Content -LiteralPath $ctestLog | Where-Object { $_ -match "--output-on-failure" })
+            $suiteRuns.Count | Should -Be 1
+            $suiteRuns[0] | Should -Match "^QT_FORCE_STDERR_LOGGING=1 "
+            $env:QT_FORCE_STDERR_LOGGING | Should -BeNullOrEmpty
             $failure | Should -BeNullOrEmpty
             $finalDir = Join-Path $testRoot "dist/amd64/msvc/final"
             foreach ($runtimeFile in @("MSVCP140.dll", "MSVCP140_ATOMIC_WAIT.dll", "VCRUNTIME140.dll", "VCRUNTIME140_1.dll")) {
@@ -489,6 +496,7 @@ exit /b 0
             else {
                 $env:VCToolsVersion = $originalVcToolsVersion
             }
+            if ($null -ne $originalStderrLogging) { $env:QT_FORCE_STDERR_LOGGING = $originalStderrLogging }
             Remove-Item Env:SSA_TEST_BUILD_ARCH, Env:SSA_TEST_CTEST_LOG, Env:SSA_TEST_IMPORT_ARCH -ErrorAction SilentlyContinue
             Remove-Item Env:SSA_TEST_SMOKE_LOG, Env:SSA_TEST_DEPLOY_FILES, Env:SSA_TEST_SMOKE_FAIL -ErrorAction SilentlyContinue
         }
