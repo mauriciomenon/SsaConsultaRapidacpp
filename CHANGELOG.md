@@ -4,6 +4,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.118 - 2026-12-26 (tag `v0.9.118`; notas em `docs/release-notes-v0.9.118.md`)
+
 ### Corrigido
 
 - Tabela principal, menu do titulo de uma coluna: o menu continua aberto e o clique vale quando os dados chegam com ele
