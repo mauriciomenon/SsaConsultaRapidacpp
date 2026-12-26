@@ -9,6 +9,7 @@
 // tabs of one width ("SAM" holds the browser and the refresh, "Outros" the import and the global
 // defaults) and the window as wide as their bar; then seven, with "Analises" (item 18).
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Dialogs
 import QtTest
 import SsaConsultaRapida
@@ -1412,6 +1413,79 @@ Item {
                 if (confirm.opened)
                     confirm.close();
                 showTab(0);
+            }
+        }
+
+        // P206: a scroll bar is on screen only while its content does not fit; it faded for 0.65 s
+        // over the content after that.
+        function test_scroll_bars_show_only_when_needed() {
+            showTab(5);
+            const scroll = named("preferencesAnalyticsScroll");
+            const bar = scroll.ScrollBar.vertical;
+            tryVerify(() => scroll.visible && scroll.height > 0 && scroll.contentHeight > 0);
+            for (const share of [0.5, 1.5]) {
+                scroll.anchors.bottomMargin += scroll.height - scroll.contentHeight * share;
+                tryCompare(bar, "visible", share < 1);
+            }
+            scroll.anchors.bottomMargin = undefined;
+
+            showTab(6);
+            const confirm = named("preferencesReplaceDerivationsConfirm");
+            const pairs = findChild(confirm, "replaceDerivationsPairsFlickable");
+            tryVerify(() => named("preferencesOtherTab").visible && named("preferencesOtherTab").width > 0, 5000);
+            for (const count of [20, 1]) {
+                const sample = [];
+                for (let index = 0; index < count; ++index)
+                    sample.push({
+                        "parent": String(202600001 + index),
+                        "child": String(202600101 + index)
+                    });
+                workflowsStub.nextReplacementPreview = {
+                    "kept": 1,
+                    "added": 1,
+                    "removed": count,
+                    "removedSample": sample,
+                    "reportsRetired": 0,
+                    "removedByType": []
+                };
+                named("preferencesOtherTab").requestDerivationsReplacementPreview(["file:///tmp/a.xlsx"]);
+                tryVerify(() => confirm.opened && !isPolishScheduled(confirm.contentItem), 5000);
+                tryCompare(pairs.ScrollBar.vertical, "visible", count === 20);
+                confirm.reject();
+                tryVerify(() => !confirm.visible, 5000);
+            }
+            showTab(0);
+        }
+
+        // Found on 2026-12-26: where the list of pairs has to shrink (low window, large font, many
+        // relation types) the heights of the dialog and of the list chased each other forever.
+        function test_replace_confirmation_settles_when_its_list_has_to_shrink() {
+            const confirm = named("preferencesReplaceDerivationsConfirm");
+            const pairs = findChild(confirm, "replaceDerivationsPairsFlickable");
+            const host = createTemporaryQmlObject("import QtQuick; Item { width: 700 }", dialog.contentItem);
+            const sample = [];
+            for (let index = 0; index < 20; ++index)
+                sample.push({
+                    "parent": String(202600001 + index),
+                    "child": String(202600101 + index)
+                });
+            const types = ["Derivada da", "Complementa a", "Afeta a", "Sem tipo"].map(type => ({
+                        "type": type,
+                        "count": 5
+                    }));
+            const wholeList = confirm.maxVisiblePairRows * confirm.pairRowHeight;
+            for (const hostHeight of [900, 420, 900]) {
+                host.height = hostHeight;
+                confirm.openPreview(host, null, 1, 1, 20, sample, 0, types);
+                tryVerify(() => confirm.opened && !isPolishScheduled(confirm.contentItem), 5000);
+                if (hostHeight === 900)
+                    tryCompare(pairs, "height", wholeList);
+                else
+                    tryVerify(() => pairs.height >= confirm.pairRowHeight && pairs.height < wholeList);
+                verify(confirm.height <= hostHeight - 2 * Theme.popupMargin, hostHeight + " " + confirm.height);
+                fuzzyCompare(confirm.contentItem.implicitHeight, confirm.availableHeight, 1, "host " + hostHeight);
+                confirm.reject();
+                tryVerify(() => !confirm.visible, 5000);
             }
         }
 

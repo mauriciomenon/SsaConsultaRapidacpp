@@ -58,17 +58,14 @@ Dialog {
             root.width = resolvedWidth;
 
             const maxHeight = Math.max(root.minDialogDimension, host.height - 2 * Theme.popupMargin);
-            let listHeight = root.desiredListHeight;
-            if (root.removed > 0 && root.removedSample && root.removedSample.length > 0) {
-                root.pairListHeight = listHeight;
-                const totalDesiredHeight = Math.ceil(contentColumn.implicitHeight + root.topPadding + root.bottomPadding);
-                const chromeHeight = totalDesiredHeight - listHeight;
-                const availableForList = maxHeight - chromeHeight;
-                listHeight = Math.max(root.pairRowHeight, Math.min(listHeight, availableForList));
-            }
-            root.pairListHeight = listHeight;
+            // The layout answers with the list height it last laid out, so the rest of the dialog is
+            // measured against that one. Measured against the wanted height, a list that had to
+            // shrink made the two heights chase each other and the program hung (2026-12-26).
+            const listShown = root.removed > 0 && root.removedSample && root.removedSample.length > 0;
+            const restHeight = Math.ceil(contentColumn.implicitHeight + root.topPadding + root.bottomPadding) - (listShown ? root.pairListHeight : 0);
+            root.pairListHeight = Math.max(root.pairRowHeight, Math.min(root.desiredListHeight, maxHeight - restHeight));
 
-            const resolvedHeight = Math.min(maxHeight, Math.ceil(contentColumn.implicitHeight + root.topPadding + root.bottomPadding));
+            const resolvedHeight = Math.min(maxHeight, restHeight + (listShown ? root.pairListHeight : 0));
             root.height = resolvedHeight;
 
             const position = root.triggerItem !== null ? root.triggerItem.mapToItem(host, 0, root.triggerItem.height) : Qt.point(Theme.popupMargin, Theme.popupMargin);
@@ -306,6 +303,7 @@ Dialog {
                         ScrollBar.vertical: AppScrollBar {
                             id: pairsScrollBar
                             policy: pairsFlickable.contentHeight > pairsFlickable.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                            visible: policy === ScrollBar.AlwaysOn
                         }
 
                         Column {
