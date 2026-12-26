@@ -1,5 +1,5 @@
-// Implementation of publishFileExclusively with the no-replace rename of Windows, macOS and
-// Linux.
+// Implementation of publishFileExclusively with the no-replace rename of Windows, macOS, Linux
+// and FreeBSD.
 
 #include "platform/ExclusiveFilePublisher.h"
 
@@ -16,6 +16,9 @@
 #include <linux/fs.h>
 #include <sys/syscall.h>
 #include <unistd.h>
+#elif defined(__FreeBSD__)
+#include <cstdio>
+#include <fcntl.h>
 #endif
 
 namespace ssa::platform {
@@ -49,10 +52,18 @@ namespace ssa::platform {
         }
         return {ports::ExclusiveFilePublishStatus::Failed,
                 "renamex_np failed code=" + std::to_string(code) + " message=" + error.message()};
-#elif defined(__linux__)
-#ifdef SYS_renameat2
-        if (::syscall(SYS_renameat2, AT_FDCWD, source.c_str(), AT_FDCWD, destination.c_str(),
-                      RENAME_NOREPLACE) == 0) {
+#elif defined(__linux__) && !defined(SYS_renameat2)
+        return {ports::ExclusiveFilePublishStatus::Failed,
+                "renameat2 is unavailable at build time"};
+#elif defined(__linux__) || defined(__FreeBSD__)
+#ifdef __FreeBSD__
+        const auto renamed =
+            ::renameat2(AT_FDCWD, source.c_str(), AT_FDCWD, destination.c_str(), RENAME_NOREPLACE);
+#else
+        const auto renamed = ::syscall(SYS_renameat2, AT_FDCWD, source.c_str(), AT_FDCWD,
+                                       destination.c_str(), RENAME_NOREPLACE);
+#endif
+        if (renamed == 0) {
             return {ports::ExclusiveFilePublishStatus::Succeeded, {}};
         }
         const auto code = errno;
@@ -64,10 +75,6 @@ namespace ssa::platform {
         }
         return {ports::ExclusiveFilePublishStatus::Failed,
                 "renameat2 failed code=" + std::to_string(code) + " message=" + error.message()};
-#else
-        return {ports::ExclusiveFilePublishStatus::Failed,
-                "renameat2 is unavailable at build time"};
-#endif
 #else
         return {ports::ExclusiveFilePublishStatus::Failed,
                 "exclusive file publish is unsupported on this platform"};

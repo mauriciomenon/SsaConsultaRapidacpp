@@ -547,6 +547,48 @@ ApplicationWindow {
             QCOMPARE(output->property("count").toInt(), 4);
         }
 
+        // P206: a bar that is not needed is out of sight at once; the fade of the Fusion style kept
+        // it over the numbers of the last column for 0.65 s.
+        void report_lists_that_fit_show_no_scroll_bar() {
+            constexpr QSize kWindowSize{1280, 650};
+            constexpr int kLinesBelowTheFold = 100;
+            constexpr int kLinesThatFit = 2;
+            constexpr int kLayoutBaseMs = 1000;
+            const int layoutWaitMs = ssa::tests::measuredWaitMs(kLayoutBaseMs);
+            FakeWorkflowViewModel workflow;
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            harness.window->resize(kWindowSize);
+            const auto item = [&](const char* name) {
+                return qobject_cast<QQuickItem*>(harness.find(name));
+            };
+            const auto* table = item("workflowProgressTable");
+            const auto* tableBar = item("workflowProgressTableScrollBar");
+            const auto* issues = item("workflowProgressErrors");
+            const auto* issuesBar = item("workflowProgressIssuesScrollBar");
+            const auto* log = item("workflowProgressOutput");
+            const auto* logBar = item("workflowProgressOutputScrollBar");
+            QVERIFY(table && tableBar && issues && issuesBar && log && logBar);
+            for (const bool needed : {true, false}) {
+                const int lines = needed ? kLinesBelowTheFold : kLinesThatFit;
+                workflow.start();
+                for (int line = 0; line < lines; ++line) {
+                    workflow.output(QStringLiteral("log line %1").arg(line));
+                }
+                workflow.populateReport(lines);
+                workflow.reportIssues = QStringList(lines, QStringLiteral("planilha.xlsx: aviso"));
+                workflow.finish();
+                harness.settle();
+                QTRY_VERIFY_WITH_TIMEOUT(table->isVisible() && issues->isVisible(), layoutWaitMs);
+                QTRY_COMPARE_WITH_TIMEOUT(tableBar->isVisible(), needed, layoutWaitMs);
+                QTRY_COMPARE_WITH_TIMEOUT(issuesBar->isVisible(), needed, layoutWaitMs);
+                // The expanded log takes the place of the two lists.
+                QVERIFY(harness.window->setProperty("logExpanded", true));
+                QTRY_VERIFY_WITH_TIMEOUT(log->isVisible(), layoutWaitMs);
+                QTRY_COMPARE_WITH_TIMEOUT(logBar->isVisible(), needed, layoutWaitMs);
+            }
+        }
+
         void report_table_fits_and_uses_real_cells() {
             constexpr int reportRowCount = 500;
             FakeWorkflowViewModel workflow;
@@ -740,6 +782,7 @@ ApplicationWindow {
             QVERIFY(scrollBar);
             QCOMPARE(scrollBar->property("policy").toInt(),
                      static_cast<int>(Qt::ScrollBarAlwaysOn));
+            QVERIFY(scrollBar->property("visible").toBool());
             bool sawLogLine = false;
             for (auto* item : visibleItems(harness.window->contentItem())) {
                 if (item->objectName() == QStringLiteral("workflowProgressLogLine")) {
@@ -853,6 +896,7 @@ ApplicationWindow {
             QVERIFY(issuesBar);
             QCOMPARE(issuesBar->property("policy").toInt(),
                      static_cast<int>(Qt::ScrollBarAlwaysOn));
+            QVERIFY(issuesBar->property("visible").toBool());
             QVERIFY2(
                 harness.report().contains(QStringLiteral(
                     "SSA 202600951: SSA_10-07-2026.xlsx traz a situa\u00E7\u00E3o ADM, com data "

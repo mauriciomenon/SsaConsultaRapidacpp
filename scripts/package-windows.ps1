@@ -356,6 +356,10 @@ if (-not $SkipTests) {
         $env:SSA_TEST_SPEED_PERCENT = "$(Measure-HostSpeedPercent -BuildDir $buildDir -Load $load)"
         $ctestArgs += '--no-tests=error'
     }
+    # Without a console window a failed Qt test prints nothing, as in scripts/lazy_scripts/test-windows.ps1. Set only
+    # for this ctest, unless the caller already chose a value.
+    $setStderrLogging = -not $env:QT_FORCE_STDERR_LOGGING
+    if ($setStderrLogging) { $env:QT_FORCE_STDERR_LOGGING = '1' }
     try {
         if (-not $noTestsConfigured) {
             # The two real-data tests also run on the build that is published (they skipped here until 2026-12-16).
@@ -366,6 +370,7 @@ if (-not $SkipTests) {
     finally {
         # The factor lives only for this ctest: a plain ctest later in the same shell uses the bases again.
         Remove-Item Env:SSA_TEST_SPEED_PERCENT -ErrorAction SilentlyContinue
+        if ($setStderrLogging) { Remove-Item Env:QT_FORCE_STDERR_LOGGING }
         foreach ($name in $realDataVariables) { Remove-Item "Env:$name" }
     }
     if ($LASTEXITCODE -ne 0) {

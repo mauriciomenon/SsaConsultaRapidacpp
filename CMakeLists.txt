@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.116
+  VERSION 0.9.117
   LANGUAGES CXX)
 
 if(MSVC
@@ -113,6 +113,29 @@ if(WIN32)
 endif()
 
 include(cmake/Dependencies.cmake)
+
+# libc++ 19 (the system library of FreeBSD 15.1, whatever clang compiles) hides std::jthread and
+# std::stop_token behind -fexperimental-library. Added only where the plain compile fails.
+block() # The settings of the two checks end here; the options are of the directory and stay.
+  if(NOT MSVC)
+    include(CheckCXXSourceCompiles)
+    set(ssa_stop_token_source
+        "#include <stop_token>
+        #include <thread>
+        int main() { std::jthread worker{[](std::stop_token) {}}; }")
+    # Compile only: linking a thread needs -pthread there, which has nothing to do with the question.
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    check_cxx_source_compiles("${ssa_stop_token_source}" SSA_HAS_STOP_TOKEN)
+    if(NOT SSA_HAS_STOP_TOKEN)
+      set(CMAKE_REQUIRED_FLAGS -fexperimental-library)
+      check_cxx_source_compiles("${ssa_stop_token_source}" SSA_HAS_EXPERIMENTAL_STOP_TOKEN)
+      if(SSA_HAS_EXPERIMENTAL_STOP_TOKEN)
+        add_compile_options(-fexperimental-library)
+        add_link_options(-fexperimental-library)
+      endif()
+    endif()
+  endif()
+endblock()
 
 # After the fetched dependencies, so only project code gets the warning level.
 if(MSVC)
@@ -1687,5 +1710,19 @@ if(SSA_BUILD_TESTS)
     set_tests_properties(
       ssa_script_entrypoint_parity ssa_script_native_host_guard ssa_script_qt_detection
       ssa_script_build_packaging PROPERTIES LABELS "platform" TIMEOUT 120)
+  endif()
+  # The FreeBSD port covers the program, not the developer tools: the benchmarks read memory and
+  # processor time from /proc, and the Qt detection script of the other hosts expects /bin/bash.
+  # ctest lists them as "Not Run (Disabled)".
+  if(CMAKE_SYSTEM_NAME STREQUAL "FreeBSD")
+    set_tests_properties(
+      ssa_prefetch_benchmark_smoke
+      ssa_sqlite_read_connection_benchmark_smoke
+      ssa_sqlite_status_last_benchmark_smoke
+      ssa_import_normalization_benchmark_first_pass_smoke
+      ssa_import_writer_idempotent_reopen_benchmark_smoke
+      ssa_import_rss_250k
+      ssa_script_qt_detection
+      PROPERTIES DISABLED TRUE)
   endif()
 endif()

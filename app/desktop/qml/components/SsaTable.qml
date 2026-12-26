@@ -40,6 +40,7 @@ Rectangle {
     readonly property int reorderHandleWidth: 14
     readonly property int resizeHandleWidth: 8
     readonly property int relayoutDelayMs: 33
+    readonly property bool relayoutPendingForSmoke: relayoutTimer.running
     readonly property real bestFitMaxShareOfTable: 0.5
     readonly property string sortAscSuffix: "  ^"
     readonly property string sortDescSuffix: "  v"

@@ -207,6 +207,9 @@ namespace ssa::infra::sqlite {
             throw std::runtime_error("cannot open sqlite database: null handle");
         }
         sqlite3_busy_timeout(db_, static_cast<int>(busyTimeout.count()));
+        // The FreeBSD package is built with SQLITE_DQS=0 and refuses the quoted name of a column
+        // that an older database lacks; every other SQLite in use reads it as text. One behavior.
+        sqlite3_db_config(db_, SQLITE_DBCONFIG_DQS_DML, 1, nullptr);
         registerFunction(db_, "ssa_fold", &exceptionAsSqlError<&foldCase>);
         registerFunction(db_, "ssa_duration_minutes", &exceptionAsSqlError<&durationMinutes>);
         if (mode == SqliteOpenMode::QueryOnly &&
