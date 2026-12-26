@@ -357,6 +357,43 @@ Item {
             return null;
         }
 
+        // Review of PR 28: an open menu keeps its column when the order of the columns changes under
+        // it, and does nothing when that column is gone.
+        function test_open_header_menu_fits_its_own_column_after_a_change_of_order_data() {
+            return [
+                {
+                    "tag": "moved",
+                    "keep": true,
+                    "applied": ["c1"]
+                },
+                {
+                    "tag": "removed",
+                    "keep": false,
+                    "applied": []
+                }
+            ];
+        }
+        function test_open_header_menu_fits_its_own_column_after_a_change_of_order(data) {
+            const cell = ssaTable.headerCellForSmoke("c1");
+            verify(cell !== null);
+            const menu = cell.contextMenuForSmoke;
+            mouseClick(cell, cell.width / 2, cell.height / 2, Qt.RightButton);
+            tryVerify(() => menu.opened);
+            const headers = viewModel.tableHeaders.slice();
+            const column = headers.splice(1, 1)[0];
+            if (data.keep)
+                headers.splice(3, 0, column);
+            viewModel.tableHeaders = headers;
+            tryVerify(() => ssaTable.headerCellForSmoke("c2") !== null && ssaTable.headerCellForSmoke("c2").section === 1);
+            columnFlowStub.appliedMaps = [];
+            const fitAction = findMenuItem(menu, "fitColumnAction");
+            verify(fitAction !== null);
+            mouseClick(fitAction);
+            compare(columnFlowStub.appliedMaps.map(map => Object.keys(map)[0]), data.applied);
+            scene.applyColumnCount(scene.initialColumnCount);
+            wait(scene.relayoutSettleMs);
+        }
+
         // P194: a page that arrives makes the header cells again; the menu the user has open stays,
         // its action still works on its column, and the menu goes away when it closes.
         function test_open_header_menu_outlives_its_cell() {
@@ -380,6 +417,37 @@ Item {
             mouseClick(findMenuItem(menu, "filterColumnAction"));
             compare(viewModel.focusedColumnKey, "c1");
             tryVerify(() => discarded === 1);
+        }
+
+        // Seen in a real window on 2026-12-26: the name tooltip of the title stayed over its menu.
+        function test_header_tooltip_is_off_while_a_header_menu_is_open() {
+            // The table makes its header cells again while it settles.
+            const settledCell = () => {
+                tryVerify(() => !ssaTable.relayoutPendingForSmoke);
+                wait(scene.relayoutSettleMs);
+                const found = ssaTable.headerCellForSmoke("c1");
+                verify(found !== null);
+                return found;
+            };
+            const cell = settledCell();
+            const menu = cell.contextMenuForSmoke;
+            mouseMove(cell, cell.width / 2, cell.height / 2);
+            tryVerify(() => cell.ToolTip.visible);
+            mouseClick(cell, cell.width / 2, cell.height / 2, Qt.RightButton);
+            tryVerify(() => menu.opened);
+            verify(!cell.ToolTip.visible);
+
+            // The cell a new page makes under the pointer shows no tooltip either.
+            scene.applyColumnCount(scene.initialColumnCount + scene.addedColumnCount);
+            const again = settledCell();
+            verify(again.contextMenuForSmoke !== menu);
+            mouseMove(again, again.width / 2 + 1, again.height / 2);
+            verify(menu.opened && !again.ToolTip.visible);
+
+            menu.close();
+            tryCompare(ssaTable, "openHeaderMenus", 0);
+            mouseMove(again, again.width / 2, again.height / 2);
+            tryVerify(() => again.ToolTip.visible);
         }
 
         function test_best_fit_short_column_fits_widest_text_and_header() {

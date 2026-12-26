@@ -59,6 +59,9 @@ Rectangle {
     property int previewColumnWidth: 0
     property int draggedColumnIndex: -1
     property int reorderHoverIndex: -1
+    // Header menus on screen. The name tooltip of a title stays off under them: the pointer rests
+    // on the title, or on the cell made again there, while the menu is open.
+    property int openHeaderMenus: 0
     property string contextCellText: ""
     property string contextRowText: ""
     property string contextSsaNumber: ""
@@ -204,6 +207,7 @@ Rectangle {
             property string columnKey: ""
             property bool cellGone: false
             readonly property bool hasColumnKey: headerMenu.columnKey.length > 0
+            onVisibleChanged: root.openHeaderMenus += headerMenu.visible ? 1 : -1
             onClosed: {
                 if (headerMenu.cellGone)
                     headerMenu.destroy();
@@ -470,7 +474,7 @@ Rectangle {
                 }
 
                 // The reorder handle covers the left 14 px: the name shows there too, not while dragging.
-                ToolTip.visible: (headerMouseArea.containsMouse || reorderDragArea.containsMouse) && !reorderDragArea.pressed
+                ToolTip.visible: (headerMouseArea.containsMouse || reorderDragArea.containsMouse) && !reorderDragArea.pressed && root.openHeaderMenus === 0
                 ToolTip.text: headerCell.columnData.labelFull !== undefined && headerCell.columnData.labelFull.length > 0 ? headerCell.columnData.labelFull : headerCell.effectiveLabel
                 ToolTip.delay: Theme.toolTipDelayMs
 
