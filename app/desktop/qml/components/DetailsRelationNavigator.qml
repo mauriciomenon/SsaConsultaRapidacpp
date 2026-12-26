@@ -33,6 +33,9 @@ Rectangle {
     readonly property int relationsSpacing: 3
     readonly property int relationNodeSpacing: 5
     readonly property int relationAccentBarMargin: 5
+    // A node with "Origem" or "Relac." has three lines. Their fonts leave 7 px of air between two
+    // lines; less of it keeps the first and the last line off the border of the node.
+    readonly property int relationThreeLineSpacing: -4
     signal graphWindowRequested
     signal loadRelationRequested(int relationIndex)
     signal collapseToggled
@@ -206,9 +209,10 @@ Rectangle {
 
                                 Column {
                                     anchors.centerIn: parent
-                                    spacing: 0
+                                    spacing: relationBadgeText.visible ? root.relationThreeLineSpacing : 0
 
                                     Text {
+                                        id: relationBadgeText
                                         objectName: "relationNodeBadge-" + relationRow.index
                                         text: root.relationBadge(relationRow.modelData.role)
                                         visible: text.length > 0
@@ -240,7 +244,7 @@ Rectangle {
                                         }
                                         visible: text.length > 0
                                         color: Theme.readableText(relationBox.color, Theme.mutedText)
-                                        font.pixelSize: Math.max(9, root.valueTextSize - 3)
+                                        font.pixelSize: Math.max(Theme.minimumFontSize, root.valueTextSize - 3)
                                         font.bold: false
                                         textFormat: Text.PlainText
                                         horizontalAlignment: Text.AlignHCenter
