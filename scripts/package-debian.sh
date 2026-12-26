@@ -223,19 +223,22 @@ if [[ "${release}" == "true" ]] && ! package_build_has_sam_tabs "${build_dir}"; 
   exit 1
 fi
 # 2026-12-26: this build and two others at once left the 4 GB of the WSL without memory for hours.
-processors="$(nproc)"
-available_kib="$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)"
-build_jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-$(package_build_jobs "${processors}" "${available_kib}")}"
-echo "Compilers at once: ${build_jobs} (${processors} processors, $((available_kib / 1024)) MiB of memory free)"
-if [[ -z "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]] && ((build_jobs < processors)); then
-  echo "WARNING: little free memory, the build will be slower. Is another build running?" >&2
+if [[ -z "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]]; then
+  processors="$(nproc)"
+  available_kib="$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)"
+  build_jobs="$(package_build_jobs "${processors}" "${available_kib}")"
+  export CMAKE_BUILD_PARALLEL_LEVEL="${build_jobs}"
+  echo "Compilers at once: ${build_jobs} (${processors} processors, $((available_kib / 1024)) MiB of memory free)"
+  if ((build_jobs < processors)); then
+    echo "WARNING: little free memory, the build will be slower. Is another build running?" >&2
+  fi
 fi
 (
 if [[ "${run_tests}" == "true" ]]; then
-  cmake --build "${build_dir}" --parallel "${build_jobs}"
+  cmake --build "${build_dir}"
   ctest --test-dir "${build_dir}" --output-on-failure
 else
-  cmake --build "${build_dir}" --parallel "${build_jobs}" --target ssa_consulta_rapida \
+  cmake --build "${build_dir}" --target ssa_consulta_rapida \
     ssa_consulta_rapida_cli
 fi
 )

@@ -1474,16 +1474,26 @@ Item {
                         "count": 5
                     }));
             const wholeList = confirm.maxVisiblePairRows * confirm.pairRowHeight;
-            for (const hostHeight of [900, 420, 900]) {
-                host.height = hostHeight;
-                confirm.openPreview(host, null, 1, 1, 20, sample, 0, types);
+            const settles = shown => {
                 tryVerify(() => confirm.opened && !isPolishScheduled(confirm.contentItem), 5000);
-                if (hostHeight === 900)
-                    tryCompare(pairs, "height", wholeList);
-                else
-                    tryVerify(() => pairs.height >= confirm.pairRowHeight && pairs.height < wholeList);
-                verify(confirm.height <= hostHeight - 2 * Theme.popupMargin, hostHeight + " " + confirm.height);
-                fuzzyCompare(confirm.contentItem.implicitHeight, confirm.availableHeight, 1, "host " + hostHeight);
+                verify(confirm.height <= host.height - 2 * Theme.popupMargin, host.height + " " + confirm.height);
+                tryVerify(() => Math.abs(confirm.contentItem.implicitHeight - confirm.availableHeight) <= 1, 5000, shown);
+            };
+            try {
+                host.height = 420;
+                confirm.openPreview(host, null, 1, 1, 20, sample, 0, types);
+                settles("opened in a low window");
+                verify(pairs.height >= confirm.pairRowHeight && pairs.height < wholeList);
+                host.height = 900;
+                tryCompare(pairs, "height", wholeList);
+                settles("the window grew");
+                host.height = 420;
+                tryVerify(() => pairs.height < wholeList);
+                settles("the window shrank");
+                confirm.openPreview(host, null, 1, 1, 0, [], 0, []);
+                tryVerify(() => !findChild(confirm, "replaceDerivationsPairsSection").visible);
+                settles("no list");
+            } finally {
                 confirm.reject();
                 tryVerify(() => !confirm.visible, 5000);
             }
