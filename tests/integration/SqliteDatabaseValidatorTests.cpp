@@ -16,6 +16,7 @@
 #include <sstream>
 #include <stop_token>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -144,6 +145,25 @@ TEST_CASE("database validator rejects missing and non-regular paths") {
     const auto directory = validator.validate(temporary.path());
     REQUIRE(directory.status == ssa::ports::DatabaseValidationStatus::Invalid);
     REQUIRE(directory.message == "O caminho selecionado n\xC3\xA3o \xC3\xA9 um arquivo regular");
+}
+
+TEST_CASE("database validator tells a folder out of reach from a missing file") {
+    const TemporaryDirectory temporary;
+    const ssa::infra::sqlite::SqliteDatabaseValidator validator;
+    // A share that is down looks like the first one. The second fails with an error instead of "not
+    // found": the name is longer than a file system takes (Windows answers "not found" for it).
+    std::vector paths{temporary.path() / "gone" / "ssas.db"};
+#ifndef _WIN32
+    paths.push_back(temporary.path() / std::string(300, 'a'));
+#endif
+    for (const auto& path : paths) {
+        const auto result = validator.validate(path);
+        INFO(result.diagnostic);
+        REQUIRE(result.status == ssa::ports::DatabaseValidationStatus::Failed);
+        REQUIRE(result.message ==
+                "Sem acesso \xC3\xA0 pasta do banco (rede, permiss\xC3\xA3o ou pasta removida)");
+        REQUIRE_FALSE(result.diagnostic.empty());
+    }
 }
 
 TEST_CASE("database validator rejects invalid SQLite and missing table") {

@@ -127,7 +127,18 @@ namespace ssa::infra::sqlite {
         }
         std::error_code error;
         const bool exists = std::filesystem::exists(path, error);
-        if (error || !exists) {
+        // Windows answers "not found" for a file on a server it cannot reach: the file is only
+        // known to be missing when its folder answers.
+        std::error_code folderError;
+        const bool folderAnswers = exists || !path.has_parent_path() ||
+                                   std::filesystem::is_directory(path.parent_path(), folderError);
+        if (error || !folderAnswers) {
+            return {ports::DatabaseValidationStatus::Failed,
+                    "Sem acesso \xC3\xA0 pasta do banco (rede, permiss\xC3\xA3o ou pasta removida)",
+                    "database file error " + std::to_string(error.value()) + ", folder error " +
+                        std::to_string(folderError.value())};
+        }
+        if (!exists) {
             return {ports::DatabaseValidationStatus::Invalid,
                     "O arquivo de banco n\xC3\xA3o existe",
                     {}};
