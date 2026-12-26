@@ -4,6 +4,30 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Preferencias > Outros, "Substituir relacoes pela planilha": a janela de confirmacao deixa de travar o programa quando
+  a lista de pares precisa encolher para caber (janela baixa, letra grande ou muitos tipos de relacao). O defeito vinha
+  desde a 0.9.113.
+- Trocar de banco: quando a pasta do banco nao responde (rede fora do ar, sem permissao ou pasta removida), o aviso diz
+  isso (antes dizia "O arquivo de banco nao existe").
+- Diagrama de derivadas e de transicoes, "Salvar PNG": um nome digitado sem ".png" recebe a extensao (antes a exportacao
+  falhava), como ja era nos graficos das analises.
+- Tabela principal: a dica com o nome da coluna sai da tela enquanto o menu do titulo esta aberto.
+- Caixa de relacoes dos detalhes: a situacao da SSA usa letra de 11 px ou mais (antes 9 ou 10 px nas densidades compacta
+  e normal), e as tres linhas das SSAs "Origem" e "Relac." cabem dentro da borda.
+- Calendario da analise customizada, Preferencias > Analises e confirmacao de "Substituir relacoes": a barra de rolagem
+  some na hora quando tudo cabe, como na janela de importacao desde a 0.9.117.
+- Importar derivadas: um arquivo CSV, TXT ou TSV maior que 128 MB e recusado antes de ser lido, o mesmo limite das
+  planilhas.
+
+### Alterado
+
+- Compilacao no Windows (`scripts/lazy_scripts/build-windows.ps1`): depois de uma atualizacao do Vulkan SDK o script
+  tira do cache a pasta que saiu do disco (antes a compilacao parava com erro).
+- Pacote Debian (`scripts/package-debian.sh`): o script mede a memoria livre, limita quantos compiladores rodam juntos e
+  avisa; `CMAKE_BUILD_PARALLEL_LEVEL` continua valendo por cima.
+
 ## 0.9.118 - 2026-12-26 (tag `v0.9.118`; notas em `docs/release-notes-v0.9.118.md`)
 
 ### Corrigido
