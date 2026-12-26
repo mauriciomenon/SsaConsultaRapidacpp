@@ -1341,12 +1341,20 @@ QtObject {
 
     // Saves an image grabbed in QML. The app passes writer (C++ ChartImageExport: encodes and
     // writes on a worker, owner 2026-12-04); QML tests have no writer, so the grab result saves
-    // itself there. done(ok) ends the export.
+    // itself there. done(ok) ends the export. The encoder reads the format from the extension.
     function writeGrabbedImage(writer, context, result, path, done) {
+        const pngPath = ensureExportExtension(path, "png");
         if (typeof writer === "function")
-            writer(context, result.image, path, done);
+            writer(context, result.image, pngPath, done);
         else
-            done(result.saveToFile(path));
+            done(result.saveToFile(pngPath));
+    }
+
+    // The path (or file URL) as given, or with the extension the user left out.
+    function ensureExportExtension(path, extension) {
+        const text = String(path);
+        const suffix = "." + extension;
+        return text.length === 0 || text.toLowerCase().endsWith(suffix) ? path : text + suffix;
     }
 
     // Opens a popup at a point of an item, in the window overlay (out of any clip), clamped to it.

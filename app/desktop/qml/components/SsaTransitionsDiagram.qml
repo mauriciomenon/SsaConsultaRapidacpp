@@ -240,6 +240,7 @@ Item {
         id: pngDialog
         title: "Exportar diagrama de transições"
         fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
         nameFilters: ["PNG (*.png)"]
         onAccepted: root.savePng(pngDialog.selectedFile)
     }

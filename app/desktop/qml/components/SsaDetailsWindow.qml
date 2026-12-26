@@ -388,6 +388,7 @@ ApplicationWindow {
         id: graphExportDialog
         title: "Exportar grafo de derivadas"
         fileMode: FileDialog.SaveFile
+        defaultSuffix: "png"
         nameFilters: ["PNG (*.png)"]
         onAccepted: derivadasGraph.savePng(graphExportDialog.selectedFile)
     }
