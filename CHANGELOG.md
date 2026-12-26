@@ -4,6 +4,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Tabela principal, menu do titulo de uma coluna: o menu continua aberto e o clique vale quando os dados chegam com ele
+  aberto (antes a tabela refazia o titulo, o menu sumia e o clique se perdia; acontecia logo depois de o programa abrir
+  ou de uma busca terminar).
+
 ## 0.9.117 - 2026-12-25 (tag `v0.9.117`; notas em `docs/release-notes-v0.9.117.md`)
 
 ### Adicionado
