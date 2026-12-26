@@ -197,6 +197,35 @@ exit /b 0
         (Test-Path -LiteralPath $script:configureMarker -PathType Leaf) | Should -Be $Configured
     }
 
+    It "drops only the Vulkan entries when the cached Vulkan SDK was removed (<Case>)" -TestCases @(
+        @{ Case = "removed"; Include = "{0}/Vulkan/1.4.363.0/Include"; Configured = $true }
+        @{ Case = "installed"; Include = "{0}/Qt"; Configured = $false }
+        @{ Case = "never found"; Include = "Vulkan_INCLUDE_DIR-NOTFOUND"; Configured = $false }
+    ) {
+        param($Case, $Include, $Configured)
+        # P201: seen on 2026-12-24, when the SDK went from 1.4.363.0 to 1.4.370.0.
+        $testDrive = (Get-PSDrive -Name TestDrive).Root.TrimEnd('\').Replace('\', '/')
+        New-Item -ItemType Directory -Path (Join-Path $script:buildDir "CMakeFiles") -Force | Out-Null
+        New-Item -ItemType File -Path (Join-Path $script:buildDir "build.ninja"), (Join-Path $script:buildDir "CMakeFiles/rules.ninja") -Force | Out-Null
+        @(
+            "CMAKE_CACHEFILE_DIR:INTERNAL=$($script:buildDir.Replace('\', '/'))"
+            "CMAKE_GENERATOR:INTERNAL=Ninja"
+            "CMAKE_MAKE_PROGRAM:FILEPATH=C:/Qt/Tools/Ninja/ninja.exe"
+            "CMAKE_CXX_COMPILER:FILEPATH=$($script:fakeBin.Replace('\', '/'))/cl.exe"
+            "Qt6_DIR:PATH=$script:fakeQtRoot/6.11.1/msvc2022_64/lib/cmake/Qt6"
+            "VCPKG_TARGET_TRIPLET:STRING=x64-windows"
+            "Vulkan_INCLUDE_DIR:PATH=$($Include -f $testDrive)"
+        ) | Set-Content -LiteralPath (Join-Path $script:buildDir "CMakeCache.txt") -Encoding ASCII
+
+        & $script:lazyBuildScript -ProjectRoot $script:repoRoot
+
+        (Test-Path -LiteralPath $script:configureMarker -PathType Leaf) | Should -Be $Configured
+        if ($Configured) {
+            (Get-Content -LiteralPath $script:configureMarker) |
+                Should -Be "dev|-UVulkan_*,-DVCPKG_TARGET_TRIPLET=x64-windows|msvc2022_64"
+        }
+    }
+
     It "keeps the cached Qt when the toolchain is given without -QtDir" {
         # Owner decision 2026-11-29: an explicit Qt 6.12.0 (Qt WebEngine, the SAM tabs) must survive
         # a later "-Toolchain msvc" build instead of discovering 6.12.1 again.

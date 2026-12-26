@@ -33,6 +33,10 @@ Parameters:
                  v<version>, so a release package always gets its releases/ folder, and
                  unless the configured build has the SAM tabs (Qt WebEngine)
 
+Environment:
+  CMAKE_BUILD_PARALLEL_LEVEL   compilers at once; without it, one per processor or as many as
+                               the free memory holds
+
 Generated files:
   - final/<repo>-<version>-<commit>-debian-<arch>-gcc (single self-extracting executable)
   - final/<repo>-<version>-<commit>-debian-<arch>-gcc-standalone/<repo>-<version>-<commit>-debian-<arch>-gcc
@@ -218,12 +222,20 @@ if [[ "${release}" == "true" ]] && ! package_build_has_sam_tabs "${build_dir}"; 
   echo "--release needs a build with the SAM tabs (Qt WebEngine), and this Qt kit has none" >&2
   exit 1
 fi
+# 2026-12-26: this build and two others at once left the 4 GB of the WSL without memory for hours.
+processors="$(nproc)"
+available_kib="$(awk '/^MemAvailable:/ { print $2 }' /proc/meminfo)"
+build_jobs="${CMAKE_BUILD_PARALLEL_LEVEL:-$(package_build_jobs "${processors}" "${available_kib}")}"
+echo "Compilers at once: ${build_jobs} (${processors} processors, $((available_kib / 1024)) MiB of memory free)"
+if [[ -z "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]] && ((build_jobs < processors)); then
+  echo "WARNING: little free memory, the build will be slower. Is another build running?" >&2
+fi
 (
 if [[ "${run_tests}" == "true" ]]; then
-  cmake --build "${build_dir}"
+  cmake --build "${build_dir}" --parallel "${build_jobs}"
   ctest --test-dir "${build_dir}" --output-on-failure
 else
-  cmake --build "${build_dir}" --target ssa_consulta_rapida \
+  cmake --build "${build_dir}" --parallel "${build_jobs}" --target ssa_consulta_rapida \
     ssa_consulta_rapida_cli
 fi
 )

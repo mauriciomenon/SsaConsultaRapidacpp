@@ -69,6 +69,18 @@ package_build_has_sam_tabs() {
          found = value != "" && value !~ /NOTFOUND$/ } END { exit !found }' "$1/CMakeCache.txt"
 }
 
+# Compilers to run at once: one per processor, fewer when the free memory (KiB) does not hold them.
+# Measured on 2026-12-26 in the release build on Debian: the largest compiler took 688 MB.
+package_build_jobs() {
+  local processors="$1"
+  local available_kib="$2"
+  local -r kib_per_compiler=$((768 * 1024))
+  local jobs=$((available_kib / kib_per_compiler))
+  ((jobs <= processors)) || jobs="${processors}"
+  ((jobs >= 1)) || jobs=1
+  printf '%s\n' "${jobs}"
+}
+
 package_json_escape() {
   local value="$1"
   value="${value//\\/\\\\}"
