@@ -98,6 +98,15 @@ Rectangle {
         return Math.max(minWidth, Math.min(maxWidth, desired));
     }
 
+    function columnOfKey(key) {
+        const count = root.tableColumns ? root.tableColumns.length : 0;
+        for (let column = 0; column < count; ++column) {
+            if (root.tableColumns[column].key === key)
+                return column;
+        }
+        return -1;
+    }
+
     function fitColumn(column) {
         if (root.columnSettings === null || root.columnFlow === null || !root.tableColumns || column < 0 || column >= root.tableColumns.length)
             return false;
@@ -182,6 +191,75 @@ Rectangle {
     activeFocusOnTab: true
     Accessible.role: Accessible.Table
     Accessible.name: "Tabela de SSAs"
+
+    // The menu of a header cell belongs to the table, not to the cell. The header makes its cells
+    // again when a page arrives or the table settles; a menu inside the cell died open, and the
+    // click on it was lost (P194, measured 2026-12-25). A menu whose cell is gone goes on closing.
+    Component {
+        id: headerMenuComponent
+
+        AppMenu {
+            id: headerMenu
+            objectName: "headerContextMenu_" + headerMenu.columnKey
+            property string columnKey: ""
+            property bool cellGone: false
+            readonly property bool hasColumnKey: headerMenu.columnKey.length > 0
+            onClosed: {
+                if (headerMenu.cellGone)
+                    headerMenu.destroy();
+            }
+
+            MenuItem {
+                objectName: "filterColumnAction"
+                property string actionId: "filter_column"
+                text: "Filtrar coluna"
+                enabled: headerMenu.hasColumnKey
+                onTriggered: root.viewModel.setFilterPanelFocusColumn(headerMenu.columnKey)
+            }
+            MenuItem {
+                objectName: "hideColumnAction"
+                property string actionId: "hide_column"
+                text: "Ocultar coluna"
+                enabled: headerMenu.hasColumnKey && root.columnFlow !== null && root.columnFlow.canHideColumn(headerMenu.columnKey)
+                onTriggered: root.columnFlow.setColumnVisibleAndApply(headerMenu.columnKey, false)
+            }
+            MenuItem {
+                objectName: "resetSortAction"
+                property string actionId: "reset_sort"
+                text: "Limpar ordenação"
+                enabled: root.viewModel !== null && root.viewModel.sortColumnKey !== undefined && root.viewModel.sortColumnKey !== null && String(root.viewModel.sortColumnKey).length > 0
+                onTriggered: root.viewModel.resetSort()
+            }
+            MenuItem {
+                objectName: "fitColumnAction"
+                property string actionId: "fit_column"
+                text: "Ajustar largura"
+                enabled: headerMenu.hasColumnKey && root.columnSettings !== null && root.columnFlow !== null
+                onTriggered: root.fitColumn(root.columnOfKey(headerMenu.columnKey))
+            }
+            MenuItem {
+                objectName: "fitVisibleColumnsAction"
+                property string actionId: "fit_visible_columns"
+                text: "Ajustar colunas visíveis"
+                enabled: root.columnSettings !== null && root.columnFlow !== null && root.tableColumns !== undefined && root.tableColumns !== null && root.tableColumns.length > 0
+                onTriggered: root.fitVisibleColumns()
+            }
+            MenuItem {
+                objectName: "realignColumnsAction"
+                property string actionId: "realign_columns"
+                text: "Realinhar colunas"
+                onTriggered: root.realignColumns()
+            }
+            MenuSeparator {}
+            MenuItem {
+                id: headerConfigureColumnsAction
+                objectName: "headerConfigureColumnsAction"
+                property string actionId: "configure_columns_from_header"
+                text: "Configurar colunas"
+                onTriggered: root.configureColumnsRequested(headerConfigureColumnsAction)
+            }
+        }
+    }
 
     Text {
         id: bestFitMeasure
@@ -326,7 +404,7 @@ Rectangle {
             delegate: Rectangle {
                 id: headerCell
                 objectName: "ssaHeaderCell_" + columnKey
-                property alias contextMenuForSmoke: headerMenu
+                property AppMenu contextMenuForSmoke: null
                 // A HorizontalHeaderView over a list hands each cell its section in index; column is 0
                 // in every cell (measured 2026-12-18), so sort, fit, reorder and resize all hit column 0.
                 required property int index
@@ -342,6 +420,19 @@ Rectangle {
                 property real dragStartX: 0
                 property int previewWidth: modelWidth
                 readonly property bool reorderTarget: root.draggedColumnIndex >= 0 && root.draggedColumnIndex !== section && root.reorderHoverIndex === section
+
+                Component.onCompleted: headerCell.contextMenuForSmoke = headerMenuComponent.createObject(root, {
+                    "columnKey": headerCell.columnKey
+                })
+                Component.onDestruction: {
+                    const menu = headerCell.contextMenuForSmoke;
+                    if (menu === null)
+                        return;
+                    if (menu.visible)
+                        menu.cellGone = true;
+                    else
+                        menu.destroy();
+                }
 
                 implicitWidth: modelWidth
                 implicitHeight: root.headerHeight
@@ -393,7 +484,7 @@ Rectangle {
                     onClicked: function (mouse) {
                         if (mouse.button === Qt.RightButton) {
                             // Reparent to Overlay.overlay and clamp to window bounds at the click point.
-                            Theme.openPopupAt(headerMenu, Overlay.overlay, headerMouseArea, mouse.x, mouse.y);
+                            Theme.openPopupAt(headerCell.contextMenuForSmoke, Overlay.overlay, headerMouseArea, mouse.x, mouse.y);
                             return;
                         }
                         root.viewModel.sortByColumn(headerCell.section);
@@ -442,61 +533,6 @@ Rectangle {
                             root.draggedColumnIndex = -1;
                             root.reorderHoverIndex = -1;
                         }
-                    }
-                }
-
-                AppMenu {
-                    id: headerMenu
-                    objectName: "headerContextMenu_" + headerCell.columnKey
-
-                    MenuItem {
-                        objectName: "filterColumnAction"
-                        property string actionId: "filter_column"
-                        text: "Filtrar coluna"
-                        enabled: headerCell.hasColumnKey
-                        onTriggered: root.viewModel.setFilterPanelFocusColumn(headerCell.columnKey)
-                    }
-                    MenuItem {
-                        objectName: "hideColumnAction"
-                        property string actionId: "hide_column"
-                        text: "Ocultar coluna"
-                        enabled: headerCell.hasColumnKey && root.columnFlow !== null && root.columnFlow.canHideColumn(headerCell.columnKey)
-                        onTriggered: root.columnFlow.setColumnVisibleAndApply(headerCell.columnKey, false)
-                    }
-                    MenuItem {
-                        objectName: "resetSortAction"
-                        property string actionId: "reset_sort"
-                        text: "Limpar ordenação"
-                        enabled: root.viewModel !== null && root.viewModel.sortColumnKey !== undefined && root.viewModel.sortColumnKey !== null && String(root.viewModel.sortColumnKey).length > 0
-                        onTriggered: root.viewModel.resetSort()
-                    }
-                    MenuItem {
-                        objectName: "fitColumnAction"
-                        property string actionId: "fit_column"
-                        text: "Ajustar largura"
-                        enabled: headerCell.hasColumnKey && root.columnSettings !== null && root.columnFlow !== null
-                        onTriggered: root.fitColumn(headerCell.section)
-                    }
-                    MenuItem {
-                        objectName: "fitVisibleColumnsAction"
-                        property string actionId: "fit_visible_columns"
-                        text: "Ajustar colunas visíveis"
-                        enabled: root.columnSettings !== null && root.columnFlow !== null && root.tableColumns !== undefined && root.tableColumns !== null && root.tableColumns.length > 0
-                        onTriggered: root.fitVisibleColumns()
-                    }
-                    MenuItem {
-                        objectName: "realignColumnsAction"
-                        property string actionId: "realign_columns"
-                        text: "Realinhar colunas"
-                        onTriggered: root.realignColumns()
-                    }
-                    MenuSeparator {}
-                    MenuItem {
-                        id: headerConfigureColumnsAction
-                        objectName: "headerConfigureColumnsAction"
-                        property string actionId: "configure_columns_from_header"
-                        text: "Configurar colunas"
-                        onTriggered: root.configureColumnsRequested(headerConfigureColumnsAction)
                     }
                 }
 

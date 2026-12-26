@@ -147,7 +147,9 @@ Item {
         }
         function sortByColumn(column) {
         }
+        property string focusedColumnKey: ""
         function setFilterPanelFocusColumn(key) {
+            focusedColumnKey = key;
         }
         function resetSort() {
         }
@@ -353,6 +355,31 @@ Item {
                     return item;
             }
             return null;
+        }
+
+        // P194: a page that arrives makes the header cells again; the menu the user has open stays,
+        // its action still works on its column, and the menu goes away when it closes.
+        function test_open_header_menu_outlives_its_cell() {
+            const cell = ssaTable.headerCellForSmoke("c1");
+            verify(cell !== null);
+            const menu = cell.contextMenuForSmoke;
+            verify(menu !== null);
+            let discarded = 0;
+            menu.Component.destruction.connect(() => ++discarded);
+            viewModel.focusedColumnKey = "";
+            mouseClick(cell, cell.width / 2, cell.height / 2, Qt.RightButton);
+            tryVerify(() => menu.opened);
+
+            scene.applyColumnCount(scene.initialColumnCount + scene.addedColumnCount);
+            tryVerify(() => {
+                const again = ssaTable.headerCellForSmoke("c1");
+                return again !== null && again.contextMenuForSmoke !== null && again.contextMenuForSmoke !== menu;
+            });
+            compare(discarded, 0, "the menu died with its cell");
+            verify(menu.opened);
+            mouseClick(findMenuItem(menu, "filterColumnAction"));
+            compare(viewModel.focusedColumnKey, "c1");
+            tryVerify(() => discarded === 1);
         }
 
         function test_best_fit_short_column_fits_widest_text_and_header() {
