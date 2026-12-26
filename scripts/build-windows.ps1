@@ -232,6 +232,23 @@ if ($cacheIsReusable) {
     }
 }
 
+# P201: an update of the Vulkan SDK removes the folder the cache names, and CMake then stops ("Qt6::Gui
+# includes non-existent path"). Only those entries leave the cache, so the compiled objects stay valid.
+$vulkanIsStale = $false
+if ($cacheIsReusable) {
+    $cachedVulkanLine = Select-String -LiteralPath $cacheFile -Pattern '^Vulkan_INCLUDE_DIR:[^=]+=(.+)$' |
+        Select-Object -First 1
+    if ($cachedVulkanLine) {
+        $cachedVulkanInclude = $cachedVulkanLine.Matches[0].Groups[1].Value.Trim()
+        $vulkanIsStale = $cachedVulkanInclude -notlike '*-NOTFOUND' -and
+            -not (Test-Path -LiteralPath $cachedVulkanInclude -PathType Container)
+    }
+    if ($vulkanIsStale) {
+        Write-Output "Cached Vulkan SDK no longer exists, looking for it again: $cachedVulkanInclude"
+        $effectiveCmakeExtraArgs = @('-UVulkan_*') + $effectiveCmakeExtraArgs
+    }
+}
+
 $expectedTargetArch = if ($arch -eq 'arm64') { 'arm64' } else { 'x64' }
 $hostArch = Resolve-WindowsArch
 $expectedHostArch = if ($hostArch -eq 'arm64') { 'arm64' } else { 'x64' }
@@ -342,7 +359,7 @@ if ($effectiveCmakeExtraArgs.Count -gt 0) {
 
 $configurationRequested = $QtDir -or $QtRoot -or $QtSubdir -or $Toolchain -ne "auto" -or $SQLiteRoot -or
     @($CmakeExtraArgs | Where-Object { $_ }).Count -gt 0
-if ($configurationRequested -or -not $cacheIsReusable) {
+if ($configurationRequested -or $vulkanIsStale -or -not $cacheIsReusable) {
     & $configureScript @configureParams
     if (-not (Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
         throw "CMake configuration did not produce expected cache: $cacheFile"

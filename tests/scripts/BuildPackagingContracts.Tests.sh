@@ -96,6 +96,16 @@ if ! package_build_has_sam_tabs "${sam_build}"; then
   exit 1
 fi
 
+# Processors, free KiB and the compilers expected: all of them, as many as fit, never less than one.
+for case in "4 3508048 4" "16 3508048 4" "4 1700000 2" "4 100000 1"; do
+  read -r processors available_kib expected_jobs <<<"${case}"
+  jobs="$(package_build_jobs "${processors}" "${available_kib}")"
+  if [[ "${jobs}" != "${expected_jobs}" ]]; then
+    echo "package_build_jobs ${processors} ${available_kib} gave ${jobs}, expected ${expected_jobs}." >&2
+    exit 1
+  fi
+done
+
 if ! command -v dpkg >/dev/null 2>&1; then
   echo "build contracts: OK (package checks skipped: they need dpkg, a Debian host)"
   exit 0

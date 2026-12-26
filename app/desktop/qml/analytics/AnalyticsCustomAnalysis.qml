@@ -1760,6 +1760,7 @@ Item {
                             // Shown whenever the months do not all fit.
                             ScrollBar.vertical: ScrollBar {
                                 policy: isoCalendarFlick.contentHeight > isoCalendarFlick.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+                                visible: policy === ScrollBar.AlwaysOn
                             }
 
                             ColumnLayout {

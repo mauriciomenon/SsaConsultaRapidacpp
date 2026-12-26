@@ -5,6 +5,7 @@
 
 #include "domain/SsaImportPolicy.h"
 #include "infra/import/ImportPathValidation.h"
+#include "infra/import/SourceFileCapture.h"
 #include "infra/import/SpreadsheetTable.h"
 #include "infra/import/XlsxWorkbookReader.h"
 
@@ -86,7 +87,7 @@ namespace ssa::infra::importing {
             while (end > 0 && std::ranges::all_of(rows[end - 1], &std::string::empty)) {
                 --end;
             }
-            return {rows.data(), end};
+            return std::span{rows}.first(end);
         }
 
         // Python _resolve_sheet_column_name: the exact name, then the normalized name, then the
@@ -320,6 +321,12 @@ namespace ssa::infra::importing {
             std::ifstream input(source, std::ios::binary);
             if (!input.is_open()) {
                 return {DerivadasSourceStatus::Failed, {}, "cannot read derivadas source"};
+            }
+            // The rows are held in memory: the limit of one spreadsheet file holds here too.
+            if (std::filesystem::file_size(source) > kMaxSourceFileBytes) {
+                return {DerivadasSourceStatus::Rejected,
+                        {},
+                        "file_too_large max_bytes=" + std::to_string(kMaxSourceFileBytes)};
             }
             SpreadsheetTable table;
             table.sourcePath = source;

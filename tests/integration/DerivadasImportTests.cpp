@@ -2,6 +2,7 @@
 #include "DerivadasImportTestAccess.h"
 #include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
+#include "infra/import/SourceFileCapture.h"
 #include "infra/sqlite/SqliteConnection.h"
 #include "infra/sqlite/SqliteDatabaseWriteLock.h"
 #include "infra/sqlite/SqliteDerivadasPort.h"
@@ -268,6 +269,21 @@ TEST_CASE("derivadas import reads TXT and TSV as explicit sources") {
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(fixture.sheetEdges() ==
             Rows{"202600001|202600002|<null>", "202600002|202600003|<null>"});
+}
+
+TEST_CASE("derivadas import refuses a text file over the size limit of a spreadsheet") {
+    const Fixture fixture;
+    const auto source = fixture.path("huge.csv");
+    writeText(source, "parent_ssa,child_ssa\n202600001,202600002\n");
+    std::filesystem::resize_file(source, ssa::infra::importing::kMaxSourceFileBytes + 1);
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+
+    const auto result = port.importDerivations(requestFor(source));
+
+    REQUIRE(result.status == ssa::ports::WorkflowStatus::Rejected);
+    REQUIRE(result.message == "file_too_large max_bytes=134217728");
+    REQUIRE_FALSE(fixture.syncTablesExist());
 }
 
 TEST_CASE("derivadas import reads every worksheet from XLSX and XLSM") {

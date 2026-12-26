@@ -37,6 +37,7 @@ Rectangle {
 
     Flickable {
         id: analyticsScroll
+        objectName: "preferencesAnalyticsScroll"
         anchors.fill: parent
         anchors.margins: Theme.cardPadding
         contentHeight: analyticsColumn.implicitHeight
@@ -44,6 +45,7 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {
             policy: analyticsScroll.contentHeight > analyticsScroll.height ? ScrollBar.AlwaysOn : ScrollBar.AsNeeded
+            visible: policy === ScrollBar.AlwaysOn
         }
 
         ColumnLayout {

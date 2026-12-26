@@ -2,6 +2,7 @@
 // 2026-12-08, questionnaire items 1, 2, 4, 5, 6, 8, 9 and 24; each test names the Claude
 // readings and pending questions). Each test builds its own form.
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import SsaConsultaRapida
 import "../components" as Components
@@ -973,6 +974,16 @@ Item {
             // One width, to the pixel the layout rounds.
             verify(Math.abs(first.x - month.x - (last.x - first.x)) <= 1, JSON.stringify([month.x, first.x, last.x]));
             verify(last.x - flick.x > flick.width / 2, "last column in the right half: " + JSON.stringify(last) + " in " + JSON.stringify(flick));
+        }
+
+        // P206: the bar of the calendar is on screen only while its months do not all fit.
+        function test_calendar_scroll_bar_shows_only_when_needed() {
+            const t = makeForm();
+            const flick = findChild(t.form, "analyticsIsoMonthCalendarFlick");
+            const bar = flick.ScrollBar.vertical;
+            tryVerify(() => flick.contentHeight > flick.height && bar.visible);
+            findChild(t.form, "analyticsIsoMonthCalendar").months = [];
+            tryVerify(() => flick.contentHeight <= flick.height && !bar.visible);
         }
 
         // Owner 2026-12-08 (items 18, 19): the choices kept in Preferencias open the form, at

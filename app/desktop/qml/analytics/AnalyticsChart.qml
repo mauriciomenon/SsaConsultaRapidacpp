@@ -155,10 +155,7 @@ Rectangle {
     }
 
     function ensureExportExtension(localPath, extension) {
-        if (localPath.length === 0)
-            return localPath;
-        const suffix = "." + extension;
-        return localPath.toLowerCase().endsWith(suffix) ? localPath : localPath + suffix;
+        return Theme.ensureExportExtension(localPath, extension);
     }
 
     function savePng(fileUrl) {

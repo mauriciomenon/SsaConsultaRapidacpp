@@ -561,7 +561,9 @@ Item {
             tryCompare(grid, "columns", 3);
             for (const density of ["normal", "comfortable"]) {
                 compactPanel.density = density;
-                tryVerify(() => findChild(compactCells()[0], "detailsFieldValue").font.pixelSize === compactPanel.valueTextSize && !isPolishScheduled(grid));
+                // The row inside each cell lays out on its own: read before it settled, the label
+                // still had the shift of the last density (Debian and FreeBSD, 2026-12-26).
+                tryVerify(() => findChild(compactCells()[0], "detailsFieldValue").font.pixelSize === compactPanel.valueTextSize && !isPolishScheduled(grid) && compactCells().every(cell => !isPolishScheduled(findChild(cell, "detailsFieldValue").parent)));
                 for (const cell of compactCells()) {
                     const label = findChild(cell, "detailsFieldLabel");
                     const value = findChild(cell, "detailsFieldValue");
@@ -571,6 +573,26 @@ Item {
                 }
             }
             verify(findChild(compactCells()[5], "detailsFieldValue").lineCount > 1);
+        }
+
+        // Rule 40 (owner 2026-12-03): no text under 11 px; the situation of a node had 9 and 10. The
+        // last of the three lines of the origin node stays above the border of the node.
+        function test_relation_node_texts_keep_the_smallest_font() {
+            const node = findChild(navigator, "relationNode-0");
+            const status = findChild(navigator, "relationNodeStatus-0");
+            const startHeight = navigator.height;
+            for (const density of ["compact", "normal", "comfortable"]) {
+                navigator.density = density;
+                for (const part of ["Badge", "Number", "Status"]) {
+                    const text = findChild(navigator, "relationNode" + part + "-0");
+                    verify(text !== null && text.visible, part);
+                    verify(text.font.pixelSize >= Theme.minimumFontSize, density + " " + part + " " + text.font.pixelSize);
+                }
+                tryVerify(() => status.mapToItem(node, 0, status.baselineOffset).y < node.height - Theme.borderWidth, 1000, density);
+            }
+            navigator.density = "normal";
+            // The next test reads the height of the box: leave it settled.
+            tryCompare(navigator, "height", startHeight);
         }
 
         // Owner 2026-12-08 (questionnaire 15): the panel hands its hidden fields to the model.

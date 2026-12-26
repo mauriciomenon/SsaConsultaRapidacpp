@@ -2260,9 +2260,17 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(ssa::presentation::backgroundTasksRunning().load(), 0, 5000);
         }
 
+        // A name the user typed without the extension gets it: the encoder needs it (2026-12-26).
+        void graph_and_transitions_png_go_through_the_cpp_writer_data() {
+            QTest::addColumn<QString>("typedExtension");
+            QTest::newRow("with extension") << QStringLiteral(".png");
+            QTest::newRow("without extension") << QString{};
+        }
+
         // Owner 2026-12-04: the derivadas graph and the transitions diagram give their grabbed
         // image to the C++ writer the app passes; the pixels match the QML-only path.
         void graph_and_transitions_png_go_through_the_cpp_writer() {
+            QFETCH(const QString, typedExtension);
             ssa::presentation::DerivadasGraphModel graphModel;
             graphModel.buildFromRelations(
                 QStringLiteral("202600001"),
@@ -2341,9 +2349,12 @@ namespace {
             QVERIFY(directory.isValid());
             const auto graphPath = directory.filePath(QStringLiteral("graph.png"));
             const auto transitionsPath = directory.filePath(QStringLiteral("transitions.png"));
-            QVERIFY(QMetaObject::invokeMethod(
-                harness.get(), "exportBoth", Q_ARG(QVariant, QUrl::fromLocalFile(graphPath)),
-                Q_ARG(QVariant, QUrl::fromLocalFile(transitionsPath))));
+            const auto typedUrl = [&](const char* name) {
+                return QUrl::fromLocalFile(directory.filePath(name + typedExtension));
+            };
+            QVERIFY(QMetaObject::invokeMethod(harness.get(), "exportBoth",
+                                              Q_ARG(QVariant, typedUrl("graph")),
+                                              Q_ARG(QVariant, typedUrl("transitions"))));
             QTRY_COMPARE_WITH_TIMEOUT(graphSpy.count(), 1, 5000);
             QVERIFY(graphSpy.front().at(0).toBool());
             QTRY_COMPARE_WITH_TIMEOUT(transitions->property("statusMessage").toString(),
