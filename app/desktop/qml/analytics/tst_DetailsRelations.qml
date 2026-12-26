@@ -580,6 +580,7 @@ Item {
         function test_relation_node_texts_keep_the_smallest_font() {
             const node = findChild(navigator, "relationNode-0");
             const status = findChild(navigator, "relationNodeStatus-0");
+            const startHeight = navigator.height;
             for (const density of ["compact", "normal", "comfortable"]) {
                 navigator.density = density;
                 for (const part of ["Badge", "Number", "Status"]) {
@@ -590,6 +591,8 @@ Item {
                 tryVerify(() => status.mapToItem(node, 0, status.baselineOffset).y < node.height - Theme.borderWidth, 1000, density);
             }
             navigator.density = "normal";
+            // The next test reads the height of the box: leave it settled.
+            tryCompare(navigator, "height", startHeight);
         }
 
         // Owner 2026-12-08 (questionnaire 15): the panel hands its hidden fields to the model.
