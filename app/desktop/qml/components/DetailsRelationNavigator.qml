@@ -317,7 +317,7 @@ Rectangle {
             objectName: "detailsRelationPager"
             Layout.row: root.collapsed ? 0 : 1
             Layout.column: root.collapsed ? 2 : 0
-            Layout.columnSpan: root.collapsed ? 1 : 4
+            Layout.columnSpan: root.collapsed ? 1 : 3
             Layout.alignment: Qt.AlignRight
             visible: root.viewModel.relationCount > 0
             spacing: Theme.spacingSm
@@ -349,7 +349,7 @@ Rectangle {
         IconButton {
             objectName: "detailsRelationsToggle"
             Layout.row: 0
-            Layout.column: 3
+            Layout.column: root.collapsed ? 3 : 2
             Layout.alignment: Qt.AlignRight
             visible: root.collapsible
             symbol: root.collapsed ? "chevron-down" : "chevron-up"
