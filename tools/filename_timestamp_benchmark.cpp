@@ -63,27 +63,26 @@ namespace {
         const auto cases = corpus();
         sample.reserve(cases.size());
         for (const auto& item : cases) {
-            std::uint64_t elapsedNanoseconds = 0;
+            // The whole loop is timed: one call can be shorter than a tick of the clock (Windows
+            // arm64).
+            const auto started = std::chrono::steady_clock::now();
             for (int index = 0; index < iterations; ++index) {
-                const auto started = std::chrono::steady_clock::now();
-                const auto actual =
-                    ssa::domain::SsaImportPolicy::normalizeFilenameTimestamp(item.filename);
-                const auto finished = std::chrono::steady_clock::now();
-                if (actual != item.expected) {
+                if (ssa::domain::SsaImportPolicy::normalizeFilenameTimestamp(item.filename) !=
+                    item.expected) {
                     error = QStringLiteral("corpus case %1 returned an unexpected timestamp")
                                 .arg(QString::fromStdString(item.name));
                     return std::nullopt;
                 }
-                const auto duration =
-                    std::chrono::duration_cast<std::chrono::nanoseconds>(finished - started)
-                        .count();
-                if (duration <= 0) {
-                    error = QStringLiteral("clock did not produce a positive duration for %1")
-                                .arg(QString::fromStdString(item.name));
-                    return std::nullopt;
-                }
-                elapsedNanoseconds += static_cast<std::uint64_t>(duration);
             }
+            const auto duration = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                                      std::chrono::steady_clock::now() - started)
+                                      .count();
+            if (duration <= 0) {
+                error = QStringLiteral("clock did not produce a positive duration for %1")
+                            .arg(QString::fromStdString(item.name));
+                return std::nullopt;
+            }
+            const auto elapsedNanoseconds = static_cast<std::uint64_t>(duration);
             sample.push_back(
                 {item.name, elapsedNanoseconds,
                  static_cast<double>(elapsedNanoseconds) / static_cast<double>(iterations)});

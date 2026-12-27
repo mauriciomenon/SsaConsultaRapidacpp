@@ -33,8 +33,8 @@ Rectangle {
     readonly property int relationsSpacing: 3
     readonly property int relationNodeSpacing: 5
     readonly property int relationAccentBarMargin: 5
-    // A node with "Origem" or "Relac." has three lines. Their fonts leave 7 px of air between two
-    // lines; less of it keeps the first and the last line off the border of the node.
+    // A node with "Origem" or "Relac." and a status has three lines. Their fonts leave 7 px of air
+    // between two lines; less of it keeps the first and the last line off the border of the node.
     readonly property int relationThreeLineSpacing: -4
     signal graphWindowRequested
     signal loadRelationRequested(int relationIndex)
@@ -209,7 +209,7 @@ Rectangle {
 
                                 Column {
                                     anchors.centerIn: parent
-                                    spacing: relationBadgeText.visible ? root.relationThreeLineSpacing : 0
+                                    spacing: relationBadgeText.visible && relationStatusText.visible ? root.relationThreeLineSpacing : 0
 
                                     Text {
                                         id: relationBadgeText
@@ -237,6 +237,7 @@ Rectangle {
                                     }
 
                                     Text {
+                                        id: relationStatusText
                                         objectName: "relationNodeStatus-" + relationRow.index
                                         text: {
                                             const status = relationRow.modelData.status !== undefined ? relationRow.modelData.status : "";
@@ -278,16 +279,21 @@ Rectangle {
         }
     }
 
-    // Graph, relation pager and show/hide; they stay in place while the box is collapsed.
-    Row {
+    // Graph, compact switch and show/hide, with the relation pager in a second line below them (owner
+    // 2026-12-26). The collapsed box is one line high, so there the pager goes back to the first line.
+    GridLayout {
         id: relationControls
+        objectName: "detailsRelationControls"
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: Theme.spacingSm
-        spacing: Theme.spacingSm
+        columnSpacing: Theme.spacingSm
+        rowSpacing: Theme.spacingSm
 
         IconButton {
             objectName: "detailsGraphButton"
+            Layout.row: 0
+            Layout.column: 0
             visible: root.viewModel.relationCount > 0
             symbol: "graph"
             hint: "Grafo"
@@ -298,6 +304,8 @@ Rectangle {
 
         IconButton {
             objectName: "detailsCompactToggle"
+            Layout.row: 0
+            Layout.column: 1
             visible: root.compactToggleable
             symbol: root.compactFields ? "list" : "table"
             hint: root.compactFields ? "Detalhes normais" : "Detalhes compactos"
@@ -307,6 +315,10 @@ Rectangle {
 
         Row {
             objectName: "detailsRelationPager"
+            Layout.row: root.collapsed ? 0 : 1
+            Layout.column: root.collapsed ? 2 : 0
+            Layout.columnSpan: root.collapsed ? 1 : 3
+            Layout.alignment: Qt.AlignRight
             visible: root.viewModel.relationCount > 0
             spacing: Theme.spacingSm
 
@@ -336,6 +348,9 @@ Rectangle {
 
         IconButton {
             objectName: "detailsRelationsToggle"
+            Layout.row: 0
+            Layout.column: root.collapsed ? 3 : 2
+            Layout.alignment: Qt.AlignRight
             visible: root.collapsible
             symbol: root.collapsed ? "chevron-down" : "chevron-up"
             hint: root.collapsed ? "Mostrar" : "Ocultar"

@@ -265,8 +265,9 @@ Item {
                 verify(within(control, navigator), control.objectName);
                 verify(control.mapToItem(navigator, 0, 0).x >= navigator.width / 2, control.objectName);
             }
-            verify(graph.mapToItem(navigator, 0, 0).x < pager.mapToItem(navigator, 0, 0).x);
-            verify(pager.mapToItem(navigator, 0, 0).x < toggle.mapToItem(navigator, 0, 0).x);
+            // Owner 2026-12-26: two lines, with the pager in the lower one.
+            tryVerify(() => pager.mapToItem(navigator, 0, 0).y >= graph.mapToItem(navigator, 0, graph.height).y);
+            verify(graph.mapToItem(navigator, 0, 0).x < toggle.mapToItem(navigator, 0, 0).x);
             // The nodes take the width left of the controls.
             tryVerify(() => findChild(navigator, "relationNode-2") !== null);
             const lastNode = findChild(navigator, "relationNode-2");
@@ -595,6 +596,27 @@ Item {
             tryCompare(navigator, "height", startHeight);
         }
 
+        // Seen in the real window on 2026-12-26: an origin without status has two lines and room for
+        // both, so they are not squeezed as the three lines of the others.
+        function test_relation_node_without_status_is_not_squeezed() {
+            const relations = relationsViewModel.relations;
+            const gap = () => {
+                const badge = findChild(navigator, "relationNodeBadge-0");
+                return findChild(navigator, "relationNodeNumber-0").y - badge.y - badge.height;
+            };
+            tryVerify(() => gap() < 0);
+            try {
+                relationsViewModel.relations = [Object.assign({}, relations[0], {
+                        "status": ""
+                    })].concat(relations.slice(1));
+                tryVerify(() => !findChild(navigator, "relationNodeStatus-0").visible);
+                tryVerify(() => gap() === 0);
+            } finally {
+                relationsViewModel.relations = relations;
+                tryVerify(() => findChild(navigator, "relationNodeStatus-0").visible);
+            }
+        }
+
         // Owner 2026-12-08 (questionnaire 15): the panel hands its hidden fields to the model.
         function test_panel_hands_the_hidden_fields_to_its_model() {
             compactPanel.hiddenFields = ["situacao"];
@@ -650,8 +672,19 @@ Item {
             verify(compactToggle.small);
             verify(within(compactToggle, box));
             verify(graph.mapToItem(box, 0, 0).x < compactToggle.mapToItem(box, 0, 0).x);
-            verify(compactToggle.mapToItem(box, 0, 0).x < pager.mapToItem(box, 0, 0).x);
-            verify(pager.mapToItem(box, 0, 0).x < collapseToggle.mapToItem(box, 0, 0).x);
+            // Owner 2026-12-26: the pager is in a second line, below the three buttons.
+            verify(compactToggle.mapToItem(box, 0, 0).x < collapseToggle.mapToItem(box, 0, 0).x);
+            verify(pager.mapToItem(box, 0, 0).y >= collapseToggle.mapToItem(box, 0, collapseToggle.height).y);
+            verify(within(pager, box));
+            // Collapsed, the box is one line high and holds the four controls side by side.
+            const toggleAt = collapseToggle.mapToItem(box, 0, 0);
+            panel.relationsCollapsed = true;
+            tryCompare(box, "height", Theme.iconBoxSmall + 2 * Theme.spacingSm);
+            tryVerify(() => pager.mapToItem(box, 0, 0).x > compactToggle.mapToItem(box, compactToggle.width, 0).x);
+            verify(pager.mapToItem(box, pager.width, 0).x < collapseToggle.mapToItem(box, 0, 0).x);
+            compare(collapseToggle.mapToItem(box, 0, 0), toggleAt);
+            panel.relationsCollapsed = false;
+            tryVerify(() => pager.mapToItem(box, 0, 0).y >= collapseToggle.mapToItem(box, 0, collapseToggle.height).y);
 
             compare(panel.compactFields, false);
             compare(compactToggle.symbol, "table");

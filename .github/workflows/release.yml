@@ -13,7 +13,7 @@ on:
 permissions:
   contents: read
 
-# Every job uses Qt 6.11.1, the 6.11 fallback of the owner decision of 2026-11-24 (6.12.1
+# Every job uses Qt 6.11.3, the 6.11 fallback of the owner decision of 2026-11-24 (6.12.1
 # preferred, as ci.yml keeps): aqtinstall installs Qt WebEngine (SAM tabs) only up to 6.11.
 jobs:
   resolve:
@@ -125,9 +125,9 @@ jobs:
           xcodebuild -version
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
         with:
-          # P136 SAM tabs (Qt WebEngine): aqtinstall 3.3 lists qtwebengine for mac 6.11.1 clang_64
-          # and not for 6.12.1 (measured 2026-11-30), so macOS uses 6.11.1 like the jobs below.
-          version: "6.11.1"
+          # P136 SAM tabs (Qt WebEngine): aqtinstall 3.3 lists qtwebengine for mac 6.11 clang_64
+          # and not for 6.12.1 (measured 2026-11-30; 6.11.3 on 2026-12-27), like the jobs below.
+          version: "6.11.3"
           arch: clang_64
           modules: qtwebengine qtpositioning qtwebchannel
           # Release builds never restore caches other runs wrote (cache poisoning).
@@ -201,8 +201,8 @@ jobs:
         with:
           # SAM tabs (Qt WebEngine): in 6.12.1 WebEngine is a separate extension that the pinned
           # aqtinstall cannot install (aqtinstall PR 1048, unreleased in 2026-11), so these
-          # builds use 6.11.1, the Qt of the local Debian package and of ci.yml linux-sam-tabs.
-          version: "6.11.1"
+          # builds use 6.11.3, the Qt of ci.yml linux-sam-tabs. With 6.11.1 a SpinBox test failed.
+          version: "6.11.3"
           arch: ${{ matrix.qt_arch }}
           modules: qtwebengine qtpositioning qtwebchannel
           cache: false
@@ -289,8 +289,8 @@ jobs:
           persist-credentials: false
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
         with:
-          # 6.11.1 for the SAM tabs (Qt WebEngine), as in the windows job above.
-          version: "6.11.1"
+          # 6.11.3 for the SAM tabs (Qt WebEngine), as in the windows job above.
+          version: "6.11.3"
           modules: qtwebengine qtpositioning qtwebchannel
           cache: false
       - name: Install dependencies
@@ -298,7 +298,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build libsqlite3-dev libgl1-mesa-dev \
             sqlite3 dpkg-dev fakeroot zip \
-            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64
+            libnss3 libxcomposite1 libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2t64 libminizip1t64
       - name: Package Debian (.deb)
         env:
           RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
