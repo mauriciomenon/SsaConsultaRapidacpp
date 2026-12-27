@@ -290,7 +290,9 @@ Where rules 1 to 15 were recorded:
 55. The controls of a box sit inside it: the graph button, the relation arrows and a discreet
     show/hide button inside the relations box, at its top right; no "Relacoes (n)" button. "grafo e
     as setas deveriam estar ancoradas a janela de relacoes" (owner message 2026-12-03;
-    docs/contracts/gui-behavior.md:163-165, was :149-151).
+    docs/contracts/gui-behavior.md:163-165, was :149-151). Two lines since 2026-12-26: "nao precisam ficar lado a
+    lado dava muito bem para virar duas linhas com < 1/1 > na parte debaixo"; collapsed, one line (Claude choice: the
+    box stays low).
 
 ### 2.7 Filters
 

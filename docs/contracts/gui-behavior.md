@@ -197,7 +197,8 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   change (questionnaire of 2026-12-08, Q11). Claude choice, to the owner in questionnaire 2.
 - Details (A01-A04): no "Relacoes (n)" header; the graph button, the relation pager and a
   show/hide button sit inside the relations box at its top right corner; collapsed, the box keeps
-  only that row. Compact fields form a grid with one label width.
+  only that row. [2026-12-27] Expanded, the pager is in a second line below the buttons (owner 2026-12-26).
+  Compact fields form a grid with one label width.
   [2026-12-09] Compact fields since 2026-12-08 (the standard mode did not change): the columns are
   the choice of Preferencias > Detalhes, box "Colunas" (Automatico, 2, 3; automatic = as many
   smallest cells as fit, 1 to 3) (owner 2026-12-08 (item 11)); every label has the width of the
