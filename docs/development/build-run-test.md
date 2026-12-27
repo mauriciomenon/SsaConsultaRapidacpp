@@ -190,6 +190,8 @@ gh release view vX.Y.Z -R "$repo" --json assets --jq '.assets[] | select(.name !
    o aqtinstall fixado ainda nao instala. macOS continua sem as abas (o CMake so as liga no
    Windows MSVC e no Linux). [Frase substituida em 2026-11-30 pelo P136, logo abaixo; mantida
    como registro.]
+   Nota 2026-12-27: desde a 0.9.120 os jobs do `release.yml` e os dois `sam-tabs` do `ci.yml` usam Qt 6.11.3 (onde o
+   texto abaixo e o de cima dizem 6.11.1); com o 6.11.1 `test_sam_browser_tab_writes_the_three_options` falhava.
    P136 (2026-11-30, substitui a frase acima): o CMake liga as abas tambem no macOS, e o job
    macOS do `release.yml` usa Qt 6.11.1 com WebEngine (o aqtinstall 3.3 lista `qtwebengine` para
    mac 6.11.1 e nao para 6.12.1). O run falha se o zip do macOS sair sem

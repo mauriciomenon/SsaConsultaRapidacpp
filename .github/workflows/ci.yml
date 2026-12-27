@@ -224,7 +224,7 @@ jobs:
             --max-footprint-delta-kb 2048
 
   # 2026-11-30 (agy audit item 18): the jobs above install Qt 6.12.1, which has no Qt WebEngine on
-  # Linux, so the SAM tabs (P126) were never built nor tested in CI. This job uses the 6.11.1 kit
+  # Linux, so the SAM tabs (P126) were never built nor tested in CI. This job uses the 6.11.3 kit
   # with WebEngine (the one documented in packaging/linux/README.md) and runs only the SAM tests.
   linux-sam-tabs:
     runs-on: ubuntu-24.04
@@ -239,7 +239,7 @@ jobs:
           persist-credentials: false
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
         with:
-          version: "6.11.1"
+          version: "6.11.3"
           arch: linux_gcc_64
           modules: qtwebengine qtpositioning qtwebchannel
           cache: true
@@ -262,7 +262,7 @@ jobs:
         run: ctest --preset dev -R "sam_tabs|sam_page"
 
   # P136 (2026-11-30): the macOS twin of linux-sam-tabs. aqtinstall has Qt WebEngine for macOS in
-  # 6.11.1 and not in 6.12.1, so the macos job above builds without the SAM tabs; this one proves
+  # 6.11.3 and not in 6.12.1, so the macos job above builds without the SAM tabs; this one proves
   # them on macOS before a release run, where a macOS failure also blocks the arm64 publish.
   macos-sam-tabs:
     runs-on: macos-26
@@ -273,7 +273,7 @@ jobs:
           persist-credentials: false
       - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
         with:
-          version: "6.11.1"
+          version: "6.11.3"
           arch: clang_64
           modules: qtwebengine qtpositioning qtwebchannel
           cache: true

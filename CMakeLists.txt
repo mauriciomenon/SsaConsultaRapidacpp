@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.119
+  VERSION 0.9.120
   LANGUAGES CXX)
 
 if(MSVC
@@ -1153,7 +1153,7 @@ if(SSA_BUILD_TESTS)
     NAME ssa_filename_timestamp_benchmark_smoke
     COMMAND
       $<TARGET_FILE:ssa_filename_timestamp_benchmark> --samples 1 --iterations
-      2 --output
+      1000 --output
       ${CMAKE_CURRENT_BINARY_DIR}/filename-timestamp-benchmark-smoke.json)
   set_tests_properties(
     ssa_filename_timestamp_benchmark_smoke
