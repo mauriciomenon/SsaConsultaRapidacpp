@@ -4,6 +4,23 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.120 - 2026-12-27 (tag `v0.9.120`; notas em `docs/release-notes-v0.9.120.md`)
+
+### Corrigido
+
+- Preferencias > Outros, "Substituir relacoes...": a janela de confirmacao abre do tamanho do seu conteudo. Na 0.9.119
+  ela abria com 200 x 200 px e a lista e os botoes ficavam para fora da borda; era tambem a causa do travamento das
+  versoes 0.9.113 a 0.9.118.
+- Caixa de relacoes dos detalhes: "Origem" e "Relac." deixam de encostar no numero da SSA quando a situacao nao e
+  conhecida (duas linhas em vez de tres).
+
+### Alterado
+
+- Caixa de relacoes dos detalhes: grafo, detalhes compactos e mostrar/ocultar ficam na linha de cima; as setas e o numero
+  da relacao, na de baixo. Com a caixa recolhida continua uma linha so.
+- Pacotes do `release.yml` (macOS, Windows arm64 e Debian arm64): Qt 6.11.3 no lugar do 6.11.1, e a biblioteca minizip que
+  faltava no Debian arm64. A 0.9.119 nao saiu para macOS Intel, Windows arm64 e Debian arm64 por causa disso.
+
 ## 0.9.119 - 2026-12-26 (tag `v0.9.119`; notas em `docs/release-notes-v0.9.119.md`)
 
 ### Corrigido
