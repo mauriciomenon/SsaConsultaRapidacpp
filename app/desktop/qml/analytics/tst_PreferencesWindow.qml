@@ -1457,6 +1457,39 @@ Item {
             showTab(0);
         }
 
+        // Seen in the real window on 2026-12-26: the confirmation asked for by the preview took the
+        // button as its host and opened 200 x 200, with its content outside its border.
+        function test_replace_confirmation_of_the_preview_holds_its_content() {
+            showTab(6);
+            const confirm = named("preferencesReplaceDerivationsConfirm");
+            workflowsStub.nextReplacementPreview = {
+                "kept": 1,
+                "added": 1,
+                "removed": 20,
+                "removedSample": Array.from({
+                    "length": 20
+                }, (_, index) => ({
+                            "parent": String(202600001 + index),
+                            "child": String(202600101 + index)
+                        })),
+                "reportsRetired": 0,
+                "removedByType": ["Derivada da", "Complementa a", "Afeta a"].map(type => ({
+                            "type": type,
+                            "count": 5
+                        }))
+            };
+            try {
+                named("preferencesOtherTab").requestDerivationsReplacementPreview(["file:///tmp/a.xlsx"]);
+                tryVerify(() => confirm.opened && !isPolishScheduled(confirm.contentItem), 5000);
+                compare(confirm.width, confirm.preferredDialogWidth);
+                tryVerify(() => confirm.contentItem.implicitHeight <= confirm.availableHeight + 1, 5000);
+            } finally {
+                confirm.reject();
+                tryVerify(() => !confirm.visible, 5000);
+                showTab(0);
+            }
+        }
+
         // Found on 2026-12-26: where the list of pairs has to shrink (low window, large font, many
         // relation types) the heights of the dialog and of the list chased each other forever.
         function test_replace_confirmation_settles_when_its_list_has_to_shrink() {

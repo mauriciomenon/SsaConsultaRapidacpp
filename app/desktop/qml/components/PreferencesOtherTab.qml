@@ -58,7 +58,9 @@ Rectangle {
         function onDerivationsReplacementPreviewed(kept, added, removed, removedSample, reportsRetired, removedByType) {
             if (!root.visible || root.pendingReplacementFiles.length === 0)
                 return;
-            replaceDerivationsConfirm.openPreview(Overlay.overlay, replaceDerivationsButton, kept, added, removed, removedSample, reportsRetired, removedByType);
+            // Through root: Connections is not an item, so its own Overlay.overlay is null (2026-12-26:
+            // the dialog took the button as its host and opened 200 x 200 with its content outside).
+            replaceDerivationsConfirm.openPreview(root.Overlay.overlay, replaceDerivationsButton, kept, added, removed, removedSample, reportsRetired, removedByType);
         }
     }
 
