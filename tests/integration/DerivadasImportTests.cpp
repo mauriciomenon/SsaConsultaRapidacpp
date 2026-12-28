@@ -271,6 +271,25 @@ TEST_CASE("derivadas import reads TXT and TSV as explicit sources") {
             Rows{"202600001|202600002|<null>", "202600002|202600003|<null>"});
 }
 
+// External review 2026-12-28: a line break inside quotes refused the whole file; pandas reads it.
+TEST_CASE("derivadas import reads a quoted cell with a line break and refuses an open quote") {
+    const Fixture fixture;
+    const auto source = fixture.path("quoted.csv");
+    writeText(source, "parent_ssa,child_ssa,observacao\r\n202600001,202600002,\"duas\r\n\r\nlinhas "
+                      "\"\"x\"\"\"\r\n202600002,202600003,\r\n");
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+
+    REQUIRE(port.importDerivations(requestFor(source)).status ==
+            ssa::ports::WorkflowStatus::Succeeded);
+    const Rows edges{"202600001|202600002|<null>", "202600002|202600003|<null>"};
+    REQUIRE(fixture.sheetEdges() == edges);
+
+    writeText(source, "parent_ssa,child_ssa\n202600004,\"202600005\n202600006,202600007\n");
+    REQUIRE_FALSE(port.importDerivations(requestFor(source)).ok());
+    REQUIRE(fixture.sheetEdges() == edges);
+}
+
 TEST_CASE("derivadas import refuses a text file over the size limit of a spreadsheet") {
     const Fixture fixture;
     const auto source = fixture.path("huge.csv");
