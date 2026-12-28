@@ -35,19 +35,10 @@ Rectangle {
     border.width: root.status.error.length > 0 ? 2 : 1
     radius: Theme.radius
 
-    Timer {
+    SlowLoadingTimer {
         id: slowTimer
 
-        property bool elapsed: false
-
-        interval: Theme.slowLoadingDelayMs
         running: root.status.loading
-        // Only on a start: a single-shot timer sets running to false right after triggered.
-        onRunningChanged: {
-            if (running)
-                elapsed = false;
-        }
-        onTriggered: elapsed = true
     }
     Connections {
         function onChanged() {

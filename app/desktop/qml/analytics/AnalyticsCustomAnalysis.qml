@@ -2593,19 +2593,10 @@ Item {
 
                 // Owner rule (slow loading): the card shows it is loading only after about a
                 // second, as StatusPill does.
-                Timer {
+                SlowLoadingTimer {
                     id: chartSlowTimer
 
-                    property bool elapsed: false
-
-                    interval: Theme.slowLoadingDelayMs
                     running: root.chartLoading
-                    // Only on a start: a single-shot timer sets running to false right after triggered.
-                    onRunningChanged: {
-                        if (running)
-                            elapsed = false;
-                    }
-                    onTriggered: elapsed = true
                 }
                 BusyIndicator {
                     objectName: "analyticsCustomChartBusy"

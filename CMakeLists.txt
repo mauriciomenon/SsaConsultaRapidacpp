@@ -589,6 +589,7 @@ qt_add_qml_module(
   app/desktop/qml/components/CompactDatabaseConfirmDialog.qml
   app/desktop/qml/components/ReplaceDerivationsConfirmDialog.qml
   app/desktop/qml/components/SettingsLabel.qml
+  app/desktop/qml/components/SlowLoadingTimer.qml
   app/desktop/qml/components/SettingsPartTitle.qml
   app/desktop/qml/components/RestoreListConfirm.qml
   app/desktop/qml/components/SamReportsPanel.qml

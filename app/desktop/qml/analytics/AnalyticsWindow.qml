@@ -101,8 +101,15 @@ ApplicationWindow {
                 onCurrentIndexChanged: root.editOption("tab", currentIndex)
             }
 
-            BusyIndicator {
+            SlowLoadingTimer {
+                id: slowTimer
+
                 running: root.analyticsViewModel.loading
+            }
+
+            BusyIndicator {
+                objectName: "analyticsBusy"
+                running: root.analyticsViewModel.loading && slowTimer.elapsed
                 visible: running
                 implicitWidth: Theme.controlHeight
                 implicitHeight: Theme.controlHeight
