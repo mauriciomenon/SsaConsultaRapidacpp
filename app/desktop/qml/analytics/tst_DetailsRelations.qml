@@ -452,6 +452,23 @@ Item {
             checkLabels();
         }
 
+        // Seen in a picture of 2026-12-28 with the real names: three chosen columns in the 560 px
+        // panel left the values one digit wide. The choice holds again when the panel has room.
+        function test_compact_chosen_columns_leave_room_for_an_ssa_number() {
+            const grid = compactGrid();
+            const labels = fieldsModel.allLabels;
+            try {
+                fieldsModel.allLabels = labels.concat(["Grau de Prioridade Planejamento da Manutencao"]);
+                compactPanel.compactColumnsChoice = 3;
+                compactPanel.width = 560;
+                tryVerify(() => grid.width < 560 && grid.columns < 3 && !isPolishScheduled(grid), 1000, "columns " + grid.columns);
+                compactPanel.width = 3 * compactPanel.compactChosenCell + 60;
+                tryCompare(grid, "columns", 3);
+            } finally {
+                fieldsModel.allLabels = labels;
+            }
+        }
+
         // 2026-12-09 (found by the coordinator): the compact label column measured once, with the
         // font of its first evaluation, and kept that width when the label size changed.
         function test_compact_label_column_follows_the_label_size() {
@@ -594,6 +611,26 @@ Item {
             navigator.density = "normal";
             // The next test reads the height of the box: leave it settled.
             tryCompare(navigator, "height", startHeight);
+        }
+
+        // External review 2026-12-28: only "Origem" grew with the letter size option, and the three
+        // lines crossed the border of the node.
+        function test_relation_node_keeps_its_lines_inside_at_the_largest_letter() {
+            const node = findChild(navigator, "relationNode-0");
+            const badge = findChild(navigator, "relationNodeBadge-0");
+            const status = findChild(navigator, "relationNodeStatus-0");
+            const saved = Theme.fontSize;
+            const air = () => [badge.mapToItem(node, 0, 0).y, node.height - status.mapToItem(node, 0, status.height).y];
+            const normal = air();
+            try {
+                Theme.fontSize = "largest";
+                waitForRendering(navigator);
+                const largest = air();
+                compare(largest[0], normal[0]);
+                compare(largest[1], normal[1]);
+            } finally {
+                Theme.fontSize = saved;
+            }
         }
 
         // Seen in the real window on 2026-12-26: an origin without status has two lines and room for

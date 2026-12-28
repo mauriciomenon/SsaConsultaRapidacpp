@@ -60,7 +60,10 @@ Rectangle {
     // Compact "Campos": the columns the user chose or, in automatic, as many smallest cells as
     // fit, from 1 to 3 (the single column of a narrow panel is a design recommendation, pending
     // owner questionnaire F2-Q2).
-    readonly property int compactColumns: root.compactColumnsChoice > 0 ? root.compactColumnsChoice : Math.max(1, Math.min(3, Math.floor(compactGrid.width / root.compactMinimumCell)))
+    // The chosen columns hold while a cell shows an SSA number in at most two lines beside its
+    // label; with less room the values were drawn one digit under the other.
+    readonly property int compactChosenCell: root.detailsLabelWidth + Math.ceil(valueHalfNumberProbe.implicitWidth) + 2 + 3 * Theme.gap
+    readonly property int compactColumns: Math.max(1, Math.min(root.compactColumnsChoice > 0 ? root.compactColumnsChoice : 3, Math.floor(compactGrid.width / (root.compactColumnsChoice > 0 ? root.compactChosenCell : root.compactMinimumCell))))
     // Span and row end of each compact cell, by row of the model; empty in the list.
     readonly property var compactCells: root.compactFields ? root.compactCellPlan(root.viewModel.fields.keys, root.compactColumns) : []
     signal graphWindowRequested
@@ -134,6 +137,15 @@ Rectangle {
         // CI 2026-12-09: compact only, every label a record can show, one per line: the
         // implicit width is the widest of them as drawn.
         text: root.compactFields ? root.viewModel.fields.allLabels.join(":\n") + ":" : ""
+    }
+
+    // The width of half an SSA number as the values are drawn.
+    Label {
+        id: valueHalfNumberProbe
+        visible: false
+        font.pixelSize: root.valueTextSize
+        font.bold: false
+        text: "88888"
     }
 
     // The relations diagram; its own box collapses it for the session.

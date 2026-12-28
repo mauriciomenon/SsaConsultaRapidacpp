@@ -12,7 +12,8 @@ Item {
     required property var viewModel
     required property var filterViewModel
 
-    readonly property int pageSizeWidth: 58
+    // Room for the widest value: with a fixed width the larger letters cut the first digit.
+    readonly property int pageSizeWidth: Math.max(58, Math.ceil(pageSizeBox.implicitWidth))
     readonly property int sectorFilterWidth: 104
     readonly property int sectorFilterLeftPadding: 6
     readonly property int sectorFilterRightPadding: 18
@@ -55,6 +56,8 @@ Item {
             onClicked: root.viewModel.nextPage()
         }
         PageSizeSpinBox {
+            id: pageSizeBox
+            objectName: "pagerPageSize"
             browse: root.viewModel
             Layout.preferredWidth: root.pageSizeWidth
         }

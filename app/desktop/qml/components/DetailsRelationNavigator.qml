@@ -217,7 +217,9 @@ Rectangle {
                                         text: root.relationBadge(relationRow.modelData.role)
                                         visible: text.length > 0
                                         color: Theme.readableText(relationBox.color, relationRow.index === root.viewModel.currentRelationIndex ? Theme.accentStrong : root.relationBorderColor(relationRow.modelData.role, false))
-                                        font.pixelSize: Theme.fontSizeCaption
+                                        // As the two lines below, it does not follow the letter size option: at the
+                                        // larger sizes it crossed the border of the node.
+                                        font.pixelSize: Theme.minimumFontSize
                                         font.bold: false
                                         horizontalAlignment: Text.AlignHCenter
                                         width: relationBox.width - 12

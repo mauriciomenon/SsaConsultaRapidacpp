@@ -266,7 +266,12 @@ ApplicationWindow {
 
                             ListView {
                                 id: detailsList
-                                readonly property int labelColumnWidth: Theme.detailsLabelColumnWidth(windowLabelMetrics, model ? model.labels : [], width)
+                                readonly property int labelColumnWidth: {
+                                    // advanceWidth() inside the Theme call is no binding dependency: read
+                                    // the font so a new letter size measures again.
+                                    void windowLabelMetrics.font;
+                                    return Theme.detailsLabelColumnWidth(windowLabelMetrics, model ? model.labels : [], width);
+                                }
                                 anchors.fill: parent
                                 clip: true
                                 interactive: true
@@ -357,6 +362,7 @@ ApplicationWindow {
                                 objectName: "detailsWindowTimeline"
                                 viewModel: root.timelineViewModel
                                 ssaNumber: root.currentSsaNumber()
+                                textSize: Theme.fontSizeLabel
                                 shown: windowTabs.currentIndex > 0
                             }
                         }
