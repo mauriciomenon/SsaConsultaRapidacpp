@@ -226,7 +226,8 @@ ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
-                            text: fieldDelegate.fieldWholeLabel
+                            // Only where it differs: most fields showed the same name twice.
+                            text: fieldDelegate.fieldWholeLabel === fieldDelegate.fieldLabel ? "" : fieldDelegate.fieldWholeLabel
                             color: Theme.mutedText
                             elide: Text.ElideRight
                         }
