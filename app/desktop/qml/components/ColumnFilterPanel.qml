@@ -182,12 +182,20 @@ Rectangle {
                 }
 
                 Label {
+                    id: syntaxHintLabel
                     Layout.fillWidth: true
                     visible: root.columnViewModel.activeFilterCount > 0
                     text: root.filterSyntaxHint
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeCaption
                     elide: Text.ElideRight
+                    ToolTip.visible: syntaxHintLabel.truncated && syntaxHintHover.hovered
+                    ToolTip.text: syntaxHintLabel.text
+                    ToolTip.delay: Theme.toolTipDelayMs
+
+                    HoverHandler {
+                        id: syntaxHintHover
+                    }
                 }
             }
 

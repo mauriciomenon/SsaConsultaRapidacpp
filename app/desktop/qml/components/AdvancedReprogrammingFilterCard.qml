@@ -130,8 +130,9 @@ FilterCard {
             }
             onActivated: {
                 if (currentText === root.allWithReprogLabel) {
-                    root.derivation.onlyReprogrammed = true;
+                    // The values go first: "only" is refused while there are any.
                     root.derivation.reprogrammingValues = [];
+                    root.derivation.onlyReprogrammed = true;
                 } else {
                     root.derivation.onlyReprogrammed = false;
                     root.derivation.reprogrammingValues = [currentText];

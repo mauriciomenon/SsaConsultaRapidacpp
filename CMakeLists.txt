@@ -580,6 +580,7 @@ qt_add_qml_module(
   app/desktop/qml/components/PreferencesAppearanceTab.qml
   app/desktop/qml/components/PreferencesDetailsTab.qml
   app/desktop/qml/components/PreferencesTableTab.qml
+  app/desktop/qml/components/PopupWindowFollower.qml
   app/desktop/qml/components/PreferencesAdvancedFiltersTab.qml
   app/desktop/qml/components/PreferencesSamTab.qml
   app/desktop/qml/components/PreferencesAnalyticsTab.qml

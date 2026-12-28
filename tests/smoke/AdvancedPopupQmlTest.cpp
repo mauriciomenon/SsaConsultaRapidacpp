@@ -397,6 +397,9 @@ namespace {
             QVERIFY(
                 qmlRegisterType(QUrl::fromLocalFile(components.filePath("ValueOptionsStatus.qml")),
                                 "SsaConsultaRapida", 1, 0, "ValueOptionsStatus") >= 0);
+            QVERIFY(
+                qmlRegisterType(QUrl::fromLocalFile(components.filePath("PopupWindowFollower.qml")),
+                                "SsaConsultaRapida", 1, 0, "PopupWindowFollower") >= 0);
             QVERIFY(qmlRegisterType(
                         QUrl::fromLocalFile(components.filePath("AdvancedTextValuePopup.qml")),
                         "SsaConsultaRapida", 1, 0, "AdvancedTextValuePopup") >= 0);
@@ -589,6 +592,38 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(harness->property("applyCount").toInt(), 1, 1000);
             QCOMPARE(derivation->onlyReprogrammed(), true);
             QVERIFY(derivation->reprogrammingValues().isEmpty());
+        }
+
+        // External review 2026-12-28: with a value applied, "Todas com Reprog." of the box cleared
+        // the value and filtered nothing.
+        void reprogramming_box_all_replaces_an_applied_value() {
+            auto service = std::make_shared<ssa::query::SsaQueryService>(
+                std::make_shared<CountingRepository>());
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* derivation = qobject_cast<ssa::presentation::AdvancedDerivationFilterViewModel*>(
+                advanced->derivation());
+            QVERIFY(derivation != nullptr);
+            derivation->setReprogrammingValues({QStringLiteral("1")});
+            QQmlEngine engine;
+            engine.rootContext()->setContextProperty(QStringLiteral("testFilterViewModel"),
+                                                     &filters);
+            QQmlComponent component(&engine);
+            component.setData(kReprogrammingHarness,
+                              QUrl(QStringLiteral("inmemory:/ReprogrammingBoxHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            auto* box = harness->findChild<QObject*>(QStringLiteral("reprogrammingValueSelector"));
+            QVERIFY(box != nullptr);
+            box->setProperty("currentIndex", 0);
+            QVERIFY(QMetaObject::invokeMethod(box, "activated", Q_ARG(int, 0)));
+            QCOMPARE(derivation->onlyReprogrammed(), true);
+            QVERIFY(derivation->reprogrammingValues().isEmpty());
+            QCOMPARE(harness->property("applyCount").toInt(), 1);
         }
 
         void hidden_advanced_card_leaves_the_grid_and_the_macro_row_keeps_its_height() {

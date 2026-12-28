@@ -102,6 +102,10 @@ Popup {
             root.updatePopupPosition();
     }
 
+    PopupWindowFollower {
+        popup: root
+    }
+
     background: Rectangle {
         color: Theme.panelRaised
         border.color: Theme.border

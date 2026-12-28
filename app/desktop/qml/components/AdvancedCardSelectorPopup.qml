@@ -105,19 +105,8 @@ Popup {
         }
     }
 
-    // A window resized while the list is open moves the trigger and the bounds.
-    Connections {
-        target: root.parent
-
-        function onWidthChanged() {
-            if (root.visible)
-                root.updatePopupPosition();
-        }
-
-        function onHeightChanged() {
-            if (root.visible)
-                root.updatePopupPosition();
-        }
+    PopupWindowFollower {
+        popup: root
     }
 
     background: Rectangle {

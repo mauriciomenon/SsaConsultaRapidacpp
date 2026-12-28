@@ -146,6 +146,10 @@ Popup {
             root.updatePopupPosition();
     }
 
+    PopupWindowFollower {
+        popup: root
+    }
+
     background: Rectangle {
         color: Theme.panelRaised
         border.color: Theme.border
@@ -259,6 +263,7 @@ Popup {
                     spacing: Theme.gap
 
                     Label {
+                        id: optionLabel
                         Layout.fillWidth: true
                         Layout.preferredHeight: Theme.popupOptionRowHeight
                         text: optionRow.modelData
@@ -266,6 +271,13 @@ Popup {
                         color: Theme.text
                         font.pixelSize: Theme.fontSizeMicro
                         elide: Text.ElideRight
+                        ToolTip.visible: optionLabel.truncated && optionHover.hovered
+                        ToolTip.text: optionLabel.text
+                        ToolTip.delay: Theme.toolTipDelayMs
+
+                        HoverHandler {
+                            id: optionHover
+                        }
                     }
 
                     Item {

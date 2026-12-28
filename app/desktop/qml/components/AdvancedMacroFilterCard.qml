@@ -239,12 +239,20 @@ FilterCard {
                         font.pixelSize: Theme.fontSizeMicro
                     }
                     Label {
+                        id: personLabel
                         Layout.fillWidth: true
                         text: reportRow.modelData.person
                         textFormat: Text.PlainText
                         color: Theme.text
                         font.pixelSize: Theme.fontSizeMicro
                         elide: Text.ElideRight
+                        ToolTip.visible: personLabel.truncated && personHover.hovered
+                        ToolTip.text: personLabel.text
+                        ToolTip.delay: Theme.toolTipDelayMs
+
+                        HoverHandler {
+                            id: personHover
+                        }
                     }
                     Label {
                         Layout.preferredWidth: root.reportCountColumnWidth
