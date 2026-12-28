@@ -83,11 +83,10 @@ Item {
         if (index < 0 || index >= tabList.count)
             return;
         tabList.remove(index);
-        if (tabList.count === 0)
-            root.currentIndex = -1;
-        else if (root.currentIndex >= tabList.count)
-            root.currentIndex = tabList.count - 1;
-        else if (root.currentIndex > index)
+        // Rule of every tab bar here (owner 2026-11-25, P74, and 2026-12-03, A12-A14): the tab in
+        // front gives way to its left neighbour, "Consulta" for the first SAM tab; closing another
+        // tab keeps the one in front, whose index shifts when it sat to the right.
+        if (root.currentIndex >= index)
             root.currentIndex -= 1;
     }
 

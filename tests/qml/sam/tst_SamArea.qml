@@ -642,6 +642,38 @@ Item {
         // 2026-12-24: a new-window tab left empty for over 20 s on a busy computer. Chromium hears
         // that the page became visible only when its view is hidden while Qt takes the page over;
         // the first loadingChanged of the new view comes from that take-over.
+        // External review 2026-12-28: the tab opened without the profile stayed blank after the
+        // profile came.
+        function test_9n2_a_tab_opened_without_the_profile_loads_its_page_when_it_comes() {
+            const second = createTemporaryObject(secondWindowArea, host);
+            verify(second !== null);
+            second.profile = null;
+            second.openTab(samViewModel.homeUrl, null);
+            const page = second.pageAt(0);
+            compare(page.view, null);
+            second.profile = area.profile;
+            tryVerify(() => page.view !== null && String(page.view.url) === String(samViewModel.homeUrl), 20000);
+        }
+
+        // External review 2026-12-28: the tab that took the place of the closed one came to the
+        // front; the rule of the owner is the left neighbour (P74).
+        function test_9n3_closing_the_tab_in_front_shows_its_left_neighbour() {
+            area.openTab(samViewModel.homeUrl, null);
+            area.openTab(samViewModel.homeUrl, null);
+            compare(area.count, 3);
+            area.currentIndex = 1;
+            area.closeTab(1);
+            compare(area.currentIndex, 0);
+            area.currentIndex = 1;
+            area.closeTab(0);
+            compare(area.currentIndex, 0);
+            area.openTab(samViewModel.homeUrl, null);
+            area.currentIndex = 0;
+            area.closeTab(0);
+            compare(area.currentIndex, -1);
+            compare(area.count, 1);
+        }
+
         function test_9o_a_new_window_tab_is_taken_over_hidden_and_then_shown() {
             const home = loadedPage(0, "Inicio teste");
             const visibleAtLoad = [];

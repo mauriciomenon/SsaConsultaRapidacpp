@@ -264,6 +264,11 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             active: root.profile !== null
+            // A tab opened while another window held the profile gets its page when it can.
+            onLoaded: {
+                if (root.requestedUrl.toString().length > 0)
+                    root.view.url = root.requestedUrl;
+            }
 
             sourceComponent: WebEngineView {
                 id: webView
