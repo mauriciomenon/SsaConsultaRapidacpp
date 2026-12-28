@@ -1443,8 +1443,8 @@ namespace ssa::infra::importing {
                     // with a warning; a changed file stays in the input folder for the next run.
                     ++discarded;
                     qWarning().noquote()
-                        << "consolidation journal row discarded: source deleted, changed or "
-                           "outside the input folder: "
+                        << "consolidation journal row discarded: the file was deleted, changed, "
+                           "replaced or is outside the input folder: "
                         << ssa::qt::toQString(planEntry.moves[moveIndex].source);
                 } else if (!move.completed) {
                     continue;

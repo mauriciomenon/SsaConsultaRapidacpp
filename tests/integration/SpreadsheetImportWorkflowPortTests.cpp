@@ -672,6 +672,57 @@ TEST_CASE("a pending consolidation whose spreadsheet was deleted or changed is d
     }
 }
 
+TEST_CASE("a pending consolidation that no run can finish is discarded and the import goes on") {
+    // External review 2026-12-28: after a stop between the move and the journal, the archived copy
+    // was replaced (a sync client) or the same report was dropped in the input folder again. The
+    // row could never finish and refused every later import (owner decision C of 2026-11-11).
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    for (const auto change : {"archived copy replaced", "both files present"}) {
+        const auto scenarioRoot = root / change;
+        const auto inputDirectory = scenarioRoot / "docs_entrada";
+        const auto dbPath = scenarioRoot / "data" / "ssas.db";
+        const auto readyPath = scenarioRoot / "data" / "ready";
+        const auto source = inputDirectory / ".ssa-staged-crashed_123_0.xlsx";
+        const auto destination = inputDirectory / "processadas" / "pending.xlsx";
+        std::filesystem::create_directories(inputDirectory);
+        std::filesystem::create_directories(dbPath.parent_path());
+        createSparseFile(source, 1);
+
+        QProcess child;
+        child.start(QString::fromUtf8(SSA_SQLITE_CRASH_PROBE_PATH),
+                    {ssa::qt::toQString(dbPath), ssa::qt::toQString(readyPath),
+                     "journal-after-move", ssa::qt::toQString(source),
+                     ssa::qt::toQString(destination)});
+        REQUIRE(child.waitForStarted(5000));
+        REQUIRE(waitForCrashProbeReady(child).contains("READY"));
+        child.kill();
+        REQUIRE(child.waitForFinished(5000));
+        REQUIRE(std::filesystem::exists(destination));
+
+        createSparseFile(std::string_view{change} == "both files present" ? source : destination,
+                         2);
+        const auto archivedSize = std::filesystem::file_size(destination);
+        Port port(inputDirectory, dbPath, importColumns());
+        const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+        INFO(change);
+        INFO(result.message);
+        INFO(result.diagnostic);
+        REQUIRE(result.message.find("import_consolidation_resume_failed") == std::string::npos);
+        REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+        REQUIRE(result.diagnostic.find("consolidation journal rows discarded=1") !=
+                std::string::npos);
+        // The archived file is the user's: it stays as it is.
+        REQUIRE(std::filesystem::file_size(destination) == archivedSize);
+        sqlite3* db = nullptr;
+        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE "
+                              "name='ssa_import_consolidation_journal'") == 0);
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
+    }
+}
+
 TEST_CASE("P63 a source already archived with the same bytes is removed and nothing is left") {
     // POSIX removes it by renaming it aside first and checking the renamed file (P63).
     TempDir tempDir;

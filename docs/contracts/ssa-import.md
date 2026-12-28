@@ -387,12 +387,13 @@ Equal snapshots and repeated rows:
   still takes `name__N`.
 - Only committed `Applied`, `NoChanges`, and validated `NoValidRows` entries can
   enter the consolidation journal.
-- Known limit: a journal row whose staged source and destination are both
-  gone is ambiguous and stops every later import of that database until it is
-  resolved by hand; the journal never releases a move on its own. Untagged
-  staging copies (written before per-database tags) can be removed by the
-  cleanup of another database sharing `docs_entrada`, which can leave such a
-  row.
+- A journal row that no run can finish leaves the journal with a warning in the
+  log, and the import goes on (owner decision 2026-11-11): the source and the
+  destination are both gone or both present, the source changed, or the
+  archived file is no longer the one that was moved. No file is moved or
+  removed; a source still in `docs_entrada` is read again by the next run. A
+  folder or a file that cannot be read now is a failure of this run, and the
+  row stays.
 - A `docs_entrada` file whose identity, size or modification time changed
   between discovery and the consolidation plan (a sync client or a fixed-name
   export replacing it) fails the run: nothing is published and the file stays
