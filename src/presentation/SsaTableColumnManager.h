@@ -38,7 +38,6 @@ namespace ssa::presentation {
         [[nodiscard]] int width(int column) const;
         [[nodiscard]] QVariantList widths() const;
         [[nodiscard]] QVariantList tableColumns() const;
-        [[nodiscard]] QStringList keys() const;
 
       private:
         struct ColumnState {

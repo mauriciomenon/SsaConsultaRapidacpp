@@ -109,15 +109,6 @@ namespace ssa::presentation {
         return tableColumnValues_;
     }
 
-    QStringList SsaTableColumnManager::keys() const {
-        QStringList result;
-        result.reserve(static_cast<qsizetype>(columns_.size()));
-        for (const auto& column : columns_) {
-            result.push_back(QString::fromStdString(column.key));
-        }
-        return result;
-    }
-
     std::optional<std::size_t> SsaTableColumnManager::indexFor(const int column) const {
         if (column < 0) {
             return std::nullopt;

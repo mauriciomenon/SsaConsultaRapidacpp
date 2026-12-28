@@ -317,10 +317,6 @@ namespace ssa::presentation {
         return static_cast<int>(nodes_.size());
     }
 
-    const QString& DerivadasGraphModel::target() const {
-        return target_;
-    }
-
     QString DerivadasGraphModel::summary() const {
         return QStringLiteral("N\u00F3s: %1 | Rela\u00E7\u00F5es: %2")
             .arg(static_cast<int>(nodes_.size()))
