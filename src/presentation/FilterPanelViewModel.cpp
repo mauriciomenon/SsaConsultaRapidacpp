@@ -1,6 +1,7 @@
 // Implementation of FilterPanelViewModel: state synchronization, status shortcuts, active filters.
 #include "presentation/FilterPanelViewModel.h"
 
+#include "domain/AsciiText.h"
 #include "domain/ColumnCatalog.h"
 #include "domain/TextFilterToken.h"
 #include "presentation/FilterPanelCanonicalizer.h"
@@ -27,6 +28,16 @@ namespace ssa::presentation {
             map.insert(QStringLiteral("kind"), QString::fromStdString(entry.kind));
             map.insert(QStringLiteral("key"), QString::fromStdString(entry.key));
             return map;
+        }
+
+        // The query ignores the case of a status code, so "=sca" is the shortcut SCA too.
+        domain::TextFilterTokenSet upperCaseValues(const domain::TextFilterTokenSet& tokens) {
+            domain::TextFilterTokenSet result;
+            for (const auto& token : tokens.ordered) {
+                domain::addTextFilterValue(result, domain::ascii::uppercase(token.value),
+                                           token.filterOperator);
+            }
+            return result;
         }
 
         bool containsExcludedToken(const std::map<std::string, std::string>& filters) {
@@ -317,12 +328,15 @@ namespace ssa::presentation {
         const auto statusKey = filterpanel::statusColumnKey();
         if (const auto advancedExpression = state_.advanced().textFilter(statusKey).toStdString();
             !advancedExpression.empty()) {
-            return {domain::parseTextFilterTokens(advancedExpression), {}};
+            return {upperCaseValues(domain::parseTextFilterTokens(advancedExpression)), {}};
         }
         const auto columnFilter = state_.columnFilters().find(statusKey.toStdString());
-        return columnFilter == state_.columnFilters().end()
-                   ? filterpanel::StatusFilterTerms{}
-                   : filterpanel::splitColumnStatusFilter(columnFilter->second);
+        if (columnFilter == state_.columnFilters().end()) {
+            return {};
+        }
+        auto terms = filterpanel::splitColumnStatusFilter(columnFilter->second);
+        terms.exact = upperCaseValues(terms.exact);
+        return terms;
     }
 
     // Only exact terms move to the advanced filter; with typed terms the column filter keeps

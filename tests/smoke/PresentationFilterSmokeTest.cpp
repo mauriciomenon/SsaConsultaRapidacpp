@@ -925,6 +925,49 @@ namespace {
             QCOMPARE(model.browse()->filters()->statusShortcutState("STE"), 1);
         }
 
+        // External review 2026-12-28: the query ignores the case of a code, but the shortcut did
+        // not know "=sca", stayed off and added a second term.
+        void status_shortcuts_know_a_code_typed_in_lower_case() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>());
+            auto* filters = model.browse()->filters();
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters->advanced());
+            QVERIFY(advanced != nullptr);
+            auto* text =
+                qobject_cast<ssa::presentation::AdvancedTextFilterViewModel*>(advanced->text());
+            QVERIFY(text != nullptr);
+            text->setTextFilter("situacao", "=sca");
+            QCOMPARE(filters->statusShortcutState("SCA"), 1);
+
+            filters->toggleStatusShortcut("SCA");
+            QCOMPARE(text->textFilter("situacao"), QString("!=SCA"));
+            text->setTextFilter("situacao", "=sca");
+            filters->clearStatusShortcuts();
+            QCOMPARE(text->textFilter("situacao"), QString(""));
+        }
+
+        // External review 2026-12-28: a saved year of 52 weeks with week 53 made every query fail.
+        void saved_week_53_of_a_year_without_it_is_dropped() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::BrowseViewModel browse(service);
+            ssa::ports::UserPreferencesSnapshot saved;
+            saved.filters.advancedYear = "2025";
+            saved.filters.advancedWeek = "53";
+            browse.filters()->applyPreferences(saved);
+            ssa::ports::UserPreferencesSnapshot kept;
+            browse.writePreferences(kept);
+            QCOMPARE(kept.filters.advancedYear, std::string("2025"));
+            QCOMPARE(kept.filters.advancedWeek, std::string());
+
+            saved.filters.advancedYear = "2026";
+            browse.filters()->applyPreferences(saved);
+            browse.writePreferences(kept);
+            QCOMPARE(kept.filters.advancedWeek, std::string("53"));
+        }
+
         void filter_history_restores_requested_levels_and_consumes_states() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
