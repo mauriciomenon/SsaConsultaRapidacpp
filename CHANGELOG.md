@@ -10,6 +10,21 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 - Cartoes de etapa, lista de SSAs: a descricao com quebra de linha fica numa linha so, com "..." quando nao cabe. Antes
   ela ficava torta na linha e passava da borda direita.
+- Janelas Ajuda, Sobre, Historico de logs, tema e atualizacao do SAM: Esc fecha sem escolher nada, como nas outras.
+- Grafo de derivadas: as linhas de texto de cada SSA ficam no meio da caixa; "Origem" e "Relac." deixam de encostar na
+  borda de cima. No SVG copiado, o numero de uma SSA sem situacao tambem fica no meio.
+- Graficos das analises: a imagem exportada (PNG e SVG) tem margem; antes a legenda comecava colada na borda esquerda.
+  Num cartao baixo a imagem cresce para a legenda sair inteira; antes ela era cortada embaixo.
+- Importacao: um arquivo pendente que nenhuma rodada consegue arquivar (trocado ou apagado na pasta de processados, ou
+  presente nas duas pastas) sai da lista de pendentes com aviso no log. Antes ele fazia toda importacao seguinte falhar.
+  Nenhum arquivo e movido nem apagado.
+- Relatorios de derivadas guardados na pasta de entrada: a copia entra inteira ou nao entra; uma queda no meio da copia
+  deixava um arquivo cortado, que a leitura seguinte pegava.
+- Barra de filtros ativos: o filtro por um texto com quebra de linha fica numa linha so e com o "x" de remover dentro da
+  etiqueta.
+- Salvar filtro: com um so setor filtrado, o nome sugerido e o do setor (era "Filtro combinado N").
+- Filtros por coluna: "1 filtro por coluna" no singular.
+- Saida do programa: um grafico pedido enquanto o programa fecha nao comeca mais; ele segurava a saida.
 - Ajuda, guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
   dados"); os menus Filtros, Exibir e Manutencao e as abas das Preferencias tem os itens de hoje; o guia diz como
   instalar os pacotes do Arch e do FreeBSD.
