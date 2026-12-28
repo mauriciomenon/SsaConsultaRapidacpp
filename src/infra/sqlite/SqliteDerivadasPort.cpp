@@ -3,6 +3,7 @@
 
 #include "infra/sqlite/SqliteDerivadasPort.h"
 
+#include "infra/import/CancelableFileCopy.h"
 #include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/ImportPathValidation.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
@@ -183,12 +184,15 @@ namespace ssa::infra::sqlite {
                 }
                 std::filesystem::create_directories(folder, error);
                 const auto target = targetIn(source, folder);
-                if (!(std::filesystem::exists(target, error) && sameBytes(source, target)) &&
-                    (!std::filesystem::copy_file(source, target, error) || error)) {
-                    appendFailure(kept.failures, "kept_copy_failed " +
-                                                     qt::toUtf8(source.filename()) + ": " +
-                                                     error.message());
-                    continue;
+                if (!(std::filesystem::exists(target, error) && sameBytes(source, target))) {
+                    // Whole or not at all: a rescan would read a file cut in the middle.
+                    if (const auto copy = importing::copyFileAtomically({source, target});
+                        !copy.ok()) {
+                        appendFailure(kept.failures, "kept_copy_failed " +
+                                                         qt::toUtf8(source.filename()) + ": " +
+                                                         copy.diagnostic);
+                        continue;
+                    }
                 }
                 kept.paths.push_back(target);
             }
