@@ -13,6 +13,9 @@ Flickable {
     readonly property int roleFontSize: 11
     readonly property int ssaFontSize: 16
     readonly property int statusFontSize: 13
+    // From the center of a line of a node to the center of the next one.
+    readonly property int roleLineStep: 14
+    readonly property int statusLineStep: 15
     readonly property real edgeLineWidth: 1
     readonly property real nodeLineWidth: 1
     readonly property real targetNodeLineWidth: 2
@@ -116,6 +119,19 @@ Flickable {
         if (role === "related")
             return "Relac.";
         return "SSA";
+    }
+
+    // Centers of the lines a node has, from the node center: whatever the lines (role, SSA, status),
+    // the block sits in the middle and no line touches the border.
+    function nodeLineCenters(hasRole, hasStatus) {
+        const above = hasRole ? root.roleLineStep : 0;
+        const below = hasStatus ? root.statusLineStep : 0;
+        const ssa = Math.floor((above - below) / 2);
+        return {
+            "role": ssa - above,
+            "ssa": ssa,
+            "status": ssa + below
+        };
     }
 
     function canvasFont(weight, pixelSize) {
@@ -243,17 +259,18 @@ Flickable {
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             const visibleRole = root.roleLabel(role);
+            const lines = root.nodeLineCenters(visibleRole.length > 0, status.length > 0);
             if (visibleRole.length > 0) {
                 ctx.font = root.canvasFont(600, root.roleFontSize);
                 ctx.fillStyle = isTarget ? colors.accentText : root.nodeStrokeColor(colors, role, false);
-                ctx.fillText(visibleRole, cx, cy - 16);
+                ctx.fillText(visibleRole, cx, cy + lines.role);
             }
             ctx.font = root.canvasFont(600, root.ssaFontSize);
             ctx.fillStyle = isTarget ? colors.accentText : colors.text;
-            ctx.fillText(ssa, cx, status.length > 0 ? cy - 2 : cy + 3);
+            ctx.fillText(ssa, cx, cy + lines.ssa);
             if (status.length > 0) {
                 ctx.font = root.canvasFont(600, root.statusFontSize);
-                ctx.fillText(status, cx + 1, cy + 13);
+                ctx.fillText(status, cx + 1, cy + lines.status);
             }
         }
     }

@@ -20,6 +20,11 @@ namespace ssa::presentation {
         constexpr qreal kChildRowGap = kNodeHeight + 28;
         constexpr qreal kMargin = 8;
         constexpr qreal kVerticalLayoutWidthThreshold = 900;
+        // Text baselines of the copied SVG, from the top of the node; an SSA without a status is
+        // alone.
+        constexpr qreal kSvgSsaBaseline = 21;
+        constexpr qreal kSvgStatusBaseline = 37;
+        constexpr qreal kSvgLoneSsaBaseline = 29;
 
         QString svgEscaped(QString value) {
             value.replace(QStringLiteral("&"), QStringLiteral("&amp;"));
@@ -405,14 +410,15 @@ namespace ssa::presentation {
                                "font-family=\"sans-serif\" font-size=\"14\" font-weight=\"700\" "
                                "fill=\"%3\">%4</text>\n")
                     .arg(node.position.x() + kNodeWidth / 2.0)
-                    .arg(node.position.y() + 21)
+                    .arg(node.position.y() +
+                         (node.status.isEmpty() ? kSvgLoneSsaBaseline : kSvgSsaBaseline))
                     .arg(textColor, svgEscaped(node.ssa));
             if (!node.status.isEmpty()) {
                 result += QStringLiteral("  <text x=\"%1\" y=\"%2\" text-anchor=\"middle\" "
                                          "font-family=\"sans-serif\" font-size=\"10\" "
                                          "font-weight=\"600\" fill=\"%3\">%4</text>\n")
                               .arg(node.position.x() + kNodeWidth / 2.0)
-                              .arg(node.position.y() + 37)
+                              .arg(node.position.y() + kSvgStatusBaseline)
                               .arg(textColor, svgEscaped(node.status));
             }
         }
