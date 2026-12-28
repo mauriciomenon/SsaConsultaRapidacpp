@@ -407,6 +407,11 @@ namespace ssa::presentation {
         }
         if (hasPendingSnapshot_ || snapshotProvider_) {
             flushPendingSave();
+        } else if (backupRequested_ && (canceled || !error.empty())) {
+            // The copy would miss the options on screen: no copy, so nothing is replaced.
+            backupRequested_ = false;
+            emit backupFinished({}, canceled ? QStringLiteral("o salvamento foi cancelado")
+                                             : QString::fromUtf8(error));
         }
         startFileTaskIfReady();
     }

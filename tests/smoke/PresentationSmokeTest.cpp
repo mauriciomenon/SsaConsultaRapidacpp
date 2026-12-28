@@ -317,6 +317,9 @@ namespace {
         void save(const ssa::ports::UserPreferencesSnapshot& snapshot,
                   std::stop_token = {}) const override {
             const std::scoped_lock lock(mutex_);
+            if (!saveError_.empty()) {
+                throw std::runtime_error(saveError_);
+            }
             snapshot_ = snapshot;
             ++saveCount_;
         }
@@ -337,6 +340,11 @@ namespace {
                 throw std::runtime_error(fileError_);
             }
             return file_;
+        }
+
+        void failSave(std::string message) {
+            const std::scoped_lock lock(mutex_);
+            saveError_ = std::move(message);
         }
 
         void failBackup(std::string message) {
@@ -378,6 +386,7 @@ namespace {
         mutable ssa::ports::UserPreferencesSnapshot snapshot_;
         mutable std::optional<ssa::ports::UserPreferencesSnapshot> backupContent_;
         ssa::ports::UserPreferencesSnapshot file_;
+        std::string saveError_;
         std::string backupError_;
         std::string fileError_;
         mutable int saveCount_{0};
@@ -2618,6 +2627,32 @@ namespace {
             // Before P148 o2 this read `saveCount() == 0`; a save still waiting may now be
             // written before the copy, with the same values, so the contract is what is saved.
             QCOMPARE(preferences->snapshot().theme, std::string("gruvbox"));
+        }
+
+        // External review 2026-12-28: when the options on screen could not be saved, the copy was
+        // made without them and "Restaurar tudo" went on.
+        void options_restore_everything_changes_nothing_when_the_save_before_the_copy_fails() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            initial.theme = "gruvbox";
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            preferences->failSave("disco cheio");
+            model.ui()->setTheme(QStringLiteral("nord"));
+
+            flow->restoreEverything();
+            QTRY_COMPARE_WITH_TIMEOUT(
+                flow->defaultsMessage(),
+                QString("Op\xC3\xA7\xC3\xB5"
+                        "es n\xC3\xA3o restauradas: c\xC3\xB3pia n\xC3\xA3o criada (disco cheio)"),
+                1000);
+            QCOMPARE(model.ui()->theme(), QString("nord"));
+            QVERIFY(!preferences->backupContent().has_value());
         }
 
         // Owner 2026-12-04 (P148 o1): with no options file "Restaurar tudo" has nothing to copy,
