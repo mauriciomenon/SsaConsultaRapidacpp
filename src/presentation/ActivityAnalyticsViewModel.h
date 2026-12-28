@@ -144,7 +144,8 @@ namespace ssa::presentation {
         // test 2026-12-10) or was stopped by cancel(), on a worker; does nothing otherwise, nor
         // after shutdown(). Called when the menu opens.
         Q_INVOKABLE void retryPreparation();
-        // The exit (MainViewModel::requestShutdown): stops the preparation and starts no other.
+        // The exit (MainViewModel::requestShutdown): stops the preparation, and no preparation or
+        // request starts after it.
         void shutdown();
         // What a close would cut short, so the window reloads only that on the next open.
         Q_INVOKABLE [[nodiscard]] bool dashboardLoading() const noexcept;
@@ -262,8 +263,8 @@ namespace ssa::presentation {
         std::stop_source preparationStop_;
         // The last preparation found the database in use; cleared while one runs.
         bool retryPreparation_{false};
-        // shutdown() was called: no preparation starts again.
-        bool preparationClosed_{false};
+        // shutdown() was called: no preparation and no request starts again.
+        bool closing_{false};
         bool loading_{false};
         bool canceling_{false};
         bool shuttingDown_{false};

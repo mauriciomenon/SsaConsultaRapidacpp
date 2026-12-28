@@ -1380,6 +1380,27 @@ namespace {
             QVERIFY(!model.ready());
         }
 
+        // External review 2026-12-28: a chart asked while the program closes held the exit.
+        void aRequestAfterTheShutdownDoesNotStart() {
+            const auto calls = std::make_shared<std::atomic_int>(0);
+            const auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [calls](const AnalyticsRequest& request,
+                                           const std::stop_token&) {
+                ++*calls;
+                return dashboardSeriesResult(request, 1);
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            model.shutdown();
+            model.requestDashboard({{QStringLiteral("reportFirstYear"), 2026},
+                                    {QStringLiteral("reportFirstWeek"), 1},
+                                    {QStringLiteral("reportLastYear"), 2026},
+                                    {QStringLiteral("reportLastWeek"), 13},
+                                    {QStringLiteral("warningWindowDays"), 30}});
+            QVERIFY(!model.hasActiveOperations());
+            QTest::qWait(50);
+            QCOMPARE(calls->load(), 0);
+        }
+
         // Review of the audit fixes 2026-12-10 (item A): a real failure that ends while Cancel All
         // is pressed stays a failure, closed for the session as before; only a preparation that
         // was itself stopped (operation_canceled) runs again from the menu.

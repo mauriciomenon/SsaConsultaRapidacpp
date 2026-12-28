@@ -669,7 +669,7 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::retryPreparation() {
-        if (!retryPreparation_ || preparationClosed_) {
+        if (!retryPreparation_ || closing_) {
             return;
         }
         retryPreparation_ = false;
@@ -677,7 +677,7 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::shutdown() {
-        preparationClosed_ = true;
+        closing_ = true;
         preparationStop_.request_stop();
     }
 
@@ -686,6 +686,7 @@ namespace ssa::presentation {
     }
 
     ActivityAnalyticsViewModel::~ActivityAnalyticsViewModel() {
+        closing_ = true;
         shuttingDown_ = true;
         preparationStop_.request_stop();
         ++generation_;
@@ -1236,7 +1237,7 @@ namespace ssa::presentation {
     }
 
     void ActivityAnalyticsViewModel::start(const RequestKind kind, Work work) {
-        if (shuttingDown_) {
+        if (closing_) {
             return;
         }
         // Only the same kind is replaced: opening the custom tab must not drop the dashboard.
