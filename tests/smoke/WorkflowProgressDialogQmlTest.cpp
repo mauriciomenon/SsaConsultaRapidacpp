@@ -444,6 +444,29 @@ ApplicationWindow {
             QCOMPARE(harness.find("workflowProgressBar")->property("value").toInt(), 100);
         }
 
+        // External review 2026-12-28: a run that ended with nothing to report had the buttons of
+        // the log and of the help, and none of them showed anything.
+        void log_and_help_show_after_a_run_with_nothing_to_report() {
+            FakeWorkflowViewModel workflow;
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            workflow.start();
+            workflow.output(QStringLiteral("Atualizando indicadores"));
+            workflow.finish();
+            auto* output = qobject_cast<QQuickItem*>(harness.find("workflowProgressOutput"));
+            auto* help = qobject_cast<QQuickItem*>(harness.find("workflowProgressHelp"));
+            QVERIFY(output != nullptr);
+            QVERIFY(help != nullptr);
+            QVERIFY(!output->isVisible());
+            QVERIFY(
+                QMetaObject::invokeMethod(harness.find("workflowProgressLogToggle"), "clicked"));
+            QVERIFY(output->isVisible());
+            QVERIFY(
+                QMetaObject::invokeMethod(harness.find("workflowProgressHelpButton"), "clicked"));
+            QVERIFY(help->isVisible());
+            QVERIFY(!output->isVisible());
+        }
+
         // Owner rule 38 (text is never cut): at the largest font size the cancel button shows
         // "Cancelamento solicitado" whole (measured 2026-12-18: 169 px of text in 160), and its
         // width does not jump when its text changes.

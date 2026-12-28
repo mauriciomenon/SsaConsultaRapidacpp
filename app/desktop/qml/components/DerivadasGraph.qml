@@ -41,7 +41,7 @@ Flickable {
 
     activeFocusOnTab: true
     Accessible.role: Accessible.Pane
-    Accessible.name: currentNodeIndex >= 0 ? "Grafo de derivações, SSA " + graphModel.nodeSsa(currentNodeIndex) : "Grafo de derivações vazio"
+    Accessible.name: root.graphModel && root.currentNodeIndex >= 0 ? "Grafo de derivações, SSA " + root.graphModel.nodeSsa(root.currentNodeIndex) : "Grafo de derivações vazio"
 
     function ensureCurrentNodeVisible() {
         if (!root.graphModel || root.currentNodeIndex < 0)
@@ -63,7 +63,7 @@ Flickable {
     }
 
     function activateCurrentNode() {
-        if (root.currentNodeIndex >= 0)
+        if (root.graphModel && root.currentNodeIndex >= 0)
             root.nodeClicked(root.graphModel.nodeSsa(root.currentNodeIndex));
     }
 
@@ -332,10 +332,13 @@ Flickable {
                 const ssaNumber = canvas.nodeAt(mouse.x, mouse.y);
                 if (ssaNumber.length === 0)
                     return;
-                if (mouse.button === Qt.RightButton)
-                    root.nodeContextRequested(ssaNumber, mouse.x, mouse.y);
-                else
+                if (mouse.button === Qt.RightButton) {
+                    // The canvas is centered and scrolls: the point in this item, not in it.
+                    const point = canvas.mapToItem(root, mouse.x, mouse.y);
+                    root.nodeContextRequested(ssaNumber, point.x, point.y);
+                } else {
                     root.nodeClicked(ssaNumber);
+                }
             }
         }
     }

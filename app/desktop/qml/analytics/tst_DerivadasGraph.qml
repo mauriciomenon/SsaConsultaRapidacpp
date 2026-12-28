@@ -18,9 +18,69 @@ Item {
         graphModel: null
     }
 
+    // One node in the middle of a graph smaller than the pane.
+    QtObject {
+        id: oneNode
+        property int nodeCount: 1
+        property real graphWidth: 200
+        property real graphHeight: 100
+        property real nodeWidth: 118
+        property real nodeHeight: 48
+        property string orientation: "horizontal"
+        signal graphChanged
+        function setViewportSize(width, height) {
+        }
+        function rowCount() {
+            return 1;
+        }
+        function edges() {
+            return [];
+        }
+        function junctions() {
+            return [];
+        }
+        function nodeCenter(index) {
+            return Qt.point(100, 50);
+        }
+        function nodeSsa(index) {
+            return "202600001";
+        }
+        function nodeStatus(index) {
+            return "ADM";
+        }
+        function nodeRole(index) {
+            return "current";
+        }
+        function nodeIsTarget(index) {
+            return true;
+        }
+    }
+
+    SignalSpy {
+        id: contextSpy
+        target: graph
+        signalName: "nodeContextRequested"
+    }
+
     TestCase {
         name: "DerivadasGraph"
         when: windowShown
+
+        // External review 2026-12-28: the menu of a node opened away from the click, by the room
+        // around a small graph.
+        function test_node_menu_is_asked_at_the_point_of_the_click() {
+            graph.graphModel = oneNode;
+            contextSpy.clear();
+            try {
+                mouseClick(graph, 300, 150, Qt.RightButton);
+                compare(contextSpy.count, 1);
+                compare(contextSpy.signalArguments[0][0], "202600001");
+                compare(contextSpy.signalArguments[0][1], 300);
+                compare(contextSpy.signalArguments[0][2], 150);
+            } finally {
+                graph.graphModel = null;
+            }
+        }
 
         // Height of a node (kNodeHeight of DerivadasGraphModel.cpp).
         readonly property int nodeHeight: 48

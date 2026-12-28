@@ -368,7 +368,8 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.terminal && (root.fileRows.length > 0 || root.summaryRows.length > 0 || root.issueRows.length > 0)
+            // The help and the log of a finished run show in here too, also with nothing to report.
+            visible: root.terminal && (root.fileRows.length > 0 || root.summaryRows.length > 0 || root.issueRows.length > 0 || root.helpVisible || root.logExpanded)
             spacing: Theme.gap * 2
             Rectangle {
                 visible: root.summaryRows.length > 0
