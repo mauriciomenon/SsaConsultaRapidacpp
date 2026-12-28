@@ -187,6 +187,7 @@ RowLayout {
                     text: themeDelegate.text
                     color: themeDelegate.highlighted ? Theme.readableText(Theme.accentSoft, Theme.accentText) : Theme.readableText(Theme.surface, Theme.text)
                     font.bold: themeDelegate.highlighted
+                    font.pixelSize: Theme.fontSizeBody
                 }
                 background: Rectangle {
                     color: themeDelegate.highlighted ? Theme.accentSoft : "transparent"

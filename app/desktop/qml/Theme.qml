@@ -1006,7 +1006,7 @@ QtObject {
     readonly property int detailsLabelWidth: 190
     // Owner 2026-12-17 (P186): the short column name in ColumnConfigList keeps its 210 px (was a
     // loose number there); the whole name beside it fills the rest.
-    readonly property int columnConfigLabelWidth: 210
+    readonly property int columnConfigLabelWidth: Math.round(210 * fontGrowth)
     // Owner 2026-12-17 (P188, a hard limit "ate de ataques"): the most characters a width
     // measurement reads from one text (best fit, details field names).
     readonly property int maxMeasuredLabelChars: 1000
@@ -1185,7 +1185,7 @@ QtObject {
     readonly property int popupMultiSelectMinWidth: 90 + choiceColumnWidth * 2 + 8 * 3 + popupPadding * 2
     // Limpar and Aplicar action buttons in the multi-select popup share one
     // width so the header stays balanced.
-    readonly property int popupActionButtonWidth: 64
+    readonly property int popupActionButtonWidth: Math.round(64 * fontGrowth)
     // Owner 2026-12-16 (P157 (2)): stage card SSA list popup sizing (initial chosen max width).
     readonly property int stageSsaListPopupMinWidth: 320
     readonly property int stageSsaListPopupMaxWidth: 680

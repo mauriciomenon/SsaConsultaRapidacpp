@@ -56,7 +56,7 @@ SpinBox {
         font: root.font
         color: root.enabled ? Theme.text : Theme.mutedText
         selectionColor: Theme.accentSoft
-        selectedTextColor: Theme.text
+        selectedTextColor: Theme.readableText(Theme.accentSoft, Theme.accentText)
         horizontalAlignment: Qt.AlignRight
         verticalAlignment: Qt.AlignVCenter
         readOnly: !root.editable

@@ -297,15 +297,32 @@ Item {
 
     Dialog {
         id: saveFilterDialog
+        objectName: "saveFilterDialog"
         parent: Overlay.overlay
-        title: "Salvar filtro"
         modal: true
-        standardButtons: Dialog.Ok | Dialog.Cancel
+        focus: true
         anchors.centerIn: Overlay.overlay
         width: root.saveFilterDialogWidth
+        padding: Theme.cardPadding
+
+        // The theme, as in the other questions: with the colors of the system the name of the field
+        // was light text on a white box.
+        background: Rectangle {
+            color: Theme.panelRaised
+            border.color: Theme.border
+            radius: Theme.radius
+        }
 
         contentItem: ColumnLayout {
             spacing: Theme.gap
+
+            Label {
+                Layout.fillWidth: true
+                text: "Salvar filtro"
+                color: Theme.text
+                font.pixelSize: Theme.fontSizeTitle
+                font.bold: true
+            }
 
             Label {
                 Layout.fillWidth: true
@@ -319,6 +336,24 @@ Item {
                 Layout.fillWidth: true
                 placeholderText: "Nome"
                 onAccepted: saveFilterDialog.accept()
+            }
+
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                Layout.topMargin: Theme.gap
+                spacing: Theme.gap
+
+                ActionButton {
+                    objectName: "saveFilterCancel"
+                    text: "Cancelar"
+                    secondary: true
+                    onClicked: saveFilterDialog.reject()
+                }
+                ActionButton {
+                    objectName: "saveFilterAccept"
+                    text: "Salvar"
+                    onClicked: saveFilterDialog.accept()
+                }
             }
         }
 

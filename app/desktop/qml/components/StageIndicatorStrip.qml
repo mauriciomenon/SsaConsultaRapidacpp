@@ -141,6 +141,8 @@ GridLayout {
             // a card whose late line has no number has no state.
             readonly property bool counted: typeof modelData.lateCount === "number"
             readonly property color stateColor: Theme.dataStateColor(modelData.state)
+            // The lines a narrow card or a larger letter cuts, whole under the mouse (rule 39).
+            readonly property string cutLines: [captionLabel, lateLabel, partialLabel].filter(label => label.truncated).map(label => label.text).join("\n")
 
             objectName: "stageIndicatorCard"
             Layout.fillWidth: true
@@ -149,6 +151,9 @@ GridLayout {
             color: Theme.panelRaised
             border.color: cardMouse.containsMouse && root.viewModel !== null ? Theme.accent : Theme.border
             radius: Theme.radius
+            ToolTip.visible: cardMouse.containsMouse && card.cutLines.length > 0
+            ToolTip.text: card.cutLines
+            ToolTip.delay: Theme.toolTipDelayMs
 
             // The state stripe along the left border, inside it.
             Rectangle {
@@ -190,6 +195,7 @@ GridLayout {
                         font.weight: Font.DemiBold
                     }
                     Label {
+                        id: captionLabel
                         objectName: "stageIndicatorCaption"
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignBaseline
@@ -230,6 +236,7 @@ GridLayout {
                     }
                 }
                 Label {
+                    id: lateLabel
                     objectName: "stageIndicatorLate"
                     Layout.fillWidth: true
                     text: card.modelData.late
@@ -241,6 +248,7 @@ GridLayout {
                 // Owner 2026-12-17 (P196): the wait after a partial execution (R07), a line of its
                 // own on the Programacao card; empty on the others, which keep the same height.
                 Label {
+                    id: partialLabel
                     objectName: "stageIndicatorPartial"
                     Layout.fillWidth: true
                     text: card.modelData.partial ?? ""

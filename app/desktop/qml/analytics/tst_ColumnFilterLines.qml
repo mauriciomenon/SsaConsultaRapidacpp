@@ -118,6 +118,19 @@ Item {
         // botao limpar todos ficou imune a alteracoes por simbolos svg"): the panel has no text
         // button; "Limpar todos" is the drawing and the hint of the clear button of the applied
         // filters, and it clears every filter.
+        // Pictures of 2026-12-28: in a band with no room for the list its lines were drawn over the
+        // whole window, because a frame of no height clips nothing.
+        function test_a_list_with_no_room_draws_nothing() {
+            const list = findChild(panel, "columnFilterList");
+            compare(list.opacity, 1);
+            panel.height = 20;
+            tryVerify(() => list.height < 1);
+            compare(list.opacity, 0);
+            panel.height = scene.height;
+            tryVerify(() => list.height > 1);
+            compare(list.opacity, 1);
+        }
+
         function test_the_panel_has_icons_and_no_text_button() {
             columnStandIn.activeFilterCount = 1;
             const textButtons = descendants(panel).filter(item => item.visible && item.danger !== undefined && item.secondary !== undefined && item.symbol === undefined && typeof item.text === "string" && item.text.length > 0);

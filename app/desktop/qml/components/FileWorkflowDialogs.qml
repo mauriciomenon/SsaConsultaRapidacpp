@@ -38,9 +38,10 @@ Item {
 
     function requestDerivadasImport(files) {
         const requiresLegacyConverter = files.some(file => file.toString().toLowerCase().endsWith(".xls"));
+        // An XLS still waiting for its answer gives way to the files chosen now.
+        root.pendingDerivadasFiles = requiresLegacyConverter ? files : [];
         if (requiresLegacyConverter) {
             // The LibreOffice lookup runs on a worker; the dialog opens on its answer.
-            root.pendingDerivadasFiles = files;
             root.viewModel.actions.workflows.checkLegacyDerivadasConverter();
             return;
         }

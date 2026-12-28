@@ -18,6 +18,12 @@ Item {
 
     property int year: 2026
 
+    Component {
+        id: fieldComponent
+
+        Components.AppTextField {}
+    }
+
     // Never shown: the drawn width of the combo text.
     Text {
         id: comboTextProbe
@@ -276,6 +282,20 @@ Item {
             mouseClick(findChild(row(1), "columnUpButton"));
             mouseClick(findChild(row(1), "columnDownButton"));
             compare(columnModel.calls, ["moveColumn 1 0", "moveColumn 1 2"]);
+        }
+
+        // Pictures of 2026-12-28: the text selected in a field was light on a light mark.
+        function test_selected_text_is_readable_in_every_theme() {
+            const field = createTemporaryObject(fieldComponent, scene);
+            const theme = Theme.themeName;
+            const hard = [];
+            for (const name of Theme.allThemeOptions) {
+                Theme.themeName = name;
+                if (Theme.contrastRatio(field.selectedTextColor, field.selectionColor) < 4.5)
+                    hard.push(name);
+            }
+            Theme.themeName = theme;
+            compare(hard, []);
         }
 
         function test_column_rows_show_the_themed_check_box() {

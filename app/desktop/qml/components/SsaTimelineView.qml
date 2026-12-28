@@ -78,7 +78,7 @@ Item {
                         objectName: "timelineEventState"
                         visible: text.length > 0
                         text: entryDelegate.modelData.state
-                        color: Theme.accent
+                        color: Theme.readableText(Theme.panel, Theme.accent)
                         font.pixelSize: root.textSize
                         font.bold: true
                         Layout.alignment: Qt.AlignTop
@@ -86,7 +86,7 @@ Item {
                     Label {
                         Layout.fillWidth: true
                         text: entryDelegate.modelData.title + (entryDelegate.modelData.version.length > 0 ? " (" + entryDelegate.modelData.version + ")" : "")
-                        color: entryDelegate.situation ? Theme.accent : Theme.text
+                        color: entryDelegate.situation ? Theme.readableText(Theme.panel, Theme.accent) : Theme.text
                         font.pixelSize: root.textSize
                         font.bold: entryDelegate.situation
                         wrapMode: Text.Wrap

@@ -362,6 +362,11 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // A QML error in the log is a failure of the test that caused it.
+        void init() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("TypeError|ReferenceError")));
+        }
+
         void initTestCase() {
             const QDir root = repositoryRoot();
             const QUrl themeUrl = QUrl::fromLocalFile(root.filePath("app/desktop/qml/Theme.qml"));

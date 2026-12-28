@@ -166,6 +166,11 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // A QML error in the log is a failure of the test that caused it.
+        void init() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("TypeError|ReferenceError")));
+        }
+
         void initTestCase() {
             QVERIFY(qmlRegisterSingletonType<ssa::app::desktop::DesktopSmokeObjectNames>(
                         "SsaConsultaRapida", 1, 0, "DesktopSmokeObjectNames",
@@ -659,6 +664,41 @@ namespace {
             QCOMPARE(preferences->snapshot().pageSize, 100);
         }
 
+        // External review 2026-12-28: Preferencias opened on a search tab took the table of that
+        // tab for the one of the current search: a save wrote it, and "Descartar" after a change
+        // of tab put it on the current search.
+        void preferences_of_a_search_tab_never_change_the_table_of_the_current_search() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            const auto& preferences = harness.preferences;
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                viewModel.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            auto* frozen = viewModel.tabs()->activeBrowse();
+            const int livePageSize = viewModel.browse()->pageSize();
+            constexpr int kTabPageSize = 100;
+            constexpr int kEditedPageSize = 200;
+            QVERIFY(livePageSize != kTabPageSize && livePageSize != kEditedPageSize);
+            frozen->setPageSize(kTabPageSize);
+
+            flow->beginOptionsEdit();
+            frozen->setPageSize(kEditedPageSize);
+            flow->saveAllAsUserDefault();
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().userDefaults.contains("table"), 1000);
+            QCOMPARE(preferences->snapshot().pageSize, livePageSize);
+
+            viewModel.tabs()->select(0);
+            flow->discardOptionsEdit();
+            QCOMPARE(viewModel.browse()->pageSize(), livePageSize);
+            QCOMPARE(frozen->pageSize(), kTabPageSize);
+            harness.window->hide();
+        }
+
         // Owner 2026-12-03 (A12): with a search tab in front the actions that only read work and
         // open the SSA of that tab; importing, maintenance, the SAM refresh and every write of
         // the filters of the current search stay off, as before.
@@ -814,6 +854,85 @@ namespace {
             QTRY_COMPARE(viewModel.tabs()->activeIndex(), 0);
             QVERIFY(viewModel.ui()->filtersVisible());
             window->hide();
+        }
+
+        // External review 2026-12-28: a search tab that opened while the columns window was open
+        // put its own columns in that window, and the choice made for the tab before stayed staged.
+        void a_new_search_tab_closes_the_columns_window_and_drops_its_choice() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            auto* columnsWindow = harness.window->findChild<QQuickWindow*>("columnSelectorPopup");
+            QVERIFY(columnsWindow != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(columnsWindow, "open"));
+            QTRY_VERIFY(columnsWindow->isVisible());
+
+            auto* columns = viewModel.tabs()->activeColumns();
+            const auto shownCount = [columns] {
+                int shown = 0;
+                for (int row = 0; row < columns->rowCount(); ++row) {
+                    shown += columns->index(row, 0)
+                                     .data(ssa::presentation::ColumnSettingsModel::VisibleRole)
+                                     .toBool()
+                                 ? 1
+                                 : 0;
+                }
+                return shown;
+            };
+            const int shownBefore = shownCount();
+            QVERIFY(shownBefore >= 2);
+            QVERIFY(columns->setColumnVisibleByKey(
+                QString::fromStdString(viewModel.browse()->visibleColumns().back()), false));
+            QCOMPARE(shownCount(), shownBefore - 1);
+
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            QTRY_VERIFY(!columnsWindow->isVisible());
+            QCOMPARE(shownCount(), shownBefore);
+            harness.window->hide();
+        }
+
+        // Owner rule 40: one option moves every letter. The menus and the texts with no size of
+        // their own kept the size of the system (external review 2026-12-28).
+        void the_letter_option_moves_the_menus_too() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
+            auto* entry = harness.window->findChild<QQuickItem*>("freezeSearchMenuItem");
+            QVERIFY(entry != nullptr);
+            const auto letter = [entry] {
+                return qvariant_cast<QFont>(entry->property("font")).pixelSize();
+            };
+            const auto windowLetter = [&harness] {
+                return qvariant_cast<QFont>(harness.window->property("font")).pixelSize();
+            };
+            const int normal = windowLetter();
+            QTRY_COMPARE(letter(), normal);
+            harness.viewModel.ui()->setFontSize(QStringLiteral("largest"));
+            QTRY_VERIFY(windowLetter() > normal);
+            QTRY_COMPARE(letter(), windowLetter());
+            harness.window->hide();
+        }
+
+        // External review 2026-12-28: an XLS waiting for the converter check asked its question
+        // after another file had already been chosen.
+        void a_later_file_choice_drops_the_xls_that_waits_for_the_converter() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto* dialogs = harness.window->findChild<QObject*>("fileWorkflowDialogs");
+            QVERIFY(dialogs != nullptr);
+            const auto choose = [dialogs](const QString& name) {
+                const QVariant files = QVariant::fromValue(
+                    QVariantList{QUrl::fromLocalFile(QDir::temp().filePath(name))});
+                return QMetaObject::invokeMethod(dialogs, "requestDerivadasImport",
+                                                 Q_ARG(QVariant, files));
+            };
+            QVERIFY(choose(QStringLiteral("relations.xls")));
+            QCOMPARE(dialogs->property("pendingDerivadasFiles").toList().size(), 1);
+            QVERIFY(choose(QStringLiteral("relations.csv")));
+            QCOMPARE(dialogs->property("pendingDerivadasFiles").toList().size(), 0);
         }
 
         // Owner 2026-12-18 ("o redimensionamento das colunas com mouse esta absolutamente quebrado

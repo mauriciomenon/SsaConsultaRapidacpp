@@ -190,6 +190,7 @@ ApplicationWindow {
     minimumHeight: Math.min(480, availableGeometry.height)
     color: Theme.panelRaised
     font.family: Theme.fontFamily
+    font.pixelSize: Theme.fontSizeBody // the texts with no size of their own
     title: (terminal ? terminalLabel : operationLabel) + (totalFiles > 0 ? " - " + currentFile + "/" + totalFiles : "")
     FontMetrics {
         id: reportMetrics
@@ -671,6 +672,7 @@ ApplicationWindow {
                         textFormat: TextEdit.PlainText
                         text: root.visibleText(modelData)
                         color: Theme.text
+                        selectedTextColor: Theme.accentText
                         selectionColor: Theme.accent
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeLabel
@@ -721,6 +723,7 @@ ApplicationWindow {
                 textFormat: TextEdit.PlainText
                 text: lineText
                 color: Theme.mutedText
+                selectedTextColor: Theme.accentText
                 selectionColor: Theme.accent
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeLabel

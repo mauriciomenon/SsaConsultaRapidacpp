@@ -107,6 +107,8 @@ ApplicationWindow {
     title: "Consulta Rapida de SSAs v" + (Qt.application.version.length > 0 ? Qt.application.version : "0.0.0") + " - " + root.vm.actions.currentWeek.value
     color: Theme.window
     font.family: Theme.fontFamily
+    // The menus and the texts with no size of their own follow the letter option too (rule 40).
+    font.pixelSize: Theme.fontSizeBody
 
     onClosing: function (close) {
         // P49: after the shutdown drain the process must end. Qt.quit() asks every window that
@@ -1091,6 +1093,16 @@ ApplicationWindow {
                 return;
             root.shutdownCloseAccepted = true;
             Qt.callLater(root.close);
+        }
+    }
+
+    // A search tab that opens or closes brings other columns: the columns window closes first,
+    // while it still holds the columns it was opened with.
+    Connections {
+        target: root.tabs
+
+        function onEntriesChanged() {
+            columnSelectorPopup.close();
         }
     }
 

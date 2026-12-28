@@ -1,6 +1,7 @@
 // Qt Quick Test of StatusPill (owner 2026-12-07, general rule): a quick load keeps the last
 // message and shows no busy indicator; both appear only after about 1 s of loading.
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import SsaConsultaRapida
 import "../components" as Components
@@ -105,6 +106,29 @@ Item {
             statusStub.set(false, "Exibindo 201-300 de 500");
             verify(!pill.slowLoading);
             compare(messageText(), "Exibindo 201-300 de 500");
+        }
+
+        // Owner rule 31: one line, and a cut message whole under the mouse. The bar showed the
+        // end of a long message, with no tooltip (external review 2026-12-28).
+        function test_a_cut_message_shows_its_start_and_is_whole_under_the_mouse() {
+            const bar = createTemporaryObject(pillComponent, scene, {
+                status: statusStub
+            });
+            verify(bar !== null);
+            bar.height = bar.barHeight;
+            const message = findChild(bar, "statusMessageText");
+            tryVerify(() => message.width > message.contentWidth);
+            mouseMove(message, 20, message.height / 2);
+            wait(Theme.toolTipDelayMs + 200);
+            verify(!message.ToolTip.visible, "a whole message needs no tooltip");
+
+            const text = "Falha ao gravar o arquivo. ".repeat(20);
+            statusStub.set(false, text);
+            tryVerify(() => message.width < message.contentWidth);
+            compare(message.positionAt(0, message.height / 2), 0);
+            mouseMove(message, 24, message.height / 2);
+            tryVerify(() => message.ToolTip.visible, 3000);
+            compare(message.ToolTip.text, text);
         }
 
         // Another search tab in front, then a quick load there: the message of that tab stays.

@@ -66,6 +66,7 @@ Rectangle {
             implicitHeight: root.busyIndicatorSize
         }
         TextInput {
+            id: messageText
             objectName: "statusMessageText"
             Layout.fillWidth: true
             text: root.status.error.length > 0 ? root.status.error : root.status.loading && !root.slowLoading ? root.settledMessage : root.status.message
@@ -75,6 +76,15 @@ Rectangle {
             readOnly: true
             selectByMouse: true
             clip: true
+            // A message wider than the bar shows its start, and whole under the mouse (rule 31).
+            onTextChanged: cursorPosition = 0
+            ToolTip.visible: messageHover.hovered && messageText.contentWidth > messageText.width
+            ToolTip.text: messageText.text
+            ToolTip.delay: Theme.toolTipDelayMs
+
+            HoverHandler {
+                id: messageHover
+            }
         }
 
         Label {

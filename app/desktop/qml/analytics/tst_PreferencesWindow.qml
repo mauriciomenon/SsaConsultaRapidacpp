@@ -1279,6 +1279,41 @@ Item {
             }
         }
 
+        // External review 2026-12-28: a change of tab while the preview ran dropped the files and
+        // the answer without a word.
+        function test_replace_question_comes_up_over_another_tab() {
+            showTab(6);
+            const tab = named("preferencesOtherTab");
+            const confirm = named("preferencesReplaceDerivationsConfirm");
+            tryVerify(() => tab.visible && tab.width > 0);
+            tab.requestDerivationsReplacementPreview(["file:///tmp/relations.xlsx"]);
+            showTab(0);
+            tryVerify(() => !tab.visible);
+            workflowsStub.derivationsReplacementPreviewed(1, 1, 1, [], 0, []);
+            tryVerify(() => confirm.opened);
+            findChild(confirm, "preferencesReplaceDerivationsCancel").clicked();
+            tryVerify(() => !confirm.visible);
+            compare(tab.pendingReplacementFiles.length, 0);
+        }
+
+        // External review 2026-12-28: "Restaurar tudo?" waited, still open, for the next opening.
+        function test_closing_the_window_closes_the_restore_everything_question() {
+            showTab(6);
+            const confirm = named("preferencesRestoreConfirm");
+            const button = named("preferencesRestoreEverything");
+            tryVerify(() => button.visible && button.width > 0);
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            dialog.close();
+            tryVerify(() => !dialog.visible);
+            dialog.open();
+            tryVerify(() => dialog.visible);
+            showTab(6);
+            wait(50);
+            verify(!confirm.visible);
+            compare(flowStub.restoreCount, 0);
+        }
+
         // Owner 2026-12-17/18 (P191): previewReplaceDerivations opens the confirmation with counts,
         // removed-by-type rows in order, 20 scrolling pair rows (numbers only), "e mais N" and retired
         // report notice; Cancelar calls nothing, Substituir calls replaceDerivations with the same files.

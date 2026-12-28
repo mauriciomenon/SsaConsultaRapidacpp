@@ -46,6 +46,9 @@ TabBar {
             ToolTip.text: searchTab.modelData.tooltip
             ToolTip.delay: Theme.toolTipDelayMs
             onClicked: {
+                // The tab already in front changes nothing: the columns window stays open.
+                if (searchTab.index === root.tabs.activeIndex)
+                    return;
                 root.switching();
                 root.tabs.select(searchTab.index);
             }

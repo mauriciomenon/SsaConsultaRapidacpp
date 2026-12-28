@@ -15,6 +15,7 @@ TabButton {
         text: root.text
         color: root.checked ? Theme.readableText(Theme.accent, Theme.accentText) : Theme.readableText(Theme.panelRaised, Theme.text)
         font.bold: false
+        font.pixelSize: Theme.fontSizeBody
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

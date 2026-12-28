@@ -40,6 +40,7 @@ Rectangle {
         // extend past the bottom edge, and leave room so it never covers the rightmost cards.
         rightPadding: filterScroll.verticalOverflow ? filterScroll.ScrollBar.vertical.implicitWidth + Theme.spacingSm : 0
         clip: true
+        opacity: availableHeight >= 1 ? 1 : 0 // as the list of ColumnFilterPanel
         contentWidth: availableWidth
         contentHeight: textFilterGrid.implicitHeight
         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff

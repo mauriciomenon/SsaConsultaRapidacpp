@@ -240,6 +240,17 @@ Item {
                 compare(card(index).height, card(2).height);
         }
 
+        // Owner rule 39: a line a larger letter cuts shows whole under the mouse.
+        function test_cut_lines_of_a_card_show_whole_in_its_tooltip() {
+            compare(card(2).ToolTip.text, "");
+            const width = strip.width;
+            strip.width = 380;
+            tryVerify(() => findChild(card(2), "stageIndicatorPartial").truncated);
+            verify(card(2).ToolTip.text.indexOf("5 com execução parcial") >= 0, card(2).ToolTip.text);
+            strip.width = width;
+            tryCompare(card(2).ToolTip, "text", "");
+        }
+
         function test_unknown_value_is_muted_and_a_count_is_not() {
             compare(findChild(card(0), "stageIndicatorValue").text, "Sem dados");
             compare(findChild(card(0), "stageIndicatorValue").color, Theme.mutedText);

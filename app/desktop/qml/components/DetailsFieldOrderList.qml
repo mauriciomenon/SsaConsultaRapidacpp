@@ -115,6 +115,7 @@ ColumnLayout {
             id: labelMeasure
             visible: false
             textFormat: Text.PlainText
+            font.pixelSize: Theme.fontSizeBody
             onFontChanged: root.recomputeWidestLabelWidth()
         }
 
@@ -212,6 +213,7 @@ ColumnLayout {
                             Layout.maximumWidth: root.labelColumnWidth
                             text: fieldDelegate.fieldLabel
                             color: fieldDelegate.fieldOrdered ? Theme.text : Theme.mutedText
+                            font.pixelSize: Theme.fontSizeBody
                             elide: Text.ElideRight
                             ToolTip.visible: !fieldDelegate.fieldOrdered && fieldNameHover.hovered
                             ToolTip.text: "Campo em cinza: fica no fim, na ordem do registro."
@@ -229,6 +231,7 @@ ColumnLayout {
                             // Only where it differs: most fields showed the same name twice.
                             text: fieldDelegate.fieldWholeLabel === fieldDelegate.fieldLabel ? "" : fieldDelegate.fieldWholeLabel
                             color: Theme.mutedText
+                            font.pixelSize: Theme.fontSizeBody
                             elide: Text.ElideRight
                         }
                         IconButton {

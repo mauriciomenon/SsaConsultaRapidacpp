@@ -303,6 +303,11 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // A QML error in the log is a failure of the test that caused it.
+        void init() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("TypeError|ReferenceError")));
+        }
+
         void initTestCase() {
             QVERIFY(qmlRegisterSingletonType<ssa::app::desktop::DesktopSmokeObjectNames>(
                         "SsaConsultaRapida", 1, 0, "DesktopSmokeObjectNames",

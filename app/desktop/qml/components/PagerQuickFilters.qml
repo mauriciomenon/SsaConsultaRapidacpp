@@ -187,8 +187,9 @@ Item {
             rightPadding: root.sectorFilterRightPadding
             font.pixelSize: Theme.fontSizeMicro
             font.bold: false
-            ToolTip.visible: hovered && root.filterViewModel.sector.optionsError.length > 0
-            ToolTip.text: root.filterViewModel.sector.optionsError
+            // "..." stands for several sectors: the tooltip names them (rule 39).
+            ToolTip.visible: hovered && sectorFilter.ToolTip.text.length > 0
+            ToolTip.text: root.filterViewModel.sector.optionsError.length > 0 ? root.filterViewModel.sector.optionsError : root.filterViewModel.sector.hasMultipleSectorSelections ? root.filterViewModel.sector.selectedSectors.join(", ") : ""
             ToolTip.delay: Theme.toolTipDelayMs
             onActivated: {
                 root.filterViewModel.sector.quickSector = sectorFilter.currentText;

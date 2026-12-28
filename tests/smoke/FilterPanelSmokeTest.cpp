@@ -693,6 +693,7 @@ namespace {
 
             QVERIFY(sector->hasMultipleSectorSelections());
             QCOMPARE(sector->quickSector(), QString());
+            QCOMPARE(sector->selectedSectors(), QStringList({"IEE3", "IEE1"}));
 
             text->setTextFilter("setor_executor", "=IEE3");
 

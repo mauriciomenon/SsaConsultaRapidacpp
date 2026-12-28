@@ -257,6 +257,26 @@ Item {
             compare(label.text, "Últimos 3 eventos (limite: 30)");
         }
 
+        // Pictures of 2026-12-28: a long event ran out of the list with no sign of the cut.
+        function test_long_event_of_the_log_ends_in_dots_in_the_list() {
+            logDialog.show();
+            tryVerify(() => logDialog.visible, 5000);
+            const message = "orphan derivation cleanup workflow adapter is unavailable ".repeat(4);
+            logsModel.append({
+                timestamp: "2026-12-28 10:03:00",
+                severity: "Error",
+                source: "Workflow",
+                message: message
+            });
+            const list = findChild(logDialog, "logHistoryList");
+            tryVerify(() => list.itemAtIndex(0) !== null);
+            const lines = list.itemAtIndex(0).contentItem.children;
+            tryVerify(() => lines[1].truncated === true);
+            compare(lines[0].text, "2026-12-28 10:03:00  [Error] Workflow");
+            verify(!lines[0].truncated);
+            verify(lines[1].width <= list.width);
+        }
+
         function test_data_setup_wizard_footer_buttons_keep_theme_margin_from_edges() {
             wizardHost.show();
             tryVerify(() => wizardHost.visible, 5000);

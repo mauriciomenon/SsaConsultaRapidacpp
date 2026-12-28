@@ -74,6 +74,9 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            // A frame of no height clips nothing: in a very low band the lines were drawn over the
+            // whole window. Not visible: false, which would keep the layout from giving it room again.
+            opacity: height >= 1 ? 1 : 0
             contentWidth: width
             contentHeight: filterGrid.implicitHeight
 

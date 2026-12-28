@@ -18,6 +18,9 @@ Rectangle {
     objectName: "preferencesOtherTab"
     required property var viewModel
     property var pendingReplacementFiles: []
+    // The questions of this tab live with the window, not with the tab: another tab may be in front
+    // when the answer of a preview comes.
+    readonly property bool windowShown: root.Window.window !== null && root.Window.window.visible
     readonly property int troubleshootingColumns: 2
     readonly property int separatorThickness: 1
     // N11: each default in the format of its own box ("1.000" with the Portuguese locale), as the
@@ -47,16 +50,19 @@ Rectangle {
         root.viewModel.actions.workflows.previewReplaceDerivations(selected);
     }
 
-    onVisibleChanged: {
-        if (!visible)
-            root.pendingReplacementFiles = [];
+    onWindowShownChanged: {
+        if (root.windowShown)
+            return;
+        root.pendingReplacementFiles = [];
+        // As in RestoreListConfirm: closing the window answers "Cancelar".
+        restoreConfirm.close();
     }
 
     Connections {
         target: root.viewModel.actions.workflows
 
         function onDerivationsReplacementPreviewed(kept, added, removed, removedSample, reportsRetired, removedByType) {
-            if (!root.visible || root.pendingReplacementFiles.length === 0)
+            if (!root.windowShown || root.pendingReplacementFiles.length === 0)
                 return;
             // Through root: Connections is not an item, so its own Overlay.overlay is null (2026-12-26:
             // the dialog took the button as its host and opened 200 x 200 with its content outside).
@@ -267,6 +273,7 @@ Rectangle {
         id: restoreConfirm
         objectName: "preferencesRestoreConfirm"
         modal: true
+        focus: true
         padding: Theme.cardPadding
 
         background: Rectangle {

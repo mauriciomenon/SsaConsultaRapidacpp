@@ -34,6 +34,7 @@ ApplicationWindow {
     visible: false
     color: Theme.window
     font.family: Theme.fontFamily
+    font.pixelSize: Theme.fontSizeBody // the texts with no size of their own
 
     palette.toolTipBase: Theme.panelRaised
     palette.toolTipText: Theme.text

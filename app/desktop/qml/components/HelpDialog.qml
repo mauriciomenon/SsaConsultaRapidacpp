@@ -63,6 +63,7 @@ Window {
                     objectName: "helpTextArea"
                     text: root.helpText
                     color: Theme.text
+                    font.pixelSize: Theme.fontSizeBody
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap

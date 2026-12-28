@@ -151,21 +151,39 @@ Item {
                             spacing: Theme.gap
 
                             Label {
+                                id: shortName
                                 objectName: "columnDisplayLabel"
                                 Layout.preferredWidth: Theme.columnConfigLabelWidth
                                 Layout.maximumWidth: Theme.columnConfigLabelWidth
                                 text: columnDelegate.columnLabel
                                 color: Theme.text
+                                font.pixelSize: Theme.fontSizeBody
                                 elide: Text.ElideRight
+                                ToolTip.visible: shortNameHover.hovered && shortName.truncated
+                                ToolTip.text: text
+                                ToolTip.delay: Theme.toolTipDelayMs
+
+                                HoverHandler {
+                                    id: shortNameHover
+                                }
                             }
                             Label {
+                                id: wholeName
                                 objectName: "columnWholeLabel"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
                                 text: columnDelegate.columnWholeLabel
                                 color: Theme.mutedText
+                                font.pixelSize: Theme.fontSizeBody
                                 elide: Text.ElideRight
+                                ToolTip.visible: wholeNameHover.hovered && wholeName.truncated
+                                ToolTip.text: text
+                                ToolTip.delay: Theme.toolTipDelayMs
+
+                                HoverHandler {
+                                    id: wholeNameHover
+                                }
                             }
                             AppSpinBox {
                                 id: widthSpin
