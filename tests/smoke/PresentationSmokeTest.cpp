@@ -2650,6 +2650,38 @@ namespace {
             QCOMPARE(preferences->snapshot().theme, std::string("gruvbox"));
         }
 
+        // External review 2026-12-28: with Preferencias open, the copy took the edits still
+        // waiting for "Aplicar", and the restore saved the ones that no section holds.
+        void options_restore_everything_leaves_out_the_edits_that_wait_for_apply() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            initial.theme = "gruvbox";
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            QVERIFY(model.ui()->filtersVisible());
+
+            flow->beginOptionsEdit();
+            model.ui()->setTheme(QStringLiteral("nord"));
+            model.ui()->setFiltersVisible(false);
+            flow->restoreEverything();
+            QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("ssa-dark"), 1000);
+            const auto copied = preferences->backupContent();
+            QVERIFY(copied.has_value());
+            QCOMPARE(copied->theme, std::string("gruvbox"));
+            QVERIFY(copied->filtersVisible);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().theme, std::string("ssa-dark"), 1000);
+            QVERIFY(preferences->snapshot().filtersVisible);
+
+            flow->discardOptionsEdit();
+            QVERIFY(model.ui()->filtersVisible());
+            QCOMPARE(model.ui()->theme(), QString("ssa-dark"));
+        }
+
         // External review 2026-12-28: when the options on screen could not be saved, the copy was
         // made without them and "Restaurar tudo" went on.
         void options_restore_everything_changes_nothing_when_the_save_before_the_copy_fails() {

@@ -13,6 +13,7 @@
 
 #include <QFutureWatcher>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QUrl>
 #include <QVariantList>
@@ -145,6 +146,14 @@ namespace ssa::presentation {
         void followUserTheme(const QString& from, const QString& to);
 
       private:
+        // A search tab in front when Preferencias opened, and its table at that moment. The tab
+        // owns the two objects, so both are gone when the first one is.
+        struct EditedTab final {
+            QPointer<BrowseViewModel> browse;
+            ColumnSettingsModel* columns{nullptr};
+            ports::UserPreferencesSnapshot start;
+        };
+
         struct ExportPresetTaskState final {
             std::mutex mutex;
             std::string error;
@@ -176,6 +185,11 @@ namespace ssa::presentation {
         // One section back to `values`, on the tab on screen for the table section.
         void applySectionOnScreen(const ports::UserPreferencesSnapshot& values,
                                   const ports::PreferenceSection& section);
+        // The table section of `values` on a search tab: only its own view changes.
+        static void applyTableTo(const ports::UserPreferencesSnapshot& values,
+                                 BrowseViewModel& browse, ColumnSettingsModel& columns);
+        // Every section but the table.
+        void applyOtherSections(const ports::UserPreferencesSnapshot& values);
         // True, with the message set, while a restore or an import is still copying or reading.
         bool replacementBusy();
         void finishRead(const ports::UserPreferencesSnapshot& snapshot, const QString& error);
@@ -201,8 +215,10 @@ namespace ssa::presentation {
         std::map<std::string, std::shared_ptr<const ports::UserPreferencesSnapshot>> userDefaults_;
         std::optional<std::filesystem::path> importing_;
         std::optional<Replacement> replacement_;
-        // The options at the opening of Preferencias, until it applies or discards them.
+        // The options at the opening of Preferencias, until it applies or discards them. The
+        // table is the one of the live search, which the saved options follow.
         std::optional<ports::UserPreferencesSnapshot> editStart_;
+        std::optional<EditedTab> editedTab_;
         QString defaultsMessage_;
         QFutureWatcher<void> exportPresetWatcher_;
         QFutureWatcher<void> importPresetWatcher_;

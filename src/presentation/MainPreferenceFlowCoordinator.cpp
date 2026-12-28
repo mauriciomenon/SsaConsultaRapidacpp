@@ -85,6 +85,16 @@ namespace ssa::presentation {
             }
         }
 
+        bool sameTable(const ports::UserPreferencesSnapshot& left,
+                       const ports::UserPreferencesSnapshot& right) {
+            const auto& table = *ports::findPreferenceSection("table");
+            ports::UserPreferencesSnapshot leftTable;
+            ports::UserPreferencesSnapshot rightTable;
+            ports::copyPreferenceSection(table, left, leftTable);
+            ports::copyPreferenceSection(table, right, rightTable);
+            return leftTable == rightTable;
+        }
+
         bool hasFilterState(const ports::FilterPreferencesSnapshot& filters) {
             return !filters.searchText.empty() || !filters.quickSector.empty() ||
                    !filters.columnFilters.empty() || !filters.advancedTextFilters.empty() ||
@@ -578,19 +588,19 @@ namespace ssa::presentation {
 
     void MainPreferenceFlowCoordinator::applyAllSectionsOnScreen(
         const ports::UserPreferencesSnapshot& values, const ports::UserPreferencesSnapshot& now) {
-        const auto& table = *ports::findPreferenceSection("table");
+        applyOtherSections(values);
+        // The table only when it changed: applying it loads the first page again.
+        if (!sameTable(values, now)) {
+            applySectionOnScreen(values, *ports::findPreferenceSection("table"));
+        }
+    }
+
+    void MainPreferenceFlowCoordinator::applyOtherSections(
+        const ports::UserPreferencesSnapshot& values) {
         std::vector<ports::PreferenceSection> others;
         std::ranges::copy_if(ports::kPreferenceSections, std::back_inserter(others),
-                             [&table](const auto& section) { return section.name != table.name; });
+                             [](const auto& section) { return section.name != "table"; });
         applySections(values, others);
-        // The table only when it changed: applying it loads the first page again.
-        ports::UserPreferencesSnapshot wanted;
-        ports::UserPreferencesSnapshot shown;
-        ports::copyPreferenceSection(table, values, wanted);
-        ports::copyPreferenceSection(table, now, shown);
-        if (wanted != shown) {
-            applySectionOnScreen(values, table);
-        }
     }
 
     ports::UserPreferencesSnapshot MainPreferenceFlowCoordinator::optionsOnScreen() const {
@@ -600,7 +610,12 @@ namespace ssa::presentation {
     }
 
     void MainPreferenceFlowCoordinator::beginOptionsEdit() {
-        editStart_ = optionsOnScreen();
+        editStart_ = buildPreferencesSnapshot();
+        editedTab_.reset();
+        if (const auto table = tableOnScreen_(); &table.browse != &browse_) {
+            editedTab_ = EditedTab{&table.browse, &table.columns, {}};
+            table.browse.writePreferences(editedTab_->start);
+        }
     }
 
     void MainPreferenceFlowCoordinator::applyOptionsEdit() {
@@ -609,7 +624,8 @@ namespace ssa::presentation {
         }
         const auto start = std::move(*editStart_);
         editStart_.reset();
-        if (optionsOnScreen() != start) {
+        editedTab_.reset();
+        if (buildPreferencesSnapshot() != start) {
             saveNowOrSchedule();
         }
     }
@@ -618,8 +634,16 @@ namespace ssa::presentation {
         if (shuttingDown_ || !editStart_) {
             return;
         }
+        // The search tab of the opening, in front or not by now, takes its own table back.
+        if (const auto tab = std::exchange(editedTab_, std::nullopt); tab && tab->browse) {
+            ports::UserPreferencesSnapshot shown;
+            tab->browse->writePreferences(shown);
+            if (!sameTable(tab->start, shown)) {
+                applyTableTo(tab->start, *tab->browse, *tab->columns);
+            }
+        }
         const auto start = *editStart_;
-        const auto now = optionsOnScreen();
+        const auto now = buildPreferencesSnapshot();
         // Nothing changed since the opening: no signal to the screen and no save.
         if (now == start) {
             editStart_.reset();
@@ -633,7 +657,10 @@ namespace ssa::presentation {
         if (now.samRefresh != start.samRefresh) {
             workflows_.applyPreferences(start);
         }
-        applyAllSectionsOnScreen(start, now);
+        applyOtherSections(start);
+        if (!sameTable(start, now)) {
+            applySections(start, std::span{ports::findPreferenceSection("table"), 1});
+        }
         editStart_.reset();
     }
 
@@ -671,12 +698,18 @@ namespace ssa::presentation {
             return;
         }
         // A search tab: only its own view changes; the saved options follow the live search.
+        applyTableTo(values, table->browse, table->columns);
+    }
+
+    void MainPreferenceFlowCoordinator::applyTableTo(const ports::UserPreferencesSnapshot& values,
+                                                     BrowseViewModel& browse,
+                                                     ColumnSettingsModel& columns) {
         ports::UserPreferencesSnapshot state;
-        table->browse.writePreferences(state);
-        ports::copyPreferenceSection(section, values, state);
-        table->browse.applyPreferences(state);
-        table->columns.applyPreferences(state);
-        table->browse.apply();
+        browse.writePreferences(state);
+        ports::copyPreferenceSection(*ports::findPreferenceSection("table"), values, state);
+        browse.applyPreferences(state);
+        columns.applyPreferences(state);
+        browse.apply();
     }
 
     void MainPreferenceFlowCoordinator::restoreEverything() {
@@ -684,7 +717,7 @@ namespace ssa::presentation {
             return;
         }
         replacement_ = Replacement{ports::defaultUserPreferences(), {}};
-        preferences_.requestBackup(buildPreferencesSnapshot());
+        preferences_.requestBackup(buildFinalPreferencesSnapshot());
     }
 
     bool MainPreferenceFlowCoordinator::replacementBusy() {
@@ -741,7 +774,7 @@ namespace ssa::presentation {
         // Review 2026-12-04: the file replaces every section, so the current options are copied
         // first, as for "Restaurar tudo".
         replacement_ = Replacement{snapshot, qt::toQString(path.filename())};
-        preferences_.requestBackup(buildPreferencesSnapshot());
+        preferences_.requestBackup(buildFinalPreferencesSnapshot());
     }
 
     void MainPreferenceFlowCoordinator::finishBackup(const QString& copyName,
@@ -775,7 +808,12 @@ namespace ssa::presentation {
         // "Carregar padrao"): confirmed on its own, so closing Preferencias does not undo it, and
         // it persists immediately.
         if (editStart_) {
-            editStart_ = optionsOnScreen();
+            auto start = buildPreferencesSnapshot();
+            // No section holds these three: an edit of them still waits for "Aplicar".
+            start.filtersVisible = editStart_->filtersVisible;
+            start.bottomPaneHeight = editStart_->bottomPaneHeight;
+            start.samRefresh = editStart_->samRefresh;
+            editStart_ = std::move(start);
             saveNowOrSchedule();
         }
         // Owner 2026-12-04 (P148 o1): with no options file there was nothing to copy.
