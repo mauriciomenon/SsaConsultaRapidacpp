@@ -451,11 +451,11 @@ namespace ssa::infra::sqlite {
             report.unchanged = true;
             return report;
         }
-        createSyncSchema(db, busy);
-
         long long runId = 0;
         {
             SqliteWriteTransaction transaction(db, busy);
+            // Inside the transaction: a cancel halfway leaves no part of the tables behind.
+            createSyncSchema(db, busy);
             SqliteStatement interrupted(
                 db,
                 "UPDATE ssa_derivada_sync_run SET status = 'error', finished_at = ?, "

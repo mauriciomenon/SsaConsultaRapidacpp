@@ -484,6 +484,10 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(databasePath_, SqliteOpenMode::QueryOnly);
         SqliteBusyHandler busy(connection.handle(), stopToken, request.execution.sqliteBusyWait,
                                synchronization_.busyEntered.get());
+        SqliteProgressHandler progress(connection.handle(), stopToken);
+        // One view of the database for its three reads, also while another window writes.
+        SqliteReadTransaction transaction(connection.handle(), stopToken,
+                                          busy.cancellationObserved());
         auto preview =
             previewSheetReplacement(connection.handle(), input, busy.cancellationObserved());
         ports::WorkflowResult result{ports::WorkflowStatus::NoChanges,
