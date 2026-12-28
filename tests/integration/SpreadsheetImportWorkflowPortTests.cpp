@@ -1071,6 +1071,41 @@ TEST_CASE("a cancel during the derivadas sync is told as a cancel and not as a f
           (rescan ? "0" : "1"));
 }
 
+// External review 2026-12-28: the same cancel in a round without new files was told as a
+// rejected import.
+TEST_CASE("a cancel of a round without files is told as a cancel and not as a rejection") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(dbPath.parent_path());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
+    ssa::infra::importing::ResolvedSsaImportRows rows;
+    rows.rows.push_back(
+        {{"numero_ssa", "202600002"}, {"descricao_ssa", "Filha"}, {"derivada_de", "202600001"}});
+    REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
+    Port port(input, dbPath, importColumns());
+
+    std::stop_source cancel;
+    const auto status = [&] {
+        // Readers get in, so the round finds the relations to write and waits for its turn.
+        ssa::infra::sqlite::SqliteConnection blocker(dbPath,
+                                                     ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+        REQUIRE(sqlite3_exec(blocker.handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) ==
+                SQLITE_OK);
+        std::jthread canceler([&cancel] {
+            std::this_thread::sleep_for(std::chrono::milliseconds{300});
+            cancel.request_stop();
+        });
+        return port.rescan({ssa::ports::RescanMode::Incremental}, cancel.get_token()).status;
+    }();
+
+    CHECK(status == ssa::ports::WorkflowStatus::Canceled);
+    CHECK(port.rescan({ssa::ports::RescanMode::Incremental}).status ==
+          ssa::ports::WorkflowStatus::Succeeded);
+}
+
 // P65 (owner 2026-11-09: no Python parity needed here): above 64 files the import runs in
 // batches, and a batch sync used to deactivate the sheet edges an earlier batch had accepted.
 TEST_CASE("P65 an import above 64 files keeps the derivadas edges of every sheet it brought") {

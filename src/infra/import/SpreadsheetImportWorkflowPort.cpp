@@ -2035,6 +2035,9 @@ namespace ssa::infra::importing {
             }
             const auto derivadas = synchronizeDerivadas(databasePath_, files, false, stopToken,
                                                         execution.sqliteBusyWait);
+            if (!derivadas.written && stopToken.stop_requested()) {
+                return discardBeforeCommit(canceled(operation));
+            }
             ports::WorkflowResult result{derivadas.written ? ports::WorkflowStatus::Succeeded
                                                            : ports::WorkflowStatus::Rejected,
                                          derivadas.written
