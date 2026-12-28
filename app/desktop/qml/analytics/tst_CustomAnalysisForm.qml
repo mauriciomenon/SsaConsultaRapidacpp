@@ -973,6 +973,25 @@ Item {
             compare(t.form.stateFilterText, "");
         }
 
+        // External review 2026-12-28: the open list stayed where its button had been.
+        function test_open_state_chooser_takes_its_place_again() {
+            failOnWarning(/TypeError/);
+            const chooser = findChild(makeForm().form, "analyticsStateChooser");
+            chooser.open();
+            tryVerify(() => chooser.opened);
+            const y = chooser.y;
+            // The window changes its size.
+            chooser.x = -1000;
+            chooser.parent.widthChanged();
+            tryVerify(() => chooser.x > -1000);
+            // The list itself gets wider.
+            chooser.x = -1000;
+            chooser.leftPadding += 4;
+            tryVerify(() => chooser.x > -1000);
+            compare(chooser.y, y);
+            chooser.close();
+        }
+
         // Owner 2026-12-09 (review): the three columns of the SOM/ISO calendar spread over the
         // box instead of crowding its left side.
         function test_calendar_columns_spread_over_the_box() {

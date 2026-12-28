@@ -16,6 +16,14 @@ Item {
         height: 200
     }
 
+    Components.AppComboBox {
+        id: combo
+        x: 10
+        y: 10
+        width: 120
+        model: ["Um", "Dois"]
+    }
+
     Popup {
         id: list
         property int placed: 0
@@ -53,6 +61,16 @@ Item {
             host.height += 20;
             tryCompare(list, "placed", 2);
             list.close();
+        }
+
+        // The box gets its new place after the signal of the window: its list went to the old one.
+        function test_the_list_of_a_combo_box_takes_the_new_place_of_its_box() {
+            combo.popup.open();
+            tryVerify(() => combo.popup.opened);
+            combo.popup.parent.widthChanged();
+            combo.x = 60;
+            tryCompare(combo.popup, "x", 60);
+            combo.popup.close();
         }
     }
 }

@@ -2751,7 +2751,7 @@ Item {
         onClosed: root.commitStateFilter()
         onWidthChanged: {
             if (stateChooser.visible)
-                stateChooser.updateGeometry();
+                stateChooser.updatePopupPosition();
         }
 
         background: Rectangle {
