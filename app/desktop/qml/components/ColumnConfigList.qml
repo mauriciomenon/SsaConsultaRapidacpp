@@ -170,7 +170,8 @@ Item {
                             AppSpinBox {
                                 id: widthSpin
                                 objectName: "columnWidthSpin"
-                                from: root.viewModel.minColumnWidth
+                                // A default width below the narrowest one a user can set shows as it is.
+                                from: Math.min(root.viewModel.minColumnWidth, columnDelegate.columnDefaultWidth)
                                 to: root.viewModel.maxColumnWidth
                                 stepSize: 5
                                 // The width the table shows (rule 40: a default width grows with the font).

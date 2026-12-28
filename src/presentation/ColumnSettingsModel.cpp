@@ -34,10 +34,11 @@ namespace ssa::presentation {
     ColumnSettingsModel::ColumnSettingsModel(QObject* parent) : QAbstractListModel(parent) {
         const SsaColumnDisplayCatalog catalog;
         for (const auto& column : catalog.all()) {
-            columns_.push_back(ColumnItem{column.key, column.label, catalog.wholeLabel(column.key),
-                                          searchText(column.key), searchText(column.label),
-                                          column.defaultVisible, column.defaultVisible,
-                                          column.defaultWidth, column.defaultWidth});
+            const auto wholeLabel = catalog.wholeLabel(column.key);
+            columns_.push_back(
+                ColumnItem{column.key, column.label, wholeLabel, searchText(column.key),
+                           searchText(column.label), searchText(wholeLabel), column.defaultVisible,
+                           column.defaultVisible, column.defaultWidth, column.defaultWidth});
             if (column.defaultVisible) {
                 ++visibleCount_;
             }
@@ -210,7 +211,6 @@ namespace ssa::presentation {
     }
 
     void ColumnSettingsModel::resetDefaults() {
-        beginResetModel();
         std::vector<ColumnItem> reordered;
         reordered.reserve(columns_.size());
         for (const auto& definition : SsaColumnDisplayCatalog{}.all()) {
@@ -220,17 +220,9 @@ namespace ssa::presentation {
             }
         }
         columns_ = std::move(reordered);
-        visibleCount_ = 0;
-        for (auto& column : columns_) {
-            column.visible = column.defaultVisible;
-            column.width = column.defaultWidth;
-            if (column.visible) {
-                ++visibleCount_;
-            }
-        }
-        rebuildFilteredRows();
-        endResetModel();
-        emit changed();
+        // The shown columns in the order of the table of a new profile, which is not the order of
+        // the catalog; the hidden ones follow in that one.
+        applyPreferences(domain::ColumnCatalog::defaultVisibleKeys(), {});
     }
 
     void ColumnSettingsModel::selectAll() {
@@ -292,10 +284,14 @@ namespace ssa::presentation {
             if (column.visible) {
                 ++visibleCount_;
             }
+            // Some default widths are below the narrowest width a user can set: they stay, or
+            // applying any other column option would widen those columns of the table.
             const auto width = widthByColumn.find(column.key);
-            column.width = width == widthByColumn.end()
-                               ? column.defaultWidth
-                               : std::clamp(width->second, kMinColumnWidth, kMaxColumnWidth);
+            column.width =
+                width == widthByColumn.end()
+                    ? column.defaultWidth
+                    : std::clamp(width->second, std::min(kMinColumnWidth, column.defaultWidth),
+                                 kMaxColumnWidth);
         }
         if (visibleCount() == 0 && !columns_.empty()) {
             columns_.front().visible = true;
@@ -350,7 +346,8 @@ namespace ssa::presentation {
             return true;
         }
         return column.keyLower.find(filterTextLower_) != std::string::npos ||
-               column.labelLower.find(filterTextLower_) != std::string::npos;
+               column.labelLower.find(filterTextLower_) != std::string::npos ||
+               column.wholeLabelLower.find(filterTextLower_) != std::string::npos;
     }
 
     int ColumnSettingsModel::sourceRowFromModelRow(const int modelRow) const {

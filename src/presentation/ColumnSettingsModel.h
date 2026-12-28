@@ -68,6 +68,7 @@ namespace ssa::presentation {
             std::string wholeLabel;
             std::string keyLower;
             std::string labelLower;
+            std::string wholeLabelLower;
             bool defaultVisible{false};
             bool visible{false};
             int defaultWidth{kDefaultColumnSettingsWidth};

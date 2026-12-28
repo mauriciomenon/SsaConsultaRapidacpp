@@ -1985,6 +1985,27 @@ namespace {
             QCOMPARE(model.browse()->search()->text(), QString("saved query"));
         }
 
+        // External review 2026-12-28: the column options of a new profile had another order than
+        // the table and widened its narrow columns to 80 px, so "Aplicar" changed both.
+        void column_options_of_a_new_profile_match_the_table() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<FakePreferences>());
+            auto* columns = model.columns();
+            QVERIFY(columns->visibleKeys() == model.browse()->visibleColumns());
+            const auto defaultWidths = columns->columnWidths();
+            QCOMPARE(defaultWidths.at("situacao"), 60);
+            // What hiding or resizing another column does.
+            columns->applyPreferences(columns->visibleKeys(), defaultWidths);
+            QVERIFY(columns->columnWidths() == defaultWidths);
+
+            const auto rows = columns->rowCount();
+            columns->setFilterText("responsavel programacao");
+            QVERIFY(columns->rowCount() >= 1);
+            QVERIFY(columns->rowCount() < rows);
+        }
+
         // External review 2026-12-28: a filter by one sector was always named "Filtro combinado N".
         void suggested_filter_name_is_the_search_then_the_lone_sector() {
             auto service =
