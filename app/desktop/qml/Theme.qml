@@ -1038,6 +1038,12 @@ QtObject {
         return Math.min(detailsLabelFullWidth(metrics, labels), Math.floor(rowWidth * 0.4));
     }
 
+    // A text of the database in a label of one line. A line break makes Qt draw two lines, out of
+    // place and without the "..." at the end.
+    function oneLine(text) {
+        return String(text ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
+    }
+
     // Measures plain text width with a hidden Text/Label item, capping input length for safety.
     function measurePlainTextWidth(probeItem, text) {
         if (text === undefined || text === null)

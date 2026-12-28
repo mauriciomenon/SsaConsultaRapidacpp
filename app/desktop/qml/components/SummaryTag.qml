@@ -46,7 +46,7 @@ Control {
             objectName: "summaryTagLabel"
             Layout.fillWidth: true
             Layout.leftMargin: Theme.chipLabelMargin
-            text: root.text
+            text: Theme.oneLine(root.text)
             textFormat: Text.PlainText
             color: Theme.text
             font.pixelSize: root.tagTextSize

@@ -175,7 +175,7 @@ Rectangle {
 
                 Label {
                     Layout.fillWidth: true
-                    text: root.columnViewModel.activeFilterCount === 0 ? "Sem filtros por coluna" : root.columnViewModel.activeFilterCount + " filtros por coluna"
+                    text: root.columnViewModel.activeFilterCount === 0 ? "Sem filtros por coluna" : root.columnViewModel.activeFilterCount === 1 ? "1 filtro por coluna" : root.columnViewModel.activeFilterCount + " filtros por coluna"
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeBody
                     elide: Text.ElideRight
