@@ -25,6 +25,12 @@ Window {
     width: Math.min(760, availableWidth)
     height: Math.min(640, availableHeight)
 
+    // Owner 2026-12-09 (rule 87): Esc leaves any box without choosing anything.
+    Shortcut {
+        sequence: "Esc"
+        onActivated: root.close()
+    }
+
     Rectangle {
         anchors.fill: parent
         anchors.margins: Theme.dialogFrameMargin

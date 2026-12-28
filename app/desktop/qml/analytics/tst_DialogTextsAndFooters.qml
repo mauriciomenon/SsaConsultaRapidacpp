@@ -65,6 +65,33 @@ Item {
         visible: false
     }
 
+    Components.HelpDialog {
+        id: helpDialog
+        helpText: "Ajuda"
+    }
+
+    Components.AboutDialog {
+        id: aboutDialog
+    }
+
+    QtObject {
+        id: samRefreshStub
+        property bool samRefreshEnabled: false
+        property bool samAutoRefreshEnabled: false
+        property bool running: false
+        property string samScrapRoot: ""
+        property string samCaFile: ""
+        property string samApiBaseUrl: ""
+        property string samExecutorSectors: ""
+        property string samScopeName: "consulta"
+        property int samRefreshIntervalMinutes: 30
+    }
+
+    Components.SamRefreshDialog {
+        id: samRefreshDialog
+        workflowViewModel: samRefreshStub
+    }
+
     QtObject {
         id: dataSetupStub
         property int action: 0
@@ -153,6 +180,43 @@ Item {
                 verify(bottomGap >= Theme.spacingLg - 0.5, button.text + " bottom gap " + bottomGap + " < " + Theme.spacingLg);
             }
             return buttons;
+        }
+
+        // Owner 2026-12-09 (rule 87): Esc leaves any box; on 2026-12-28 these four had no Esc.
+        function test_escape_closes_the_help_about_log_and_sam_windows_data() {
+            return [
+                {
+                    tag: "help",
+                    dialog: helpDialog,
+                    focused: "helpTextArea"
+                },
+                {
+                    tag: "about",
+                    dialog: aboutDialog,
+                    focused: ""
+                },
+                {
+                    tag: "log",
+                    dialog: logDialog,
+                    focused: "logHistoryDetail"
+                },
+                {
+                    tag: "sam",
+                    dialog: samRefreshDialog,
+                    focused: ""
+                }
+            ];
+        }
+
+        function test_escape_closes_the_help_about_log_and_sam_windows(data) {
+            data.dialog.show();
+            data.dialog.requestActivate();
+            tryVerify(() => data.dialog.active, 5000, "window active");
+            // The text the user was selecting holds the keyboard.
+            if (data.focused.length > 0)
+                findChild(data.dialog, data.focused).forceActiveFocus();
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !data.dialog.visible, 5000, "window closed by Esc");
         }
 
         function test_workflow_progress_dialog_uses_accented_report_and_help_terms() {

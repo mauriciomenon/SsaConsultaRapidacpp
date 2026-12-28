@@ -65,6 +65,12 @@ Window {
         close.accepted = true;
     }
 
+    // Owner 2026-12-09 (rule 87): Esc leaves any box without choosing anything.
+    Shortcut {
+        sequence: "Esc"
+        onActivated: root.close()
+    }
+
     Rectangle {
         id: dialogPanel
         anchors.fill: parent

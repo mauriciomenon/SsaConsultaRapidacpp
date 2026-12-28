@@ -74,6 +74,17 @@ Item {
                 compare(themeWindow.height, roomHeight);
         }
 
+        // Owner 2026-12-09 (rule 87): Esc leaves the window without choosing the theme on test.
+        function test_escape_closes_and_gives_the_theme_back() {
+            openWindow();
+            tryVerify(() => themeWindow.active, 5000, "window active");
+            themeWindow.pendingTheme = "paper";
+            uiStub.theme = "paper";
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !themeWindow.visible, 5000, "window closed by Esc");
+            compare(uiStub.theme, "ssa-dark");
+        }
+
         // Nor does it widen the next opening: the hidden window measures its colors again (a
         // stale measure opened it 955 px wide for 810 on 2026-12-10).
         function test_a_message_does_not_resize_the_window() {
