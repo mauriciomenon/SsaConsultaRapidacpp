@@ -24,7 +24,10 @@ Popup {
     signal optionsRetryRequested
     signal mixedValuesReplacementRequested(var includeValues, var excludeValues)
 
-    readonly property int resolvedWidth: Theme.valuePopupWidth(root.columnKey, root.maxValueLength, Overlay.overlay !== null ? Overlay.overlay.width : 0)
+    readonly property int roomInWindow: Overlay.overlay !== null ? Overlay.overlay.width : 0
+    // The values set the width; the name of the field beside its two buttons is never cut (rule 38).
+    readonly property int titleWidth: Math.ceil(titleRow.implicitWidth + root.leftPadding + root.rightPadding)
+    readonly property int resolvedWidth: Math.max(Theme.valuePopupWidth(root.columnKey, root.maxValueLength, root.roomInWindow), root.roomInWindow > 0 ? Math.min(root.titleWidth, root.roomInWindow - Theme.popupMargin * 2) : root.titleWidth)
     // Height kept for everything outside the option list when the popup height is computed: a fixed
     // estimate, not measured.
     readonly property int popupChromeHeight: 100
@@ -161,6 +164,7 @@ Popup {
         spacing: Theme.gap
 
         RowLayout {
+            id: titleRow
             Layout.fillWidth: true
             spacing: Theme.gap
 
