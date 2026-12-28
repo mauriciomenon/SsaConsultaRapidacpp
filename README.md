@@ -67,7 +67,7 @@ instalacao dentro do programa).
 
 1. Exporte do SAM os relatorios de SSA em Excel (.xlsx).
 2. Coloque os arquivos na pasta de entrada (Arquivo > Abrir pasta de entrada).
-3. Use Importacao > Atualizar dados. O programa le so os arquivos novos.
+3. Use Importacao > Importar planilhas novas. O programa le so os arquivos novos.
 4. Confira o resultado em Importacao > Relatorio da importacao.
 
 Planilhas importadas vao para `docs_entrada/processadas`; nenhum arquivo existente e
@@ -94,8 +94,8 @@ Arquivo > Configurar dados... escolhe outra pasta; Arquivo > Carregar outro banc
 banco.
 
 Preferencias (item proprio da barra de menus): abas Aparencia, Detalhes (campos, largura e ordem),
-Tabela (colunas, larguras e linhas por pagina), Filtros avancados, Importar planilhas, Atualizacao
-SAM e Padroes globais.
+Tabela (colunas, larguras e linhas por pagina), Filtros avancados, SAM, Analises e Outros
+(importacao, padroes globais e resolucao de problemas).
 
 ## Ajuda dentro do programa
 

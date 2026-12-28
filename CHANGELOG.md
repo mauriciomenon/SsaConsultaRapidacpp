@@ -4,6 +4,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
+  dados"); o guia diz como instalar os pacotes do Arch e do FreeBSD; as abas das Preferencias tem os nomes atuais.
+
 ## 0.9.120 - 2026-12-27 (tag `v0.9.120`; notas em `docs/release-notes-v0.9.120.md`)
 
 ### Corrigido
