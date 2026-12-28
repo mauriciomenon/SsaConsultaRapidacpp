@@ -356,4 +356,4 @@ Current fields:
   or invalid value reads as the default (`UserPreferencesJsonCodec.cpp`,
   `readImportExecutionPreferences`).
 
-Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.
+Owner screen rules: all of them in docs/local/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

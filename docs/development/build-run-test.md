@@ -461,7 +461,7 @@ use Apple clang 21, which fully supports them, plus C++23 (verified: `__cpp_lib_
 | Preset | Flags | Purpose | Status |
 | --- | --- | --- | --- |
 | `dev-asan` | `-fsanitize=address,undefined` | ASan + UBSan runtime checks | validated: 100/100 tests pass |
-| `dev-tsan` | `-fsanitize=thread` | TSan data-race detection | validated: builds; found 1 real race (see RECOVERY_BACKLOG) |
+| `dev-tsan` | `-fsanitize=thread` | TSan data-race detection | validated: builds; found 1 real race (see docs/local/RECOVERY_BACKLOG.md) |
 | `dev-cov` | `-fprofile-instr-generate -fcoverage-mapping` | Coverage instrumentation | validated: 85.35% lines, report at `build/dev-cov/coverage_html/` |
 
 Rules of thumb (from LLVM docs): ASan + UBSan compose cleanly; TSan is mutually

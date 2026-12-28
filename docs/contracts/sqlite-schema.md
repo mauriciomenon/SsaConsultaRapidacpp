@@ -75,7 +75,7 @@ Atualizado 2026-11-23: `ssa_source_files` e `ssa_source_values` saem do banco de
 `ssas.import.db`, com os mesmos dados; ver "Valores de origem no banco de importacao" abaixo. O
 texto desta secao continua valendo para o significado de cada coluna.
 
-Desde 2026-11-05 (fatia 1 de `docs/plans/2026-11-05-import-correction-plan.md`) cada valor das
+Desde 2026-11-05 (fatia 1 de `docs/local/plans/2026-11-05-import-correction-plan.md`) cada valor das
 linhas validas de uma planilha aceita fica guardado como chegou, fora de `ssa_table`. Escrita:
 `src/infra/sqlite/SqliteSsaSourceValueWriter.cpp`; captura: `SsaSpreadsheetMapper::map` e,
 para o relatorio da API do SAM, `SsaSpreadsheetMapper::captureSourceRows` antes da adaptacao.
@@ -141,7 +141,7 @@ SAM) nao vem nas planilhas.
 
 ## Banco de importacao
 
-Desde 2026-11-10 (P103 passo 1, `docs/plans/2026-11-09-p103-banco-de-importacao.md`) a
+Desde 2026-11-10 (P103 passo 1, `docs/local/plans/2026-11-09-p103-banco-de-importacao.md`) a
 importacao registra cada linha aceita por impressao digital num arquivo proprio,
 `<pasta>/<nome>.import.db` (ex. `data/ssas.import.db`), anexado como `import_db` so na sessao de
 escrita (`src/infra/sqlite/SqliteImportRegistry.cpp`). O app nunca le este arquivo; o banco de

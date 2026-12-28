@@ -1302,7 +1302,7 @@ Owner 2026-12-04 (P148 o5): the newest of those weeks must be the ISO week of th
 (local date, 5.1) or the one before it; an older newest week gives no trend, so weeks without an
 import never show an old trend as the current one.
 [correcao 2026-12-09: o unico registro de P148 o5 diz "proposta ... ESPERANDO o dono"
-(RECOVERY_BACKLOG.md item (t)); foi proposta do agente (Claude), aplicada antes da resposta, nao
+(docs/local/RECOVERY_BACKLOG.md item (t)); foi proposta do agente (Claude), aplicada antes da resposta, nao
 decisao do dono; fonte:
 .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:151 (D14)]
 
@@ -1623,4 +1623,4 @@ Before a future agent claims a SAM report is implemented:
 | 2026-08-09 | 152f2da2e70372b9b9a8e4ddf1a2ef9293c19493 | Committed the import/ISO, analytics, and separate documentation slices; generated and verified the full Windows release package; preserved every undecided business gate |
 | 2026-08-09 | 7d579f0626b9283be3523dfe0cb7cced9b6fd61d | Recorded ISO-month-only UI, compact week labels, equal-snapshot fail-closed merge, hidden-by-default chart table, compact graph labels, quick multi-selection marker, and the complete G05 organization catalog |
 
-Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.
+Owner screen rules: all of them in docs/local/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

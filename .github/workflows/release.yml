@@ -332,7 +332,7 @@ jobs:
           if-no-files-found: error
 
   # Arch Linux is not built here: the archlinux image has no arm64 variant and the Qt
-  # action needs apt-get. See RECOVERY_BACKLOG.md [RELEASE-ARCH].
+  # action needs apt-get.
   publish:
     needs: [resolve, macos, windows, debian]
     permissions:

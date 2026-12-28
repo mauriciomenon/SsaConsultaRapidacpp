@@ -183,4 +183,4 @@ reason in a code comment.
 | Writing the log | `RotatingLogWriter` | Each line is on disk when the call returns, so the last lines before a crash are kept; a queue to a worker would lose them. |
 | Whether a finished SAM download opens here (2026-12-04) | `SamSite::canOpenFile` from `SamArea.qml` `withOpenable` | Part of the open-file checks kept above: the name only on Windows; one status read on Linux and macOS, once per finished download. |
 
-Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.
+Owner screen rules: all of them in docs/local/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

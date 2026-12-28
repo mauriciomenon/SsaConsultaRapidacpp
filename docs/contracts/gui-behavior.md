@@ -24,7 +24,7 @@
   the SAM text (`ColumnCatalog::isNumericTextColumn`: hours and TPE/TEX/TPO totals, partial count)
   sort by numeric value, in the grid and in the value lists of the filters. The stored text is not
   changed. The duration texts (`tempo_disponivel`, `tempo_total`, `tempo_excedido`) still sort as
-  text (`RECOVERY_BACKLOG.md` P197). [Update 2026-12-17 23h5x, P197] They now sort by their minutes:
+  text (`docs/local/RECOVERY_BACKLOG.md` P197). [Update 2026-12-17 23h5x, P197] They now sort by their minutes:
   `domain::samDurationMinutes` reads "2a, 10m, 24d 7h : 28mi" and ISO "P7M8DT10H58M" (a year 365
   days, a month 30, only as a sort key), through the SQL function `ssa_duration_minutes` every
   `SqliteConnection` registers; another text ("Fora de Prazo") sorts with the empty ones.
@@ -210,7 +210,7 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   every field a record can show, the floor of the value width, one column in a narrow panel, and
   the last cell stretching too. The label column is measured with the font the label really
   draws and measures again when the label size changes (2026-12-09; Claude choice, not asked to
-  the owner). [2026-12-13] F2-Q1 to F2-Q4 still open with the owner: RECOVERY_BACKLOG.md P162.
+  the owner). [2026-12-13] F2-Q1 to F2-Q4 still open with the owner: docs/local/RECOVERY_BACKLOG.md P162.
 - SAM bar (gallery section 7): back, forward, reload, zoom out, zoom in, downloads and open in
   the browser are icon buttons with hints; the zoom percent is a label that still returns to
   100% on a click; the downloads count sits beside its button in muted micro text and hides at
@@ -283,7 +283,7 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   twice: owner 2026-12-08 (item 7), "vale para todas").
   [2026-12-17] Owner decision (questionnaire answer, 17h2x): an applied `FilterNameBox` is marked by
   the accent border only, with the background and text of the free boxes. Not implemented yet
-  (`RECOVERY_BACKLOG.md` P193): the box keeps the accent fill described above until then, and the
+  (`docs/local/RECOVERY_BACKLOG.md` P193): the box keeps the accent fill described above until then, and the
   change must measure the border contrast in every theme and keep focus and applied apart (in
   `kanagawa-dragon` `accent` and `accentStrong` are the same color).
   [2026-12-18] Implemented (`d8b4782e`): an applied `FilterNameBox`, and an applied week bound of
@@ -462,7 +462,7 @@ differ this list says what changed.
   left; "Mostrar detalhes" and the two diagram options are Nao/Sim boxes; "Campos" is one box
   (Padrao, Compactos (automatico), Compactos (2 colunas), Compactos (3 colunas); [2026-12-18] now
   "Compacto (auto)", "Compacto (2 colunas)", "Compacto (3 colunas)", rule 99 of
-  docs/development/ui-rules-checklist.md, P181 (4)) on the keys
+  docs/local/development/ui-rules-checklist.md, P181 (4)) on the keys
   `details_compact_fields` and `details_compact_columns`, "Padrao" keeping the columns chosen
   before; "Largura dos detalhes" (Fixa em px, Proporcao da janela) at the top of the right part
   replaces "Usar a proporcao", and both number boxes stay open (a share typed while the width is
@@ -556,7 +556,7 @@ differ this list says what changed.
   tabs; the button "Campos" has no "..." since 2026-12-09. "Limpar todos" of the "Por coluna" tab
   is the icon of the clear button of the applied filters ("Limpar todos os filtros"); the
   "Grafico" button of the macro card is the graph icon. Every fixed tab bar gives its tabs the
-  width of the widest title (owner 2026-12-09, docs/development/ui-rules-checklist.md rule 80).]
+  width of the widest title (owner 2026-12-09, docs/local/development/ui-rules-checklist.md rule 80).]
 - Advanced filters: one line per card, the label (one width for all cards: the widest label plus
   `Theme.gap`, at most 180) and the card's controls in their old order; the applied value shows
   in the value box and whole in its tooltip (week cards: at the end of the line); the clear icon
@@ -994,4 +994,4 @@ slice and no longer apply.
 - Retired worker global lists.
 - Hidden fallback behavior.
 
-Owner screen rules: all of them in docs/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.
+Owner screen rules: all of them in docs/local/development/ui-rules-checklist.md (owner 2026-12-09); the lines here stay as the record of each decision.

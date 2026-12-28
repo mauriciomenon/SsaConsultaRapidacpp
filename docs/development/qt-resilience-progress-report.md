@@ -140,7 +140,7 @@ build/windows/amd64/msvc/msvc2022_64/dev/Testing/Temporary/LastTest.log
 - docs/development/qt-boundary-audit.md (new)
 - docs/development/desktop-boundary-audit.md (new)
 - docs/development/qt-resilience-progress-report.md (new)
-- RECOVERY_BACKLOG.md (validation follow-up only)
+- docs/local/RECOVERY_BACKLOG.md (validation follow-up only)
 
 ## Remaining validation and limits
 
@@ -162,5 +162,5 @@ build/windows/amd64/msvc/msvc2022_64/dev/Testing/Temporary/LastTest.log
 - [x] Progress Window behavior, exact workarea geometry and aligned report.
 - [x] Focused build/CTest, formatting, static tools and independent visual review.
 - [x] Preserve HEAD and local files; do not commit/push.
-- [ ] External scanner repair and interactive/cross-platform checks: tracked in RECOVERY_BACKLOG.md.
+- [ ] External scanner repair and interactive/cross-platform checks: tracked in docs/local/RECOVERY_BACKLOG.md.
 

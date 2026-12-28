@@ -38,6 +38,9 @@ backups/
 cmake-build-debug/
 testResults.xml
 
+# Development notes, kept only in docs/local (never version)
+/AGENTS.md
+
 # Local env files
 .env
 .envrc
