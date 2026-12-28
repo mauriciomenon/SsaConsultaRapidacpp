@@ -77,6 +77,8 @@ Item {
     property string stateFilterText: ""
     property bool initialDimensionsRequested: false
     property bool metricInitialized: false
+    // The alert days saved in the Painel, as the field of this analysis starts with them.
+    property string savedWarningText: ""
     property bool quickPresetWaitingForDimensions: false
     // The lists are awaited for a period shortcut, not a quick report: the shortcut never trades
     // the chosen divisions and sectors for the default scope (owner item 4, nothing erased without
@@ -1350,8 +1352,11 @@ Item {
         }
 
         function onWarningWindowDaysChanged() {
-            const value = root.analyticsViewModel.warningWindowDays;
-            customWarningField.text = value === undefined || value === null ? "" : String(value);
+            // A number typed here is for this analysis alone: only the saved one is replaced.
+            const before = root.savedWarningText;
+            root.readSavedWarning();
+            if (customWarningField.text === before)
+                customWarningField.text = root.savedWarningText;
         }
 
         function onDimensionValuesChanged() {
@@ -1411,9 +1416,14 @@ Item {
             root.invalidateCustomAnalysisIfActive();
     }
 
-    Component.onCompleted: {
+    function readSavedWarning() {
         const value = root.analyticsViewModel.warningWindowDays;
-        customWarningField.text = value === undefined || value === null ? "" : String(value);
+        root.savedWarningText = value === undefined || value === null ? "" : String(value);
+    }
+
+    Component.onCompleted: {
+        root.readSavedWarning();
+        customWarningField.text = root.savedWarningText;
         if (!root.metricInitialized) {
             root.metricInitialized = true;
             metricCombo.currentIndex = 1;
@@ -1794,6 +1804,7 @@ Item {
                                         Layout.row: 0
                                         Layout.column: 1
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: Math.ceil(implicitWidth)
                                         text: qsTr("Primeira semana")
                                         color: Theme.mutedText
                                         font.bold: true
@@ -1802,6 +1813,7 @@ Item {
                                         Layout.row: 0
                                         Layout.column: 2
                                         Layout.fillWidth: true
+                                        Layout.minimumWidth: Math.ceil(implicitWidth)
                                         text: qsTr("Última semana")
                                         color: Theme.mutedText
                                         font.bold: true
@@ -2718,7 +2730,7 @@ Item {
             };
         }
 
-        function updateGeometry() {
+        function updatePopupPosition() {
             const geometry = stateChooser.resolvePopupGeometry();
             stateChooser.x = geometry.x;
             stateChooser.y = geometry.y;
@@ -2733,7 +2745,7 @@ Item {
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
         // Owner 2026-12-09: spacing from Theme tokens instead of loose pixel literals.
         padding: Theme.popupPadding
-        onAboutToShow: stateChooser.updateGeometry()
+        onAboutToShow: stateChooser.updatePopupPosition()
         // The lists follow the picked states (owner item 24). Assumed reading: the picks are one
         // edit, so the lists follow them when the list closes.
         onClosed: root.commitStateFilter()
@@ -2759,6 +2771,10 @@ Item {
 
             visible: false
             text: stateChooser.widestOptionText
+        }
+
+        PopupWindowFollower {
+            popup: stateChooser
         }
 
         ColumnLayout {

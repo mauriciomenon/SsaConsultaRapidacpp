@@ -255,7 +255,7 @@ Rectangle {
 
             objectName: "analyticsChartSnapshot"
             Layout.fillWidth: true
-            Layout.fillHeight: !root.compact
+            Layout.fillHeight: true
             chart: root
         }
 

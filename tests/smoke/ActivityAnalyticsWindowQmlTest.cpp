@@ -64,7 +64,7 @@ namespace {
         {"AnalyticsWindow.qml", "AnalyticsWindow"},
     }};
 
-    constexpr std::array<QmlTypeRegistration, 10> kControlTypes{{
+    constexpr std::array<QmlTypeRegistration, 12> kControlTypes{{
         {"ActionButton.qml", "ActionButton"},
         {"AppCheckBox.qml", "AppCheckBox"},
         {"AppComboBox.qml", "AppComboBox"},
@@ -75,6 +75,8 @@ namespace {
         {"ExportBackgroundMenu.qml", "ExportBackgroundMenu"},
         // Owner 2026-12-07: the chart commands are icon buttons.
         {"IconButton.qml", "IconButton"},
+        {"PopupWindowFollower.qml", "PopupWindowFollower"},
+        {"SlowLoadingTimer.qml", "SlowLoadingTimer"},
         // Owner 2026-12-08: the window and the quick reports take the tabs of the search.
         {"TabFace.qml", "TabFace"},
         {"BrowserTabBar.qml", "BrowserTabBar"},

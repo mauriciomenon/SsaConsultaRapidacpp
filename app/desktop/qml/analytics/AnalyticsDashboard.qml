@@ -411,7 +411,7 @@ Item {
                             }
                             ActionButton {
                                 objectName: "analyticsDashboardYearToDate"
-                                Layout.preferredWidth: 140 * root.compactControlScale
+                                Layout.preferredWidth: Math.max(implicitWidth, 140 * root.compactControlScale)
                                 text: qsTr("Ano até agora")
                                 onClicked: root.applyYearToDate()
                             }
@@ -591,6 +591,7 @@ Item {
                                     required property var modelData
 
                                     Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignTop
                                     Layout.preferredHeight: preferredCardHeight
                                     objectName: "analyticsChartCard-" + modelData.key
                                     title: modelData.title

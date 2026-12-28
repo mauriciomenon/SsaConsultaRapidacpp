@@ -648,6 +648,17 @@ namespace {
                                     "semana(s)"));
         }
 
+        // External review 2026-12-28: sam-ssa-analytics.md keeps an unknown code as its raw value;
+        // the list showed "NAO ATRIBUIDO" for a sector that is not filled in.
+        void an_unknown_sector_code_shows_as_it_is_stored() {
+            const ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            QCOMPARE(model.organizationalUnitLabel(QStringLiteral(" Nao atribuido ")),
+                     QStringLiteral("Nao atribuido"));
+            QVERIFY(model.organizationalUnitLabel(QStringLiteral("iee3"))
+                        .startsWith(QStringLiteral("IEE3 - ")));
+        }
+
         // Review 2026-12-24: the week fields of the window end at the last week of their year.
         void isoWeeksInYearIsTheLastWeekOfTheYear() {
             const ssa::presentation::ActivityAnalyticsViewModel model(

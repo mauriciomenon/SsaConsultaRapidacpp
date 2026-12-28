@@ -997,7 +997,8 @@ namespace ssa::presentation {
     }
 
     QString ActivityAnalyticsViewModel::organizationalUnitLabel(const QString& rawCode) const {
-        auto code = rawCode.trimmed().toUpper();
+        const auto asStored = rawCode.trimmed();
+        const auto code = asStored.toUpper();
         if (code.isEmpty()) {
             return {};
         }
@@ -1029,7 +1030,7 @@ namespace ssa::presentation {
                 divisionCode.constData(), static_cast<std::size_t>(divisionCode.size())});
         }
         if (unit == nullptr) {
-            return code;
+            return asStored;
         }
         return code + QStringLiteral(" - ") + stringViewText(unit->name) + QStringLiteral("\n") +
                stringViewText(domain::samOrganizationGroupName(unit->group));

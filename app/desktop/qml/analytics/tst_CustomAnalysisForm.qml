@@ -535,6 +535,18 @@ Item {
             verify(!("warningWindowDays" in t.form.requestSelection()));
         }
 
+        // External review 2026-12-28: a new saved value replaced the number typed for this analysis alone.
+        function test_a_saved_warning_window_never_replaces_the_typed_one() {
+            const t = makeForm();
+            const field = findChild(t.form, "analyticsCustomWarningField");
+            compare(field.text, "30");
+            t.model.warningWindowDays = 45;
+            compare(field.text, "45");
+            field.text = "14";
+            t.model.warningWindowDays = 60;
+            compare(field.text, "14");
+        }
+
         // Item 9 (owner 2026-12-08) and spec D 10a (assumed reading, not asked to the owner): a
         // stepped year asks for the lists once, when the steps stop, and the chart waits for them.
         function test_stepped_year_asks_the_lists_once() {

@@ -47,7 +47,10 @@ Rectangle {
         return String(value === null || value === undefined ? "" : value).replace(/\r?\n/g, " / ");
     }
 
+    // advanceWidth() is no binding dependency: the two functions read the font, so a new letter size
+    // measures again.
     function measuredCategoryColumnWidth() {
+        void tableFontMetrics.font;
         if (!root.visible)
             return root.minimumCategoryColumnWidth;
         let measured = tableFontMetrics.advanceWidth(root.categoryHeader);
@@ -57,6 +60,7 @@ Rectangle {
     }
 
     function valueColumnWidths() {
+        void tableFontMetrics.font;
         if (!root.visible)
             return [];
         const widths = [];

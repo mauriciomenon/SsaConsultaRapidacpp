@@ -69,7 +69,8 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
-                visible: snapshot.chart.qualityText.length > 0
+                // A chart with no data says the reason once, in the middle of the card.
+                visible: snapshot.chart.qualityText.length > 0 && !(snapshot.chart.compact && snapshot.chart.emptyMessage.includes(snapshot.chart.qualityText))
                 text: snapshot.chart.qualityText
                 textFormat: Text.PlainText
                 color: Theme.readableText(snapshot.colors.panel, snapshot.colors.dangerStrong, snapshot.colors)
@@ -82,9 +83,8 @@ Rectangle {
 
         Item {
             Layout.fillWidth: true
-            Layout.fillHeight: !snapshot.chart.compact
+            Layout.fillHeight: true
             Layout.minimumHeight: snapshot.chart.compact ? 42 : 220
-            Layout.preferredHeight: snapshot.chart.compact ? 42 : -1
 
             AnalyticsChartCanvas {
                 id: chartCanvas

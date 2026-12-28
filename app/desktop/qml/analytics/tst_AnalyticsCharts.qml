@@ -804,6 +804,21 @@ TestCase {
     }
 
     Component {
+        id: unavailableCardComponent
+
+        AnalyticsChartCard {
+            width: 560
+            height: preferredCardHeight
+            title: "Estoque SPG"
+            chartModel: ({
+                    "available": false,
+                    "unavailableReason": "histórico de capturas indisponível",
+                    "qualityText": "histórico de capturas indisponível"
+                })
+        }
+    }
+
+    Component {
         id: zeroValuesTableComponent
 
         AnalyticsChartTable {
@@ -818,6 +833,45 @@ TestCase {
                 }
             ]
         }
+    }
+
+    // External review 2026-12-28: with the window open, a larger letter grew the texts of the table
+    // and not its columns, and the texts were cut.
+    function test_table_columns_follow_the_letter_size() {
+        const table = createTemporaryObject(zeroValuesTableComponent, testCase.Window.window.contentItem);
+        verify(table !== null && table.visible);
+        const category = table.categoryColumnWidth;
+        const value = table.measuredValueColumnWidths[0];
+        table.fontSize = 40;
+        verify(table.categoryColumnWidth > category, table.categoryColumnWidth + " of " + category);
+        verify(table.measuredValueColumnWidths[0] > value, table.measuredValueColumnWidths[0] + " of " + value);
+    }
+
+    // Pictures of 2026-12-28: a chart with no data drew its title in the middle of the card and its
+    // message over the lower border, after the same reason in red.
+    function test_a_chart_with_no_data_says_why_inside_its_card() {
+        const card = createTemporaryObject(unavailableCardComponent, testCase.Window.window.contentItem);
+        verify(card !== null && card.unavailable);
+        const texts = [];
+        const collect = item => {
+            for (const child of item.children) {
+                if (child.visible && child.text !== undefined && String(child.text).length > 0)
+                    texts.push(child);
+                collect(child);
+            }
+        };
+        tryVerify(() => {
+            texts.length = 0;
+            collect(card);
+            return texts.length === 2 && texts[0].height > 0 && texts[1].height > 0;
+        });
+        compare(texts.map(item => item.text), ["Estoque SPG", "Indisponível: histórico de capturas indisponível"]);
+        for (const item of texts) {
+            const top = item.mapToItem(card, 0, 0).y;
+            verify(top >= Theme.cardGap - 1, item.text + " at " + top);
+            verify(top + item.height <= card.height - Theme.cardGap + 1, item.text + " ends at " + (top + item.height) + " of " + card.height);
+        }
+        verify(texts[0].mapToItem(card, 0, 0).y < card.height / 4, "the title is at the top");
     }
 
     // Owner 2026-12-16 (P177 (5)): text columns listed in leftAlignedColumns align left while
