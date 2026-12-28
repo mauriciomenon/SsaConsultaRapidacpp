@@ -1012,6 +1012,65 @@ TEST_CASE("a failed derivadas sync fails the import and leaves no staged copy be
     CHECK(std::filesystem::exists(sheet));
 }
 
+// External review 2026-12-28: a cancel while the relations were read was told as a failure.
+TEST_CASE("a cancel during the derivadas sync is told as a cancel and not as a failure") {
+    const bool rescan = GENERATE(false, true);
+    CAPTURE(rescan);
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto external = root / "external";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(external);
+    std::filesystem::create_directories(dbPath.parent_path());
+    Writer::createEmpty(dbPath, importColumns());
+    const auto regular = (rescan ? input : external) / "Consulta SSA.xlsx";
+    const auto sheet =
+        (rescan ? input : external) / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx";
+    writeWorkbook(regular,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Data de emissao")}) +
+                      row(2, {inlineCell("A2", "202600711"), inlineCell("B2", "Parent"),
+                              inlineCell("C2", "2026-07-01")}));
+    writeWorkbook(sheet,
+                  row(1, {inlineCell("A1", "parent_ssa"), inlineCell("B1", "child_ssa")}) +
+                      row(2, {inlineCell("A2", "202600711"), inlineCell("B2", "202600712")}));
+
+    std::stop_source cancel;
+    const auto cancelAfterTheWrite = [&cancel](const ssa::ports::WorkflowProgress& update) {
+        // The last report of the write: "Transacao confirmada" or "Copia de validacao atualizada".
+        if (update.status.ends_with("confirmada") || update.status.ends_with("atualizada")) {
+            cancel.request_stop();
+        }
+    };
+    Port port(input, dbPath, importColumns());
+    const auto result =
+        rescan
+            ? port.rescan({.mode = ssa::ports::RescanMode::Full, .progress = cancelAfterTheWrite},
+                          cancel.get_token())
+            : port.importExternalFiles({.files = {regular, sheet}, .progress = cancelAfterTheWrite},
+                                       cancel.get_token());
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(cancel.stop_requested());
+    // The import had committed its rows; the full rescan had not published its copy yet.
+    CHECK(result.status ==
+          (rescan ? ssa::ports::WorkflowStatus::Canceled : ssa::ports::WorkflowStatus::Succeeded));
+    CHECK((rescan || result.warning));
+    REQUIRE(result.importSummary);
+    CHECK(result.importSummary->failed == 0);
+    const auto file = std::ranges::find(result.importSummary->files, sheet.filename().string(),
+                                        &ssa::ports::ImportFileResult::source);
+    REQUIRE(file != result.importSummary->files.end());
+    CHECK(file->status == ssa::ports::ImportFileStatus::Canceled);
+    CHECK(std::filesystem::exists(sheet));
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    CHECK(scalarText(verification.handle(), "SELECT count(*) FROM ssa_table") ==
+          (rescan ? "0" : "1"));
+}
+
 // P65 (owner 2026-11-09: no Python parity needed here): above 64 files the import runs in
 // batches, and a batch sync used to deactivate the sheet edges an earlier batch had accepted.
 TEST_CASE("P65 an import above 64 files keeps the derivadas edges of every sheet it brought") {
@@ -4246,6 +4305,16 @@ TEST_CASE("joined import diagnostics stop at 4096 bytes when the separator reach
     std::string shortText = "first";
     ssa::infra::importing::appendDiagnostic(shortText, "second");
     CHECK(shortText == "first; second");
+}
+
+// External review 2026-12-28: a path with accents cut at the limit left half a character.
+TEST_CASE("joined import diagnostics never end inside a character") {
+    std::string joined(4'091, 'a');
+    // Three bytes are left after the separator: one whole two-byte character and no half of the
+    // next.
+    ssa::infra::importing::appendDiagnostic(joined, "\xC3\xA9\xC3\xA9");
+    CHECK(joined.size() == 4'095);
+    CHECK(joined.ends_with("; \xC3\xA9"));
 }
 
 namespace {

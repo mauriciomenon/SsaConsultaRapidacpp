@@ -2589,19 +2589,26 @@ namespace ssa::infra::importing {
             databasePath_, files, totalSummary.rowsInserted + totalSummary.rowsUpdated > 0,
             stopToken, execution.sqliteBusyWait);
         const bool derivadasSyncFailed = !derivadas.diagnostic.empty();
+        // A cancel is no failure: the sheets were not applied and wait for the next run.
+        const bool derivadasSyncCanceled = derivadasSyncFailed && stopToken.stop_requested();
         bool importFailed = importSummary.failed > 0;
         importSummary.accepted = pendingOutcomes.size();
         if (derivadasSyncFailed) {
             // Standard failure path (owner 2026-11-11): the import fails and the staged copy of
             // each sheet goes with the other unconsolidated copies.
             qWarning().noquote() << QString::fromStdString(derivadas.diagnostic);
-            importFailed = true;
+            importFailed = importFailed || !derivadasSyncCanceled;
             for (const auto& file : files.files) {
                 if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
                     auto& fileResult = importSummary.files[file.summaryIndex];
-                    fileResult.status = ports::ImportFileStatus::Failed;
-                    fileResult.reason = reasons::kOperationFailed;
-                    ++importSummary.failed;
+                    if (derivadasSyncCanceled) {
+                        fileResult.status = ports::ImportFileStatus::Canceled;
+                        fileResult.reason.clear();
+                    } else {
+                        fileResult.status = ports::ImportFileStatus::Failed;
+                        fileResult.reason = reasons::kOperationFailed;
+                        ++importSummary.failed;
+                    }
                     ++importSummary.preserved;
                     unconsolidatedStaging.files.push_back(file);
                 }
@@ -2637,7 +2644,9 @@ namespace ssa::infra::importing {
         // Failed).
         if (replaceAll && derivadasSyncFailed) {
             return discardBeforeCommit(
-                failed(operation, files, totalSummary, 1, derivadas.diagnostic));
+                derivadasSyncCanceled
+                    ? canceled(operation)
+                    : failed(operation, files, totalSummary, 1, derivadas.diagnostic));
         }
 
         auto diagnostic = files.diagnostic;

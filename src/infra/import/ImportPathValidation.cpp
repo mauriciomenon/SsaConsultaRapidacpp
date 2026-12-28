@@ -3,6 +3,7 @@
 #include "infra/import/ImportPathValidation.h"
 
 #include "domain/AsciiText.h"
+#include "domain/Utf8Text.h"
 #include "qt/FilesystemPath.h"
 
 #include <algorithm>
@@ -25,7 +26,8 @@ namespace ssa::infra::importing {
             destination.resize(kMaxDiagnosticBytes);
             return;
         }
-        destination.append(diagnostic.substr(0, kMaxDiagnosticBytes - destination.size()));
+        destination.append(diagnostic.substr(
+            0, domain::utf8PrefixLength(diagnostic, kMaxDiagnosticBytes - destination.size())));
     }
 
     std::string lowercaseExtension(const std::filesystem::path& path) {
