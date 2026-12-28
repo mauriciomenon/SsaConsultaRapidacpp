@@ -105,6 +105,12 @@ namespace {
             const QString untitled = model.pdfFilePath(folder, QStringLiteral("  "));
             QVERIFY2(QFileInfo{untitled}.fileName().startsWith(QStringLiteral("SAM_")),
                      qPrintable(untitled));
+
+            // The limit of 80 falls inside the last character, which takes two code units.
+            const QString filler(79, QLatin1Char('a'));
+            const QString cut = model.pdfFilePath(folder, filler + QStringLiteral("\U0001F4C4"));
+            QVERIFY2(QFileInfo{cut}.fileName().startsWith(filler + QLatin1Char('_')),
+                     qPrintable(cut));
         }
 
         void saved_file_goes_to_the_history_and_a_failure_shows() {

@@ -1728,6 +1728,12 @@ TEST_CASE("json filter preset store canonicalizes legacy reprogramming equals") 
     store.save(path, loaded);
     REQUIRE_FALSE(
         QJsonDocument::fromJson(readBytes(path)).object().contains("reprogramming_equals"));
+
+    // External review 2026-12-28 (preferences-schema.md): also beside an empty new field.
+    writeObject(path, QJsonObject{{"schema_version", 1},
+                                  {"reprogramming_values", ""},
+                                  {"reprogramming_equals", "4"}});
+    CHECK(store.load(path).filters.reprogrammingValues == "4");
 }
 
 // Owner 2026-12-03 (A32): the options file keeps the selected values, "meu padrao" and the

@@ -4,6 +4,7 @@
 
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
+#include "infra/import/ImportPathValidation.h"
 #include "ports/ISsaRepository.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -172,7 +173,7 @@ namespace ssa::infra::exporting {
                                  "export output file name is invalid"),
                         {}};
             }
-            if (outputPath.extension() != ".csv") {
+            if (importing::lowercaseExtension(outputPath) != ".csv") {
                 return {rejected("O arquivo de exporta\xC3\xA7\xC3\xA3o precisa terminar em .csv",
                                  "export output path must use .csv extension"),
                         {}};

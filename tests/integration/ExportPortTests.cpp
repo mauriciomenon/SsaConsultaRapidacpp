@@ -275,6 +275,10 @@ TEST_CASE("csv export port keeps the reason apart from the text the user reads")
     CHECK(wrongName.status == ssa::ports::WorkflowStatus::Rejected);
     CHECK(wrongName.message == "O arquivo de exporta\xC3\xA7\xC3\xA3o precisa terminar em .csv");
     CHECK(wrongName.diagnostic == "export output path must use .csv extension");
+    // External review 2026-12-28: a name typed with ".CSV" is a CSV too.
+    request.outputPath = folder / "REPORT.CSV";
+    CHECK(exported(std::make_shared<FakeRepository>()).status ==
+          ssa::ports::WorkflowStatus::Succeeded);
 
     request.outputPath = folder / "taken.csv";
     std::ofstream{request.outputPath} << "kept";
