@@ -25,6 +25,41 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Salvar filtro: com um so setor filtrado, o nome sugerido e o do setor (era "Filtro combinado N").
 - Filtros por coluna: "1 filtro por coluna" no singular.
 - Saida do programa: um grafico pedido enquanto o programa fecha nao comeca mais; ele segurava a saida.
+- Tamanho da letra: os menus, a Ajuda, o historico de logs, a linha de periodo das analises e as listas de colunas, de
+  campos e de temas das Preferencias acompanham a opcao; antes ficavam no tamanho do sistema.
+- Letra maior: a caixa de linhas por pagina e os detalhes cabem inteiros, e as colunas e o botao "Ano ate agora" das
+  analises crescem com a letra.
+- Barra de status: uma mensagem maior que a barra mostra o comeco (era o fim), e inteira com o mouse em cima.
+- Janela "Alterar colunas visiveis": fecha quando uma aba de pesquisa abre ou fecha; antes ela passava a mexer nas
+  colunas da outra aba. Um clique na aba que ja esta na frente nao fecha mais a janela.
+- Preferencias abertas sobre uma aba de pesquisa: as colunas e as linhas por pagina dessa aba nao vao mais para a
+  pesquisa atual ao salvar, ao fechar o programa ou em "Descartar".
+- "Restaurar tudo" e "Recuperar de arquivo": nao gravam mais as mudancas que ainda esperam "Aplicar", param quando as
+  opcoes atuais nao puderam ser salvas, e a pergunta fecha junto com a janela.
+- Preferencias > Outros, "Substituir relacoes...": a pergunta aparece tambem quando se muda de aba enquanto os arquivos
+  sao lidos; antes a escolha se perdia sem aviso.
+- Preferencias > Tabela: num perfil novo as colunas ficam na ordem e na largura da tabela; a busca acha o nome inteiro.
+- Filtros: "Todas com Reprog." troca os valores ja aplicados; um codigo de situacao em minusculas marca o botao dele;
+  uma semana 53 salva num ano de 52 semanas e descartada (a lista nao carregava).
+- Filtros: textos cortados, e a caixa "Setor" com "...", mostram tudo com o mouse em cima. As listas de valores seguem a
+  janela quando ela muda de tamanho, e os tempos ficam em ordem de duracao.
+- Grafo de derivadas: o menu de uma SSA abre onde foi o clique.
+- Janela da importacao: o log e a ajuda aparecem tambem quando nao ha nada a relatar.
+- Importar derivadas: um CSV pode ter quebra de linha dentro de aspas; cancelar enquanto as relacoes sao lidas aparece
+  como cancelamento; escolher outro arquivo desiste do XLS que esperava o conversor.
+- "Configurar dados": o mesmo erro duas vezes seguidas aparece de novo.
+- Abas do SAM: fechar a aba da frente mostra a vizinha da esquerda.
+- Janela de analises: o indicador de espera so aparece depois de cerca de 1 s; um grafico sem dados mostra o titulo em
+  cima e o motivo uma vez so, dentro do cartao (o texto passava por cima da borda); a janela de alerta digitada na
+  analise customizada nao e mais trocada pela do Painel.
+- Texto selecionado nas caixas: legivel em todos os temas (era claro sobre claro na maioria deles).
+- "Salvar filtro": a pergunta usa as cores do tema, com "Cancelar" e "Salvar"; o nome do campo ficava invisivel.
+- Filtros numa faixa muito baixa: a lista de filtros por coluna nao e mais desenhada por cima da janela inteira.
+- Lista de valores de um filtro: o nome do campo aparece inteiro no alto da lista.
+- Cartoes de etapa e lista de colunas: um texto cortado aparece inteiro com o mouse em cima.
+- Historico de logs: um evento longo termina em "..." na lista; antes ele passava da borda.
+- Abertura do programa: uma pasta de downloads na rede que nao responde nao segura mais a janela.
+- Exportar CSV: um nome terminado em ".CSV" e aceito.
 - Ajuda, guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
   dados"); os menus Filtros, Exibir e Manutencao e as abas das Preferencias tem os itens de hoje; o guia diz como
   instalar os pacotes do Arch e do FreeBSD.

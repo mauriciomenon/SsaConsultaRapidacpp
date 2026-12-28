@@ -27,7 +27,8 @@
   text (`docs/local/RECOVERY_BACKLOG.md` P197). [Update 2026-12-17 23h5x, P197] They now sort by their minutes:
   `domain::samDurationMinutes` reads "2a, 10m, 24d 7h : 28mi" and ISO "P7M8DT10H58M" (a year 365
   days, a month 30, only as a sort key), through the SQL function `ssa_duration_minutes` every
-  `SqliteConnection` registers; another text ("Fora de Prazo") sorts with the empty ones.
+  `SqliteConnection` registers; another text ("Fora de Prazo") sorts with the empty ones; since
+  2026-12-28 in the value lists of the filters too.
 - Header right-click exposes column filter focus, hide-current-column, and column selector actions.
 - The column selector is parented to `Overlay.overlay`, right-aligned to the
   actual menu item that opened it, and clamped on both axes. Position and size
@@ -176,6 +177,9 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   main window on every opening, non modal, Esc closes it, and closing without "Aplicar" discards
   the staged columns as the popup did. "Restaurar padrao" and "Reverter" are icon buttons; no
   "Colunas" heading (the title bar names the window). Opening Preferences closes it first.
+  [2026-12-28] So does a search tab that opens or closes (`Main.qml`, `onEntriesChanged`): the
+  window never goes on with the columns of another tab. A click on the tab already in front leaves
+  it open.
   [2026-12-09] Since 2026-12-08 "Restaurar padrao" of this window, of Preferencias > Tabela and of
   the two field lists of Preferencias > Detalhes asks first: "Restaurar o padrao desta lista?"
   with "Cancelar" and "Restaurar"; only "Restaurar" resets the list (owner 2026-12-08 (item 21);
@@ -224,6 +228,12 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   `Theme.fontGrowth` (`Theme.columnDisplayWidth`), a width the user set stays, and the width box of
   Preferencias > Tabela shows the width the table shows. The "f" mark of a filtered column is at
   least 11 px (it was 9 px at the compact density). At "normal" nothing changes.
+  [2026-12-28] Every text follows it: the menus and the texts with no size of their own take
+  `Theme.fontSizeBody` from the font of the four `ApplicationWindow`s (`Main`, details, analytics,
+  import report); the texts of the other windows (Ajuda, log, columns, themes, field lists) name it.
+- [2026-12-28] The text selected in a field reads at 4.5 or more against its mark in every theme
+  (`AppTextField.qml`, `AppSpinBox.qml`); it was light on light in most of them. "Salvar filtro" has
+  the colors of the theme and "Cancelar" / "Salvar", as the other questions.
   [2026-12-20, P157 (13), owner "e logico que sim" to the recommendation] A fifth step,
   "largest" ("Muito grande", 1.45; its name is a Claude choice, not asked to the owner), one above
   "larger"; none below "small" (the 11 px floor leaves almost nothing to shrink). The Preferencias
@@ -347,6 +357,9 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
   column list as the tab shows it (applied or not) with the page size and sort of that search
   tab; applying a default on a search tab changes that tab only, and the current search and the
   saved options keep theirs. On the current search it works as before.
+  [2026-12-28] Preferencias opened on a search tab: every save, also the one at the exit, writes the
+  table of the current search, and "Descartar" gives the table back to the tab of the opening, in
+  front or not (`MainPreferenceFlowCoordinator`, `editedTab_`).
 - Padroes globais: a warning in the danger color; "Restaurar tudo..." asks first in a confirmation
   inside the window, copies the options file and restores the five sections; "Recuperar de
   arquivo..." reads a JSON options file (schema: preferences-schema.md).
@@ -361,7 +374,9 @@ Added on 2026-12-03; the Preferences lines above stay as they were written.
 - Owner 2026-12-04 (P148 o1, o2, o7): the copy and the reading of a file run on a worker, never on
   the GUI thread; the sections change when they are done, and a second request meanwhile only
   says "Aguarde: a operacao anterior ainda esta em andamento". The options on screen are saved
-  before the copy, so it holds the last change. Without an options file "Restaurar tudo" has
+  before the copy, so it holds the last change. [2026-12-28] The changes of an open Preferencias
+  that still wait for "Aplicar" are not among them, and a save that fails stops the restore.
+  Without an options file "Restaurar tudo" has
   nothing to copy, applies the program defaults and says "Nenhuma preferencia salva; padrao do
   programa aplicado."
 
@@ -409,6 +424,9 @@ item a item, foi escolha do agente (Claude), nao do dono; fonte:
 - Status bar (owner general rule): the busy indicator and the loading message show only after about
   1 s of loading; a quicker load keeps the last message. Another search tab in front shows its own
   message, and a load already running there, or when the bar is created, counts its 1 s anew.
+  [2026-12-28] A message wider than the bar shows its start, and whole under the mouse.
+- [2026-12-28] A chart with no data (`available: false`) has its title at the top and the reason
+  once, in the middle of its card (`AnalyticsChartSnapshot.qml`).
 - Windows only: native text rendering (owner questionnaire item 1); Linux and macOS keep the Qt
   default.
   [correcao 2026-12-09: o texto nativo so no Windows foi escolha do agente (Claude), nao do dono
