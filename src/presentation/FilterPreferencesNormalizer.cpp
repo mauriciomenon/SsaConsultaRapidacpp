@@ -2,7 +2,7 @@
 #include "presentation/FilterPreferencesNormalizer.h"
 
 #include "domain/ColumnCatalog.h"
-#include "domain/TextFilterToken.h"
+#include "presentation/FilterPanelStateHelpers.h"
 
 #include <algorithm>
 #include <map>
@@ -18,10 +18,8 @@ namespace ssa::presentation {
             }
             const auto executorKey = std::string{domain::ColumnCatalog::executorColumnKey()};
             auto& executorExpression = filters.advancedTextFilters[executorKey];
-            auto tokens = domain::parseTextFilterTokens(executorExpression);
-            domain::addTextFilterValue(tokens, filters.quickSector,
-                                       domain::TextFilterOperator::Equals);
-            executorExpression = domain::joinTextFilterTokens(tokens);
+            executorExpression =
+                filterpanel::executorFilterWithQuickSector(executorExpression, filters.quickSector);
             filters.quickSector.clear();
         }
 

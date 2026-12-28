@@ -1976,6 +1976,24 @@ namespace {
             QCOMPARE(model.browse()->search()->text(), QString("saved query"));
         }
 
+        // External review 2026-12-28: a filter by one sector was always named "Filtro combinado N".
+        void suggested_filter_name_is_the_search_then_the_lone_sector() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<FakePreferences>());
+            const auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            QCOMPARE(flow->suggestedFilterName(), QString("IEE3")); // the sector of a new profile
+            model.browse()->filters()->setQuickSector("MEG2");
+            QCOMPARE(flow->suggestedFilterName(), QString("MEG2"));
+            model.browse()->filters()->setQuickSector("");
+            QCOMPARE(flow->suggestedFilterName(), QString("Filtro combinado 1"));
+            model.browse()->search()->setText("trafo");
+            QCOMPARE(flow->suggestedFilterName(), QString("trafo"));
+        }
+
         void rescan_incremental_uses_workflow_port_and_updates_status() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

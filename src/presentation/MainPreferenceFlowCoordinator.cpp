@@ -1,6 +1,8 @@
 // Implementation of MainPreferenceFlowCoordinator: preferences snapshot, saved filters, presets
 // and the option sections (save and restore "meu padrao", program defaults, restore all, import).
 #include "presentation/MainPreferenceFlowCoordinator.h"
+#include "domain/ColumnCatalog.h"
+#include "domain/TextFilterToken.h"
 
 #include "presentation/AsyncOperationErrorLog.h"
 #include "presentation/FilterPreferencesNormalizer.h"
@@ -302,8 +304,15 @@ namespace ssa::presentation {
         if (!searchText.isEmpty()) {
             return searchText;
         }
-        if (!snapshot.filters.quickSector.empty()) {
-            return QString::fromStdString(snapshot.filters.quickSector);
+        // The snapshot holds the quick sector as a value of the executor filter.
+        const auto executor = snapshot.filters.advancedTextFilters.find(
+            std::string{domain::ColumnCatalog::executorColumnKey()});
+        if (executor != snapshot.filters.advancedTextFilters.end()) {
+            const auto tokens = domain::parseTextFilterTokens(executor->second);
+            if (tokens.ordered.size() == 1 &&
+                tokens.ordered.front().filterOperator == domain::TextFilterOperator::Equals) {
+                return QString::fromStdString(tokens.ordered.front().value);
+            }
         }
         return QStringLiteral("Filtro combinado %1").arg(savedFilters_.size() + 1);
     }
