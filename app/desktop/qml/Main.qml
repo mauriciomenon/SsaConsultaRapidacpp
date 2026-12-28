@@ -612,7 +612,7 @@ ApplicationWindow {
             objectName: "samTabBarTop"
             Layout.fillWidth: true
             active: root.samArea !== null
-            visible: active && root.samArea.count > 0 && !root.samShown
+            visible: root.samArea !== null && root.samArea.count > 0 && !root.samShown
             sourceComponent: SamTabBar {
                 area: root.samArea
             }
