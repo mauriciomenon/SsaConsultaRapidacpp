@@ -11,6 +11,8 @@ Rectangle {
     required property var chart
     property var colors: Theme.palette
     property real renderScale: 1
+    // On screen the card gives the margin; the image of an export has only its own.
+    readonly property int contentMargin: snapshot.renderScale === 1 ? 0 : Theme.cardGap
     readonly property alias canvas: chartCanvas
     readonly property alias legend: chartLegend
     // The plot is drawn: a grab before this has an empty plot area.
@@ -20,6 +22,7 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
+        anchors.margins: snapshot.contentMargin
         spacing: Theme.gap
 
         ColumnLayout {

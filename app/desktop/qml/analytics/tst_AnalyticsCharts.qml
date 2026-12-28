@@ -435,6 +435,28 @@ TestCase {
         tryVerify(() => findChildByObjectName(item, "analyticsChartExportSnapshot") === null, 1000); // dropped
     }
 
+    // Seen in an exported PNG 2026-12-28: the legend started on the left border of the image.
+    function test_export_copy_has_a_margin_and_the_screen_keeps_none() {
+        const item = createChart(shortTaggedStackedBarComponent);
+        compare(findChildByObjectName(item, "analyticsChartLegend").mapToItem(findChildByObjectName(item, "analyticsChartSnapshot"), 0, 0).x, 0);
+        let legend = null;
+        item.imageWriter = function (target, image, path, done) {
+            const box = findChildByObjectName(target, "analyticsChartLegend");
+            const topLeft = box.mapToItem(target, 0, 0);
+            legend = {
+                "left": topLeft.x,
+                "right": target.width - topLeft.x - box.width,
+                "bottom": target.height - topLeft.y - box.height
+            };
+            done(true);
+        };
+        item.savePng("C:/tmp/analytics-export-test.png");
+        tryVerify(() => legend !== null, 3000); // after the copy has drawn its plot
+        compare(legend.left, Theme.cardGap);
+        compare(legend.right, Theme.cardGap);
+        verify(legend.bottom >= Theme.cardGap, "bottom " + legend.bottom);
+    }
+
     function test_export_snapshot_taller_than_plot_canvas() {
         const item = createChart(shortTaggedStackedBarComponent);
         item.title = "AFRA/LCC Export";
