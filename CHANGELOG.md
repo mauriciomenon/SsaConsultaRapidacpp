@@ -4,10 +4,15 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.121 - 2026-12-28 (tag `v0.9.121`; notas em `docs/release-notes-v0.9.121.md`)
+
 ### Corrigido
 
-- Guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
-  dados"); o guia diz como instalar os pacotes do Arch e do FreeBSD; as abas das Preferencias tem os nomes atuais.
+- Cartoes de etapa, lista de SSAs: a descricao com quebra de linha fica numa linha so, com "..." quando nao cabe. Antes
+  ela ficava torta na linha e passava da borda direita.
+- Ajuda, guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
+  dados"); os menus Filtros, Exibir e Manutencao e as abas das Preferencias tem os itens de hoje; o guia diz como
+  instalar os pacotes do Arch e do FreeBSD.
 
 ## 0.9.120 - 2026-12-27 (tag `v0.9.120`; notas em `docs/release-notes-v0.9.120.md`)
 
