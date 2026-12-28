@@ -33,7 +33,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Janela "Alterar colunas visiveis": fecha quando uma aba de pesquisa abre ou fecha; antes ela passava a mexer nas
   colunas da outra aba. Um clique na aba que ja esta na frente nao fecha mais a janela.
 - Preferencias abertas sobre uma aba de pesquisa: as colunas e as linhas por pagina dessa aba nao vao mais para a
-  pesquisa atual ao salvar, ao fechar o programa ou em "Descartar".
+  pesquisa atual ao salvar, ao fechar o programa ou em "Descartar". Uma aba que fica pronta com as Preferencias abertas
+  tambem volta a sua tabela em "Descartar".
 - "Restaurar tudo" e "Recuperar de arquivo": nao gravam mais as mudancas que ainda esperam "Aplicar", param quando as
   opcoes atuais nao puderam ser salvas, e a pergunta fecha junto com a janela.
 - Preferencias > Outros, "Substituir relacoes...": a pergunta aparece tambem quando se muda de aba enquanto os arquivos
@@ -47,6 +48,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Janela da importacao: o log e a ajuda aparecem tambem quando nao ha nada a relatar.
 - Importar derivadas: um CSV pode ter quebra de linha dentro de aspas; cancelar enquanto as relacoes sao lidas aparece
   como cancelamento; escolher outro arquivo desiste do XLS que esperava o conversor.
+- Reescaneamento sem arquivos novos: cancelar aparece como cancelamento, e nao como importacao recusada.
 - "Configurar dados": o mesmo erro duas vezes seguidas aparece de novo.
 - Abas do SAM: fechar a aba da frente mostra a vizinha da esquerda.
 - Janela de analises: o indicador de espera so aparece depois de cerca de 1 s; um grafico sem dados mostra o titulo em

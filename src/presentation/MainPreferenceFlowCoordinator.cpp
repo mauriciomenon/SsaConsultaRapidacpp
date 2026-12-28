@@ -634,15 +634,25 @@ namespace ssa::presentation {
         if (shuttingDown_ || !editStart_) {
             return;
         }
-        // The search tab of the opening, in front or not by now, takes its own table back.
-        if (const auto tab = std::exchange(editedTab_, std::nullopt); tab && tab->browse) {
-            ports::UserPreferencesSnapshot shown;
-            tab->browse->writePreferences(shown);
-            if (!sameTable(tab->start, shown)) {
-                applyTableTo(tab->start, *tab->browse, *tab->columns);
-            }
-        }
         const auto start = *editStart_;
+        const auto putTableBack = [this](const ports::UserPreferencesSnapshot& table,
+                                         BrowseViewModel& browse, ColumnSettingsModel& columns) {
+            ports::UserPreferencesSnapshot shown;
+            browse.writePreferences(shown);
+            if (!sameTable(table, shown)) {
+                applyTableTo(table, browse, columns);
+            }
+        };
+        // The search tab of the opening, in front or not by now, takes its own table back.
+        const auto tab = std::exchange(editedTab_, std::nullopt);
+        if (tab && tab->browse) {
+            putTableBack(tab->start, *tab->browse, *tab->columns);
+        }
+        // Another tab in front is a copy of the current search that ended with Preferencias open.
+        if (const auto table = tableOnScreen_();
+            &table.browse != &browse_ && (!tab || tab->browse != &table.browse)) {
+            putTableBack(start, table.browse, table.columns);
+        }
         const auto now = buildPreferencesSnapshot();
         // Nothing changed since the opening: no signal to the screen and no save.
         if (now == start) {

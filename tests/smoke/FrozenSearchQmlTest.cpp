@@ -696,6 +696,17 @@ namespace {
             flow->discardOptionsEdit();
             QCOMPARE(viewModel.browse()->pageSize(), livePageSize);
             QCOMPARE(frozen->pageSize(), kTabPageSize);
+
+            // A copy that ends with Preferencias open comes to the front: its table is edited.
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            flow->beginOptionsEdit();
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 2, 5000);
+            auto* copied = viewModel.tabs()->activeBrowse();
+            copied->setPageSize(kEditedPageSize);
+            flow->discardOptionsEdit();
+            QCOMPARE(copied->pageSize(), livePageSize);
+            QCOMPARE(frozen->pageSize(), kTabPageSize);
             harness.window->hide();
         }
 
