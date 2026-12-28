@@ -742,7 +742,7 @@ namespace {
                                              .sourceRevision = "revision-1"};
             };
             // P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a
-            // Claude choice 2026-12-07, not asked to the owner; the owner answered P154 (d) on
+            // design choice 2026-12-07, not asked to the owner; the owner answered P154 (d) on
             // 2026-12-08, item 24): a person is a zero only in the areas the port finds for
             // them; here the three people work in the three sectors, so the zeros stay as before.
             port->areasFunction = [](const AnalyticsRequest&, const std::stop_token&) {
@@ -800,7 +800,7 @@ namespace {
             QCOMPARE(seriesValues(2), (QVariantList{0.0, 0.0, 0.0}));
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // Review 2026-12-07; fix not asked to the
         // owner: an unavailable stock result stays an unavailable chart with "Incluir pessoas sem
         // ocorrencias"; the areas are not read (the port refuses them without the projection, and
         // that error replaced the chart).
@@ -840,7 +840,7 @@ namespace {
             QCOMPARE(*areaReads, 0);
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // Review 2026-12-07; fix not asked to the
         // owner: a deadline chart over time does not seed people, so it reads no person areas;
         // over the whole period it does.
         void deadlineChartOverTimeReadsNoPersonAreas() {
@@ -1016,7 +1016,7 @@ namespace {
                      (QStringList{QStringLiteral("MEL1 / ana"), QStringLiteral("IEE3 / Zeca")}));
         }
 
-        // agy review 2026-12-01: a person with no SSAs (no sector) went to the top of the legend.
+        // Review 2026-12-01: a person with no SSAs (no sector) went to the top of the legend.
         void legendPutsPeopleWithoutSectorLast() {
             ssa::presentation::ActivityAnalyticsViewModel model(
                 serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
@@ -1038,7 +1038,7 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire item 9): "Tentar de novo" only after a cancel or a
-        // failure. Claude reading: each kind of request keeps its own status, so the form shows
+        // failure. Assumed reading: each kind of request keeps its own status, so the form shows
         // "Tentar de novo" only for the lists that were canceled or failed, and a chart failure
         // does not touch the lists.
         void requestStatusIsKeptPerKind() {
@@ -1118,7 +1118,7 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire item 5): the three boxes reach the port as one
-        // breakdown. Claude recommendation, pending owner questionnaire B-Q2: no box checked is
+        // breakdown. Design recommendation, pending owner questionnaire B-Q2: no box checked is
         // the total.
         void customSeriesSendsTheThreeBoxes() {
             struct Seen final {
@@ -1151,7 +1151,7 @@ namespace {
                                                          ssa::domain::Breakdown::DivisionSector}));
         }
 
-        // Owner 2026-12-08 (questionnaire item 5): three boxes. Claude recommendation, pending
+        // Owner 2026-12-08 (questionnaire item 5): three boxes. Design recommendation, pending
         // owner questionnaire B-Q1: a series name has one part per checked box, division, sector
         // and person; the legend sorts by the sector part, by the division part or by the person.
         void legendSortsSeriesOfTheThreeBoxes() {

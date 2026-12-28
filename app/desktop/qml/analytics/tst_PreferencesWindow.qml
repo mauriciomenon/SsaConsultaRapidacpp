@@ -3,7 +3,7 @@
 // order of the standard and the compact fields in the Detalhes tab, the font size choice, and
 // every opening centered on the work area of the main window's screen. Owner 2026-12-07
 // (questionnaire 4): user default, Aplicar, Descartar; one footer for them that replaced the
-// buttons of each section is a Claude choice 2026-12-07, not asked to the owner. Owner 2026-12-08
+// buttons of each section is a design choice 2026-12-07, not asked to the owner. Owner 2026-12-08
 // (items 16, 17 and 21): an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros
 // avancados" and the question before "Restaurar padrao" of the Tabela tab. Owner 2026-12-09: six
 // tabs of one width ("SAM" holds the browser and the refresh, "Outros" the import and the global
@@ -137,7 +137,7 @@ Item {
         property int restoreCount: 0
         property var importedFrom: []
         property string defaultsMessage: ""
-        // The footer calls, recorded as "<kind>" (one footer: Claude choice 2026-12-07, not
+        // The footer calls, recorded as "<kind>" (one footer: design choice 2026-12-07, not
         // asked to the owner).
         function hasAnyUserDefault() {
             return Object.keys(savedSections).length > 0;
@@ -374,7 +374,7 @@ Item {
 
         // Owner 2026-12-08 (item 17): eight then, with "Navegador do SAM". Owner 2026-12-09: six,
         // "SAM" and "Outros" in place of the four last ones; the function keeps its name. Seven
-        // again since 2026-12-09 noon: "Analises" (owner item 18) before "Outros" (Claude choice).
+        // again since 2026-12-09 noon: "Analises" (owner item 18) before "Outros" (design choice).
         function test_seven_tabs_in_order() {
             const tabs = named("preferencesTabs");
             let titles = [];
@@ -483,7 +483,7 @@ Item {
         // Owner 2026-12-10 (P158 i approved: "certificar que existem limites, e eles sao
         // razoaveis"): at the four letter sizes the window is 800, 800, 920 or 1040 px and never
         // wider or taller than the screen; where the screen leaves the whole width no title is cut.
-        // Claude choice 2026-12-10 (owner informed, audit item 8): never narrower than 800 px, so
+        // Design choice 2026-12-10 (owner informed, audit item 8): never narrower than 800 px, so
         // the small letter keeps 800 (it was 736, and "Filtros avancados" had 7 px each side).
         // Audit 2026-12-10 (item 7): the window leaves Theme.windowEdgeMargin on each side for its
         // frame and title bar (the 800 px floor wins on a work area narrower than 848 px).
@@ -581,7 +581,7 @@ Item {
         }
 
         // Owner 2026-12-08 (item 16): "Filtros avancados" has the two sub-tabs of the filter panel.
-        // Claude recommendation (report X6, no owner answer on it): "Avancados" in front; "Por
+        // Design recommendation (report X6, no owner answer on it): "Avancados" in front; "Por
         // coluna" has "Todos" and one box per line.
         function test_filters_tab_has_the_two_sub_tabs_of_the_filter_panel() {
             showTab(3);
@@ -694,7 +694,7 @@ Item {
         }
 
         // Owner 2026-12-07 (questionnaire 4): save and load the user's default. One footer for
-        // every tab that replaced the three buttons of each section is a Claude choice 2026-12-07,
+        // every tab that replaced the three buttons of each section is a design choice 2026-12-07,
         // not asked to the owner (test_each_section_row_calls_its_own_section before).
         function test_footer_saves_and_loads_the_user_default_of_every_section() {
             for (const name of sections)
@@ -721,7 +721,7 @@ Item {
         }
 
         // Owner 2026-12-07 (questionnaire 4): "Aplicar" keeps the draft and the column list;
-        // "Descartar" puts the options back. That the window close does it too is a Claude choice
+        // "Descartar" puts the options back. That the window close does it too is a design choice
         // 2026-12-07; the owner kept it for the loaded default on 2026-12-08 (item 23).
         function test_apply_keeps_and_discard_puts_back() {
             const applied = columnFlowStub.applyCount;

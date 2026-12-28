@@ -112,7 +112,7 @@ namespace ssa::ports {
         // Owner 2026-12-03 (A26): the same for the compact "Campos" grid, kept apart.
         std::vector<std::string> detailsCompactFieldOrder;
         // Owner 2026-12-08 (questionnaire 15): details fields unchecked in the standard list and
-        // in the compact one. Claude reading: kept apart from the order, so hiding a field never
+        // in the compact one. Assumed reading: kept apart from the order, so hiding a field never
         // moves it; empty shows every field (optional keys).
         std::vector<std::string> detailsHiddenFields;
         std::vector<std::string> detailsCompactHiddenFields;
@@ -201,7 +201,7 @@ namespace ssa::ports {
         "advanced_filter_card_order", "column_filter_order"};
     inline constexpr std::array<std::string_view, 1> kImportSectionKeys{"import_execution"};
     // Owner 2026-12-08 (item 17) asked for the Navegador do SAM tab; its own section of options is
-    // Claude choice (X6 recommendation 5), not asked to the owner.
+    // a design choice (X6 recommendation 5), not asked to the owner.
     inline constexpr std::array<std::string_view, 3> kSamBrowserSectionKeys{
         "sam_page_mode", "sam_zoom_percent", "sam_column_percent"};
     // Owner 2026-12-08 (item 18): the Analises tab; one section for it, as for the SAM browser.

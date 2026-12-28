@@ -1,6 +1,6 @@
 // SSA results table: headers that sort, resize and reorder the columns, row selection by mouse
 // and keyboard, and context menus to copy, filter by a cell, open SAM or the details window.
-// The owner asked for table gestures on 2026-12-02 (P145); which click does what is a Claude
+// The owner asked for table gestures on 2026-12-02 (P145); which click does what is a design
 // choice 2026-12-03, not asked to the owner: a click on the SSA number copies it, a double click
 // opens the SSA (in the program when it has the SAM tabs), and the cell menu offers the program
 // and the browser.
@@ -583,7 +583,7 @@ Rectangle {
                                 headerCell.previewWidth = headerCell.modelWidth;
                             root.endColumnPreview();
                         }
-                        // Review 2026-12-17 (pi): a drag another item or window took over ends
+                        // Review 2026-12-17: a drag another item or window took over ends
                         // without a release; the preview width must not stay applied.
                         onCanceled: {
                             headerCell.previewWidth = headerCell.modelWidth;
@@ -673,7 +673,7 @@ Rectangle {
                     relayoutTimer.restart();
                 }
 
-                // Review 2026-12-17 (pi): a drag or a preview names a column of the old list.
+                // Review 2026-12-17: a drag or a preview names a column of the old list.
                 function onTableColumnsChanged() {
                     root.draggedColumnIndex = -1;
                     root.reorderHoverIndex = -1;

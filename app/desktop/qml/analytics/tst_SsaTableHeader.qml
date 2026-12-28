@@ -614,7 +614,7 @@ Item {
             verifyVisibleColumnsAligned(header, body);
         }
 
-        // Review 2026-12-17 (omp): while a column is resized live, the header cells follow the
+        // Review 2026-12-17: while a column is resized live, the header cells follow the
         // preview width of the body, and the preview ends cleanly.
         function test_live_resize_preview_keeps_header_aligned() {
             const header = headerView();
@@ -702,7 +702,7 @@ Item {
             }
         }
 
-        // Review of PR #23 (cubic): every header cell got column 0, so "Ajustar largura" on a later
+        // Review of PR #23: every header cell got column 0, so "Ajustar largura" on a later
         // column fitted the first one; the fit goes to the column of the menu.
         function test_fit_on_a_later_column_sets_that_column() {
             const key = "c2";
@@ -720,7 +720,7 @@ Item {
             }
         }
 
-        // Review of PR #23 (cubic): dragging the title of a later column onto the column on its left
+        // Review of PR #23: dragging the title of a later column onto the column on its left
         // moves that column, not the first one.
         function test_header_drag_reorders_a_later_column() {
             const header = headerView();

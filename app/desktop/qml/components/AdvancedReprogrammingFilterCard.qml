@@ -19,7 +19,7 @@ FilterCard {
     signal applyRequested
 
     // Constant height received from parent - never derived from childrenRect
-    // (binding loop lesson, see RECOVERY_BACKLOG [QML-LAYOUT-LOOP]).
+    // (binding loop lesson, see [QML-LAYOUT-LOOP]).
     width: cardWidth
     height: cardHeight
     color: "transparent"

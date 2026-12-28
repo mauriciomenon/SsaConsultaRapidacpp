@@ -11,7 +11,7 @@ builddir="$(bash scripts/dev-build-dir.sh)" || exit 1
 # 2026-12-15: a file this host does not build (tools/ssa_import_memory_probe.cpp is built only off Windows) is not in
 # the compile database, and cppcheck stopped the commit with "could not find any files matching the filter". Such a
 # file is skipped with a note, like a header no .cpp includes. Separators may be / or \\ (Windows JSON).
-# 22h40 (review of agy, omp and pi): the path must start after a separator, and a header goes through a .cpp that is
+# 22h40 (review): the path must start after a separator, and a header goes through a .cpp that is
 # built. Every src/ and app/ source is built on every host (only tools/ has host-only files, CMakeLists.txt), so one of
 # them missing means the build is older than CMakeLists.txt: the hook fails instead of passing unchecked.
 in_build() {
@@ -36,7 +36,7 @@ for file in "$@"; do
       continue
     fi
     # A header with no built .cpp of its own is analyzed through the first built .cpp that includes it (PR #19
-    # review, cubic: header-only changes passed unchecked). tools/ too, for a tools/ header (review of agy, 2026-12-16).
+    # review: header-only changes passed unchecked). tools/ too, for a tools/ header (review 2026-12-16).
     name="$(basename "${file}")"
     mapfile -t includers < <(grep -rlE --include='*.cpp' "#include [\"<]([^\"<>]*/)?${name//./\\.}[\">]" src app tools || true)
     includer=""

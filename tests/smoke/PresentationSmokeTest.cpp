@@ -482,7 +482,7 @@ namespace {
             QCOMPARE(model.orientation(), QStringLiteral("vertical"));
         }
 
-        // cubic review of PR #22: in both layouts each edge leaves the border of its source node
+        // Review of PR #22: in both layouts each edge leaves the border of its source node
         // and reaches the border of its target node, with its bend between them; the bend all the
         // edges from the target to its children share is one junction with that many branches.
         void derivadas_graph_edges_run_from_border_to_border_in_both_layouts() {
@@ -755,7 +755,7 @@ namespace {
         }
 
         void cancel_all_and_shutdown_stop_and_wait_for_a_running_timeline() {
-            // Scan 2026-11-11 (Codex), owner decision E2: the timeline follows the standard
+            // Scan 2026-11-11, owner decision E2: the timeline follows the standard
             // path, so Cancel All stops it and shutdown waits for it instead of stalling later.
             auto port = std::make_shared<HeldTimelinePort>();
             auto service =
@@ -835,7 +835,7 @@ namespace {
         }
 
         void shutdown_says_it_waits_for_a_sam_download_or_pdf() {
-            // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the
+            // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the
             // audit, not asked to the owner: closing waits for a SAM download or PDF still
             // writing, so its file is not cut, and the status says that is what it waits for.
             auto service =
@@ -2307,7 +2307,7 @@ namespace {
         // sections, which called the four functions for one section alone, went with them.
 
         // P154 (questionnaire 4): "Aplicar"/"Descartar" was requested by the owner; the immediate
-        // in-memory draft and the user default of every section at once are a Claude choice
+        // in-memory draft and the user default of every section at once are a design choice
         // 2026-12-07, not asked to the owner. "Descartar" puts every section and the filters
         // switch back, "Aplicar" keeps them, and the user default covers every section at once.
         void options_edit_discards_or_applies_and_the_user_default_covers_every_section() {
@@ -2363,7 +2363,7 @@ namespace {
             ui->setTheme("gruvbox");
             ui->setDensity("compact");
             ui->setDetailsVisible(false);
-            // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to
+            // Review 2026-12-07; fix not asked to
             // the owner: one pass over the screen, not one per section.
             QSignalSpy settingsChanged(ui,
                                        &ssa::presentation::UiSettingsViewModel::settingsChanged);
@@ -2375,7 +2375,7 @@ namespace {
             QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio carregado"));
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // Review 2026-12-07; fix not asked to the
         // owner: "Descartar" puts the SAM tab back too, and closing without a change touches
         // nothing (before, every close applied the options again).
         void options_edit_discard_puts_back_the_sam_tab_and_a_close_without_change_does_nothing() {
@@ -2928,7 +2928,7 @@ namespace {
 
         // Review R4 2026-12-09 (finding 4): "Restaurar tudo" also puts the page, the zoom and the
         // column width of the Navegador do SAM back to their defaults (their own section since
-        // 2026-12-08, Claude choice, not asked to the owner).
+        // 2026-12-08, design choice, not asked to the owner).
         void options_restore_everything_puts_back_the_sam_browser_options() {
             auto initial = preferencesWithFiltersWidthsAndSam();
             initial.samPageMode = "dark";
@@ -3009,7 +3009,7 @@ namespace {
         }
 
         // Owner 2026-12-08 (items 17 and 19): the page mode, the zoom and the column width of the
-        // SAM browser are saved and read back. Claude recommendation, no owner answer on it: they
+        // SAM browser are saved and read back. Design recommendation, no owner answer on it: they
         // are kept inside their ranges, and "Descartar" of Preferencias gives them back.
         void sam_browser_options_are_saved_restored_and_discarded() {
             auto service =
@@ -3342,7 +3342,7 @@ namespace {
             QVERIFY(!preferences->snapshot().sortAscending);
         }
 
-        // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude
+        // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Assumed
         // reading: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
         // the order of the fields is never touched.
         void details_fields_drop_the_hidden_fields_and_give_them_back_in_place() {
@@ -3396,7 +3396,7 @@ namespace {
 
         // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields and the
         // hidden fields of each list are saved and restored; each list keeps its own marks.
-        // Claude reading: "Restaurar padrao" of a list shows its fields again.
+        // Assumed reading: "Restaurar padrao" of a list shows its fields again.
         void details_compact_columns_and_hidden_fields_are_saved_and_restored() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -3468,7 +3468,7 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields and the
-        // hidden fields. Claude choice 2026-12-08, not asked to the owner: they live in the
+        // hidden fields. Design choice 2026-12-08, not asked to the owner: they live in the
         // details section, so "Descartar" of Preferencias gives them back and "Aplicar" keeps
         // them.
         void options_edit_discard_gives_back_the_compact_columns_and_the_hidden_fields() {

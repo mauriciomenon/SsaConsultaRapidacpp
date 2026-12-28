@@ -121,7 +121,7 @@ Item {
             compare(messageText(), statusStub.message);
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // Review 2026-12-07; fix not asked to the
         // owner: after a slow load, a switch to a tab that is already loading starts its 1 s
         // again: no busy indicator and no loading message before that.
         function test_switch_to_a_loading_tab_waits_its_own_second() {
@@ -143,7 +143,7 @@ Item {
             compare(messageText(), "Exibindo 1-100 de 500");
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // Review 2026-12-07; fix not asked to the
         // owner: a bar created while a load runs shows no message and no busy indicator before
         // 1 s either.
         function test_created_during_a_load_waits_its_second() {

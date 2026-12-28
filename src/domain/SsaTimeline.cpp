@@ -266,7 +266,7 @@ namespace ssa::domain {
                     band.whenFromReport = fromRecord;
                     band.fromRecord = fromRecord;
                     if (!bands.empty()) {
-                        // agy audit 2A (AI reviewer, verified by Claude), fixed under the owner's
+                        // Audit 2A (verified), fixed under the owner's
                         // go-ahead of 2026-11-30: a second state of one instant began after the
                         // first one's start, not after that shared snapshot.
                         band.notBefore = std::max(bands.back().when, earlier);

@@ -904,7 +904,7 @@ ApplicationWindow {
                 qPrintable(issueText));
 
             // A screen change is looked at before it is delivered
-            // (docs/development/ui-rules-checklist.md, section 3). With
+            // (the screen rules, section 3). With
             // SSA_PROGRESS_SCREENSHOT_DIR set, this report is saved at the normal font size, in
             // the theme of SSA_PROGRESS_SCREENSHOT_THEME when it is given: as it opens, and with
             // "Erros e avisos" rolled to its last line.

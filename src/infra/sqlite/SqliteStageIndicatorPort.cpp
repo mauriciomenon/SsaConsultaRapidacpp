@@ -169,7 +169,7 @@ namespace ssa::infra::sqlite {
 
         // The last ISO weeks in a row of a stock metric, oldest first, as the imports stored
         // them; empty when one of them has no snapshot (missing data is never zero, contract
-        // 6.3). Each SSA of a snapshot is in exactly one point of the executor role. Claude
+        // 6.3). Each SSA of a snapshot is in exactly one point of the executor role. Design
         // choice 2026-12-04 (P148 o5), proposed and not answered by the owner: empty too when
         // the newest week is older than the week before the one of `observedDate`, so an old
         // trend never reads as the current one.

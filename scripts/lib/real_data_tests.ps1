@@ -5,8 +5,8 @@
 # package tests run them on the build that is published.
 
 # Returns the names of the variables it set; the caller removes them after ctest. A variable already set is kept. On an
-# error it removes what it set before rethrowing, so a failed copy leaves nothing in the session (validation review of
-# Codex, agy and DeepSeek, 2026-12-16).
+# error it removes what it set before rethrowing, so a failed copy leaves nothing in the session (validation review,
+# 2026-12-16).
 function Set-RealDataTestCopies {
     param([Parameter(Mandatory)][string]$BuildDir)
     $operationalDir = Join-Path $HOME '.ssaconsultarapida'

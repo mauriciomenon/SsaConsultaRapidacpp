@@ -198,7 +198,7 @@ TEST_CASE("derivadas import stores sheet edges as a sync source without writing 
             Rows{"1|sync|importer-derivadas-sync|db_field,sheet_derivadas|ok|0|1|1|1|1|1"});
 }
 
-// cubic review of PR #22: with the database write lock held past the wait, the result carries the
+// Review of PR #22: with the database write lock held past the wait, the result carries the
 // code the screen turns into "espere terminar e tente de novo", with the holder, and writes
 // nothing.
 TEST_CASE("derivadas import reports a held database lock with the code the screen recognizes") {

@@ -46,17 +46,17 @@ Window {
     // window is no wider than it needs ("porque a janela tao larga?"). Each tab is as wide as the
     // widest title with the gap on both sides, and the window as wide as that bar (a screen too
     // narrow for it gives each tab an equal share of what it has); that the bar sets the width (it
-    // is the widest content) is a Claude choice, measured 2026-12-09.
-    // Owner 2026-12-08 (item 18): "Analises"; before "Outros", which stays last, is a Claude choice.
+    // is the widest content) is a design choice, measured 2026-12-09.
+    // Owner 2026-12-08 (item 18): "Analises"; before "Outros", which stays last, is a design choice.
     readonly property var tabTitles: ["Aparência", "Detalhes", "Tabela", "Filtros avançados", "SAM", "Análises", "Outros"]
     // Owner 2026-12-10 (P158 i): "janela em 800px, nao adianta fixar de forma rigida porque o
     // numero de abas pode mudar. o melhor e deixar o numero dividido o mais igualmente possivel e a
     // sobra dividir ... para quem precisa ... sem exageros"; replaces the window as wide as a bar
     // of tabs of the widest title (2026-12-09). The bar is shared below; the screen still caps it.
-    // 800 at the normal letter, scaled with the letter (Claude choice, not asked to the owner: at a
+    // 800 at the normal letter, scaled with the letter (design choice, not asked to the owner: at a
     // fixed 800 the larger letters cut "Filtros avancados" and Aparencia and Detalhes needed up to
     // 82 px more, measured 2026-12-10).
-    // Claude choice 2026-12-10 (owner informed): never narrower than 800 px, it grows only with
+    // Design choice 2026-12-10 (owner informed): never narrower than 800 px, it grows only with
     // the larger letters; at the small letter (736 px) "Filtros avancados" had 7 px each side,
     // under the Theme.gap of the breathing-room rule.
     readonly property int windowWidth: Math.round(800 * Math.max(1, Theme.fontScale))
@@ -73,7 +73,7 @@ Window {
     // for its frame and title bar (as ThemeDialog.qml); capped at the whole work area, the footer
     // went under the taskbar of a 1366x768 laptop at 150% (910x485 logical). The width never goes
     // under 800 px (owner: "janela em 800px"): on a work area narrower than 848 px the window
-    // fills it, without that room, as before (Claude choice, not asked to the owner).
+    // fills it, without that room, as before (design choice, not asked to the owner).
     minimumWidth: Theme.clampedWindowDimension(availableScreenWidth, windowWidth, Math.min(availableScreenWidth, 800))
     minimumHeight: Theme.clampedWindowDimension(availableScreenHeight, 620, 0)
     width: minimumWidth
@@ -95,7 +95,7 @@ Window {
 
     // gui-behavior.md: closing without applying discards the pending column edits. And every
     // option changed since the opening ("Descartar", owner 2026-12-07, questionnaire 4); that the
-    // close does it too is a Claude choice 2026-12-07, kept by the owner for the loaded default on
+    // close does it too is a design choice 2026-12-07, kept by the owner for the loaded default on
     // 2026-12-08 (item 23).
     onVisibleChanged: {
         if (!visible) {
@@ -118,9 +118,9 @@ Window {
     }
 
     // As wide as its title: the equal split of the bar cropped the long titles over each other.
-    // The title in the label size (A23). Claude reading of owner rule 2026-12-08 (questionnaire
+    // The title in the label size (A23). Assumed reading of owner rule 2026-12-08 (questionnaire
     // item 10, standard tabs, asked for the Analyses window); applying it to Preferences is a
-    // Claude choice 2026-12-08, not asked to the owner: the face and the height of the search and
+    // design choice 2026-12-08, not asked to the owner: the face and the height of the search and
     // details tabs (TabFace, as in BrowserTabBar.qml); the Fusion tab was 21 px in a bar of 30.
     component PreferencesTab: TabButton {
         id: preferencesTab
@@ -261,7 +261,7 @@ Window {
 
             // Owner 2026-12-07 (questionnaire 4): the user's default, then apply or discard what
             // the tabs show; the program default lives apart, in Padroes globais, behind its
-            // confirmation. One footer, with the user's default of every tab at once, is a Claude
+            // confirmation. One footer, with the user's default of every tab at once, is a design
             // choice 2026-12-07, not asked to the owner.
             RowLayout {
                 id: preferencesFooter

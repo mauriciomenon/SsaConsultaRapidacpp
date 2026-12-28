@@ -69,7 +69,7 @@ Item {
         }
 
         // The room of the list; its frame takes the whole rows that fit and leaves the rest (less
-        // than a row) under it, so the last row on screen is never cut (N08, applied by Claude).
+        // than a row) under it, so the last row on screen is never cut (N08).
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true

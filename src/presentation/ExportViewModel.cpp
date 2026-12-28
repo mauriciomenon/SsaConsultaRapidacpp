@@ -91,7 +91,7 @@ namespace ssa::presentation {
     }
 
     void ExportViewModel::exportFilteredList(const QUrl& outputUrl) try {
-        // Texts of the three refusals: Claude's wording 2026-12-24, not asked to the owner (they
+        // Texts of the three refusals: design wording 2026-12-24, not asked to the owner (they
         // were in English).
         if (exportWatcher_.isRunning()) {
             setExportState("rejected",

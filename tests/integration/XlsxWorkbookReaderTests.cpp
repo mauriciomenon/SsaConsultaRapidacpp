@@ -508,7 +508,7 @@ TEST_CASE("P69 a cell without reference past the last imported column is skipped
 }
 
 TEST_CASE("P69 a cell without reference after a reference past column 512 is skipped too") {
-    // Codex review 2026-11-16: SS is column 513, so the next cell without "r" is column 514.
+    // Review 2026-11-16: SS is column 513, so the next cell without "r" is column 514.
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto path = std::filesystem::path{tempDir.path().toStdString()} / "past.xlsx";
@@ -556,7 +556,7 @@ TEST_CASE("P69 a shared string repeated past the decoded text cap fails the work
 }
 
 TEST_CASE("source snapshot gives back the exact file mtime for the staged copy") {
-    // Devin review on GitLab MR !1 (2026-11-04): the MSVC clock_cast could already be in native
+    // Review on GitLab MR !1 (2026-11-04): the MSVC clock_cast could already be in native
     // ticks and be scaled again, so every staged copy would be rejected.
     QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());

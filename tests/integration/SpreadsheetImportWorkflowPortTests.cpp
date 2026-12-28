@@ -621,7 +621,7 @@ TEST_CASE("spreadsheet workflow resumes committed consolidation after process de
 }
 
 TEST_CASE("a pending consolidation whose spreadsheet was deleted or changed is discarded") {
-    // Scan 2026-11-11 (Fable), owner decision C: a journal row that can never complete (the
+    // Scan 2026-11-11, owner decision C: a journal row that can never complete (the
     // file was deleted, or saved again so its identity changed) blocked every later import.
     TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -923,7 +923,7 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
 }
 
 TEST_CASE("a failed derivadas sync fails the import and leaves no staged copy behind") {
-    // Scan 2026-11-11 (Fable), owner decision E3: the sync failure follows the standard
+    // Scan 2026-11-11, owner decision E3: the sync failure follows the standard
     // failure path instead of reporting Succeeded and leaving the hidden staged copy.
     TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -2466,7 +2466,7 @@ TEST_CASE("a rescan removes the working copy a killed rescan of the same databas
         std::ofstream output(abandoned / dbPath.filename());
         output << "left by a killed rescan";
     }
-    // A plain file with the same prefix is no working copy (review of agy, 2026-12-16).
+    // A plain file with the same prefix is no working copy (review 2026-12-16).
     const auto plainFile = databaseDirectory / (ownPrefix + "plain.txt");
     {
         std::ofstream output(plainFile);
@@ -2572,7 +2572,7 @@ TEST_CASE("spreadsheet import workflow takes over the import lock of a process t
     REQUIRE_FALSE(result.message.starts_with("import_lock_failed"));
 }
 
-// cubic review of PR #22: a cancel during the wait for either lock ends the import as canceled,
+// Review of PR #22: a cancel during the wait for either lock ends the import as canceled,
 // for the import and for the chosen file, and leaves the database alone.
 TEST_CASE(
     "spreadsheet import workflow cancel during a lock wait marks the import and file canceled") {
@@ -2800,7 +2800,7 @@ TEST_CASE("a full rescan reports the SSA changes in its message before the file 
         newFileInserts += file.source.ends_with("second.xlsx") ? file.inserts : 0;
     }
     REQUIRE(newFileInserts == 1);
-    // Validation review (agy, DeepSeek): the rebuilt table writes every row as new, so only the
+    // Validation review: the rebuilt table writes every row as new, so only the
     // exact values show that the classification replaced the totals, per file and in the message.
     REQUIRE(summary.updates == 0);
     REQUIRE(summary.verified == 0);
@@ -3004,7 +3004,7 @@ TEST_CASE("P204 the import summary names the SSA and the files of an open row ne
     CHECK(example.terminalFile == "SSA_05-07-2026_0900AM.xlsx");
 }
 
-// Codex review 2026-12-24 of P204: the example had only the situation of the terminal row it
+// Review 2026-12-24 of P204: the example had only the situation of the terminal row it
 // names, and the report said the SSA stayed in it; the newest terminal row decides.
 TEST_CASE("P204 the import summary tells the situation the SSA ends with when a newer terminal "
           "row decides it") {
@@ -3042,7 +3042,7 @@ TEST_CASE("P204 the import summary tells the situation the SSA ends with when a 
     CHECK(example.finalSituation == "SCA");
 }
 
-// Codex review 2026-12-24 of P204: the rows of the run and the stored row each counted the SSA.
+// Review 2026-12-24 of P204: the rows of the run and the stored row each counted the SSA.
 TEST_CASE("P204 an SSA with an open row newer than a terminal one is counted and named once "
           "when the database already has a row of it") {
     // Stored before the run: a terminal row older than the open row of the run, or an open row
@@ -3972,7 +3972,7 @@ TEST_CASE("full rescan writes the hierarchical events of a report in key order")
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-// Slice 1 of docs/plans/2026-11-05-import-correction-plan.md: source values as they arrived.
+// Slice 1 of the import correction plan of 2026-11-05: source values as they arrived.
 namespace {
     // Real case 202607918: STE with week 202623 in Executadas (11/06), SCA in Consulta (01/07).
     std::string executadasSourceRows() {
@@ -4182,7 +4182,7 @@ TEST_CASE("a repeated Desde and Ate take their source key from the time header b
 // Characterizes slice 1 (it passes before slice 2A): both timestamps are kept; only the winner of
 // columnMapFromHeader carries the app key. Separate columns are not defined by any document.
 
-// PR #19 review (cubic): at 4095 bytes the "; " separator passed the limit and the size
+// PR #19 review: at 4095 bytes the "; " separator passed the limit and the size
 // subtraction wrapped, so the whole next diagnostic was appended.
 TEST_CASE("joined import diagnostics stop at 4096 bytes when the separator reaches the limit") {
     constexpr std::size_t limit = 4'096;

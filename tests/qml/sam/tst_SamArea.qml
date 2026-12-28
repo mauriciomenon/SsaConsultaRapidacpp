@@ -164,9 +164,9 @@ Item {
             return area.pageAt(index);
         }
 
-        // agy audit 2026-11-30, item 20 (AI reviewer), fixed by Claude under the owner's go-ahead
+        // Audit 2026-11-30, item 20 (reviewer), fixed under the owner's go-ahead
         // of 2026-11-30: every test starts from the home tab, so each runs alone.
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit,
         // not asked to the owner: and from a clean state: one tab, no downloads, zoom 100%,
         // no notice and the stand-ins as new, so no test depends on the one before it.
         function init() {
@@ -398,7 +398,7 @@ Item {
             popup.close();
         }
 
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit,
         // not asked to the owner: a long file name is cut in the middle and the buttons stay
         // inside the popup.
         function test_9c_a_long_file_name_is_cut_and_the_buttons_stay_in_the_popup() {
@@ -418,7 +418,7 @@ Item {
             popup.close();
         }
 
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit,
         // not asked to the owner (the number 100 too): the list keeps the last 100 and never
         // drops a running one, whose end must still find it.
         function test_9e_the_downloads_list_keeps_the_last_100_and_never_a_running_one() {
@@ -452,7 +452,7 @@ Item {
             compare(area.downloads[99].name, "pdf119.pdf");
         }
 
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit,
         // not asked to the owner: a second PDF request while one is being written says so
         // instead of doing nothing in silence.
         function test_9d_a_second_pdf_request_while_one_is_written_shows_a_notice() {
@@ -501,9 +501,9 @@ Item {
         }
 
         // Owner 2026-12-07 (P153): every tab is dark under a dark theme and light under a light
-        // one. That the switch of any tab turns all of them over is a Claude choice 2026-12-07,
+        // one. That the switch of any tab turns all of them over is a design choice 2026-12-07,
         // not asked to the owner. Owner 2026-12-08 (items 17 and 19): the page mode is saved and
-        // a change on screen saves. Claude recommendation (report X6, no owner answer on it):
+        // a change on screen saves. Design recommendation (report X6, no owner answer on it):
         // the switch writes the saved page mode ("light" or "dark"), which holds under any theme;
         // before, it was an inversion that a theme change still flipped.
         function test_9h_the_tabs_follow_the_theme_and_one_switch_turns_them_all_over() {
@@ -533,7 +533,7 @@ Item {
         }
 
         // Owner 2026-12-08 (items 17 and 19): the zoom of the SAM bar is the saved option, a value
-        // set in Preferencias zooms the tabs. Claude recommendation (report X6, no owner answer on
+        // set in Preferencias zooms the tabs. Design recommendation (report X6, no owner answer on
         // it): the option stays in the range of the web view.
         // Owner 2026-12-09 (P157 item 5): a loaded page knows how long it took (also in the log).
         function test_9k_a_loaded_page_records_its_load_time() {
@@ -664,7 +664,7 @@ Item {
             }
         }
 
-        // Claude finding 2026-12-24, not asked by the owner (seen while checking item 31 of the
+        // Finding 2026-12-24, not asked by the owner (seen while checking item 31 of the
         // code review; measured on an offscreen capture of the main window under a dark theme:
         // title #010101 on a tab #3d4857). The "Consulta" tab left its title to the style, which
         // draws it in the button text color of the system and in the font of the application.

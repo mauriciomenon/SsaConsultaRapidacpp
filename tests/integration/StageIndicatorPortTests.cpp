@@ -288,7 +288,7 @@ TEST_CASE("stage trend is empty for a filtered search", "[infra][stages]") {
     }
 }
 
-// Claude choice 2026-12-04 (P148 o5), proposed and not answered by the owner: the trend shows
+// Design choice 2026-12-04 (P148 o5), proposed and not answered by the owner: the trend shows
 // only while the newest imported week is the week of the observed day or the one before it.
 TEST_CASE("stage trend is empty when the newest week is older than the previous week",
           "[infra][stages]") {

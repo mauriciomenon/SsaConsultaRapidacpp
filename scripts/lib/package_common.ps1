@@ -66,7 +66,7 @@ function Get-ReleaseSha256Manifest {
         })
 }
 
-# Startup lot ordered by the owner 2026-11-30; measure and fix are a Claude choice, not asked to
+# Startup lot ordered by the owner 2026-11-30; measure and fix are a design choice, not asked to
 # the owner: extracting the ~400 MB app to TEMP on every start took 11.7 s of the 12.8 s
 # to the first frame. The portable now extracts each build once into <CacheRoot>\<ContentId>, and
 # later starts and relaunches (SSA_PORTABLE_LAUNCHER) run from there. CacheRoot is NSIS text

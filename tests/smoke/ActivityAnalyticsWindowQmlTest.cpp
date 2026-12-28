@@ -185,7 +185,7 @@ namespace {
         Q_PROPERTY(QString quickReportDefaultDivision READ quickReportDefaultDivision CONSTANT)
         Q_PROPERTY(QString quickReportDefaultSector READ quickReportDefaultSector CONSTANT)
         // Owner 2026-12-08 (questionnaire item 9): "Tentar de novo" only after a cancel or a
-        // failure. Claude reading: the form reads a status per request kind. The fake answers a
+        // failure. Assumed reading: the form reads a status per request kind. The fake answers a
         // chart request at once, so its chart never loads.
         Q_PROPERTY(
             QString dimensionValuesStatus READ dimensionValuesStatus NOTIFY requestStatusChanged)
@@ -1222,9 +1222,9 @@ namespace {
             const int dimensionsBefore = viewModel.dimensionRequestCount();
 
             // An import moved Ana's only SSA from SMIN to SMIT; the people list still used SMIN.
-            // Owner 2026-12-08 (questionnaire item 4): nothing deleted without a warning. Claude
+            // Owner 2026-12-08 (questionnaire item 4): nothing deleted without a warning. Assumed
             // reading of it: the sector the new list lacks stays checked, shown as without data
-            // (the look: Claude recommendation, pending owner questionnaire A-Q1), and nothing is
+            // (the look: design recommendation, pending owner questionnaire A-Q1), and nothing is
             // asked again (it was pruned and the lists asked once more).
             viewModel.publishDimensionValues(
                 {{QStringLiteral("divisions"), QStringList{QStringLiteral("SMI")}},
@@ -1434,7 +1434,7 @@ namespace {
             QCOMPARE(chart->property("categories").toList().size(), 2);
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
+        // Review 2026-12-07; fix not asked to the
         // owner: with the people only in their sectors, a sector of zeros and gaps of people
         // outside it is still a sector without occurrences.
         void custom_chart_hides_a_sector_of_zeros_and_people_outside_it() {
@@ -1748,7 +1748,7 @@ namespace {
             const QVariantMap selection = viewModel.lastCustomSelection();
             QCOMPARE(selection.value(QStringLiteral("states")).toStringList(), expectedStates);
             QCOMPARE(selection.value(QStringLiteral("metric")).toInt(), 0);
-            // Owner 2026-12-08 (questionnaire item 5): three boxes. Claude reading (owner
+            // Owner 2026-12-08 (questionnaire item 5): three boxes. Assumed reading (owner
             // questionnaire 2, block E2): the default is the box Divisao alone (it was the combo
             // index 0).
             QCOMPARE(selection.value(QStringLiteral("breakdownDivision")).toBool(), true);
@@ -2134,7 +2134,7 @@ namespace {
                 {QStringLiteral("sectors"),
                  QStringList{QStringLiteral("MEL1"), QStringLiteral("MEL2")}},
                 {QStringLiteral("people"), QStringList{QStringLiteral("Dora")}}};
-            // Owner 2026-12-08 (item 4): nothing deleted or emptied without a warning. Claude
+            // Owner 2026-12-08 (item 4): nothing deleted or emptied without a warning. Assumed
             // reading (coordinator), pending owner questionnaire A-Q3: a new division no longer
             // clears the sectors, so the user clears the old sector too.
             QVERIFY(invoke(*custom, "clearDivisions"));
@@ -2188,7 +2188,7 @@ namespace {
                                             "analyticsCustomMonthEnd", "analyticsCustomFirstWeek",
                                             "analyticsCustomLastWeek"};
             // Owner 2026-12-08 (questionnaire item 6): the four shortcuts are a bubble of their
-            // own, in one column; the calendar stays with the period fields. Claude reading
+            // own, in one column; the calendar stays with the period fields. Assumed reading
             // (owner questionnaire 2, block E3): the shortcuts stand beside the period bubble or
             // under it; the calendar on the line of the weeks or under it. Before, the shortcuts
             // and the calendar stood in two columns inside the period, beside their lines.
@@ -2409,7 +2409,7 @@ namespace {
                                     {QStringLiteral("people"), people}};
 
             // Sector and person (it was the combo index 3). Owner 2026-12-08 (questionnaire
-            // item 5): three boxes. Claude reading of owner item 4 (owner questionnaire 2, block
+            // item 5): three boxes. Assumed reading of owner item 4 (owner questionnaire 2, block
             // E1 (b)): the three selections count in every breakdown.
             QVERIFY(setBreakdown(*custom, false, true, true));
             viewModel.publishDimensionValues(lists);
@@ -2433,7 +2433,7 @@ namespace {
             QCOMPARE(chosen("selectedPeople"), QStringList{QStringLiteral("Dora")});
 
             // Nothing chosen: the lists of the year fill what the breakdown needs, as before.
-            // Owner 2026-12-08 (item 4): nothing deleted or emptied without a warning. Claude
+            // Owner 2026-12-08 (item 4): nothing deleted or emptied without a warning. Assumed
             // reading (coordinator), pending owner questionnaire A-Q3: clearing the divisions no
             // longer clears the sectors and people, so the three are cleared.
             QVERIFY(invoke(*custom, "clearDivisions"));
@@ -2502,7 +2502,7 @@ namespace {
             const std::array<Period, 3> periods{{{"Week", viewModel.currentIsoWeekSelection(), 0},
                                                  {"Month", viewModel.currentIsoMonthSelection(), 2},
                                                  {"Year", viewModel.yearToDateSelection(), 1}}};
-            // Owner 2026-12-08 (questionnaire item 5): three boxes. Spec B 3.5 (Claude reading,
+            // Owner 2026-12-08 (questionnaire item 5): three boxes. Spec B 3.5 (assumed reading,
             // not asked to the owner): both check the box Setor; the second checks Pessoa too
             // (they were the combo indexes 1 and 3).
             struct Kind final {
@@ -2579,7 +2579,7 @@ namespace {
                     QCOMPARE(custom->property("periodScope").toInt(), period.scope);
                     for (const auto& [selectionKey, formProperty] : periodFields) {
                         // Owner 2026-12-08 (questionnaire item 4): what the screen shows and
-                        // the filtered data agree. Claude reading: out of the month scope the
+                        // the filtered data agree. Assumed reading: out of the month scope the
                         // form shows no month (it kept the month of the selection).
                         const bool noMonth =
                             period.scope != 2 && std::string_view{formProperty} == "periodMonth";
@@ -2677,7 +2677,7 @@ namespace {
                 return inside->width() + 0.5 >= inside->implicitWidth();
             };
             // Owner 2026-12-08 (questionnaire item 6): the four shortcuts are a bubble of their
-            // own; the calendar stays with the period fields. Claude reading (owner questionnaire
+            // own; the calendar stays with the period fields. Assumed reading (owner questionnaire
             // 2, block E3): the calendar has its own width; the year of the month has its label
             // "Ano".
             const QList<const char*> shortcuts{

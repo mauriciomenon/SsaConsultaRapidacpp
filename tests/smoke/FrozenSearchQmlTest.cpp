@@ -472,7 +472,7 @@ namespace {
 
         // Owner 2026-12-16 (P180 (1)): the import report is not a transient of the main window (the
         // main window can come in front during an import) and Main.qml hands itself over as the
-        // window it opens centered on (reviews of pi and OpenCode: the wiring had no test).
+        // window it opens centered on (review: the wiring had no test).
         void the_import_report_is_no_transient_and_centers_on_the_main_window() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));

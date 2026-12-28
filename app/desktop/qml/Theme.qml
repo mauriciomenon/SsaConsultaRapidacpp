@@ -1018,7 +1018,7 @@ QtObject {
     readonly property int listRowHeight: controlHeight + gap // rows of the field and column lists
 
     // Height of a list frame (a 1 px border around the rows) inside room: only whole rows, at
-    // least one, so the last row on screen is never cut (F2-16, applied by Claude).
+    // least one, so the last row on screen is never cut (F2-16).
     function wholeRowsHeight(room, rowHeight) {
         return Math.min(room, 2 + rowHeight * Math.max(1, Math.floor((room - 2) / rowHeight)));
     }
@@ -1130,12 +1130,12 @@ QtObject {
 
     // ---------------------------------------------------------------------------
     // AnalyticsForm - owner 2026-12-08: a required field still missing wears two lines in the
-    // accent color (items 1 and 2). Item 4 (nothing erased without a warning), Claude reading of
+    // accent color (items 1 and 2). Item 4 (nothing erased without a warning), assumed reading of
     // it: a checked item stays on screen when the lists no longer have it.
     // ---------------------------------------------------------------------------
     readonly property int requiredOutlineWidth: 1 // each of the two lines
     readonly property int requiredOutlineGap: 1 // between the two lines
-    // Claude recommendation, pending owner questionnaire A-Q1: the look of the old "ignored" list.
+    // Design recommendation, pending owner questionnaire A-Q1: the look of the old "ignored" list.
     readonly property real withoutDataOpacity: 0.55 // checked item the lists do not have
     readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
     readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
@@ -1185,7 +1185,7 @@ QtObject {
     readonly property int stageSsaListPopupMaxWidth: 680
     readonly property int stageSsaListNumberWidth: 96
     // Owner 2026-12-17 (P182): overdue square column, sort chevron and fixed-length location column.
-    // The sizes below and the sample are Claude choices, not asked to the owner (shown to him in
+    // The sizes below and the sample are design choices, not asked to the owner (shown to him in
     // the questionnaire of 2026-12-17).
     readonly property int stageSsaListStatusWidth: 14 // fixed first column for the stage SSA status square
     readonly property int stageSsaListStatusSquareSize: 8 // side of the small status square inside the status column
@@ -1283,7 +1283,7 @@ QtObject {
     // ScrollBarMetrics - owner 2026-12-17 (P187, "ambos"): keep the discreet 6 px
     // Fusion handle at rest, widen the transparent grab padding around it, and grow
     // the handle while hovered or pressed. The active handle thickness (10 px) and
-    // grab padding (5 px) are Claude choices, not asked to the owner.
+    // grab padding (5 px) are design choices, not asked to the owner.
     // ---------------------------------------------------------------------------
     readonly property int scrollBarHandleThickness: 6
     readonly property int scrollBarHandleActiveThickness: 10

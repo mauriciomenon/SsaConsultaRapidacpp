@@ -131,7 +131,7 @@ namespace ssa::presentation {
                 ReasonText{reasons::kResultIncomplete, u"resultado anal\u00EDtico incompleto"},
                 ReasonText{reasons::kWarningWindowMissing,
                            u"informe a janela de alerta para analisar prazos"},
-                // Claude choice 2026-12-24, not asked to the owner: the texts below. They were
+                // Design choice 2026-12-24, not asked to the owner: the texts below. They were
                 // shown in English.
                 ReasonText{reasons::kSchemaMissing,
                            u"dados das an\u00E1lises ainda n\u00E3o preparados"},
@@ -547,7 +547,7 @@ namespace ssa::presentation {
 
         // A category is the parts of the checked boxes, division, sector and person, joined by
         // " / " (the three boxes: owner 2026-12-08, item 5; the name with one part per checked box:
-        // Claude recommendation, pending owner questionnaire B-Q1). Its key is the sector part, the
+        // design recommendation, pending owner questionnaire B-Q1). Its key is the sector part, the
         // second when the division is checked; without the sector box, the last part.
         std::string sectorSortKey(const std::string& category, const domain::Breakdown breakdown) {
             std::vector<std::string> parts;
@@ -821,11 +821,11 @@ namespace ssa::presentation {
                                         ? application::AnalyticsChartMode::DeadlineStacked
                                         : application::AnalyticsChartMode::Custom;
                   // P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was
-                  // a Claude choice 2026-12-07, not asked to the owner; the owner answered P154
+                  // a design choice 2026-12-07, not asked to the owner; the owner answered P154
                   // (d) on 2026-12-08, item 24): a person without occurrences is a zero only in
                   // the areas where the person list found them. Not for an unavailable result,
                   // nor for a deadline chart over time: neither seeds people.
-                  // Owner 2026-12-08 (item 4): screen and filtered data agree. Claude reading
+                  // Owner 2026-12-08 (item 4): screen and filtered data agree. Assumed reading
                   // (owner questionnaire 2, block E1 (b)): the people list filters whatever the
                   // boxes say. Owner 2026-12-08 (item 5): three boxes; the zeros are seeded only
                   // when the person box names the series.
@@ -1073,7 +1073,7 @@ namespace ssa::presentation {
 
     // The legend shown apart from the chart (owner 2026-12-01), always A-Z: order 0 by sector, 1
     // by division, 2 by name alone. A series is the parts of the checked boxes joined by " / "
-    // (the three boxes: owner 2026-12-08, item 5; the name: Claude recommendation, pending owner
+    // (the three boxes: owner 2026-12-08, item 5; the name: design recommendation, pending owner
     // questionnaire B-Q1); over the whole period with an area and the person
     // box it is the person alone, and QML passes the area the person has most SSAs in.
     QVariantList

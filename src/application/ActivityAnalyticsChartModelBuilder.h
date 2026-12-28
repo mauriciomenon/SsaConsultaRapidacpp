@@ -50,7 +50,7 @@ namespace ssa::application {
         std::string subtitle;
         std::string qualityNote;
         bool percentage{false};
-        // P154 6 (symptom from owner 2026-12-07; the scope is a Claude choice 2026-12-07, not
+        // P154 6 (symptom from owner 2026-12-07; the scope is a design choice 2026-12-07, not
         // asked to the owner; the owner answered P154 (d) on 2026-12-08, item 24): a gap is a
         // person outside the sector, not a missing capture, so a category of zeros and gaps has
         // no occurrence ("Ocultar categorias" hides it).
@@ -85,7 +85,7 @@ namespace ssa::application {
         // keepEmptySelections only matters for person breakdowns: when false, a person is charted
         // only in the divisions and sectors where the result has rows for them; when true, also
         // as a zero in each of their personAreas (P154 6: symptom from owner 2026-12-07; the
-        // same-period/metric/role scope was a Claude choice 2026-12-07, not asked to the owner).
+        // same-period/metric/role scope was a design choice 2026-12-07, not asked to the owner).
         // Owner 2026-12-08 (questionnaire item 24, the answer to P154 (d)): personAreas are read
         // from the rows the chart counts, current states included
         // (ActivityAnalyticsSqlBuilder::buildPersonAreas).

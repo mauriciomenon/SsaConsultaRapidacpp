@@ -185,7 +185,7 @@ Rectangle {
                 onClicked: importFromDialog.open()
             }
         }
-        // The result shows in the footer of the window (Claude choice 2026-12-07, not asked to
+        // The result shows in the footer of the window (design choice 2026-12-07, not asked to
         // the owner; the one-line footer message was kept by the owner on 2026-12-08, item 22).
 
         Rectangle {

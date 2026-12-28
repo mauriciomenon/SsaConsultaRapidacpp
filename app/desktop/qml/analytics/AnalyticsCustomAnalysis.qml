@@ -83,14 +83,14 @@ Item {
     // a warning; owner 2026-12-03, "Ano ate agora" stops clearing).
     property bool periodShortcutWaiting: false
     // The states the lists were last asked with (owner item 24: the lists follow the states).
-    // Claude reading: a state edit that ends on the same codes asks nothing.
+    // Assumed reading: a state edit that ends on the same codes asks nothing.
     property string listedStateKey: ""
 
     // Owner 2026-12-08 (item 5): the breakdown is three independent boxes. Owner 2026-12-08
-    // (item 4): screen and filtered data agree. Claude reading (owner questionnaire 2, block
+    // (item 4): screen and filtered data agree. Assumed reading (owner questionnaire 2, block
     // E1 (b), which took in B-Q3): the three lists are always a filter of the chart, whatever
     // the boxes say.
-    // Claude recommendation, pending owner questionnaire B-Q2 and B-Q3: no box checked is allowed
+    // Design recommendation, pending owner questionnaire B-Q2 and B-Q3: no box checked is allowed
     // and is the total; a list outside the breakdown still filters.
     property bool breakdownDivision: true
     property bool breakdownSector: false
@@ -102,7 +102,7 @@ Item {
     readonly property int categorySortIndex: sortCombo.currentIndex
     readonly property string chartTitle: root.analyticsViewModel.customChartTitle(root.requestSelection())
     // Owner 2026-12-08 (item 4): screen and filtered data agree; (item 3, as the execution
-    // rules record it): nothing runs by itself. Claude reading: the request is the one truth of
+    // rules record it): nothing runs by itself. Assumed reading: the request is the one truth of
     // the form. Any change of it, by hand or by the program, drops the chart drawn for the old
     // one.
     readonly property string requestKey: JSON.stringify(root.requestSelection())
@@ -126,7 +126,7 @@ Item {
     readonly property var unknownStateCodes: supportsStateFilter ? typedStateCodes.filter(code => stateCodes.indexOf(code) < 0) : []
     readonly property string stateFilterHelp: qsTr("Conta só as SSAs que estão hoje nestas situações (situação atual, não a do período). Vale para Cadastradas, Executadas e Emitidas. Códigos separados por vírgula; vazio conta todas. O botão ... lista as %1 situações.").arg(stateCodes.length)
     readonly property bool hasWarning: warningValue() !== undefined
-    // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Claude
+    // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Assumed
     // reading: the lists and the chart have their own state, whatever the Painel is loading.
     readonly property bool listsReady: analyticsViewModel.dimensionValuesStatus === "ready"
     readonly property bool listsFailed: analyticsViewModel.dimensionValuesStatus === "failed" || analyticsViewModel.dimensionValuesStatus === "canceled"
@@ -478,7 +478,7 @@ Item {
 
     // One list of the form: divisions, sectors or people. Owner 2026-12-08 (item 9): after a
     // cancel or a failure of the list request it offers "Tentar de novo"; showing only its title
-    // and that button is spec A R3 (Claude), not asked to the owner.
+    // and that button is spec A R3, not asked to the owner.
     // Owner 2026-12-09: match AreaBox margins/tokens and keep consistent row spacing without
     // loose pixel numbers.
     component ListBox: Rectangle {
@@ -547,7 +547,7 @@ Item {
         property bool checked: false
         // Owner 2026-12-08 (item 4): checked, but the lists of this period and metric do not
         // have it. It stays checked and on screen, and says so.
-        // Claude recommendation, pending owner questionnaire A-Q1: first in the list and dimmed.
+        // Design recommendation, pending owner questionnaire A-Q1: first in the list and dimmed.
         property bool withoutData: false
         signal toggled(bool selected)
 
@@ -892,7 +892,7 @@ Item {
             "breakdownSector": root.breakdownSector,
             "breakdownPerson": root.breakdownPerson,
             "personRole": root.personRoleIndex,
-            // The three lists always filter, whatever the breakdown (Claude reading of owner item
+            // The three lists always filter, whatever the breakdown (assumed reading of owner item
             // 4, owner questionnaire 2, block E1 (b)).
             "divisions": root.selectedDivisions,
             "sectors": root.selectedSectors,
@@ -927,7 +927,7 @@ Item {
     }
 
     // Owner 2026-12-08 (questionnaire item 24): the lists of an event metric follow its states.
-    // Claude reading: they are asked when the edit ends (the field loses the focus, Enter, the
+    // Assumed reading: they are asked when the edit ends (the field loses the focus, Enter, the
     // list closes), not on every key, and not while a typed code is unknown.
     function commitStateFilter() {
         if (root.unknownStateCodes.length > 0 || root.stateKey() === root.listedStateKey)
@@ -988,9 +988,9 @@ Item {
     }
 
     // Owner 2026-12-08 (questionnaire item 4, nothing deleted without a warning) and 2026-12-03
-    // ("Ano ate agora" stops clearing). Claude reading (coordinator), pending owner
+    // ("Ano ate agora" stops clearing). Assumed reading (coordinator), pending owner
     // questionnaire A-Q3: a pick in one list never clears another. A sector or person the new
-    // lists lack stays checked, shown as without data (the look: Claude recommendation, pending
+    // lists lack stays checked, shown as without data (the look: design recommendation, pending
     // owner questionnaire A-Q1).
     function setDivision(value, selected) {
         root.selectedDivisions = root.toggleValue(root.selectedDivisions, value, selected);
@@ -1029,9 +1029,9 @@ Item {
         root.invalidateCustomChart();
     }
 
-    // Owner 2026-12-08 (item 4): nothing deleted without a warning. Claude reading: a new metric
+    // Owner 2026-12-08 (item 4): nothing deleted without a warning. Assumed reading: a new metric
     // or person role keeps the divisions, sectors and people chosen; the ones its lists do not
-    // have stay checked, shown as without data (the look: Claude recommendation, pending owner
+    // have stay checked, shown as without data (the look: design recommendation, pending owner
     // questionnaire A-Q1).
     function changeMetric(index) {
         metricCombo.currentIndex = index;
@@ -1054,7 +1054,7 @@ Item {
         root.lastDayDraft = null;
         root.periodScope = scope === undefined ? 0 : scope;
         root.periodYear = period.year;
-        // Owner 2026-12-08 (item 4): screen and filtered data agree. Claude reading: a month is
+        // Owner 2026-12-08 (item 4): screen and filtered data agree. Assumed reading: a month is
         // shown only when the range is that month; one week and twelve months show none, as a
         // typed range does.
         root.periodMonth = root.periodScope === 2 ? period.month : 0;
@@ -1191,7 +1191,7 @@ Item {
     // The four period shortcuts follow one rule, the one the owner gave "Ano ate agora" on
     // 2026-12-03: they keep the divisions, sectors and people chosen, and the lists of the new
     // period fill the sectors and people the breakdown needs when none of them is chosen.
-    // Claude recommendation, pending owner questionnaire A (section 3.2, point 5): the other
+    // Design recommendation, pending owner questionnaire A (section 3.2, point 5): the other
     // three shortcuts only changed the period before.
     function applyPeriodShortcut(period, scope) {
         // Waits only for lists it asked for: a form never opened asks none.
@@ -1220,7 +1220,7 @@ Item {
         return chosen.filter(value => shown.indexOf(value) < 0).concat(shown);
     }
 
-    // Each list clears only itself (Claude reading of owner item 4, pending owner questionnaire
+    // Each list clears only itself (assumed reading of owner item 4, pending owner questionnaire
     // A-Q3).
     function selectAllDivisions() {
         root.selectedDivisions = root.withAllShown(root.selectedDivisions, root.filteredDimensionList("divisions", root.divisionSearchText));
@@ -1254,7 +1254,7 @@ Item {
 
     // The quick reports keep the divisions and sectors the user chose (owner 2026-12-01). Each
     // configure function returns whether it asked for the dimensions.
-    // Owner 2026-12-08 (questionnaire item 5): three boxes. Spec B 3.5 (Claude reading, not
+    // Owner 2026-12-08 (questionnaire item 5): three boxes. Spec B 3.5 (assumed reading, not
     // asked to the owner): the reports by area check only the sector box; the reports by person
     // check the sector and the person boxes.
     function configureOverdueByArea() {
@@ -1280,7 +1280,7 @@ Item {
 
     // A preset only fills the selection; the user starts the analysis, which can be slow. Every
     // report puts the people aside, as before 2026-12-08: the lists always filter, so people left
-    // from another report would narrow a report by area unseen (review R2-01 2026-12-09; Claude
+    // from another report would narrow a report by area unseen (review R2-01 2026-12-09; design
     // choice, not asked to the owner, questionnaire 2 block E1). A report by person fills them
     // again from its lists.
     // Owner 2026-12-09: a quick report never picks a division or a sector by itself; with nothing
@@ -1318,7 +1318,7 @@ Item {
 
     // Owner 2026-12-08 (questionnaire item 4): a checked value the lists of this period and
     // metric lack stays checked and on screen.
-    // Claude recommendation, pending owner questionnaire A-Q1: first in its list.
+    // Design recommendation, pending owner questionnaire A-Q1: first in its list.
     function listedValues(key, selected, query) {
         const listed = root.dimensionList(key);
         const missing = selected.filter(value => listed.indexOf(value) < 0 && root.matchesQuery(value, query));
@@ -1359,7 +1359,7 @@ Item {
             if (Object.keys(root.analyticsViewModel.dimensionValues).length === 0)
                 return;
             // Owner 2026-12-08 (questionnaire item 4): nothing deleted without a warning, so new
-            // lists never uncheck a value. Claude choice 2026-12-08, not asked to the owner: only
+            // lists never uncheck a value. Design choice 2026-12-08, not asked to the owner: only
             // a waiting quick report completes the selection.
             if (!root.quickPresetWaitingForDimensions)
                 return;
@@ -1664,7 +1664,7 @@ Item {
                                 // Owner 2026-12-09: the ISO text stays, said right ("de sua quinta
                                 // feira??? de qual delas?"). Owner 2026-12-10 (P158 c): only the
                                 // text of the weeks and their Thursday, the explanation behind the
-                                // "?" of "Periodo". The words are a Claude choice: the Thursday of
+                                // "?" of "Periodo". The words are a design choice: the Thursday of
                                 // the first week and of the last, by date.
                                 FormLabel {
                                     id: isoRangeSummary
@@ -1744,7 +1744,7 @@ Item {
                         Layout.minimumWidth: root.periodCalendarBeside ? root.isoCalendarMinWidth : 0
                         Layout.alignment: Qt.AlignTop
                         title: qsTr("Calendário SOM/ISO %1").arg(root.lastYear)
-                        // Owner 2026-12-09 (rule 89, agy review): the note behind the "?".
+                        // Owner 2026-12-09 (rule 89, review): the note behind the "?".
                         help: qsTr("Semanas SOM: segunda a domingo; o mês ISO é definido pela quinta-feira. Feriados e dias-ponte SOM não carregados.")
 
                         Flickable {
@@ -1770,7 +1770,7 @@ Item {
                                 width: isoCalendarFlick.width - Theme.spacingLg
                                 spacing: Theme.gap
 
-                                // Agy review 2026-12-09: the three columns share the width of the
+                                // Review 2026-12-09: the three columns share the width of the
                                 // box, so the table does not crowd its left side.
                                 GridLayout {
                                     Layout.fillWidth: true
@@ -1778,7 +1778,7 @@ Item {
                                     columnSpacing: Theme.spacingLg * 2
                                     uniformCellWidths: true
 
-                                    // Owner 2026-12-09 (agy review, seen in the 22h04 capture): the
+                                    // Owner 2026-12-09 (review, seen in the 22h04 capture): the
                                     // equal cells kept the width of the widest text and left the
                                     // right half of the box empty; the headers take the room, so
                                     // the three columns spread over the box.
@@ -1851,7 +1851,7 @@ Item {
                     }
                 }
 
-                // Owner 2026-12-08 (questionnaire item 6): comfortable spacing. Claude
+                // Owner 2026-12-08 (questionnaire item 6): comfortable spacing. Design
                 // recommendation, pending owner questionnaire 2, block E2 (the 4 x 2 grid of the
                 // F1 review): four pairs of label and field in each of two rows, or two pairs
                 // when the row does not hold four; every field one width.
@@ -1931,7 +1931,7 @@ Item {
                                 onTextEdited: root.setStateFilterText(text)
                                 onEditingFinished: root.commitStateFilter()
 
-                                // Owner 2026-12-09 (agy review, sizes consistent): the "..." sits
+                                // Owner 2026-12-09 (review, sizes consistent): the "..." sits
                                 // inside the field, so the field is as wide as the combos above.
                                 rightPadding: Math.ceil(stateChooserButton.implicitWidth) + Theme.spacingSm * 2
 
@@ -1957,7 +1957,7 @@ Item {
                         }
                         // Owner 2026-12-09 ("Janela de alerta em dias ... nao deve interferir em 90%
                         // dos graficos"): only "Prazo das pendentes" reads it, so it shows only with
-                        // that metric; its place stays, so nothing moves (Claude choice, shown to the
+                        // that metric; its place stays, so nothing moves (design choice, shown to the
                         // owner in the plan of 2026-12-09).
                         FormLabel {
                             id: warningLabel
@@ -2350,7 +2350,7 @@ Item {
                 columnSpacing: Theme.cardGap
                 rowSpacing: Theme.cardGap
 
-                // Claude reading of owner item 4 (owner questionnaire 2, block E1 (b)): the three
+                // Assumed reading of owner item 4 (owner questionnaire 2, block E1 (b)): the three
                 // lists always filter the chart. Owner 2026-12-08 (questionnaire item 9): after a
                 // cancel or a failure of their request each shows "Tentar de novo".
                 ListBox {
@@ -2360,7 +2360,7 @@ Item {
                     retryObjectName: "analyticsRetryDivisions"
                     onRetryRequested: root.refreshDimensions()
 
-                    // Owner 2026-12-09 (agy review): the search and its two icons on one line.
+                    // Owner 2026-12-09 (review): the search and its two icons on one line.
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.gap
@@ -2386,7 +2386,7 @@ Item {
                             onClicked: root.clearDivisions()
                         }
                     }
-                    // Claude recommendation, pending owner questionnaire A-Q2: nothing checked is
+                    // Design recommendation, pending owner questionnaire A-Q2: nothing checked is
                     // every division, and says so.
                     SelectionOption {
                         Layout.fillWidth: true
@@ -2428,7 +2428,7 @@ Item {
                     retryObjectName: "analyticsRetrySectors"
                     onRetryRequested: root.refreshDimensions()
 
-                    // Owner 2026-12-09 (agy review): the search and its two icons on one line.
+                    // Owner 2026-12-09 (review): the search and its two icons on one line.
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.gap
@@ -2454,7 +2454,7 @@ Item {
                             onClicked: root.clearSectors()
                         }
                     }
-                    // Claude recommendation, pending owner questionnaire A-Q2.
+                    // Design recommendation, pending owner questionnaire A-Q2.
                     SelectionOption {
                         Layout.fillWidth: true
                         value: ""
@@ -2499,7 +2499,7 @@ Item {
                     onRetryRequested: root.refreshDimensions()
 
                     // Owner 2026-12-09: a search as in Divisoes and Setores.
-                    // Owner 2026-12-09 (agy review): the search and its two icons on one line.
+                    // Owner 2026-12-09 (review): the search and its two icons on one line.
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: Theme.gap
@@ -2557,7 +2557,7 @@ Item {
                 Layout.preferredHeight: customChart.implicitHeight
                 objectName: "customAnalysisChart"
                 onTableVisibleChanged: root.editOption("chart_table", customChart.tableVisible ? 1 : 0)
-                // Owner 2026-12-08 (questionnaire item 4): screen and filtered data agree. Claude
+                // Owner 2026-12-08 (questionnaire item 4): screen and filtered data agree. Assumed
                 // reading (owner questionnaire 2, block E1 (d)): a title and a "no data" text only
                 // with a result; with nobody to choose for a person box, the form has no data
                 // either.
@@ -2743,7 +2743,7 @@ Item {
         // Owner 2026-12-09: spacing from Theme tokens instead of loose pixel literals.
         padding: Theme.popupPadding
         onAboutToShow: stateChooser.updateGeometry()
-        // The lists follow the picked states (owner item 24). Claude reading: the picks are one
+        // The lists follow the picked states (owner item 24). Assumed reading: the picks are one
         // edit, so the lists follow them when the list closes.
         onClosed: root.commitStateFilter()
         onWidthChanged: {

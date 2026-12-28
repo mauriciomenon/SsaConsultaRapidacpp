@@ -42,7 +42,7 @@ Rectangle {
             width: samScroll.width
             spacing: Theme.cardGap
 
-            // Claude choice 2026-12-09, not asked to the owner: the soft line between the parts.
+            // Design choice 2026-12-09, not asked to the owner: the soft line between the parts.
             SettingsPartTitle {
                 objectName: "preferencesSamBrowserTitle"
                 text: "Navegador do SAM"

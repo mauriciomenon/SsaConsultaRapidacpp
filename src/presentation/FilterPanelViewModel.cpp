@@ -51,7 +51,7 @@ namespace ssa::presentation {
         }
         loadFilterCatalog();
         // Child of this, but deleted first in the destructor: it keeps references to state_ and
-        // weekColumnKeys_ (PR #19 review, DeepSeek on DeepSource CXX-W2010).
+        // weekColumnKeys_ (PR #19 review, DeepSource CXX-W2010).
         advanced_ = new FilterPanelAdvancedViewModel(state_.advanced(), state_, weekColumnKeys_,
                                                      std::move(reportPort), this);
         syncAdvancedQuickSector();

@@ -349,7 +349,7 @@ Item {
                     continue;
                 }
                 // Owner 2026-12-08 (questionnaire 14): the cell before a long text stretches to
-                // the end of its row, and so does the last one (Claude recommendation, pending
+                // the end of its row, and so does the last one (design recommendation, pending
                 // owner questionnaire F2-Q4); the other short cells keep one
                 // width. One pixel of tolerance: the layout may snap the columns to whole pixels.
                 if (cell.compactCell.span > 1) {
@@ -392,7 +392,7 @@ Item {
             }
         }
 
-        // Owner 2026-12-08 (questionnaire 11): automatic, 2 or 3 columns by choice. Claude
+        // Owner 2026-12-08 (questionnaire 11): automatic, 2 or 3 columns by choice. Assumed
         // reading: automatic takes as many smallest cells as fit, down to one in a narrow panel.
         function test_compact_columns_follow_the_choice() {
             const grid = compactGrid();
@@ -468,7 +468,7 @@ Item {
         }
 
         // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row in its place; the
-        // cell before it reaches the end of its row, and so does the last one (Claude
+        // cell before it reaches the end of its row, and so does the last one (design
         // recommendation, pending owner questionnaire F2-Q4).
         function test_compact_long_text_takes_a_row_and_the_cell_before_stretches() {
             const grid = compactGrid();
@@ -497,7 +497,7 @@ Item {
             compare(findChild(before, "detailsFieldValue").mapToItem(grid, 0, 0).x, findChild(cells[0], "detailsFieldValue").mapToItem(grid, 0, 0).x);
         }
 
-        // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row. Claude reading: only
+        // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row. Assumed reading: only
         // the long text fields take a row; a line break in the value of another field no longer
         // does.
         function test_compact_value_with_a_line_break_keeps_its_cell() {
@@ -553,7 +553,7 @@ Item {
         }
 
         // Questionnaire 13 (owner 2026-12-08) is the label width; this check comes from defect 2
-        // of the AI pixel review F2 2026-12-08, fixed by Claude, not asked to the owner: the first
+        // of the pixel review F2 2026-12-08, fix not asked to the owner: the first
         // line of the value sits on the baseline of its label, also when the two fonts differ
         // (comfortable density) and the value wraps.
         function test_compact_value_sits_on_the_label_baseline() {

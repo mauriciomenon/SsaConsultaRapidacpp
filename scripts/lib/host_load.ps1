@@ -15,7 +15,7 @@ function Get-HostLoad {
     }
     catch {
         # The state is only reported, so a host without CIM still builds and tests, with the reason on screen
-        # (PR #19 review, cubic: an unavailable WMI aborted the build before compiling).
+        # (PR #19 review: an unavailable WMI aborted the build before compiling).
         Write-Warning "Estado da maquina indisponivel (CIM): $($_.Exception.Message)"
         return [pscustomobject]@{ OnBattery = $false; ChargePercent = $null; CpuLoadPercent = $null; FreeMemoryPercent = $null }
     }
@@ -54,7 +54,7 @@ function Get-ConfiguredTestCount {
     if (-not (Test-Path -LiteralPath (Join-Path $BuildDir 'DartConfiguration.tcl'))) {
         return 0
     }
-    # A failed listing is an error, not "no tests": it ran the suite as test-free and passed (PR #19 review, cubic).
+    # A failed listing is an error, not "no tests": it ran the suite as test-free and passed (PR #19 review).
     $listing = & ctest --test-dir $BuildDir -N 2>&1
     if ($LASTEXITCODE -ne 0) {
         throw "ctest -N failed for $BuildDir (exit $LASTEXITCODE)."
@@ -108,8 +108,8 @@ function Measure-HostSpeedPercent {
     return $percent
 }
 
-# The arithmetic of Measure-HostSpeedPercent, apart so tests/scripts/HostLoad.Tests.ps1 checks it (PR #19 review,
-# cubic): factor = best / reference, at least 1, at least the floor on battery, at most the ceiling; percent rounded up.
+# The arithmetic of Measure-HostSpeedPercent, apart so tests/scripts/HostLoad.Tests.ps1 checks it (PR #19
+# review): factor = best / reference, at least 1, at least the floor on battery, at most the ceiling; percent rounded up.
 function ConvertTo-HostSpeedPercent {
     param(
         [Parameter(Mandatory)] [double]$BestSeconds,

@@ -420,7 +420,7 @@ namespace ssa::infra::importing {
         // never unlinked. Windows checks and deletes on one handle.
         // shortcut: between fstatat and unlinkat a process that lists the folder and replaces the
         // random aside name could still lose its file; no sync client or exporter writes that
-        // name (Codex review 2026-11-16). Upgrade to a private staging folder if that ever matters.
+        // name (review 2026-11-16). Upgrade to a private staging folder if that ever matters.
         bool removeAnchored(const DirectoryHandle& sourceDirectory,
                             const std::filesystem::path& source,
                             const std::string_view expectedFile, std::error_code& error) {

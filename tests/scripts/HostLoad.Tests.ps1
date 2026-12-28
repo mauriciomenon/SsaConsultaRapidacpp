@@ -1,5 +1,5 @@
 # Contracts of scripts/lib/host_load.ps1: the speed percent the test runner hands to ctest, and the count of
-# configured tests that decides whether a build has tests (PR #19 review, cubic, 2026-12-15).
+# configured tests that decides whether a build has tests (PR #19 review, 2026-12-15).
 BeforeAll {
     . (Join-Path $PSScriptRoot '..\..\scripts\lib\host_load.ps1')
     $speed = @{ ReferenceSeconds = 5.0; BatteryFloor = 2.5; Ceiling = 3.0 }

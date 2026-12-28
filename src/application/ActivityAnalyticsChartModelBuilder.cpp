@@ -103,7 +103,7 @@ namespace ssa::application {
 
         // The division and sector parts of a name: the axis of the whole-period sector x person
         // chart, whose series are the people.
-        // Claude recommendation, pending owner questionnaire B-Q1: with division and sector both
+        // Design recommendation, pending owner questionnaire B-Q1: with division and sector both
         // checked the division is shown ("SMIN / IEE3"); the alternative shows the sector alone.
         std::string areaKey(const domain::Breakdown breakdown,
                             const domain::AnalyticsPoint& point) {
@@ -117,10 +117,10 @@ namespace ssa::application {
             return name;
         }
 
-        // Owner 2026-12-08 (questionnaire item 5): three boxes. Claude recommendation, pending
+        // Owner 2026-12-08 (questionnaire item 5): three boxes. Design recommendation, pending
         // owner questionnaire B-Q1: the name of a bar or series is the parts of the checked boxes,
         // in the order division, sector, person, joined by " / ".
-        // Claude recommendation, pending owner questionnaire B-Q2: no box checked is the total.
+        // Design recommendation, pending owner questionnaire B-Q2: no box checked is the total.
         std::string dimensionKey(const domain::AnalyticsRequest& request,
                                  const domain::AnalyticsPoint& point) {
             auto name = areaKey(request.breakdown, point);

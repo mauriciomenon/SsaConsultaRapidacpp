@@ -636,7 +636,7 @@ Item {
             }
         }
 
-        // 2026-12-16 (OpenCode review): the week cards set the floor of every card only while they are
+        // 2026-12-16 (review): the week cards set the floor of every card only while they are
         // on screen; hidden and without a range, the floor is the one of the text cards again.
         function test_hidden_week_cards_leave_the_card_floor() {
             const grid = createTemporaryObject(gridComponent, scene, {
@@ -660,7 +660,7 @@ Item {
             weekModel.executionWeekEndFilter = "";
             tryVerify(() => grid.shownKeys.indexOf("week_emission") < 0 && grid.shownKeys.indexOf("week_execution") < 0, 5000, "weeks hidden");
             tryVerify(() => grid.cardFloor === textFloor(), 5000, "floor " + grid.cardFloor + ", text floor " + textFloor());
-            // Codex review 2026-12-16: the name room of a hidden card does not count either. Here the
+            // Review 2026-12-16: the name room of a hidden card does not count either. Here the
             // derivation card, the widest name of this harness on Windows, goes hidden once its filter
             // is off.
             grid.hiddenCards = ["week_emission", "week_execution", "derivation"];

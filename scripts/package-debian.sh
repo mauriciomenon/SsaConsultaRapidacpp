@@ -156,7 +156,7 @@ if [[ -z "${version}" ]]; then
   echo "Could not read project version from ${repo_root}/CMakeLists.txt. Use --version to force a value." >&2
   exit 1
 fi
-# External audit 2026-11-30 (release lot ordered by the owner); Claude choice from the audit, not
+# External audit 2026-11-30 (release lot ordered by the owner); design choice from the audit, not
 # asked to the owner: a release package built before HEAD was exactly the tag gets no releases/.
 if [[ "${release}" == "true" ]] && ! package_is_exact_release_tag "${repo_root}" "${version}"; then
   echo "--release needs a clean working tree with HEAD at tag v${version}" >&2
@@ -215,7 +215,7 @@ done
 
 rm -rf "${build_dir}"
 SSA_BUILD_DIR="${build_dir}" "${repo_root}/tools/configure-dev.sh" "${preset}"
-# External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit, not
+# External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit, not
 # asked to the owner: a release package always has the SAM tabs; a Qt kit without
 # WebEngine builds without them and only a CMake warning says so. Checked before compiling.
 if [[ "${release}" == "true" ]] && ! package_build_has_sam_tabs "${build_dir}"; then

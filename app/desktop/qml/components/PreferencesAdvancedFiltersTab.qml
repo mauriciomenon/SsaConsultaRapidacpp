@@ -26,8 +26,8 @@ Rectangle {
         anchors.margins: Theme.cardPadding
         spacing: Theme.gap
 
-        // Claude reading of owner rule 2026-12-08 (questionnaire item 10, standard tabs, asked for
-        // the Analyses window); applying it to Preferences is a Claude choice, not asked to the
+        // Assumed reading of owner rule 2026-12-08 (questionnaire item 10, standard tabs, asked for
+        // the Analyses window); applying it to Preferences is a design choice, not asked to the
         // owner: the tabs of the details panel.
         BrowserTabBar {
             id: filterKind

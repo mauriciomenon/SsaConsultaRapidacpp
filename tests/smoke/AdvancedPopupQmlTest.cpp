@@ -1135,7 +1135,7 @@ namespace {
         }
 
         void export_background_menu_opens_under_the_trigger_right_edge_and_emits_dark() {
-            // Codex review 2026-11-23: the menu opened to the right of its button, and no test
+            // Review 2026-11-23: the menu opened to the right of its button, and no test
             // opened it or chose "Fundo escuro".
             QQmlEngine engine;
             QQmlComponent component(&engine);
@@ -1383,7 +1383,7 @@ namespace {
         }
 
         void week_cards_reload_drafts_when_the_tab_week_changes() {
-            // Scan 2026-11-11 (Fable and Codex): a typed draft survived a tab switch, and Enter
+            // Scan 2026-11-11: a typed draft survived a tab switch, and Enter
             // then wrote the other tab's range into this tab.
             auto repository = std::make_shared<CountingRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1444,7 +1444,7 @@ namespace {
         }
 
         void column_list_drag_handle_moves_the_column() {
-            // Scan 2026-11-11 (Fable): Drag.active false only sends a leave event, so the
+            // Scan 2026-11-11: Drag.active false only sends a leave event, so the
             // drop handler never ran and the drag handle never reordered anything.
             // P181 (3): the rows of the list are OrderableListRow, registered with it.
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(repositoryRoot().filePath(
@@ -1515,7 +1515,7 @@ namespace {
         }
 
         void table_header_drag_moves_the_column() {
-            // Scan 2026-11-11 (Fable): the header handle had no drag target and never dropped.
+            // Scan 2026-11-11: the header handle had no drag target and never dropped.
             QQmlEngine engine;
             QQmlComponent component(&engine);
             component.setData(R"QML(
@@ -1854,7 +1854,7 @@ namespace {
         }
 
         void analytics_chart_cpp_export_follows_the_chart_export_scale() {
-            // agy review 2026-12-01: the custom analysis asks exportScale 3, but ChartImageExport
+            // Review 2026-12-01: the custom analysis asks exportScale 3, but ChartImageExport
             // grabbed at a fixed 2x, so the saved PNG stayed at 2x.
             QQmlEngine engine;
             ssa::app::desktop::ChartImageExport exporter;
@@ -2075,7 +2075,7 @@ namespace {
         }
 
         void analytics_chart_svg_embeds_a_2x_png_and_blocks_a_second_export() {
-            // Codex review 2026-11-23: no test wrote an SVG, and a second export while one ran
+            // Review 2026-11-23: no test wrote an SVG, and a second export while one ran
             // replaced the pending one.
             QQmlEngine engine;
             ssa::app::desktop::ChartImageExport exporter;

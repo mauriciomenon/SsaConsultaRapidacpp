@@ -96,7 +96,7 @@ namespace ssa::app::desktop {
             const auto reapplied = std::make_shared<int>(0);
             // One platform resize emits widthChanged and heightChanged before our new size lands;
             // the second call sees the same wrong size and is skipped, so each correction counts
-            // once (PR #19 review, cubic and Amazon Q).
+            // once (PR #19 review).
             const auto handledWrongSize = std::make_shared<QSize>();
             const QPointer<QQuickWindow> guardedWindow{&window};
             const auto reapply = [guardedWindow, options, reapplied, handledWrongSize] {

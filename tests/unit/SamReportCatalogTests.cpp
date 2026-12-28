@@ -22,7 +22,7 @@ namespace {
 
 } // namespace
 
-// The names of .clawness/work/sessao-2026-12-03/arquivos-sam-importacao-2026-12-03.md, with the
+// The names of the SAM files listed on 2026-12-03, with the
 // accents in UTF-8 as the SAM writes them.
 TEST_CASE("each SAM file name of 2026-12-03 finds its report") {
     const std::vector<std::pair<std::string_view, std::string_view>> cases{

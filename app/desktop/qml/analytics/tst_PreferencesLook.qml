@@ -1,7 +1,7 @@
 // Qt Quick Test of the look of the Preferences window (review 2026-12-08, defects measured in
 // pixels, F2-13 to F2-16, F2-22, N07, N08 and N11): the tabs and sub-tabs are the standard tabs
-// (Claude reading of owner rule 2026-12-08, questionnaire item 10, asked for the Analyses window;
-// applying it to Preferences is a Claude choice, not asked to the owner), the field and column
+// (assumed reading of owner rule 2026-12-08, questionnaire item 10, asked for the Analyses window;
+// applying it to Preferences is a design choice, not asked to the owner), the field and column
 // lists draw one soft line between rows and end on a whole row, the field rows take the whole
 // width, the number boxes take the theme width, and the import defaults use the format of their
 // boxes.
@@ -1234,7 +1234,7 @@ Item {
             }
         }
 
-        // Owner 2026-12-09 (agy review of the 22h04 capture): in Detalhes the check box lines at
+        // Owner 2026-12-09 (review of the 22h04 capture): in Detalhes the check box lines at
         // the left and the lines of the width column at the right sit at the same heights (they
         // were 1 to 4 px apart: a check box was lower than a number box).
         // Owner 2026-12-10 (P158 h, H3): the lines are now "Mostrar detalhes" with "Largura dos
@@ -1253,7 +1253,7 @@ Item {
             showTab(0);
         }
 
-        // Owner 2026-12-09 (rule 20; agy and omp reviews): "Escopo" of the SAM refresh is only
+        // Owner 2026-12-09 (rule 20; reviews): "Escopo" of the SAM refresh is only
         // shown, so it is plain text at the x of the boxes, not a box that looks editable.
         function test_sam_scope_is_plain_text() {
             showTab(4);
@@ -1321,7 +1321,7 @@ Item {
 
         // Owner 2026-12-16 15h4x (questionnaire option (b), rule 99 of the UI checklist): the two
         // diagram labels stay on one line whenever their one-line width fits the room the tab gives
-        // them; only a wider font may wrap them, and the options stay inside the tab (Codex review).
+        // them; only a wider font may wrap them, and the options stay inside the tab (review).
         function test_details_diagram_labels_stay_on_one_line_when_they_fit() {
             showTab(1);
             const part = named("detailsOptionsGrid");

@@ -819,8 +819,8 @@ namespace ssa::infra::preferences {
 
         // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
         // fell back to the default; name it instead of hiding it. Null in the defaults means the
-        // key takes more than one shape and is not checked. agy audit 2026-11-30, item 15 (AI
-        // reviewer), fixed by Claude under the owner's go-ahead of 2026-11-30: the entries of an
+        // key takes more than one shape and is not checked. Audit 2026-11-30, item 15 (reviewer),
+        // fixed under the owner's go-ahead of 2026-11-30: the entries of an
         // object key are checked too ("sam_refresh.interval_minutes"), and a fraction where a
         // number is expected ("page_size": 12.5) also fell back to the default.
         void appendWrongTypeKeys(const QJsonObject& expected, const QJsonObject& actual,

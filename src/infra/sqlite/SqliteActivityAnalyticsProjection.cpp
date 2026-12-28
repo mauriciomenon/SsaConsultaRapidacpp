@@ -533,7 +533,7 @@ namespace ssa::infra::sqlite {
         // the name its history already has; any other file keeps its whole name, so ssas.db,
         // ssas.sqlite and ssas get one each. A file that is not .db and already has the old
         // <stem>.analytics.db, with no <stem>.db beside it, keeps it: its weekly history is not
-        // left behind. 2026-12-15 (review of omp, agy, pi, MiniMax and Codex): a file that has its
+        // left behind. 2026-12-15 (review): a file that has its
         // own sidecar always keeps it, so it never takes the history of a <stem>.db that was moved
         // away; a disk error counts as "there", which never adopts another file's history.
         auto previous = std::filesystem::path{dbPath}.replace_extension(kDatabaseSidecarExtension);

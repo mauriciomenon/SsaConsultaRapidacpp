@@ -1375,7 +1375,7 @@ namespace {
 
         // Owner 2026-12-08 (questionnaire 13 and 15): in the compact grid of the real panel, at
         // the owner's panel width, every label stays whole on one line and all share one width.
-        // Claude reading of item 15: a field hidden in the compact list leaves the panel and
+        // Assumed reading of item 15: a field hidden in the compact list leaves the panel and
         // "copiar tudo", while the details window follows the standard list.
         void compact_details_keep_every_label_whole_and_drop_the_hidden_fields() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
@@ -2805,7 +2805,7 @@ namespace {
         }
 
         // The owner asked for table gestures on 2026-12-02 (P145); which click does what is a
-        // Claude choice 2026-12-03, not asked to the owner: in a build with the SAM tabs a click
+        // design choice 2026-12-03, not asked to the owner: in a build with the SAM tabs a click
         // on the SSA number copies it, a double click opens the SSA in a SAM tab, and the browser
         // is a second cell menu item.
         void ssa_number_click_copies_and_double_click_opens_a_sam_tab() {
@@ -4319,7 +4319,7 @@ namespace {
         // Review of f3bbe5c (2026-12-04): in split "b2" hiding the filters in the Exibir menu
         // hides the filters of the right column too, and a click on the handle of the column
         // (no drag) saves no width, also while the filters hold the column wider than the saved
-        // width (RECOVERY_BACKLOG.md P148 (o3)). Owner 2026-12-04: beside the column the table
+        // width (P148 (o3)). Owner 2026-12-04: beside the column the table
         // keeps a theme gap from the handle, so its border shows.
         void main_split_b2_hides_its_side_filters_and_a_click_saves_no_width() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();

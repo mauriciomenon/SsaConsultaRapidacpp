@@ -8,7 +8,7 @@ import SsaConsultaRapida
 
 // Order of the SSA fields in the details views, standard or compact, as a list to place in a
 // page. Every change is a draft until "Aplicar", like the other interface settings.
-// Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude reading:
+// Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Assumed reading:
 // without moving it in the order; "Todos" shows every field again.
 ColumnLayout {
     id: root
@@ -106,7 +106,7 @@ ColumnLayout {
     }
 
     // The room of the list; its frame takes the whole rows that fit and leaves the rest (less than
-    // a row) under it, so the last row on screen is never cut (F2-16, applied by Claude).
+    // a row) under it, so the last row on screen is never cut (F2-16).
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true

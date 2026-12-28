@@ -42,8 +42,8 @@ Item {
     property var lastCompletePeriod: analyticsViewModel.currentMonthSelection()
     readonly property bool canNavigateNextMonth: root.periodScope === 0 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
-    // Lot F (cleanup asked by the owner 2026-12-01, "faxina"); grouping by subject proposed by the
-    // opencode review and Claude, not asked to the owner: the charts come in subject groups, same
+    // Lot F (cleanup asked by the owner 2026-12-01, "faxina"); grouping by subject proposed by a
+    // design review, not asked to the owner: the charts come in subject groups, same
     // order as before.
     readonly property var chartSections: [qsTr("Executadas"), qsTr("Cadastradas"), qsTr("Pendentes"), qsTr("Emitidas")]
     readonly property var chartDefinitions: [

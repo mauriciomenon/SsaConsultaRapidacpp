@@ -261,7 +261,7 @@ TEST_CASE("activity analytics initializer moves tables an older build kept in ma
         path, 202605, "2026-02-01");
 
     // P137 (owner 2026-12-01: SCC closed and one recapture). Turning this CHECK_FALSE into CHECK
-    // was a Claude choice 2026-12-01, not asked to the owner: tables an older build kept in main
+    // was a design choice 2026-12-01, not asked to the owner: tables an older build kept in main
     // carry no pending rule, so their current week is captured once more after the move.
     CHECK(migrated.changed);
     db = openReadWrite(path);
@@ -350,7 +350,7 @@ TEST_CASE("activity analytics preparation waits for a write lock held for a mome
     holder.join();
 }
 
-// cubic review of PR #22: a lock held through the whole wait leaves the analytics unprepared,
+// Review of PR #22: a lock held through the whole wait leaves the analytics unprepared,
 // nothing written, and false lets the caller try again later.
 TEST_CASE("activity analytics preparation gives up without writing when the lock stays held") {
     QTemporaryDir directory;
@@ -369,7 +369,7 @@ TEST_CASE("activity analytics preparation gives up without writing when the lock
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-// cubic review of PR #22: a cancel during the wait for the lock ends the preparation at once as
+// Review of PR #22: a cancel during the wait for the lock ends the preparation at once as
 // canceled, with nothing written.
 TEST_CASE("activity analytics preparation cancel ends the wait for a held write lock") {
     constexpr std::chrono::milliseconds kStillWaiting{50};
@@ -610,7 +610,7 @@ TEST_CASE("valid analytics are prepared when a sidecar writer refuses only the c
 }
 
 TEST_CASE("import capture over a version 1 history restarts it and keeps the warning window") {
-    // Devin review on GitLab MR !1 (2026-11-04): an import (the CLI path) captured on top of a
+    // Review on GitLab MR !1 (2026-11-04): an import (the CLI path) captured on top of a
     // version 1 sidecar, wrote version 2 metadata and kept the old weeks, so the next startup
     // no longer saw an outdated schema and kept the wrongly filed history.
     QTemporaryDir directory;
@@ -967,7 +967,7 @@ TEST_CASE("P3 an import never marks a history the start did not scan as checked"
 }
 
 TEST_CASE("activity analytics initializer scans the points again only after they change") {
-    // Startup lot ordered by the owner 2026-11-30; measure and fix are a Claude choice, not asked
+    // Startup lot ordered by the owner 2026-11-30; measure and fix are a design choice, not asked
     // to the owner (startup time): the two point scans took 0.5 s at every start of the real
     // database. A start that scanned a valid history stores what it scanned; a change in the
     // points (here an added row) must bring both scans back.

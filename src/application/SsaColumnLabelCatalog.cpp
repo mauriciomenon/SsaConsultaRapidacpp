@@ -17,7 +17,7 @@ namespace ssa::application {
         // columns get a short header and keep their old name as the whole one. "Horas Prog.",
         // "N\xC2\xBA Reprog.", "Sit. Parc." and "Tot. Reprog." come from the Python program
         // (display_mappings.json, gui_config.py "short"); the other nine follow the
-        // abbreviations of this table ("Sit.", "Prog.", "Reprog.") and are Claude's choice.
+        // abbreviations of this table ("Sit.", "Prog.", "Reprog.") and are a design choice.
         constexpr std::array<SsaColumnLabel, 86> kLabels{{
             {"id", "ID", ""},
             {"numero_ssa", "No SSA", ""},

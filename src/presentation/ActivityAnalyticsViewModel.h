@@ -39,7 +39,7 @@ namespace ssa::presentation {
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
         Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
-        // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Claude
+        // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Assumed
         // reading: what the last list request and the last chart request of the custom analysis
         // are doing, whatever the other request kinds do: "idle", "loading", "ready", "failed" or
         // "canceled".

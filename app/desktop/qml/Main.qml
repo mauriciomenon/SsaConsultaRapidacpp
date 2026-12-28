@@ -25,14 +25,14 @@ ApplicationWindow {
     property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
     readonly property int bottomSplitHandleHeight: 9
     // Width of the SAM column, saved (owner 2026-12-08, item 17): a drag or Preferencias sets
-    // it; zero keeps the default 50/50 split (Claude recommendation, no owner answer on it).
+    // it; zero keeps the default 50/50 split (design recommendation, no owner answer on it).
     readonly property int samColumnPercent: root.vm.ui.samColumnPercent
     // The share of the split the SAM column takes: the saved whole percent, or the exact share a
     // drag of its handle left (saved rounded), so the column does not jump on the release.
     property real samColumnShare: root.vm.ui.samColumnPercent / 100
     property real samColumnDragStartWidth: 0
     // Width of the details when a handle beside them was pressed: only a drag saves a width
-    // (RECOVERY_BACKLOG.md P148 (o3)).
+    // (P148 (o3)).
     property real detailsDragStartWidth: 0
     readonly property var tabs: root.vm.tabs
     readonly property var activeBrowse: root.tabs.activeBrowse
@@ -994,7 +994,7 @@ ApplicationWindow {
 
     // Also the question of a failed final save of the options (P151 (26), UI rule 32: the program
     // says what happened and the user decides); the same box, its texts and buttons by the case.
-    // Claude choice, not asked to the owner: the wording and one box for both cases.
+    // Design choice, not asked to the owner: the wording and one box for both cases.
     Dialog {
         id: forceShutdownDialog
         objectName: "forceShutdownDialog"
@@ -1239,7 +1239,7 @@ ApplicationWindow {
         samRefreshDialogLoader.active = true;
     }
 
-    // The owner asked for table gestures on 2026-12-02 (P145); where the SSA opens is a Claude
+    // The owner asked for table gestures on 2026-12-02 (P145); where the SSA opens is a design
     // choice 2026-12-03, not asked to the owner: an SSA opens in a SAM tab of the program when the
     // build has the tabs; the browser is then the explicit choice (cell menu, SAM menu), and the
     // only way otherwise.

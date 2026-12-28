@@ -100,7 +100,7 @@ def is_test_file(name: str) -> bool:
 
 
 def line_findings(line: str, marker_allowed: bool = False) -> list[str]:
-    # The marker counts only in test files, so it cannot hide real data in code or docs (PR #19 review, cubic).
+    # The marker counts only in test files, so it cannot hide real data in code or docs (PR #19 review).
     if marker_allowed and EXAMPLE_MARKER in line:
         return []
     found = []

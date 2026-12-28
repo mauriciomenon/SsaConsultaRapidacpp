@@ -35,7 +35,7 @@ Item {
     readonly property real zoomFactor: root.ui.samZoomPercent / 100
     // Owner 2026-12-07 (P153): the pages are dark under a dark theme and light under a light one
     // (the theme's own isDark). Owner 2026-12-08 (items 17 and 19): that is the saved page mode
-    // "theme"; "light" and "dark" keep the pages so under any theme. Claude recommendation, no
+    // "theme"; "light" and "dark" keep the pages so under any theme. Design recommendation, no
     // owner answer on it: the bar switch saves the opposite of what shows ("light" or "dark"),
     // and "theme" comes back in Preferencias.
     readonly property bool pageDark: root.ui.samPageMode === "theme" ? Theme.dark : root.ui.samPageMode === "dark"
@@ -103,7 +103,7 @@ Item {
         root.commands.openPath(path);
     }
 
-    // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit, not
+    // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit, not
     // asked to the owner (the number 100 too): the list keeps the last 100. Only finished entries
     // leave it: a running one must be found again when it ends, or its transfer would never stop
     // counting.
@@ -377,7 +377,7 @@ Item {
         contentItem: ScrollView {
             id: downloadsScroll
             clip: true
-            // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the
+            // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the
             // audit, not asked to the owner: the rows take the popup width (the popup is as wide
             // as its content, clamped to the window), so a long name is cut, never scrolled
             // sideways.

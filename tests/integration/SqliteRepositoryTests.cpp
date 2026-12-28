@@ -1125,7 +1125,7 @@ TEST_CASE("sqlite maintenance canceled in the middle of its write is canceled, n
     REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
 }
 
-// cubic review of PR #22: with another writer holding the lock, the wait ends at its deadline
+// Review of PR #22: with another writer holding the lock, the wait ends at its deadline
 // instead of running on.
 TEST_CASE("database write lock gives up at the end of its wait while another writer holds it") {
     constexpr std::chrono::milliseconds kShortWait{200};
@@ -1143,7 +1143,7 @@ TEST_CASE("database write lock gives up at the end of its wait while another wri
     REQUIRE(waited < ssa::infra::sqlite::kWriterLockWait);
 }
 
-// cubic review of PR #22: the maintenance that waited the whole kWriterLockWait fails, says why
+// Review of PR #22: the maintenance that waited the whole kWriterLockWait fails, says why
 // and leaves the database as it was.
 TEST_CASE("sqlite maintenance fails and keeps the database when the write lock stays held") {
     const SqliteFixture fixture;

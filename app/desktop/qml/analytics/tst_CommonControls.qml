@@ -2,7 +2,7 @@
 // text has no padding of its own, the check box mark sits on a whole pixel and its text has the
 // body size, the spin box arrows are drawings, and a row of the column list has the themed check
 // box and two small arrow buttons. The arrow between two relations stays the text of HEAD
-// (2026-12-09: it moved the normal details; Claude choice, to the owner in questionnaire 2).
+// (2026-12-09: it moved the normal details; design choice, to the owner in questionnaire 2).
 import QtQuick
 import QtQuick.Layouts
 import QtTest

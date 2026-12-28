@@ -809,7 +809,7 @@ namespace {
             QTest::newRow("not read when the run ended") << "" << "";
         }
 
-        // Codex review 2026-12-24 of P204: the line said the SSA stayed in the situation of the
+        // Review 2026-12-24 of P204: the line said the SSA stayed in the situation of the
         // terminal row it names; a newer terminal row may have decided another one.
         void the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with() {
             QFETCH(const QString, finalSituation);
