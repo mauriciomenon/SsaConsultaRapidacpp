@@ -42,14 +42,14 @@ namespace ssa::presentation {
         [[nodiscard]] bool running() const;
         [[nodiscard]] bool canCancel() const;
         [[nodiscard]] bool canceling() const;
-        [[nodiscard]] QString errorMessage() const;
-        [[nodiscard]] QString progressMessage() const;
-        [[nodiscard]] QString noticeMessage() const;
+        [[nodiscard]] const QString& errorMessage() const;
+        [[nodiscard]] const QString& progressMessage() const;
+        [[nodiscard]] const QString& noticeMessage() const;
         [[nodiscard]] QString destinationPath() const;
         [[nodiscard]] int action() const;
         [[nodiscard]] int destinationMode() const;
 
-        Q_INVOKABLE void setAction(int action);
+        Q_INVOKABLE void setAction(int nextAction);
         Q_INVOKABLE void setDestinationMode(int mode);
         Q_INVOKABLE void setCustomDestination(const QUrl& url);
         Q_INVOKABLE void setSourceDatabase(const QUrl& url);
@@ -78,7 +78,7 @@ namespace ssa::presentation {
         [[nodiscard]] std::filesystem::path selectedRoot() const;
         void finishExecution();
         void launchPendingReplacement();
-        void setRunning(bool running);
+        void setRunning(bool isRunning);
         void setErrorMessage(QString message);
         void setProgressMessage(QString message);
 
