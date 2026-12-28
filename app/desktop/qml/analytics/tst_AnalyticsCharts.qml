@@ -457,6 +457,23 @@ TestCase {
         verify(legend.bottom >= Theme.cardGap, "bottom " + legend.bottom);
     }
 
+    // External review 2026-12-28: in a low card the margin pushed the legend out of the image.
+    function test_export_of_a_low_card_keeps_the_whole_legend() {
+        const item = createChart(shortTaggedStackedBarComponent);
+        item.title = "AFRA/LCC Export";
+        item.height = 200;
+        waitForRendering(item);
+        let bottom = null;
+        item.imageWriter = function (target, image, path, done) {
+            const box = findChildByObjectName(target, "analyticsChartLegend");
+            bottom = target.height - box.mapToItem(target, 0, 0).y - box.implicitHeight;
+            done(true);
+        };
+        item.savePng("C:/tmp/analytics-export-test.png");
+        tryVerify(() => bottom !== null, 3000); // after the copy has drawn its plot
+        verify(bottom >= Theme.cardGap, "bottom " + bottom);
+    }
+
     function test_export_snapshot_taller_than_plot_canvas() {
         const item = createChart(shortTaggedStackedBarComponent);
         item.title = "AFRA/LCC Export";

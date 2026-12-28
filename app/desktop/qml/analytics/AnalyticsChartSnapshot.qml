@@ -13,6 +13,8 @@ Rectangle {
     property real renderScale: 1
     // On screen the card gives the margin; the image of an export has only its own.
     readonly property int contentMargin: snapshot.renderScale === 1 ? 0 : Theme.cardGap
+    // The titles, the smallest plot and the legend, with the margin.
+    readonly property real neededHeight: content.implicitHeight + 2 * snapshot.contentMargin
     readonly property alias canvas: chartCanvas
     readonly property alias legend: chartLegend
     // The plot is drawn: a grab before this has an empty plot area.
@@ -21,6 +23,8 @@ Rectangle {
     color: snapshot.colors.panel
 
     ColumnLayout {
+        id: content
+
         anchors.fill: parent
         anchors.margins: snapshot.contentMargin
         spacing: Theme.gap
