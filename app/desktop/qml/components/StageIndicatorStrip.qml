@@ -602,7 +602,8 @@ GridLayout {
                         required property var modelData
                         readonly property string ssaNumber: String(ssaRow.modelData.number ?? "")
                         readonly property string ssaLocation: String(ssaRow.modelData.location ?? "")
-                        readonly property string ssaDescription: String(ssaRow.modelData.description ?? "")
+                        // One line: a line break in the text kept the row from cutting it with "...".
+                        readonly property string ssaDescription: String(ssaRow.modelData.description ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim()
                         readonly property bool ssaOverdue: ssaRow.modelData.overdue === true
 
                         width: ssaListView.width
