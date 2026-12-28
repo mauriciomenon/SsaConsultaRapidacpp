@@ -192,11 +192,18 @@ namespace ssa::query {
             return sql.str();
         }
 
+        // The grid and the value lists sort by it; a text that is no duration has no minutes.
+        std::string durationMinutesSql(const std::string& expression) {
+            return "ssa_duration_minutes(" + expression + ")";
+        }
+
         std::string distinctValuesOrderSql(const std::string& column,
                                            const std::string_view columnKey,
                                            const bool numericColumn) {
             std::ostringstream sql;
-            if (numericColumn) {
+            if (domain::ColumnCatalog::isDurationTextColumn(columnKey)) {
+                sql << " ORDER BY " << durationMinutesSql(column) << " ASC NULLS LAST";
+            } else if (numericColumn) {
                 // REAL: the hours kept as text have a decimal point ("0.75").
                 sql << " ORDER BY CAST(" << column << " AS REAL) ASC";
             } else if (domain::usesPriorityValueOrder(columnKey)) {
@@ -223,7 +230,7 @@ namespace ssa::query {
             }
             const auto column = columnValueExpression(sortKey);
             if (domain::ColumnCatalog::isDurationTextColumn(sortKey)) {
-                return "ssa_duration_minutes(" + column + ")";
+                return durationMinutesSql(column);
             }
             return domain::ColumnCatalog::isNumericTextColumn(sortKey)
                        ? "CAST(" + column + " AS REAL)"
