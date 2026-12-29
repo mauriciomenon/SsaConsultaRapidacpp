@@ -29,6 +29,12 @@ namespace ssa::presentation {
             return searchText(QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size())));
         }
 
+        // Some default widths are below the narrowest width a user can set: they stay, or
+        // applying any other column option would widen those columns of the table.
+        [[nodiscard]] int boundedWidth(const int width, const int defaultWidth) {
+            return std::clamp(width, std::min(kMinColumnWidth, defaultWidth), kMaxColumnWidth);
+        }
+
     } // namespace
 
     ColumnSettingsModel::ColumnSettingsModel(QObject* parent) : QAbstractListModel(parent) {
@@ -158,7 +164,7 @@ namespace ssa::presentation {
         if (item == columns_.end()) {
             return false;
         }
-        const int bounded = std::clamp(width, kMinColumnWidth, kMaxColumnWidth);
+        const int bounded = boundedWidth(width, item->defaultWidth);
         if (item->width == bounded) {
             return true;
         }
@@ -166,6 +172,15 @@ namespace ssa::presentation {
         emitRowChanged(static_cast<int>(std::distance(columns_.begin(), item)));
         emit changed();
         return true;
+    }
+
+    std::optional<int> ColumnSettingsModel::boundedColumnWidth(const std::string_view columnKey,
+                                                               const int width) const {
+        const auto item = findColumn(columnKey);
+        if (item == columns_.end()) {
+            return std::nullopt;
+        }
+        return boundedWidth(width, item->defaultWidth);
     }
 
     bool ColumnSettingsModel::moveColumn(const int fromRow, const int toRow) {
@@ -284,14 +299,10 @@ namespace ssa::presentation {
             if (column.visible) {
                 ++visibleCount_;
             }
-            // Some default widths are below the narrowest width a user can set: they stay, or
-            // applying any other column option would widen those columns of the table.
             const auto width = widthByColumn.find(column.key);
-            column.width =
-                width == widthByColumn.end()
-                    ? column.defaultWidth
-                    : std::clamp(width->second, std::min(kMinColumnWidth, column.defaultWidth),
-                                 kMaxColumnWidth);
+            column.width = width == widthByColumn.end()
+                               ? column.defaultWidth
+                               : boundedWidth(width->second, column.defaultWidth);
         }
         if (visibleCount() == 0 && !columns_.empty()) {
             columns_.front().visible = true;

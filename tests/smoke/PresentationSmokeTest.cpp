@@ -1496,6 +1496,38 @@ namespace {
             QCOMPARE(saved.columnWidths.at("numero_ssa"), 220);
         }
 
+        // Review of pull request 31: "Sit." starts with 60 px, and a step of its width box or a
+        // drag of its title jumped to 80, with no way back to 60.
+        void a_column_narrower_than_the_general_minimum_goes_back_to_its_default_width() {
+            constexpr int kDefaultWidth = 60;
+            constexpr int kWiderWidth = 65;
+            const auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<FakePreferences>());
+            auto* columns = model.columns();
+            QVERIFY(kWiderWidth < columns->minColumnWidth());
+            QCOMPARE(columns->columnWidths().at("situacao"), kDefaultWidth);
+
+            for (const int width : {kWiderWidth, kDefaultWidth}) {
+                QVERIFY(columns->setColumnWidth("situacao", width));
+                QCOMPARE(columns->columnWidths().at("situacao"), width);
+            }
+            QVERIFY(columns->setColumnWidth("situacao", 10));
+            QCOMPARE(columns->columnWidths().at("situacao"), kDefaultWidth);
+            QVERIFY(columns->setColumnWidth("descricao_ssa", 10));
+            QCOMPARE(columns->columnWidths().at("descricao_ssa"), columns->minColumnWidth());
+
+            for (const int width : {kWiderWidth, kDefaultWidth}) {
+                bool applied = false;
+                QVERIFY(QMetaObject::invokeMethod(
+                    model.columnFlow(), "setColumnWidthAndApply", Q_RETURN_ARG(bool, applied),
+                    Q_ARG(QString, QString("situacao")), Q_ARG(int, width)));
+                QVERIFY(applied);
+                QCOMPARE(model.browse()->columnWidths().at("situacao"), width);
+            }
+        }
+
         void column_visibility_flow_persists_and_reloads_query() {
             ssa::ports::UserPreferencesSnapshot initial;
             initial.visibleColumns = {"numero_ssa", "situacao"};

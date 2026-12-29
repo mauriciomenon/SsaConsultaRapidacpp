@@ -51,21 +51,19 @@ namespace ssa::presentation {
     }
 
     bool MainColumnFlowCoordinator::applyWidths(const std::map<std::string, int>& changes) {
-        const auto knownWidths = columns_.columnWidths();
         auto appliedColumnWidths = browse_.columnWidths();
         bool changed = false;
         for (const auto& [key, width] : changes) {
-            if (!knownWidths.contains(key)) {
+            const auto boundedWidth = columns_.boundedColumnWidth(key, width);
+            if (!boundedWidth) {
                 continue;
             }
-            const int boundedWidth =
-                std::clamp(width, columns_.minColumnWidth(), columns_.maxColumnWidth());
             const auto previousWidth = appliedColumnWidths.find(key);
             if (previousWidth != appliedColumnWidths.end() &&
-                previousWidth->second == boundedWidth) {
+                previousWidth->second == *boundedWidth) {
                 continue;
             }
-            appliedColumnWidths[key] = boundedWidth;
+            appliedColumnWidths[key] = *boundedWidth;
             changed = true;
         }
         if (!changed) {
