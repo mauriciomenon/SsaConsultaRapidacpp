@@ -307,7 +307,12 @@ namespace ssa::infra::sqlite {
     std::optional<domain::SsaRecord>
     SqliteSsaRepository::recordBySsaNumber(const domain::SsaNumber& number,
                                            std::stop_token stopToken) const {
-        const auto query = queryBuilder_.buildRecordBySsaNumber(number);
+        // The pages make the summary; one record alone never waits for it.
+        const bool countSummaryReady = [this] {
+            const std::scoped_lock guard(derivedCountSummaryMutex_);
+            return derivedCountSummaryAvailable_;
+        }();
+        const auto query = queryBuilder_.buildRecordBySsaNumber(number, countSummaryReady);
         const MainWindowRead read(dbPath_, openMode_, stopToken);
         SqliteStatement statement(read.handle(), query.record.sql, read.cancel());
         bindAll(statement, query.record.bindings);

@@ -313,8 +313,13 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository pages carry the record the details window reads") {
     // Owner 2026-12-28: the details panel shows the whole record of the selected row, whatever
     // columns the table shows.
-    executeSql(path, "UPDATE ssa_table SET derivada_de = '202500003' "
-                     "WHERE numero_ssa IN ('202500001', '202500002')");
+    executeSql(path,
+               "UPDATE ssa_table SET derivada_de = '202500003' WHERE numero_ssa = '202500001';"
+               "UPDATE ssa_table SET derivada_de = ' 202500003' WHERE numero_ssa = '202500002'");
+    // Before any page the counts of the derived SSAs have no summary table yet.
+    const auto early = repository.recordBySsaNumber(ssa::domain::SsaNumber{"202500003"});
+    REQUIRE(early.has_value());
+    CHECK(early->valueOf("qtd_derivadas") == "2");
     ssa::domain::SsaPageRequest request;
     request.pageSize = 2;
     request.visibleColumns = {"numero_ssa", "situacao"};

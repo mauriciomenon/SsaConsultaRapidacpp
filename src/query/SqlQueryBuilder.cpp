@@ -265,11 +265,21 @@ namespace ssa::query {
             return query;
         }
 
-        // The rows of a page with every column of the table and the computed ones: the details
-        // panel shows the whole record of the selected row, whatever the table shows (owner
-        // 2026-12-28). The rows are chosen first and read whole after it, so a sort never carries
-        // the long texts (38,017 rows by "solicitante", 500 rows at 30,000: 75 ms, 1,146 ms in one
-        // step).
+        // Every column of the table and the computed ones: what the details show (owner
+        // 2026-12-28).
+        std::string wholeRecordSelect(const std::string& tableName,
+                                      const std::string& derivedCounts) {
+            const auto table = quoteTableIdentifier(tableName);
+            return "SELECT " + table + ".*, " +
+                   selectExpressionForColumn(
+                       std::string{domain::ColumnCatalog::derivedCountColumnKey()}) +
+                   ", " + selectExpressionForColumn(std::string{domain::kPendingActionColumnKey}) +
+                   " FROM " + table + derivedCounts;
+        }
+
+        // The rows of a page with the whole record, whatever the table shows. The rows are chosen
+        // first and read whole after it, so a sort never carries the long texts (38,017 rows by
+        // "solicitante", 500 rows at 30,000: 75 ms, 1,146 ms in one step).
         SqlQuery wholePageQuery(const domain::SsaPageRequest& request, const std::string& tableName,
                                 const SqlWhereClause& where, const bool useDerivedCountSummary) {
             selectColumns(request); // refuses an unknown column
@@ -285,13 +295,8 @@ namespace ssa::query {
                      (where.sql.empty() ? "" : " WHERE " + where.sql) + order,
                  where.bindings},
                 request);
-            page.sql = "SELECT " + table + ".*, " +
-                       selectExpressionForColumn(
-                           std::string{domain::ColumnCatalog::derivedCountColumnKey()}) +
-                       ", " +
-                       selectExpressionForColumn(std::string{domain::kPendingActionColumnKey}) +
-                       " FROM " + table + derivedCounts + " WHERE " + rowId + " IN (" + page.sql +
-                       ")" + order;
+            page.sql = wholeRecordSelect(tableName, derivedCounts) + " WHERE " + rowId + " IN (" +
+                       page.sql + ")" + order;
             return page;
         }
 
@@ -442,19 +447,14 @@ namespace ssa::query {
         return {sql.str(), analytics.bindings};
     }
 
-    SqlRecordQuery SqlQueryBuilder::buildRecordBySsaNumber(const domain::SsaNumber& number) const {
-        // The details read the pending action (P195) and the number of derived SSAs too: they are
-        // not columns of the table. The count is the one of buildDirectDerivations.
-        const auto table = quoteTableIdentifier(tableName_);
+    SqlRecordQuery
+    SqlQueryBuilder::buildRecordBySsaNumber(const domain::SsaNumber& number,
+                                            const bool useDerivedCountSummary) const {
+        // One id per number; the first one, as the import keeps it, when an old table repeats it.
         return {SqlQuery{
-            "SELECT *, " + selectExpressionForColumn(std::string{domain::kPendingActionColumnKey}) +
-                ", (SELECT COUNT(*) FROM " + table + " AS \"child\" WHERE \"child\"." +
-                quoteColumnIdentifier("derivada_de") + " = " + table + "." +
-                quoteColumnIdentifier(std::string{domain::kSsaNumberColumnKey}) + ") AS " +
-                quoteColumnIdentifier(std::string{domain::ColumnCatalog::derivedCountColumnKey()}) +
-                " FROM " + table + " WHERE " +
-                quoteColumnIdentifier(std::string{domain::kSsaNumberColumnKey}) + " = ? ORDER BY " +
-                quoteColumnIdentifier("id") + " ASC LIMIT 1",
+            wholeRecordSelect(tableName_, derivedCountJoinSql(tableName_, useDerivedCountSummary)) +
+                " WHERE " + quoteColumnIdentifier(std::string{domain::kSsaNumberColumnKey}) +
+                " = ? ORDER BY " + quoteColumnIdentifier("id") + " ASC LIMIT 1",
             {std::string{number.value()}}}};
     }
 
