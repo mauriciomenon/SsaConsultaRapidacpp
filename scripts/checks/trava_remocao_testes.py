@@ -4,12 +4,8 @@
 # ///
 """Fails when a test, or an assert in a test file, disappears between two git trees.
 
-Global original: %USERPROFILE%\\git\\.clawness\\tools\\trava_remocao_testes (owner 2026-12-14). Each repository keeps a copy
-(CI only runs what is inside the repository) and runs it in CI and as a pre-commit hook.
-
-Owner rule: a fix never deletes an earlier fix or test, and a tool checks it, not an agent's memory. A removal the
-owner ordered is accepted when the approvals file (--approvals, default docs/development/approved-test-removals.md)
-names the test or the file.
+Runs in CI and as a pre-commit hook: a fix never deletes an earlier fix or test. An approved removal is accepted when
+the approvals file (--approvals, default docs/development/approved-test-removals.md) names the test or the file.
 
 Test names: C/C++ (Catch2/doctest TEST_CASE and SCENARIO, GoogleTest TEST/TEST_F/TEST_P, QtTest slots), QML
 (function test_), Python (def test_), Go (func TestX/BenchmarkX/FuzzX), Rust (fn after #[test]), Zig (test "name"),
@@ -22,33 +18,23 @@ test file of the same language. Only the approval lines the change itself adds c
 Usage:
   trava_remocao_testes.py --base <rev> [--head <rev>]   compare two commits (CI)
   trava_remocao_testes.py --staged [--base HEAD]        compare the staged files with HEAD (pre-commit)
-  trava_remocao_testes.py --hook                        agent PreToolUse hook (owner 2026-12-14): reads the hook JSON on stdin,
-                                              works out the test file as the Edit/Write/MultiEdit would leave it,
-                                              compares it and the other changed files on disk with HEAD, and blocks
-                                              the edit (exit 2, reason on stderr) when it drops a test or an assert
   trava_remocao_testes.py --self-test
 """
 
 from __future__ import annotations
 
 import argparse
-import json
-import os
 import re
 import subprocess
 import sys
-import tempfile
-from pathlib import Path
 
 DEFAULT_APPROVALS = "docs/development/approved-test-removals.md"
-HOOK_TOOLS = ("Edit", "Write", "MultiEdit")
-HOOK_BLOCK_EXIT = 2  # Claude Code and Codex: exit 2 blocks the tool call and hands stderr to the agent
 
 CPP_SUFFIXES = (".cpp", ".cc", ".cxx", ".c", ".h", ".hpp", ".hh")
 JS_SUFFIXES = (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".mts", ".cts")
 TEST_DIRS = ("tests/", "test/", "__tests__/", "spec/")
 
-# 2026-12-15 (SonarCloud python:S8786 on the mdb2sql copy): "\s*(?:\(\s*)?" instead of "\s*\(?\s*", which could
+# 2026-12-15 (SonarCloud python:S8786): "\s*(?:\(\s*)?" instead of "\s*\(?\s*", which could
 # backtrack in O(n^2) over a run of spaces.
 CPP_CASE = re.compile(r'\b(?:TEST_CASE|SCENARIO|TEST_CASE_METHOD\s*\(\s*\w+\s*,)\s*(?:\(\s*)?"((?:[^"\\]|\\.)*)"')
 GTEST_CASE = re.compile(r"\b(?:TEST|TEST_F|TEST_P|TYPED_TEST)\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)")
@@ -184,9 +170,7 @@ def test_names(path: str, text: str) -> set[str]:
     for line in text.splitlines():
         if start := QT_SLOTS_START.match(line):
             in_slots, slots_indent = True, len(start.group(1))
-        elif QT_SECTION_END.match(line) or (
-            (end := QT_CLASS_END.match(line)) and len(end.group(1)) <= slots_indent
-        ):
+        elif QT_SECTION_END.match(line) or ((end := QT_CLASS_END.match(line)) and len(end.group(1)) <= slots_indent):
             in_slots = False
         elif in_slots and (slot := QT_SLOT.match(line)):
             names.add(slot.group(1))
@@ -217,8 +201,8 @@ BACKTICK_SPAN = re.compile(r"`([^`\n]+)`")
 def is_approved(item: str, approvals: str) -> bool:
     """An approval names the test or the file whole: approving TestCase_data does not approve TestCase, nor does
     tests/a.cpp.bak approve tests/a.cpp (2026-12-15, SSA PR #19 review: the check was a substring). A name between
-    backticks must match whole: `loads data` does not approve the test "loads" (2026-12-15, mdb2sql review). An empty
-    name (TEST_CASE("")) is never approved: the pattern would match without reading any text (2026-12-15, cubic)."""
+    backticks must match whole: `loads data` does not approve the test "loads" (2026-12-15). An empty
+    name (TEST_CASE("")) is never approved: the pattern would match without reading any text (2026-12-15)."""
     if not item:
         return False
     if item in BACKTICK_SPAN.findall(approvals):
@@ -243,7 +227,7 @@ def git(*args: str) -> str:
 def file_at(rev: str | None, path: str) -> str:
     # rev None = the staged copy (index). A file missing at that revision (added or deleted) reads as empty.
     # --end-of-options: a revision from the command line that starts with "-" is never read as a git option
-    # (2026-12-15, SonarCloud python:S8705 on the mdb2sql copy).
+    # (2026-12-15, SonarCloud python:S8705).
     spec = f":{path}" if rev is None else f"{rev}:{path}"
     result = subprocess.run(
         [*GIT, "show", "--end-of-options", spec],
@@ -256,12 +240,6 @@ def file_at(rev: str | None, path: str) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
-def file_on_disk(path: str) -> str:
-    # The working tree copy (hook mode, run from the repository root); a missing file reads as empty.
-    file = Path(path)
-    return file.read_text(encoding="utf-8", errors="replace") if file.is_file() else ""
-
-
 def diff_pair(line: str) -> tuple[str, str]:
     """(old, new) of one `git diff --name-status -M` line; a side that is no test file is "" (a test file renamed to a
     non-test name counts as deleted, and the reverse as added)."""
@@ -271,23 +249,15 @@ def diff_pair(line: str) -> tuple[str, str]:
     return (first if status != "A" and is_test_file(first) else "", later if is_test_file(later) else "")
 
 
-def changed_test_files(base: str, head: str | None, worktree: bool = False) -> list[tuple[str, str]]:
+def changed_test_files(base: str, head: str | None) -> list[tuple[str, str]]:
     """(old path, new path) of the test files added, modified, renamed or deleted between base and head ("" = none).
-    head None = the staged files; worktree = the files on disk, untracked test files included."""
-    target = [base] if worktree else ["--cached", base] if head is None else [base, head]
-    if target[0] == "--cached":
-        target = ["--cached", "--end-of-options", *target[1:]]
-    else:
-        target = ["--end-of-options", *target]
+    head None = the staged files."""
+    target = ["--cached", "--end-of-options", base] if head is None else ["--end-of-options", base, head]
     pairs = []
     for line in git("diff", "--name-status", "-M", "--diff-filter=ADMR", *target).splitlines():
         old, new = diff_pair(line)
         if old or new:
             pairs.append((old, new))
-    if worktree:
-        pairs += [
-            ("", path) for path in git("ls-files", "--others", "--exclude-standard").splitlines() if is_test_file(path)
-        ]
     return pairs
 
 
@@ -296,12 +266,10 @@ def find_removals(
     head_files: dict[str, str],
     pairs: list[tuple[str, str]],
     approvals: str,
-    only: str | None = None,
 ) -> list[str]:
-    # only: report just the pair that holds this path (hook mode); the other pairs still count as move targets
     # a name gone from one file is moved only if this change adds it to another test file: the same name already in
     # an unchanged file does not hide the removal
-    # 2026-12-18 (cubic review of SSA PR #22): a rename that changes the language is a deleted file plus a new one, so
+    # 2026-12-18 (review of PR #22): a rename that changes the language is a deleted file plus a new one, so
     # it neither joins one pool nor compares the asserts of two languages
     pairs = [
         split
@@ -319,8 +287,8 @@ def find_removals(
     moved_in = {(language(new), name) for (_old, new), (before, after) in names.items() for name in after - before}
     # Asserts that leave with a moved test are paid by what the files receiving moved tests gained (2026-12-15, SSA
     # PR #19 review: moving a test to another file counted as a loss in the file it left). Only the files that received
-    # the names THIS file lost pay: a brand-new test elsewhere does not (2026-12-15, mdb2sql review), nor what another
-    # move into another file gained (2026-12-15, agy/codex audit: one bucket per language mixed two moves).
+    # the names THIS file lost pay: a brand-new test elsewhere does not (2026-12-15), nor what another
+    # move into another file gained (2026-12-15, one bucket per language mixed two moves).
     # shortcut: the count is per file, so a new test added to the same receiving file still pays; per-test asserts
     # if that ever hides a removal
     moved_out = {
@@ -329,7 +297,7 @@ def find_removals(
     received = {
         new: {(language(new), name) for name in after - before} for (_old, new), (before, after) in names.items() if new
     }
-    # 2026-12-16 (mdb2sql PR 35): files joined by moves share one pool. In a chain A -> B -> C the net gain of B hid
+    # 2026-12-16: files joined by moves share one pool. In a chain A -> B -> C the net gain of B hid
     # what it received from A (it also sent tests to C), and A's moved asserts counted as lost
     group: dict[str, str] = {}
 
@@ -355,8 +323,6 @@ def find_removals(
             gained[root(new)] = gained.get(root(new), 0) + max(0, delta)
     problems = []
     for old, new in pairs:
-        if only is not None and only not in (old, new):
-            continue
         before, after = names[(old, new)]
         removed = before - after
         for name in sorted(removed):
@@ -372,86 +338,6 @@ def find_removals(
         if lost > 0 and not is_approved(old, approvals) and not is_approved(new or old, approvals):
             problems.append(f"{lost} assert(s) a menos em {new or old}")
     return problems
-
-
-def proposed_text(tool: str, tool_input: dict, current: str) -> str | None:
-    """The file text after the edit the agent asks for; None when the edit cannot apply (the tool itself fails)."""
-    if tool == "Write":
-        return tool_input.get("content", "")
-    text = current
-    for edit in tool_input.get("edits", []) if tool == "MultiEdit" else [tool_input]:
-        # the file is read with universal newlines, so a CRLF in the edit must match its LF
-        old = edit.get("old_string", "").replace("\r\n", "\n")
-        new = edit.get("new_string", "").replace("\r\n", "\n")
-        if not old or old not in text:
-            return None
-        text = text.replace(old, new) if edit.get("replace_all") else text.replace(old, new, 1)
-    return text
-
-
-def repo_path(file: Path) -> tuple[Path, str] | None:
-    """The git top level of a file and the file path inside it; None outside a git repository."""
-    top = subprocess.run(
-        ["git", "-C", str(file.parent), "rev-parse", "--show-toplevel"], check=False, capture_output=True, text=True
-    )
-    if top.returncode != 0:
-        return None
-    root = Path(top.stdout.strip()).resolve()
-    try:
-        return root, file.resolve().relative_to(root).as_posix()
-    except ValueError:
-        return None
-
-
-def hook_edits_test_file(raw: bytes) -> bool:
-    """Whether a hook payload asks to edit a test file; False when the payload cannot be read. Never raises."""
-    try:
-        tool_input = json.loads(raw.decode("utf-8")).get("tool_input") or {}
-        # a Windows path read on Linux (CI, WSL) keeps its backslashes in Path.as_posix(): turn them by hand
-        path = str(tool_input.get("file_path") or "").replace("\\", "/")
-    except (ValueError, AttributeError):
-        return False
-    # 2026-12-16 (review of 2026-12-15): the path counts from the repository root, as in hook(), so a repository
-    # inside a folder named tests/ is not all test files; when git cannot say, the whole path counts.
-    try:
-        located = repo_path(Path(path)) if path else None
-    except (OSError, RuntimeError, ValueError):
-        located = None
-    return is_test_file(located[1] if located else path)
-
-
-def hook(raw: bytes) -> int:
-    payload = json.loads(raw.decode("utf-8"))
-    tool, tool_input = payload.get("tool_name", ""), payload.get("tool_input") or {}
-    if tool not in HOOK_TOOLS or not tool_input.get("file_path"):
-        return 0
-    file = Path(tool_input["file_path"])
-    located = repo_path(file)
-    if located is None:
-        return 0  # outside a git repository there is no HEAD to compare with
-    root, rel = located
-    if not is_test_file(rel):
-        return 0
-    after = proposed_text(tool, tool_input, file_on_disk(str(file)))
-    if after is None:
-        return 0
-    os.chdir(root)
-    pairs = changed_test_files("HEAD", None, worktree=True)
-    if not any(rel in pair for pair in pairs):
-        pairs.append((rel if file_at("HEAD", rel) else "", rel))
-    base_files = {old: file_at("HEAD", old) for old, _ in pairs if old}
-    head_files = {new: file_on_disk(new) for _, new in pairs if new} | {rel: after}
-    approvals = added_lines(file_at("HEAD", DEFAULT_APPROVALS), file_on_disk(DEFAULT_APPROVALS))
-    problems = find_removals(base_files, head_files, pairs, approvals, only=rel)
-    if not problems:
-        return 0
-    lines = [f"trava_remocao_testes: esta edicao de {rel} tira teste ou assert sem ordem do dono em {DEFAULT_APPROVALS}:"]
-    lines += ["  - " + problem for problem in problems]
-    lines.append(
-        "Se o dono mandou tirar, registre antes a ordem dele (data e frase) nesse arquivo; senao, mantenha o teste."
-    )
-    sys.stderr.buffer.write(("\n".join(lines) + "\n").encode("utf-8"))
-    return HOOK_BLOCK_EXIT
 
 
 def self_test() -> None:
@@ -548,37 +434,6 @@ def self_test() -> None:
         {"tests/a.cpp": before}, {"tests/a.cpp": after}, [("tests/a.cpp", "tests/a.cpp")], "Suite.Case tests/a.cpp"
     )
     assert approved == [], approved
-    # hook mode: the text after the edit, and only the edited file reported
-    edit = {"file_path": "tests/a.cpp", "old_string": "TEST(Suite, Case) { EXPECT_EQ(1, 1); }\n", "new_string": ""}
-    assert proposed_text("Edit", edit, before) == after
-    assert proposed_text("MultiEdit", {"edits": [edit]}, before) == after
-    assert proposed_text("Edit", {**edit, "old_string": "missing"}, before) is None
-    assert proposed_text("Write", {"content": "x"}, before) == "x"
-    # 2026-12-15: a broken guard blocks only the edit of a test file (absolute Windows paths too)
-    assert hook_edits_test_file(json.dumps({"tool_input": {"file_path": "C:\\r\\tests\\a.cpp"}}).encode())
-    assert not hook_edits_test_file(json.dumps({"tool_input": {"file_path": "C:\\r\\src\\a.cpp"}}).encode())
-    assert not hook_edits_test_file(b"not json") and not hook_edits_test_file(b"[]")
-    # 2026-12-16: inside a repository the path counts from its root, so a repository under a tests/ folder is not all tests
-    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
-        repo = Path(tmp, "tests", "repo")
-        for folder in ("src", "tests"):
-            (repo / folder).mkdir(parents=True)
-        subprocess.run(["git", "init", "-q", str(repo)], check=True)
-
-        def payload(name: str) -> bytes:
-            return json.dumps({"tool_input": {"file_path": str(repo / name)}}).encode()
-
-        assert not hook_edits_test_file(payload("src/a.cpp")) and hook_edits_test_file(payload("tests/b.cpp"))
-    crlf_edit = {**edit, "old_string": edit["old_string"].replace("\n", "\r\n")}
-    assert proposed_text("Edit", crlf_edit, before) == after
-    other_file = find_removals(
-        {"tests/a.cpp": before, "tests/d.cpp": before},
-        {"tests/a.cpp": before, "tests/d.cpp": after},
-        [("tests/a.cpp", "tests/a.cpp"), ("tests/d.cpp", "tests/d.cpp")],
-        "",
-        only="tests/a.cpp",
-    )
-    assert other_file == [], other_file
     # 2026-12-15: a moved test takes its asserts along, no approval needed
     moved_free = find_removals(
         {"tests/a.cpp": before},
@@ -591,7 +446,11 @@ def self_test() -> None:
     case_t = 'TEST_CASE("t") {\n    REQUIRE(1);\n}\n'
     paid_by_new = find_removals(
         {"tests/a.cpp": case_t},
-        {"tests/a.cpp": "", "tests/b.cpp": 'TEST_CASE("t") {}\n', "tests/c.cpp": 'TEST_CASE("u") {\n    REQUIRE(1);\n}\n'},
+        {
+            "tests/a.cpp": "",
+            "tests/b.cpp": 'TEST_CASE("t") {}\n',
+            "tests/c.cpp": 'TEST_CASE("u") {\n    REQUIRE(1);\n}\n',
+        },
         [("tests/a.cpp", "tests/a.cpp"), ("", "tests/b.cpp"), ("", "tests/c.cpp")],
         "",
     )
@@ -618,7 +477,7 @@ def self_test() -> None:
         "",
     )
     assert chain == [], chain
-    # 2026-12-18 (cubic review of SSA PR #22): a renamed file is one file in the chain; without the union, a.cpp's
+    # 2026-12-18 (review of PR #22): a renamed file is one file in the chain; without the union, a.cpp's
     # moved asserts would count as lost
     renamed_chain = find_removals(
         {"tests/a.cpp": case_t, "tests/b.cpp": case_v},
@@ -671,24 +530,12 @@ def main() -> int:
     parser.add_argument("--staged", action="store_true")
     parser.add_argument("--approvals", default=DEFAULT_APPROVALS)
     parser.add_argument("--self-test", action="store_true")
-    parser.add_argument("--hook", action="store_true")
     options = parser.parse_args()
     if options.staged and options.head:
         parser.error("--staged compares the staged files with --base; --head does not apply")
     if options.self_test:
         self_test()
         return 0
-    if options.hook:
-        raw = sys.stdin.buffer.read()
-        try:
-            return hook(raw)
-        except Exception as exc:  # noqa: BLE001 - reported below; it blocks only the edit of a test file
-            # Owner 2026-12-15 ("de acordo"): a guard that breaks blocks the edit of a test file, since it cannot
-            # tell whether a test goes away; any other edit goes on (was: every edit went on).
-            blocked = hook_edits_test_file(raw)
-            note = " - edicao de arquivo de teste bloqueada" if blocked else ""
-            sys.stderr.write(f"trava_remocao_testes --hook did not run: {type(exc).__name__}: {exc}{note}\n")
-            return HOOK_BLOCK_EXIT if blocked else 0
     head = None if options.staged else (options.head or "HEAD")
     pairs = changed_test_files(options.base, head)
     if not pairs:
