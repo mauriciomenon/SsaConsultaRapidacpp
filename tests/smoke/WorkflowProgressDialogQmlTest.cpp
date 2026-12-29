@@ -594,6 +594,7 @@ ApplicationWindow {
             QVERIFY(table && tableBar && issues && issuesBar && log && logBar);
             for (const bool needed : {true, false}) {
                 const int lines = needed ? kLinesBelowTheFold : kLinesThatFit;
+                const int policy = needed ? Qt::ScrollBarAlwaysOn : Qt::ScrollBarAsNeeded;
                 workflow.start();
                 for (int line = 0; line < lines; ++line) {
                     workflow.output(QStringLiteral("log line %1").arg(line));
@@ -603,12 +604,19 @@ ApplicationWindow {
                 workflow.finish();
                 harness.settle();
                 QTRY_VERIFY_WITH_TIMEOUT(table->isVisible() && issues->isVisible(), layoutWaitMs);
-                QTRY_COMPARE_WITH_TIMEOUT(tableBar->isVisible(), needed, layoutWaitMs);
-                QTRY_COMPARE_WITH_TIMEOUT(issuesBar->isVisible(), needed, layoutWaitMs);
+                // Only the layout is waited for: a bar shows or leaves in the same step as its
+                // policy, so a bar that fades out fails here.
+                QTRY_COMPARE_WITH_TIMEOUT(tableBar->property("policy").toInt(), policy,
+                                          layoutWaitMs);
+                QCOMPARE(tableBar->isVisible(), needed);
+                QTRY_COMPARE_WITH_TIMEOUT(issuesBar->property("policy").toInt(), policy,
+                                          layoutWaitMs);
+                QCOMPARE(issuesBar->isVisible(), needed);
                 // The expanded log takes the place of the two lists.
                 QVERIFY(harness.window->setProperty("logExpanded", true));
                 QTRY_VERIFY_WITH_TIMEOUT(log->isVisible(), layoutWaitMs);
-                QTRY_COMPARE_WITH_TIMEOUT(logBar->isVisible(), needed, layoutWaitMs);
+                QTRY_COMPARE_WITH_TIMEOUT(logBar->property("policy").toInt(), policy, layoutWaitMs);
+                QCOMPARE(logBar->isVisible(), needed);
             }
         }
 
