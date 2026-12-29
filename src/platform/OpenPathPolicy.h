@@ -22,7 +22,9 @@ namespace ssa::platform {
     class OpenPathPolicy final {
       public:
         // Keeps the roots as given: the program makes its policy on the GUI thread, before the
-        // window shows, and a network folder that does not answer would hold it there.
+        // window shows, and a network folder that does not answer would hold it there. validate
+        // resolves them in this order and stops at the one that holds the path, so a root that may
+        // be on the network goes last.
         explicit OpenPathPolicy(std::vector<std::filesystem::path> allowedRoots);
 
         // Performs filesystem canonicalization and status reads, which wait for a network folder
@@ -38,8 +40,9 @@ namespace ssa::platform {
         [[nodiscard]] static std::optional<std::filesystem::path>
         canonicalizePath(const std::filesystem::path& path);
 
-        // The roots that exist as absolute folders below a drive or a share.
-        [[nodiscard]] std::vector<std::filesystem::path> canonicalAllowedRoots() const;
+        // The root resolved, when it is an absolute folder below a drive or a share.
+        [[nodiscard]] static std::optional<std::filesystem::path>
+        canonicalAllowedRoot(const std::filesystem::path& root);
 
         std::vector<std::filesystem::path> allowedRoots_;
     };
