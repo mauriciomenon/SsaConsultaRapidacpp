@@ -995,7 +995,7 @@ namespace ssa::presentation {
     }
 
     QString ActivityAnalyticsViewModel::organizationalUnitLabel(const QString& rawCode) const {
-        const auto asStored = rawCode.trimmed();
+        auto asStored = rawCode.trimmed();
         const auto code = asStored.toUpper();
         if (code.isEmpty()) {
             return {};

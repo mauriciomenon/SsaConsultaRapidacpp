@@ -329,9 +329,9 @@ namespace ssa::infra::importing {
                         {},
                         "file_too_large max_bytes=" + std::to_string(kMaxSourceFileBytes)};
             }
-            const DerivadasSourceResult malformed{DerivadasSourceStatus::Rejected,
-                                                  {},
-                                                  "derivadas source has malformed delimited data"};
+            DerivadasSourceResult malformed{DerivadasSourceStatus::Rejected,
+                                            {},
+                                            "derivadas source has malformed delimited data"};
             SpreadsheetTable table;
             table.sourcePath = source;
             std::string line;
