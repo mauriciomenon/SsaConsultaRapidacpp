@@ -7,7 +7,7 @@ no tamanho do conteudo e "Preferencias" a esquerda de "Ajuda". A lista completa 
 `CHANGELOG.md`, secao 0.9.110.
 
 Pacotes publicados: so Windows 11 amd64 (instalador e zip), feitos e abertos localmente antes de
-publicar. Debian, macOS e arm64 ficam para depois, por decisao temporaria do dono (as plataformas
+publicar. Debian, macOS e arm64 ficam para depois (as plataformas
 continuam mantidas no codigo, nos scripts e no CI).
 
 ## Alterado
@@ -40,8 +40,3 @@ continuam mantidas no codigo, nos scripts e no CI).
 - Barra de menus: "Preferencias" volta para a esquerda de "Ajuda".
 - Janela "Personalizar tema": abre no tamanho que o conteudo pede (limitada a area util em telas
   pequenas).
-
-## Validacao
-
-- Ver a secao "Resultado do release 0.9.110" em `ROUND_STATUS.md` (suite Release, pacote, abertura
-  na copia do banco nos cenarios A e B e SHA-256).

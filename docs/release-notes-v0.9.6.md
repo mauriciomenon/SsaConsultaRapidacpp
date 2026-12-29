@@ -46,16 +46,3 @@ ainda podia anunciar termino antes de uma arvore de processo realmente drenar.
 - A acao atual de derivadas limpa referencias orfas; importacao explicita de
   fontes de derivadas fica para 0.9.7.
 - Windows so sera declarado validado com execucao real no Windows.
-
-## Build canonico
-
-```bash
-./scripts/make_clean
-export SSA_CPP_PRESET=dev
-./scripts/build-macos.sh
-ctest --preset dev --output-on-failure
-./scripts/package-macos.sh
-```
-
-Validacao local antes da tag: 340 de 340 testes, scanners sem achados e revisao
-independente final limpa. Publicar somente em `origin` e `bitbucket`.

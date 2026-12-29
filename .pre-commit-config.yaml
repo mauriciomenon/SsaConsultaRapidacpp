@@ -13,9 +13,9 @@
 repos:
   - repo: local
     hooks:
-      # Owner 2026-12-14: a test or an assert never disappears without the owner's order
-      # (docs/development/approved-test-removals.md). The CI job trava-remocao-testes runs the same check.
-      # Named trava_remocao_testes since 2026-12-14 (owner), test_guard before.
+      # Owner 2026-12-14: a test or an assert never disappears without the owner's order. The CI job
+      # trava-remocao-testes runs the same check. Named trava_remocao_testes since 2026-12-14 (owner),
+      # test_guard before.
       - id: trava-remocao-testes
         name: trava-remocao-testes (no test or assert removed)
         entry: uv run --script scripts/checks/trava_remocao_testes.py --staged
@@ -67,7 +67,7 @@ repos:
         files: \.(cpp|h|hpp|cc)$
         exclude: ^build/|^build-dev/|^_deps/|^tests/
         pass_filenames: true
-        # Owner 2026-12-14: runs on every commit (was manual), not from an agent's memory; about 3 s per file.
+        # Owner 2026-12-14: runs on every commit (was manual); about 3 s per file.
         # 2026-12-14 22h: --library=qt, so Q_OBJECT classes parse (without it ColumnFilterViewModel.h:54 and
         # AdvancedTextFilterViewModel.h:18 were false "not initialized" / "no constructor" findings).
 

@@ -36,13 +36,3 @@ O preset opt-in `dev-arrow` compila `ssa_arrow_snapshot_inspector`, uma leitura
 somente leitura parametrizada que materializa um snapshot pequeno em uma
 tabela Apache Arrow. O build padrao nao exige Arrow e o inspetor nao executa
 SQL de escrita.
-
-## Validacao local
-
-- `export SSA_CPP_PRESET=dev && ./scripts/build-macos.sh`
-- `ctest --preset dev --output-on-failure`: 379/379
-- `dev-arrow` configurado com Apache Arrow 25.0.0 e smoke concluido
-- Scanners de codigo e segredos executados no escopo alterado
-
-Windows e Linux CI continuam dependencias externas e nao sao declarados como
-validados nesta nota.

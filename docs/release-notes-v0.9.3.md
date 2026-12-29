@@ -57,9 +57,3 @@ verdadeiros. A tag v0.9.2 permanece inalterada em `6bec8c0`.
   comprovado quando um runner Windows executar o gate.
 - O unico item diferido novo e a medicao de cache para `roleNames()`.
   Ajuda/Sobre nao apresentou flakiness objetiva nesta rodada.
-
-## Publicacao
-
-A tag anotada `v0.9.3` deve ser criada apenas depois dos gates locais, pacote
-macOS e verificacao dos refs em `origin` e `bitbucket`. O remote `gh` permanece
-fora da publicacao.

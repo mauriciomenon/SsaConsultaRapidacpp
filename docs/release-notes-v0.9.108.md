@@ -6,7 +6,7 @@ e do programa, os indicadores por etapa e a gravacao de arquivos fora da thread 
 completa esta no `CHANGELOG.md`, secao 0.9.108.
 
 Pacotes publicados: so Windows 11 amd64 (instalador e zip), feitos e abertos localmente antes de
-publicar. Debian, macOS e arm64 ficam para depois, por decisao temporaria do dono (as plataformas
+publicar. Debian, macOS e arm64 ficam para depois (as plataformas
 continuam mantidas no codigo, nos scripts e no CI).
 
 ## Novo
@@ -40,10 +40,3 @@ continuam mantidas no codigo, nos scripts e no CI).
   nao grava mais uma largura nova.
 - A tendencia dos indicadores some quando as importacoes estao paradas, em vez de mostrar semanas
   antigas como atuais.
-
-## Validacao
-
-- Suite completa Windows (Qt 6.12.1 MSVC) em Debug, 550/550, no ultimo commit de codigo do PR 15
-  (`0ef9a9ec`); depois dele, so documentos. Suite Release no empacotamento, no HEAD da tag.
-- Pacote Windows 11 amd64 feito com `scripts\package-windows.ps1 -Release` no HEAD da tag e aberto
-  no banco copia antes de publicar; SHA-256 em `SHA256SUMS`.

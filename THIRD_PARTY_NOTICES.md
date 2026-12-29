@@ -8,8 +8,7 @@ Tinted Theming Base16 scheme catalog. The catalog revision is pinned to commit
 license in `third_party/tinted-themes/LICENSE`.
 
 The application does not include or execute Tinted Builder. That GPL-3.0-only
-tool is used externally during catalog maintenance and is documented in
-`tools/theme_lab/README.md`.
+tool is used externally during catalog maintenance.
 
 | Shipped theme | Scheme author | Original inspiration |
 | --- | --- | --- |
