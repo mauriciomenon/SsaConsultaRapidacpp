@@ -991,8 +991,9 @@ QtObject {
             return stateNone;
         }
     }
-    readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "linux" ? "DejaVu Sans" : "Arial"
-    readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
+    // Any other system has the letters main.cpp asks for: Qt calls Linux "linux" and a BSD "unix".
+    readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "osx" ? "Arial" : "DejaVu Sans"
+    readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "osx" ? "Menlo" : "DejaVu Sans Mono"
     readonly property int radius: 4
     readonly property int radiusSoft: 6
     // Owner 2026-12-17 (P193): an applied advanced filter is marked only by its highlight border,

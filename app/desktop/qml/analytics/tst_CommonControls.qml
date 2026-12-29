@@ -2,7 +2,7 @@
 // text has no padding of its own, the check box mark sits on a whole pixel and its text has the
 // body size, the spin box arrows are drawings, and a row of the column list has the themed check
 // box and two small arrow buttons. The arrow between two relations stays the text of HEAD
-// (2026-12-09: it moved the normal details; design choice, to the owner in questionnaire 2).
+// (2026-12-09: a drawing moved the normal details; design choice).
 import QtQuick
 import QtQuick.Layouts
 import QtTest
@@ -231,6 +231,13 @@ Item {
                 // In the middle of the control, less the half pixel the rounding takes.
                 verify(Math.abs(box.indicator.y + box.indicator.height / 2 - box.height / 2) <= 0.5, box.text);
             }
+        }
+
+        // Pictures of FreeBSD, 2026-12-29: the names were in Arial and the values in DejaVu Sans,
+        // since only "linux" took the letter of the program and a BSD answers "unix".
+        function test_only_macos_takes_the_letters_of_macos() {
+            compare(Theme.fontFamily === "Arial", Qt.platform.os === "osx", Qt.platform.os);
+            compare(Theme.fontFamilyMonospace === "Menlo", Qt.platform.os === "osx", Qt.platform.os);
         }
 
         function test_check_box_text_has_the_body_size() {

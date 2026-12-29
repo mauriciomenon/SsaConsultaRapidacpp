@@ -65,6 +65,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Janela de colunas: a caixa de largura de uma coluna que nasce estreita, como "Sit." (60 px), aumenta aos poucos e volta
   a largura dela; antes ela pulava para 80 px.
 - Exportar CSV: um nome terminado em ".CSV" e aceito.
+- FreeBSD: a tela inteira usa uma letra so (DejaVu Sans); os nomes e botoes saiam em outra.
 - Ajuda, guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
   dados"); os menus Filtros, Exibir e Manutencao e as abas das Preferencias tem os itens de hoje; o guia diz como
   instalar os pacotes do Arch e do FreeBSD.
