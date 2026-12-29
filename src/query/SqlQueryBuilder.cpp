@@ -242,11 +242,10 @@ namespace ssa::query {
                 order << ssaNumber << direction;
                 return order.str();
             }
-            // Owner 2026-12-17 ("ordenar por reprogramacoes nao listou corretamente"): empty
-            // values (the import stores them as NULL) go last both ways; ascending showed 7026
-            // empty rows first. The SSA number orders equal values, so a page never repeats or
-            // skips a row. NULLS LAST keeps the column index usable (an IS NULL term before the
-            // column took a page from 1 ms to 280 ms on 105k rows).
+            // Owner 2026-12-17: empty values (the import stores them as NULL) go last both
+            // ways; ascending showed 7026 empty rows first. The SSA number orders equal values,
+            // so a page never repeats or skips a row. NULLS LAST keeps the column index usable
+            // (an IS NULL term before the column took a page from 1 ms to 280 ms on 105k rows).
             order << orderByExpression(sortKey) << direction << " NULLS LAST, " << ssaNumber
                   << direction;
             return order.str();

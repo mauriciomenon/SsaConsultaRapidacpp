@@ -15,7 +15,7 @@ Popup {
     required property var cards
     required property var shownKeys
     property bool columnFilters: false
-    // Owner 2026-12-14 (questionnaire P169, "metade da janela"): cap the popup height to half of
+    // Owner 2026-12-14 (questionnaire P169): cap the popup height to half of
     // the window so long lists scroll instead of covering the window.
     readonly property real maxWindowHeightShare: 0.5
 
@@ -116,8 +116,8 @@ Popup {
     }
 
     contentItem: AdvancedCardChoiceList {
-        // Owner 2026-12-09 ("tambem corrigir em filtros avancados/por coluna"): the "Todos" box of
-        // Preferencias in place of the "Mostrar todos" text button.
+        // Owner 2026-12-09: the "Todos" box of Preferencias in place of the "Mostrar todos" text
+        // button.
         allAsCheckBox: true
         // Owner 2026-12-09 (3 columns for column filters, 2 for advanced) and 2026-12-14 (P169
         // option A: shorten the Campos popup list instead of a tall single column).

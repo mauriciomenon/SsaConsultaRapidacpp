@@ -90,7 +90,7 @@ ApplicationWindow {
             spacing: Theme.gap
 
             // The tabs of the search and of the details (owner 2026-12-08, item 10); with no close
-            // mark (assumed reading).
+            // mark (design choice).
             BrowserTabBar {
                 id: analyticsTabs
 

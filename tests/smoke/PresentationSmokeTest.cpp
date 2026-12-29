@@ -3200,9 +3200,8 @@ namespace {
             QCOMPARE(ui->samColumnPercent(), 65);
         }
 
-        // Owner 2026-12-10 ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): the
-        // share of the SAM column is half by default and stays in 30 to 70, every value of the
-        // range its own (no value means "half of the window").
+        // Owner 2026-12-10: the share of the SAM column is half by default and stays in 30 to
+        // 70, every value of the range its own (no value means "half of the window").
         void sam_column_share_is_half_by_default_and_stays_in_its_range() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -3342,9 +3341,9 @@ namespace {
                      QStringLiteral("Nome longo demais."));
         }
 
-        // Owner 2026-12-20 (P157 (9), "e logico que sim"): a theme of the user is renamed or
-        // deleted; the theme on screen, the theme Preferencias opened with and "meu padrao" follow
-        // it (deleted: its base), and the file is written at once, as for a save.
+        // Owner 2026-12-20 (P157 (9)): a theme of the user is renamed or deleted; the theme on
+        // screen, the theme Preferencias opened with and "meu padrao" follow it (deleted: its
+        // base), and the file is written at once, as for a save.
         void user_themes_are_renamed_and_deleted() {
             PreferencesFlowFixture fixture;
             auto* ui = fixture.ui;
@@ -3477,8 +3476,8 @@ namespace {
             QVERIFY(!preferences->snapshot().sortAscending);
         }
 
-        // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Assumed
-        // reading: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
+        // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Design
+        // choice: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
         // the order of the fields is never touched.
         void details_fields_drop_the_hidden_fields_and_give_them_back_in_place() {
             using ssa::presentation::DetailsFieldsModel;
@@ -3531,7 +3530,7 @@ namespace {
 
         // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields and the
         // hidden fields of each list are saved and restored; each list keeps its own marks.
-        // Assumed reading: "Restaurar padrao" of a list shows its fields again.
+        // Design choice: "Restaurar padrao" of a list shows its fields again.
         void details_compact_columns_and_hidden_fields_are_saved_and_restored() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());

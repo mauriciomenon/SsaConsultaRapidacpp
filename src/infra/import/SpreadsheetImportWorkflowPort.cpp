@@ -880,7 +880,7 @@ namespace ssa::infra::importing {
             return summary;
         }
 
-        // The lock of the import folder. Owner 2026-12-17 (P185, "chave por dentro"): the message
+        // The lock of the import folder. Owner 2026-12-17 (P185): the message
         // names the process that holds a lock in use (holder_pid=<pid>), so the screen can say
         // which one to close.
         ports::WorkflowResult importLockFailure(const QLockFile::LockError error,

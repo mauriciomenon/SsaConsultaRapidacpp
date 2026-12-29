@@ -1,4 +1,4 @@
-// The pending action of an SSA (owner 2026-12-17, P195 "1. b"): the first category whose rule its
+// The pending action of an SSA (owner 2026-12-17, P195): the first category whose rule its
 // row meets, in the order below; none when no rule applies. Each category is a SAM report, with the
 // P196 split of the waiting states. Read from the row, never stored.
 #pragma once

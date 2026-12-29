@@ -85,11 +85,11 @@ Item {
     // a warning; owner 2026-12-03, "Ano ate agora" stops clearing).
     property bool periodShortcutWaiting: false
     // The states the lists were last asked with (owner item 24: the lists follow the states).
-    // Assumed reading: a state edit that ends on the same codes asks nothing.
+    // Design choice: a state edit that ends on the same codes asks nothing.
     property string listedStateKey: ""
 
     // Owner 2026-12-08 (item 5): the breakdown is three independent boxes. Owner 2026-12-08 (item
-    // 4): screen and filtered data agree. Assumed reading (owner questionnaire 2, block E1 (b),
+    // 4): screen and filtered data agree. Design choice (owner questionnaire 2, block E1 (b),
     // which took in B-Q3): the three lists are always a filter of the chart, whatever the boxes
     // say. Design choice: no box checked is allowed and is the total; a list outside the
     // breakdown still filters.
@@ -103,7 +103,7 @@ Item {
     readonly property int categorySortIndex: sortCombo.currentIndex
     readonly property string chartTitle: root.analyticsViewModel.customChartTitle(root.requestSelection())
     // Owner 2026-12-08 (item 4): screen and filtered data agree; (item 3, as the execution
-    // rules record it): nothing runs by itself. Assumed reading: the request is the one truth of
+    // rules record it): nothing runs by itself. Design choice: the request is the one truth of
     // the form. Any change of it, by hand or by the program, drops the chart drawn for the old
     // one.
     readonly property string requestKey: JSON.stringify(root.requestSelection())
@@ -127,8 +127,8 @@ Item {
     readonly property var unknownStateCodes: supportsStateFilter ? typedStateCodes.filter(code => stateCodes.indexOf(code) < 0) : []
     readonly property string stateFilterHelp: qsTr("Conta só as SSAs que estão hoje nestas situações (situação atual, não a do período). Vale para Cadastradas, Executadas e Emitidas. Códigos separados por vírgula; vazio conta todas. O botão ... lista as %1 situações.").arg(stateCodes.length)
     readonly property bool hasWarning: warningValue() !== undefined
-    // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Assumed
-    // reading: the lists and the chart have their own state, whatever the Painel is loading.
+    // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Design
+    // choice: the lists and the chart have their own state, whatever the Painel is loading.
     readonly property bool listsReady: analyticsViewModel.dimensionValuesStatus === "ready"
     readonly property bool listsFailed: analyticsViewModel.dimensionValuesStatus === "failed" || analyticsViewModel.dimensionValuesStatus === "canceled"
     readonly property bool chartLoading: analyticsViewModel.customSeriesStatus === "loading"
@@ -145,7 +145,7 @@ Item {
     // Owner 2026-12-09: use Theme spacing tokens instead of loose pixel literals.
     readonly property int compactControlSpacing: root.width < Theme.analyticsCompactWidth ? Theme.analyticsCompactSpacing : Theme.gap
     readonly property var monthNames: [qsTr("Janeiro"), qsTr("Fevereiro"), qsTr("Março"), qsTr("Abril"), qsTr("Maio"), qsTr("Junho"), qsTr("Julho"), qsTr("Agosto"), qsTr("Setembro"), qsTr("Outubro"), qsTr("Novembro"), qsTr("Dezembro")]
-    // Owner 2026-12-09 ("utilizar a abreviacao do mes"): Mes inicial and Mes final show these.
+    // Owner 2026-12-09: Mes inicial and Mes final show these.
     readonly property var monthAbbreviations: [qsTr("Jan"), qsTr("Fev"), qsTr("Mar"), qsTr("Abr"), qsTr("Mai"), qsTr("Jun"), qsTr("Jul"), qsTr("Ago"), qsTr("Set"), qsTr("Out"), qsTr("Nov"), qsTr("Dez")]
     // The months of the range come from its weeks: each ISO week counts in the month of its
     // Thursday, so a typed week moves the month with it.
@@ -164,14 +164,13 @@ Item {
     property var lastDayDraft: null
 
     // Owner 2026-12-09: the period is one box: its fields and, inside it, the box of the four
-    // shortcuts ("os dois fazem parte do mesmo box de maior nivel"); the SOM/ISO calendar always
-    // beside it, as high, with a scroll bar ("no espaco que sobrou a direita da caixa de
-    // periodo"). Every line has a label, a field, a second label and a second field in the same
-    // columns. The widths come from the texts, so a larger font (Preferences) widens them instead
-    // of cutting them. The year, month and week fields share the width of a year ("exatamente do
-    // mesmo tamanho de ano"); the dates take the width of a date; the shortcuts the width of the
-    // widest of them. The shortcuts go under the fields, and the calendar under the period, when
-    // the row does not hold them (a narrow window, a larger font).
+    // shortcuts; the SOM/ISO calendar always beside it, as high, with a scroll bar. Every line
+    // has a label, a field, a second label and a second field in the same columns. The widths
+    // come from the texts, so a larger font (Preferences) widens them instead of cutting them.
+    // The year, month and week fields share the width of a year; the dates take the width of a
+    // date; the shortcuts the width of the widest of them. The shortcuts go under the fields, and
+    // the calendar under the period, when the row does not hold them (a narrow window, a larger
+    // font).
     // Owner 2026-12-09: drive responsive wrapping from the viewport width (root.width), not from
     // child layout widths, so shrinking a wide window to 760 px breaks out of multi-column mode
     // instead of staying locked at the wide minimumWidth and clipping the right side.
@@ -193,18 +192,17 @@ Item {
     // What each shortcut selects (ActivityAnalyticsViewModel: yearToDateSelection,
     // lastTwelveIsoMonthsSelection, currentIsoMonthSelection; currentMonthToDate below).
     readonly property string shortcutsHelp: qsTr("<b>Ano até agora</b>: da primeira semana ISO do ano até a semana atual.<br><b>Últimos 12 meses</b>: os 12 meses ISO completos até o último mês ISO completo.<br><b>Último mês</b>: o último mês ISO completo.<br><b>Mês atual até agora</b>: o mês ISO da semana atual, da primeira semana dele até a semana atual.<br>Um mês ISO são as semanas (segunda a domingo) cuja quinta-feira cai nele.")
-    // Owner 2026-12-10 (P158 c): "O texto completo com a explicacao da semana ISO e da quinta
-    // fica no ?" (the "?" beside "Periodo"). What the program does: ActivityAnalyticsViewModel
-    // isoWeekDays (week 1 holds 4 January; the month of a week is the month of its Thursday).
+    // Owner 2026-12-10 (P158 c): the whole text about the ISO week and its Thursday is behind
+    // the "?" beside "Periodo". What the program does: ActivityAnalyticsViewModel isoWeekDays
+    // (week 1 holds 4 January; the month of a week is the month of its Thursday).
     readonly property string periodHelp: qsTr("<b>Semana ISO</b>: de segunda a domingo. A semana 1 do ano é a que tem a primeira quinta-feira de janeiro; o ano tem 52 ou 53 semanas. O número junta o ano e a semana: 202627 é a semana 27 de 2026.<br><b>Quinta-feira</b>: cada semana conta no mês e no ano em que cai a quinta-feira dela. Uma semana que começa no fim de um mês conta no mês seguinte quando a quinta-feira já cai nele. Um mês ISO são as semanas cuja quinta-feira cai nele.<br><b>Data inicial e Data final</b>: a segunda-feira da primeira semana e o domingo da última.<br><b>Linha abaixo dos campos</b>: as semanas ISO do período e as quintas-feiras da primeira e da última semana.")
     // The calendar: a month name with its year and two week labels, its scroll bar and margins.
     readonly property int isoCalendarMinWidth: widestTextWidth([qsTr("Setembro/0000")]) + widestTextWidth([qsTr("Primeira semana")]) + widestTextWidth([qsTr("Última semana")]) + Theme.cardGap * 4 + Theme.spacingLg
     readonly property bool periodCalendarBeside: root.formInnerWidth >= periodAreaWidth + periodRow.columnSpacing + isoCalendarMinWidth
     // Owner 2026-12-09: "Metricas" (the data) and "Grafico" (the options of the chart), each with
-    // two pairs of label and field per row, far apart ("ta tudo encavalado"), or one pair when
-    // the row does not hold two. Both boxes share one label width and one field
-    // width, the widest option of all, so their columns line up and no column changes with the
-    // option chosen.
+    // two pairs of label and field per row, far apart, or one pair when the row does not hold
+    // two. Both boxes share one label width and one field width, the widest option of all, so
+    // their columns line up and no column changes with the option chosen.
     readonly property int breakdownBoxesWidth: Math.ceil(divisionBreakdownBox.implicitWidth + sectorBreakdownBox.implicitWidth + personBreakdownBox.implicitWidth) + Theme.gap * 2
     // The "..." sits inside the field: its room is the right padding of the field, counted here
     // from the button (reading the padding of the field made a binding loop).
@@ -212,9 +210,8 @@ Item {
     readonly property int metricsFieldWidth: Math.max(comboWidth(metricCombo, metricCombo.model), comboWidth(grainCombo, grainCombo.model), comboWidth(roleCombo, roleCombo.model), comboWidth(sortCombo, sortCombo.model), comboWidth(legendCombo, legendCombo.model), breakdownBoxesWidth, stateFilterWidth)
     readonly property int chartFieldWidth: metricsFieldWidth
     readonly property int metricsLabelWidth: Math.ceil(Math.max(metricLabel.implicitWidth, grainLabel.implicitWidth, breakdownLabel.implicitWidth, roleLabel.implicitWidth, sortLabel.implicitWidth, stateLabel.implicitWidth, legendLabel.implicitWidth, warningLabel.implicitWidth))
-    // Owner 2026-12-09 ("botoes e textos de tamanhos consistentes"): the quick reports share the
-    // width of the widest of them (were 160, 180 and 190 px, each its own), and Gerar grafico /
-    // Cancelar share one width.
+    // Owner 2026-12-09: the quick reports share the width of the widest of them (were 160, 180
+    // and 190 px, each its own), and Gerar grafico / Cancelar share one width.
     readonly property int quickReportWidth: Math.max(Math.ceil(overdueByAreaButton.implicitWidth), widestTextWidth([qsTr("Prazo das pendentes por área"), qsTr("Executadas por pessoa"), qsTr("Executadas/setor semana"), qsTr("Executadas/setor mês ISO"), qsTr("Executadas setor/pessoa")]) + overdueByAreaButton.leftPadding + overdueByAreaButton.rightPadding)
     readonly property int chartCommandWidth: Math.ceil(Math.max(generateChartButton.implicitWidth, cancelCustomAnalysisButton.implicitWidth))
     // The room between two pairs of a row; two pairs when the box holds them, else one.
@@ -228,8 +225,8 @@ Item {
         return pair % root.metricsPairsPerRow === 0 ? 0 : root.pairGap - Theme.gap;
     }
 
-    // Owner 2026-12-09: the help of the "?" beside "Metricas" and "Grafico" ("sem explicar
-    // absolutamente nada"). Only what the program does and the options of this form.
+    // Owner 2026-12-09: the help of the "?" beside "Metricas" and "Grafico". Only what the
+    // program does and the options of this form.
     readonly property string metricsHelp: qsTr("<b>Métrica</b>: o que o gráfico conta. Cadastradas: SSAs cadastradas no período (semana de cadastro), pelo setor executor. Emitidas: as mesmas, pelo setor emissor. Executadas: SSAs em STE ou SES, pela semana de execução. Atenção parcial, SPG, APG, APL, Pendentes e Prazo das pendentes: o estoque de hoje, guardado semana a semana; Pendentes são as SSAs fora de SCA, SES e STE.<br><b>Papel da pessoa</b>: com Pessoa marcada no gráfico, qual pessoa da SSA conta: solicitante, planejamento/programação ou execução.<br><b>Situação atual</b>: %1<br><b>Janela de alerta em dias</b>: só em Prazo das pendentes; a pendente cuja data limite vence em até esse número de dias conta como em alerta; com a data limite já passada, conta como atrasada.").arg(root.stateFilterHelp)
     readonly property string chartHelp: qsTr("<b>Granularidade do gráfico</b>: separa as barras por Divisão, Setor e Pessoa, em qualquer combinação; nenhuma marcada é o total.<br><b>Legenda</b>: no gráfico, ou separada por setor, por divisão ou geral, em ordem alfabética.<br><b>Ordenação</b>: a ordem padrão, ou os setores em ordem alfabética.<br><b>Granularidade no tempo</b>: Acumulado no período soma o período todo; Separado por semana ISO dá uma barra por semana; Separado por mês ISO, uma por mês ISO (cada semana conta no mês da sua quinta-feira).<br><b>Ocultar categorias / séries sem ocorrências</b>: tira do gráfico o que não teve nenhuma SSA. <b>Incluir pessoas sem ocorrências</b> (com Pessoa marcada): mostra também quem não teve SSA. <b>Listar valores zero</b>: lista à parte o que ficou em zero.")
 
@@ -367,8 +364,7 @@ Item {
 
         default property alias content: areaColumn.data
         property alias title: areaTitle.text
-        // Owner 2026-12-09: "somente deixe uma opcao pequena de ajuda ao lado do titulo": a "?"
-        // beside the title opens this text; no box of help in the area.
+        // Owner 2026-12-09: a "?" beside the title opens this text; no box of help in the area.
         property string help: ""
 
         Layout.fillWidth: true
@@ -616,10 +612,10 @@ Item {
         Keys.onReturnPressed: selectionOption.toggled(!selectionOption.checked)
     }
 
-    // Owner 2026-12-09 ("selecionar via dia/mes/ano do calendario"): the days of a month, the ISO
-    // week number at the left of each row (Monday first, as the SAM weeks), the previous and the
-    // next month; a click picks the day and closes, Esc or a click outside closes without picking.
-    // Anchored to the left corner of its field and clamped to the window, X and Y together.
+    // Owner 2026-12-09: the days of a month, the ISO week number at the left of each row (Monday
+    // first, as the SAM weeks), the previous and the next month; a click picks the day and closes,
+    // Esc or a click outside closes without picking. Anchored to the left corner of its field and
+    // clamped to the window, X and Y together.
     component DatePicker: Popup {
         id: picker
 
@@ -891,7 +887,7 @@ Item {
             "breakdownSector": root.breakdownSector,
             "breakdownPerson": root.breakdownPerson,
             "personRole": root.personRoleIndex,
-            // The three lists always filter, whatever the breakdown (assumed reading of owner item
+            // The three lists always filter, whatever the breakdown (design choice for owner item
             // 4, owner questionnaire 2, block E1 (b)).
             "divisions": root.selectedDivisions,
             "sectors": root.selectedSectors,
@@ -926,7 +922,7 @@ Item {
     }
 
     // Owner 2026-12-08 (questionnaire item 24): the lists of an event metric follow its states.
-    // Assumed reading: they are asked when the edit ends (the field loses the focus, Enter, the
+    // Design choice: they are asked when the edit ends (the field loses the focus, Enter, the
     // list closes), not on every key, and not while a typed code is unknown.
     function commitStateFilter() {
         if (root.unknownStateCodes.length > 0 || root.stateKey() === root.listedStateKey)
@@ -987,7 +983,7 @@ Item {
     }
 
     // Owner 2026-12-08 (questionnaire item 4, nothing deleted without a warning) and 2026-12-03
-    // ("Ano ate agora" stops clearing). Assumed reading: a pick in one list never clears
+    // ("Ano ate agora" stops clearing). Design choice: a pick in one list never clears
     // another. A sector or person the new lists lack stays checked, shown as without data (the
     // look: design choice).
     function setDivision(value, selected) {
@@ -1027,7 +1023,7 @@ Item {
         root.invalidateCustomChart();
     }
 
-    // Owner 2026-12-08 (item 4): nothing deleted without a warning. Assumed reading: a new metric
+    // Owner 2026-12-08 (item 4): nothing deleted without a warning. Design choice: a new metric
     // or person role keeps the divisions, sectors and people chosen; the ones its lists do not
     // have stay checked, shown as without data (the look: design choice).
     function changeMetric(index) {
@@ -1051,7 +1047,7 @@ Item {
         root.lastDayDraft = null;
         root.periodScope = scope === undefined ? 0 : scope;
         root.periodYear = period.year;
-        // Owner 2026-12-08 (item 4): screen and filtered data agree. Assumed reading: a month is
+        // Owner 2026-12-08 (item 4): screen and filtered data agree. Design choice: a month is
         // shown only when the range is that month; one week and twelve months show none, as a
         // typed range does.
         root.periodMonth = root.periodScope === 2 ? period.month : 0;
@@ -1137,8 +1133,8 @@ Item {
         root.applyMonthRange(year, shown, year, shown, true);
     }
 
-    // Owner 2026-12-09 ("Selecionar via calendario"): a day picked sets the first or the last
-    // week to its ISO week; the other end stays, and a start after the end moves it along.
+    // Owner 2026-12-09: a day picked sets the first or the last week to its ISO week; the other
+    // end stays, and a start after the end moves it along.
     function applyDateRange(firstDay, lastDay) {
         let first = firstDay ? root.analyticsViewModel.isoWeekOfDate(firstDay) : {
             year: root.firstYear,
@@ -1216,7 +1212,7 @@ Item {
         return chosen.filter(value => shown.indexOf(value) < 0).concat(shown);
     }
 
-    // Each list clears only itself (assumed reading of owner item 4).
+    // Each list clears only itself (design choice for owner item 4).
     function selectAllDivisions() {
         root.selectedDivisions = root.withAllShown(root.selectedDivisions, root.filteredDimensionList("divisions", root.divisionSearchText));
         root.invalidateCustomAnalysis();
@@ -1249,7 +1245,7 @@ Item {
 
     // The quick reports keep the divisions and sectors the user chose (owner 2026-12-01). Each
     // configure function returns whether it asked for the dimensions. Owner 2026-12-08
-    // (questionnaire item 5): three boxes. Spec B 3.5 (assumed reading): the reports by area
+    // (questionnaire item 5): three boxes. Spec B 3.5 (design choice): the reports by area
     // check only the sector box; the reports by person check the sector and the person boxes.
     function configureOverdueByArea() {
         metricCombo.currentIndex = 8;
@@ -1480,11 +1476,11 @@ Item {
                                 Layout.alignment: Qt.AlignTop
                                 spacing: Theme.gap
 
-                                // Each line: a label, a field, a second label and a second field,
-                                // in the same columns; Theme.gap from a label to its field,
+                                // Each line: a label, a field, a second label and a second field, in
+                                // the same columns; Theme.gap from a label to its field,
                                 // Theme.spacingLg between the two pairs. Owner 2026-12-09: the dates
-                                // are the first line ("deveria estar como primeira opcao"), always
-                                // open to a pick; the Enter button applies the days picked.
+                                // are the first line, always open to a pick; the Enter button
+                                // applies the days picked.
                                 GridLayout {
                                     objectName: "analyticsCustomPeriodGrid"
                                     columns: 4
@@ -1661,11 +1657,11 @@ Item {
                                     }
                                 }
 
-                                // Owner 2026-12-09: the ISO text stays, said right ("de sua quinta
-                                // feira??? de qual delas?"). Owner 2026-12-10 (P158 c): only the
-                                // text of the weeks and their Thursday, the explanation behind the
-                                // "?" of "Periodo". The words are a design choice: the Thursday of
-                                // the first week and of the last, by date.
+                                // Owner 2026-12-09: the ISO text stays, said right. Owner
+                                // 2026-12-10 (P158 c): only the text of the weeks and their
+                                // Thursday, the explanation behind the "?" of "Periodo". The words
+                                // are a design choice: the Thursday of the first week and of the
+                                // last, by date.
                                 FormLabel {
                                     id: isoRangeSummary
 
@@ -1677,9 +1673,9 @@ Item {
                                 }
                             }
 
-                            // Owner 2026-12-09 ("apagou a caixa interna dos atalhos de periodo"):
-                            // the four shortcuts in a box of their own inside the period box, one
-                            // width, with what each one selects behind the "?".
+                            // Owner 2026-12-09: the four shortcuts in a box of their own inside
+                            // the period box, one width, with what each one selects behind the
+                            // "?".
                             AreaBox {
                                 objectName: "analyticsCustomPeriodShortcutsArea"
                                 Layout.fillWidth: false
@@ -1956,10 +1952,8 @@ Item {
                                 }
                             }
                         }
-                        // Owner 2026-12-09 ("Janela de alerta em dias ... nao deve interferir em 90%
-                        // dos graficos"): only "Prazo das pendentes" reads it, so it shows only with
-                        // that metric; its place stays, so nothing moves (design choice, shown to the
-                        // owner in the plan of 2026-12-09).
+                        // Owner 2026-12-09: only "Prazo das pendentes" reads it, so it shows only
+                        // with that metric; its place stays, so nothing moves (design choice).
                         FormLabel {
                             id: warningLabel
 
@@ -2139,10 +2133,10 @@ Item {
                         }
                     }
 
-                    // Owner 2026-12-09: "Grafico" holds the options of the chart, "a antiga quebra,
-                    // legenda, ordenacao e granularidade" in that order, and its check boxes in
-                    // the columns of the pairs ("utilizar os dois na mesma area"); its help behind
-                    // the "?" beside the title; its two commands stay in its corner.
+                    // Owner 2026-12-09: "Grafico" holds the options of the chart (the former
+                    // Quebra, Legenda, Ordenacao and Granularidade, in that order) and its check
+                    // boxes in the columns of the pairs; its help behind the "?" beside the title;
+                    // its two commands stay in its corner.
                     AreaBox {
                         id: chartArea
 
@@ -2153,11 +2147,10 @@ Item {
 
                         // The pairs and the check boxes in one grid: every check box
                         // starts in the column of a label above it.
-                        // Owner 2026-12-09 23h ("deixar como esta mas reagrupar deixando sempre as
-                        // caixas de marcar na parte superior"): the check boxes first, the three
-                        // of "Granularidade do grafico" on their own line and the four options in
-                        // the columns of the labels; then the selection boxes (Legenda, Ordenacao,
-                        // Granularidade no tempo) in the pairs; the commands in the corner.
+                        // Owner 2026-12-09: the check boxes first, the three of "Granularidade do
+                        // grafico" on their own line and the four options in the columns of the
+                        // labels; then the selection boxes (Legenda, Ordenacao, Granularidade no
+                        // tempo) in the pairs; the commands in the corner.
                         GridLayout {
                             id: chartChoicesGrid
 
@@ -2166,9 +2159,8 @@ Item {
                             columnSpacing: Theme.gap
                             rowSpacing: Theme.gap
 
-                            // Owner 2026-12-09: the former "Quebra" ("que termo e esse quebra? ...
-                            // colocando como Granularidade do grafico"); three independent boxes
-                            // (owner 2026-12-08, questionnaire item 5).
+                            // Owner 2026-12-09: the former "Quebra" is "Granularidade do grafico":
+                            // three independent boxes (owner 2026-12-08, questionnaire item 5).
                             FormLabel {
                                 id: breakdownLabel
 
@@ -2351,7 +2343,7 @@ Item {
                 columnSpacing: Theme.cardGap
                 rowSpacing: Theme.cardGap
 
-                // Assumed reading of owner item 4 (owner questionnaire 2, block E1 (b)): the three
+                // Design choice for owner item 4 (owner questionnaire 2, block E1 (b)): the three
                 // lists always filter the chart. Owner 2026-12-08 (questionnaire item 9): after a
                 // cancel or a failure of their request each shows "Tentar de novo".
                 ListBox {
@@ -2557,8 +2549,8 @@ Item {
                 Layout.preferredHeight: customChart.implicitHeight
                 objectName: "customAnalysisChart"
                 onTableVisibleChanged: root.editOption("chart_table", customChart.tableVisible ? 1 : 0)
-                // Owner 2026-12-08 (questionnaire item 4): screen and filtered data agree. Assumed
-                // reading (owner questionnaire 2, block E1 (d)): a title and a "no data" text only
+                // Owner 2026-12-08 (questionnaire item 4): screen and filtered data agree. Design
+                // choice (owner questionnaire 2, block E1 (d)): a title and a "no data" text only
                 // with a result; with nobody to choose for a person box, the form has no data
                 // either.
                 title: root.hasChartResult ? root.chartTitle : ""
@@ -2734,7 +2726,7 @@ Item {
         // Owner 2026-12-09: spacing from Theme tokens instead of loose pixel literals.
         padding: Theme.popupPadding
         onAboutToShow: stateChooser.updatePopupPosition()
-        // The lists follow the picked states (owner item 24). Assumed reading: the picks are one
+        // The lists follow the picked states (owner item 24). Design choice: the picks are one
         // edit, so the lists follow them when the list closes.
         onClosed: root.commitStateFilter()
         onWidthChanged: {

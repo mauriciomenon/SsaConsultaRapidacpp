@@ -13,11 +13,11 @@ namespace ssa::application {
         // from the Python program (gui/gui_config.py COLUMN_HEADER_LABEL_VARIANTS "long",
         // config/display_mappings.json), with accents; the SAM spreadsheet header only where
         // Python has no long form (grau_prioridade_emissao, grau_prioridade_planejamento).
-        // Owner 2026-12-17 21h5x ("falta versoes de texto curto para varios termos"): 13 more
-        // columns get a short header and keep their old name as the whole one. "Horas Prog.",
-        // "N\xC2\xBA Reprog.", "Sit. Parc." and "Tot. Reprog." come from the Python program
-        // (display_mappings.json, gui_config.py "short"); the other nine follow the
-        // abbreviations of this table ("Sit.", "Prog.", "Reprog.") and are a design choice.
+        // Owner 2026-12-17: 13 more columns get a short header and keep their old name as the
+        // whole one. "Horas Prog.", "N\xC2\xBA Reprog.", "Sit. Parc." and "Tot. Reprog." come
+        // from the Python program (display_mappings.json, gui_config.py "short"); the other
+        // nine follow the abbreviations of this table ("Sit.", "Prog.", "Reprog.") and are a
+        // design choice.
         constexpr std::array<SsaColumnLabel, 86> kLabels{{
             {"id", "ID", ""},
             {"numero_ssa", "No SSA", ""},
@@ -131,7 +131,7 @@ namespace ssa::application {
              "Situa\xC3\xA7\xC3\xA3o Relacionada 2"},
             {"relacao", "Rela\xC3\xA7\xC3\xA3o", ""},
             {"data_arquivo_origem", "Data Arq. Origem", "Data do Arquivo de Origem"},
-            // Owner 2026-12-17 (P195, "1. b"): what each SSA needs (domain/PendingAction.h).
+            // Owner 2026-12-17 (P195): what each SSA needs (domain/PendingAction.h).
             {"acao_pendente", "A\xC3\xA7\xC3\xA3o Pend.", "A\xC3\xA7\xC3\xA3o pendente"},
         }};
 

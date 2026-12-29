@@ -2665,7 +2665,7 @@ TEST_CASE("spreadsheet import workflow rejects a second instance before discover
     REQUIRE_FALSE(std::filesystem::exists(dbPath));
 }
 
-// Owner 2026-12-17 (P185, "chave por dentro"): the result names the process that holds the
+// Owner 2026-12-17 (P185): the result names the process that holds the
 // import lock, for the screen to say which one to close.
 TEST_CASE("spreadsheet import workflow names the process that holds the import lock") {
     TempDir tempDir;

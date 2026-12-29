@@ -392,8 +392,8 @@ Item {
             }
         }
 
-        // Owner 2026-12-08 (questionnaire 11): automatic, 2 or 3 columns by choice. Assumed
-        // reading: automatic takes as many smallest cells as fit, down to one in a narrow panel.
+        // Owner 2026-12-08 (questionnaire 11): automatic, 2 or 3 columns by choice. Design
+        // choice: automatic takes as many smallest cells as fit, down to one in a narrow panel.
         function test_compact_columns_follow_the_choice() {
             const grid = compactGrid();
             compactPanel.compactColumnsChoice = 2;
@@ -526,7 +526,7 @@ Item {
             compare(findChild(before, "detailsFieldValue").mapToItem(grid, 0, 0).x, findChild(cells[0], "detailsFieldValue").mapToItem(grid, 0, 0).x);
         }
 
-        // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row. Assumed reading: only
+        // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row. Design choice: only
         // the long text fields take a row; a line break in the value of another field no longer
         // does.
         function test_compact_value_with_a_line_break_keeps_its_cell() {
@@ -695,8 +695,8 @@ Item {
             }
         }
 
-        // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): the SSA field names start
-        // Theme.gap from the list border; the details window half is in HelpAboutQmlTest.cpp.
+        // Owner 2026-12-15 (questionnaire item 2): the SSA field names start Theme.gap from the
+        // list border; the details window half is in HelpAboutQmlTest.cpp.
         function test_field_list_labels_keep_theme_gap_margin_in_panel() {
             tryVerify(() => collect(listPanel, "detailsFieldLabel", []).length > 0 && !isPolishScheduled(listPanel));
             for (const label of collect(listPanel, "detailsFieldLabel", []))

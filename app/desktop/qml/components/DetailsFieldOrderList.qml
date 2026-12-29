@@ -8,7 +8,7 @@ import SsaConsultaRapida
 
 // Order of the SSA fields in the details views, standard or compact, as a list to place in a
 // page. Every change is a draft until "Aplicar", like the other interface settings.
-// Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Assumed reading:
+// Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Design choice:
 // without moving it in the order; "Todos" shows every field again.
 ColumnLayout {
     id: root
@@ -86,7 +86,7 @@ ColumnLayout {
     spacing: Theme.cardGap
 
     // Owner 2026-12-09: "Campos em cinza ficam no fim, na ordem do registro.", the line that stood
-    // here, is the tip of the gray names now ("texto que deveriam estar em tooltip").
+    // here, is the tip of the gray names now.
 
     // In line with the boxes of the rows. Checked and locked while every field is shown;
     // checking it shows them all.

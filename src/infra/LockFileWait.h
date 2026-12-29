@@ -1,6 +1,5 @@
 // tryLockWithin: takes a QLockFile within a wait that a stop request ends at once. Shared by the
-// JSON stores, the import lock and the database write lock (owner 2026-12-17: "verificacao muito
-// boa na politica de trava ... fail safe para o usuario sem quebrar tudo").
+// JSON stores, the import lock and the database write lock (owner 2026-12-17).
 #pragma once
 
 #include <QDeadlineTimer>

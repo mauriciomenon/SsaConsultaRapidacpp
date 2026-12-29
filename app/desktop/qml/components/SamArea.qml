@@ -132,9 +132,8 @@ Item {
     WebEngineProfilePrototype {
         id: profilePrototype
         storageName: root.profileName
-        // Owner 2026-12-09 ("abrir sam no programa e fechar ele e voltar segundos depois reseta o
-        // login, nao tem cookie nao?"; then "d) sim"): the session cookies of the SAM are kept
-        // on disk too, so the login survives closing the SAM area and the program.
+        // Owner 2026-12-09: the session cookies of the SAM are kept on disk too, so the login
+        // survives closing the SAM area and the program.
         persistentCookiesPolicy: WebEngineProfile.ForcePersistentCookies
     }
 

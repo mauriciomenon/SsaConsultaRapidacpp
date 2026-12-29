@@ -40,13 +40,11 @@ namespace ssa::presentation {
             int width{0};
         };
 
-        // The 15 columns shown by default keep their widths (owner 2026-12-18: "para os antigos
-        // esta bom"). The others (owner the same day: "valores padrao absurdos sem cuidado e sem
-        // correlacao com o tamanho de caracter dos dados") were measured on 2026-12-18: the wider
-        // of the short title with the sort mark and the longest value in a copy of the real
-        // database, in the table font at the normal density (13 px), plus the two 8 px cell
-        // margins, between 80 px (the narrowest column) and 360 px (as "Descricao Execucao"); the
-        // long texts are cut there.
+        // The 15 columns shown by default keep their widths (owner 2026-12-18). The others were
+        // measured on 2026-12-18: the wider of the short title with the sort mark and the longest
+        // value in a copy of the real database, in the table font at the normal density (13 px),
+        // plus the two 8 px cell margins, between 80 px (the narrowest column) and 360 px (as
+        // "Descricao Execucao"); the long texts are cut there.
         constexpr std::array<DefaultWidth, 86> kDefaultWidths{{
             {"id", 80},
             {"numero_ssa", 98},

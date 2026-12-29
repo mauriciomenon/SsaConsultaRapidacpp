@@ -27,7 +27,7 @@ ColumnLayout {
     }
 
     // Owner 2026-12-10 (P158 e, E2): the two switches are Nao/Sim boxes in the grid, name left
-    // and box right ("Viram caixas de selecao Nao/Sim, na grade").
+    // and box right.
     GridLayout {
         id: settingsGrid
         objectName: "samRefreshSettingsGrid"
@@ -39,9 +39,8 @@ ColumnLayout {
         RowName {
             text: "Habilitar atualização SAM"
         }
-        // Owner 2026-12-09: the two sentences that stood above and below the options are a tip
-        // ("texto que deveriam estar em tooltip"); 2026-12-10 (P158 g, G1): without the internal
-        // name of the collector.
+        // Owner 2026-12-09: the two sentences that stood above and below the options are a tip;
+        // 2026-12-10 (P158 g, G1): without the internal name of the collector.
         AppComboBox {
             objectName: "samRefreshEnabledCheck"
             Layout.preferredWidth: root.choiceWidth

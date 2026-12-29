@@ -377,7 +377,7 @@ Item {
             verify(findChild(row(standardList, 2), "detailsFieldIncludeButton").visible);
         }
 
-        // Owner 2026-12-08 (questionnaire 15): a check box per field. Assumed reading: "Todos" sits
+        // Owner 2026-12-08 (questionnaire 15): a check box per field. Design choice: "Todos" sits
         // above each field list, checked and locked while every field is shown; checking it shows
         // them all.
         function test_todos_box_of_a_field_list_shows_every_field() {

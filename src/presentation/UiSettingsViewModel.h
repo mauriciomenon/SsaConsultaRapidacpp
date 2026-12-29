@@ -110,7 +110,7 @@ namespace ssa::presentation {
         Q_PROPERTY(
             QStringList columnFilterOrder READ columnFilterOrder NOTIFY columnFilterOrderChanged)
         // Owner 2026-12-08 (questionnaire 15): details fields unchecked in the standard list and
-        // in the compact one. Assumed reading: apart from the order, so hiding a field never moves
+        // in the compact one. Design choice: apart from the order, so hiding a field never moves
         // it.
         Q_PROPERTY(QStringList detailsHiddenFields READ detailsHiddenFields NOTIFY
                        detailsHiddenFieldsChanged)

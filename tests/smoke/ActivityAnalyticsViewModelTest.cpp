@@ -1047,7 +1047,7 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire item 9): "Tentar de novo" only after a cancel or a
-        // failure. Assumed reading: each kind of request keeps its own status, so the form shows
+        // failure. Design choice: each kind of request keeps its own status, so the form shows
         // "Tentar de novo" only for the lists that were canceled or failed, and a chart failure
         // does not touch the lists.
         void requestStatusIsKeptPerKind() {
@@ -1219,8 +1219,8 @@ namespace {
         }
 
         void quickReportDefaultScopeIsTheOwnerDivisionAndSector() {
-            // Owner 2026-12-01 (P141 b): "o padrao SMIN.DT / IEE3"; SMIN is the division the
-            // analysis already gives to the IEE sectors.
+            // Owner 2026-12-01 (P141 b): the default is SMIN.DT / IEE3; SMIN is the division
+            // the analysis already gives to the IEE sectors.
             using ssa::presentation::ActivityAnalyticsViewModel;
             QCOMPARE(ActivityAnalyticsViewModel::quickReportDefaultDivision(),
                      QStringLiteral("SMIN"));

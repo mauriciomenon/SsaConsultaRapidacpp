@@ -41,22 +41,19 @@ Window {
         return availableOrigin + Math.min(Math.max(0, Math.round((availableSize - windowSize) / 2)), Math.max(0, availableSize - windowSize));
     }
 
-    // Owner 2026-12-09: the tabs have one width ("devem ter sempre o mesmo tamanho") and the
-    // window is no wider than it needs ("porque a janela tao larga?"). Each tab is as wide as the
-    // widest title with the gap on both sides, and the window as wide as that bar (a screen too
-    // narrow for it gives each tab an equal share of what it has); that the bar sets the width (it
-    // is the widest content) is a design choice, measured 2026-12-09.
-    // Owner 2026-12-08 (item 18): "Analises"; before "Outros", which stays last, is a design choice.
+    // Owner 2026-12-09: the tabs have one width and the window is no wider than it needs. Each tab
+    // is as wide as the widest title with the gap on both sides, and the window as wide as that bar
+    // (a screen too narrow for it gives each tab an equal share of what it has); that the bar sets
+    // the width (it is the widest content) is a design choice, measured 2026-12-09. Owner 2026-12-08
+    // (item 18): "Analises"; before "Outros", which stays last, is a design choice.
     readonly property var tabTitles: ["Aparência", "Detalhes", "Tabela", "Filtros avançados", "SAM", "Análises", "Outros"]
-    // Owner 2026-12-10 (P158 i): "janela em 800px, nao adianta fixar de forma rigida porque o
-    // numero de abas pode mudar. o melhor e deixar o numero dividido o mais igualmente possivel e a
-    // sobra dividir ... para quem precisa ... sem exageros"; replaces the window as wide as a bar
-    // of tabs of the widest title (2026-12-09). The bar is shared below; the screen still caps it.
-    // 800 at the normal letter, scaled with the letter (design choice: at a fixed 800 the larger
-    // letters cut "Filtros avancados" and Aparencia and Detalhes needed up to 82 px more, measured
-    // 2026-12-10). Design choice 2026-12-10 (owner informed): never narrower than 800 px, it grows
-    // only with the larger letters; at the small letter (736 px) "Filtros avancados" had 7 px each
-    // side, under the Theme.gap of the breathing-room rule.
+    // Owner 2026-12-10 (P158 i): a window of 800 px whose tabs share it as evenly as their titles
+    // allow; replaces the window as wide as a bar of tabs of the widest title (2026-12-09). The bar
+    // is shared below; the screen still caps it. 800 at the normal letter, scaled with the letter
+    // (design choice: at a fixed 800 the larger letters cut "Filtros avancados" and Aparencia and
+    // Detalhes needed up to 82 px more, measured 2026-12-10). Design choice 2026-12-10: never
+    // narrower than 800 px, it grows only with the larger letters; at the small letter (736 px)
+    // "Filtros avancados" had 7 px each side, under the Theme.gap of the breathing-room rule.
     readonly property int windowWidth: Math.round(800 * Math.max(1, Theme.fontScale))
     // The tab whose title is the longest takes the rest of the equal split (a few px): it needs
     // room the most ("no caso atual temos somente filtros avancados"). By letters, not measured.
@@ -70,7 +67,7 @@ Window {
     // Audit 2026-12-10: the screen caps the window less Theme.windowEdgeMargin on each side, room
     // for its frame and title bar (as ThemeDialog.qml); capped at the whole work area, the footer
     // went under the taskbar of a 1366x768 laptop at 150% (910x485 logical). The width never goes
-    // under 800 px (owner: "janela em 800px"): on a work area narrower than 848 px the window
+    // under 800 px: on a work area narrower than 848 px the window
     // fills it, without that room, as before (design choice).
     minimumWidth: Theme.clampedWindowDimension(availableScreenWidth, windowWidth, Math.min(availableScreenWidth, 800))
     minimumHeight: Theme.clampedWindowDimension(availableScreenHeight, 620, 0)
@@ -107,16 +104,16 @@ Window {
         }
     }
 
-    // Owner 2026-12-09 (rule 87, "Esc sai de qualquer caixa sem escolher nada"): Esc closes the
-    // window as "Descartar" does, like the column window (ColumnSelectorPopup.qml). A list or a
-    // question open inside the window takes the Esc first and only closes itself.
+    // Owner 2026-12-09 (rule 87): Esc closes the window as "Descartar" does, like the column
+    // window (ColumnSelectorPopup.qml). A list or a question open inside the window takes the
+    // Esc first and only closes itself.
     Shortcut {
         sequence: "Esc"
         onActivated: root.close()
     }
 
     // As wide as its title: the equal split of the bar cropped the long titles over each other.
-    // The title in the label size (A23). Assumed reading of owner rule 2026-12-08 (questionnaire
+    // The title in the label size (A23). Design choice for owner rule 2026-12-08 (questionnaire
     // item 10, standard tabs, asked for the Analyses window); applying it to Preferences is a
     // design choice 2026-12-08: the face and the height of the search and details tabs (TabFace,
     // as in BrowserTabBar.qml); the Fusion tab was 21 px in a bar of 30.

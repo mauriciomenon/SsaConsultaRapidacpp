@@ -29,8 +29,7 @@ Flickable {
     // the loader and its file.
     readonly property bool exporting: exportLoader.active
     signal nodeClicked(string ssaNumber)
-    // Owner 2026-12-09 ("o botao direito na exibicao da ssa grafo nao deixa abrir o navegador"):
-    // a right click on a node asks for the open menu at that point.
+    // Owner 2026-12-09: a right click on a node asks for the open menu at that point.
     signal nodeContextRequested(string ssaNumber, real x, real y)
     signal exportFinished(bool succeeded)
 

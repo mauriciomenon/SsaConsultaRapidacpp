@@ -156,10 +156,10 @@ jobs:
           if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
           python3 scripts/checks/trava_remocao_testes.py --base "$base" --head HEAD
 
-  # P167 (4), owner 2026-12-14 ("devem rodar no pre-check e serem chamados de forma automatica") and the audit of
-  # 2026-12-15: clang-format ran only in the macos job, which is cancelled when no machine is free, and shellcheck only
-  # in the pre-commit hook. Both run here on every PR, on all files, with clang-format 22.1.3 as on the owner's machine.
-  # jscpd stays in the pre-commit hook: against master it reports 6 old clones whose fingerprints changed (P166).
+  # P167 (4), owner 2026-12-14 and the audit of 2026-12-15: clang-format ran only in the macos job, which is cancelled
+  # when no machine is free, and shellcheck only in the pre-commit hook. Both run here on every PR, on all files, with
+  # clang-format 22.1.3 as on the owner's machine. jscpd stays in the pre-commit hook: against master it reports 6 old
+  # clones whose fingerprints changed (P166).
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 10

@@ -308,8 +308,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): 8 px between the list border
-        // and the field names, as in SsaDetailsWindow.qml.
+        // Owner 2026-12-15 (questionnaire item 2): 8 px between the list border and the field
+        // names, as in SsaDetailsWindow.qml.
         anchors.margins: Theme.gap
         spacing: root.blockSpacing
 

@@ -513,10 +513,9 @@ TEST_CASE("json preferences name nested keys and fractions that fell back to the
             std::vector<std::string>{"page_size", "sam_refresh.interval_minutes"});
 }
 
-// Owner 2026-12-18 ("as colunas que foram adicionadas recentemente possuem valores padrao
-// absurdos"): a saved width equal to the default the column had before 0.9.114 is read as never
-// set, so the column takes its new measured default; a width the user set and the widths of the 15
-// first columns stay.
+// Owner 2026-12-18: a saved width equal to the default the column had before 0.9.114 is read as
+// never set, so the column takes its new measured default; a width the user set and the widths of
+// the 15 first columns stay.
 TEST_CASE("json preferences read an old default column width as not set") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1104,12 +1103,11 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
     REQUIRE(target.theme == "nord");
 }
 
-// Owner 2026-12-10 ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): the SAM column
-// is a share of the window, 30 to 70, half by default. A width in px saved before has no share to
-// map to: it is not read and not named as a wrong value; the file keeps it as written, like every
-// key this version does not write (JsonUserPreferencesStore.cpp, mergeChanges). Owner
-// 2026-12-10 (P158 f, F2): the SAM refresh interval is 30 minutes by default; a saved interval
-// is read as saved.
+// Owner 2026-12-10: the SAM column is a share of the window, 30 to 70, half by default. A width
+// in px saved before has no share to map to: it is not read and not named as a wrong value; the
+// file keeps it as written, like every key this version does not write
+// (JsonUserPreferencesStore.cpp, mergeChanges). Owner 2026-12-10 (P158 f, F2): the SAM refresh
+// interval is 30 minutes by default; a saved interval is read as saved.
 TEST_CASE("json preferences read the sam column share and not the former width") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1241,8 +1239,8 @@ TEST_CASE("json preferences keep the user themes and leave out the invalid ones"
     REQUIRE(loaded.userThemes.at("Claro meu").base == "paper");
     REQUIRE(loaded.userThemes.at("Claro meu").colors ==
             std::map<std::string, std::string>{{"window", "#AABBCC"}});
-    // Owner 2026-12-13 ("nao valida deixa dar merda e depois apaga"): each theme left out,
-    // whole or in part, is named, so the user is told (was: no key named).
+    // Owner 2026-12-13: each theme left out, whole or in part, is named, so the user is told
+    // (was: no key named).
     REQUIRE(loaded.ignoredKeys ==
             std::vector<std::string>{"user_themes.Claro meu", "user_themes.Outro",
                                      "user_themes.Sistema", "user_themes.catppuccin"});

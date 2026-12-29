@@ -547,8 +547,7 @@ namespace {
 
         // Owner 2026-12-03 (A05, A12): Preferencias is a menu bar entry of its own, right of
         // Ajuda, and it opens the dialog with the current search or a search tab in front.
-        // Owner 2026-12-10: left of Ajuda ("corrija deixando na esquerda de ajuda"); Ajuda stays
-        // the last entry.
+        // Owner 2026-12-10: left of Ajuda; Ajuda stays the last entry.
         void preferences_entry_sits_after_help_and_opens_the_dialog_in_every_tab() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -600,9 +599,9 @@ namespace {
             window->hide();
         }
 
-        // Owner 2026-12-09 ("isso aqui tambem ser antigo nao e desculpa"): the window loads without
-        // "MenuBar: cannot insert menu: menu is null" (Main.qml:167 in the log since 0.9.108), the
-        // warning of the Preferencias entry while it was declared inside the MenuBar.
+        // Owner 2026-12-09: the window loads without "MenuBar: cannot insert menu: menu is null"
+        // (Main.qml:167 in the log since 0.9.108), the warning of the Preferencias entry while it
+        // was declared inside the MenuBar.
         void menu_bar_loads_without_a_null_menu_warning() {
             QTest::failOnWarning(QRegularExpression(QStringLiteral("cannot insert menu")));
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
@@ -946,12 +945,11 @@ namespace {
             QCOMPARE(dialogs->property("pendingDerivadasFiles").toList().size(), 0);
         }
 
-        // Owner 2026-12-18 ("o redimensionamento das colunas com mouse esta absolutamente quebrado
-        // arrasta de forma desvinculada e nao faz nada"): in the real main window a drag on the
-        // right edge of a header cell resizes that column, also with the table scrolled to the end.
-        // Cause: the header cells took their column from "column", which a HorizontalHeaderView
-        // over a list sets to 0 in every cell, so the live preview widened the first column; and
-        // after a jump to the end the last column ended past the exact content width, out of reach.
+        // Owner 2026-12-18: in the real main window a drag on the right edge of a header cell
+        // resizes that column, also with the table scrolled to the end. Cause: the header cells
+        // took their column from "column", which a HorizontalHeaderView over a list sets to 0 in
+        // every cell, so the live preview widened the first column; and after a jump to the end the
+        // last column ended past the exact content width, out of reach.
         void dragging_a_header_edge_resizes_the_column_data() {
             QTest::addColumn<bool>("scrolledToTheEnd");
             QTest::newRow("second column") << false;
@@ -1060,9 +1058,9 @@ namespace {
         }
 
       private:
-        // Owner 2026-12-18 ("sim" to one window for the three new header slots): they share one
-        // main window (measured in Debug: 16.2 and 16.6 s for the three, 23.1 s with a window
-        // each); every slot scrolls the table to where it needs it, so any one also runs alone.
+        // The three header slots share one main window (measured in Debug: 16.2 and 16.6 s for
+        // the three, 23.1 s with a window each); every slot scrolls the table to where it needs
+        // it, so any one also runs alone.
         MainWindowHarness& headerWindow() {
             if (!headerWindow_) {
                 headerWindow_ = std::make_unique<MainWindowHarness>(

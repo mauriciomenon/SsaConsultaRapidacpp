@@ -865,7 +865,7 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
           Values{"6d 2h : 5mi", "P25DT1H9M", "P1M", "Fora de Prazo"});
 }
 
-// Owner 2026-12-17 (P195, "1. b"): the pending action of each SSA, read from the row (contract
+// Owner 2026-12-17 (P195): the pending action of each SSA, read from the row (contract
 // sam-ssa-analytics.md 4.2, 7, 9.7 and P196), shown, filtered, sorted and listed like a column.
 TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository reads the pending action of each SSA from its row") {
@@ -1462,9 +1462,9 @@ TEST_CASE("sqlite vacuum reports the database bytes before and after") {
     REQUIRE_FALSE(result.orphanReferences.has_value());
 }
 
-// Owner 2026-12-17 ("de banco travado etc tambem ali"): the write lock check tells a free
-// database, the program's write lock with the process that holds it, and a SQLite write lock of
-// another connection; the lock is free again after each check.
+// Owner 2026-12-17: the write lock check tells a free database, the program's write lock with
+// the process that holds it, and a SQLite write lock of another connection; the lock is free
+// again after each check.
 TEST_CASE("sqlite write lock check tells free, the lock holder and a sqlite writer") {
     const SqliteFixture fixture;
     ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);

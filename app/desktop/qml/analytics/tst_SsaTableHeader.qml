@@ -679,9 +679,8 @@ Item {
             verifyVisibleColumnsAligned(header, body);
         }
 
-        // Owner 2026-12-18 ("o redimensionamento das colunas com mouse esta absolutamente quebrado arrasta de
-        // forma desvinculada e nao faz nada"): a mouse drag on the right edge of a header cell follows the
-        // pointer while it moves and sets that width when released.
+        // Owner 2026-12-18: a mouse drag on the right edge of a header cell follows the pointer while it
+        // moves and sets that width when released.
         function test_mouse_drag_on_the_resize_handle_sets_the_column_width() {
             const header = headerView();
             const body = bodyView();

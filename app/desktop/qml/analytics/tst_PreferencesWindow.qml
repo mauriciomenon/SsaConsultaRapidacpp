@@ -442,13 +442,12 @@ Item {
             return first;
         }
 
-        // Owner 2026-12-09: "devem ter sempre o mesmo tamanho" and "porque a janela tao larga?".
-        // Every tab of one width on every tab in front and at every font size; a wider window
-        // shares its width. Owner 2026-12-10 (P158 i): the window is 800 px wide at the normal
-        // letter and scaled with it, or the screen when that is narrower (was: as wide as a bar of
-        // tabs of the widest title), and the tabs share its bar. Audit 2026-12-10 (items 7 and 8):
-        // the screen less Theme.windowEdgeMargin on each side caps it, never under 800 px or the
-        // screen (expectedWidth).
+        // Owner 2026-12-09: every tab of one width on every tab in front and at every font size; a
+        // wider window shares its width. Owner 2026-12-10 (P158 i): the window is 800 px wide at
+        // the normal letter and scaled with it, or the screen when that is narrower (was: as wide
+        // as a bar of tabs of the widest title), and the tabs share its bar. Audit 2026-12-10
+        // (items 7 and 8): the screen less Theme.windowEdgeMargin on each side caps it, never
+        // under 800 px or the screen (expectedWidth).
         function test_tabs_share_one_width_and_set_the_window_width() {
             const tabs = named("preferencesTabs");
             const chrome = tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
@@ -479,13 +478,12 @@ Item {
             showTab(0);
         }
 
-        // Owner 2026-12-10 (P158 i approved: "certificar que existem limites, e eles sao
-        // razoaveis"): at the four letter sizes the window is 800, 800, 920 or 1040 px and never
-        // wider or taller than the screen; where the screen leaves the whole width no title is cut.
-        // Design choice 2026-12-10 (owner informed, audit item 8): never narrower than 800 px, so
-        // the small letter keeps 800 (it was 736, and "Filtros avancados" had 7 px each side).
-        // Audit 2026-12-10 (item 7): the window leaves Theme.windowEdgeMargin on each side for its
-        // frame and title bar (the 800 px floor wins on a work area narrower than 848 px).
+        // Owner 2026-12-10 (P158 i): at the four letter sizes the window is 800, 800, 920 or 1040
+        // px and never wider or taller than the screen; where the screen leaves the whole width no
+        // title is cut. Design choice 2026-12-10 (audit item 8): never narrower than 800 px, so the
+        // small letter keeps 800 (it was 736, and "Filtros avancados" had 7 px each side). Audit
+        // 2026-12-10 (item 7): the window leaves Theme.windowEdgeMargin on each side for its frame
+        // and title bar (the 800 px floor wins on a work area narrower than 848 px).
         function test_window_size_stays_within_its_limits_at_every_letter_size() {
             const tabs = named("preferencesTabs");
             for (const size of ["small", "normal", "large", "larger"]) {
@@ -737,9 +735,8 @@ Item {
             compare(columnFlowStub.applyCount, applied + 1);
         }
 
-        // Owner 2026-12-09: "porque filtros avancados e por coluna estao em uma coluna infinita e
-        // nao ocupa pelo menos uma segunda coluna na mesma area?". Both lists in two columns,
-        // filled top to bottom in the order of the filter panel.
+        // Owner 2026-12-09: both lists in two columns, filled top to bottom in the order of the
+        // filter panel.
         function test_filter_lists_take_two_columns() {
             const before = dialog.advancedCardChoices;
             const cards = [];
@@ -956,8 +953,7 @@ Item {
             compare(liveColumnFlowStub.discardCount, live);
         }
 
-        // Owner 2026-12-09 (rule 87, "Esc sai de qualquer caixa sem escolher nada"): Esc closes
-        // the window as "Descartar" does.
+        // Owner 2026-12-09 (rule 87): Esc closes the window as "Descartar" does.
         function test_escape_closes_the_window_and_discards() {
             tryVerify(() => dialog.active, 5000, "window active");
             const discards = columnFlowStub.discardCount;

@@ -616,11 +616,10 @@ Rectangle {
             width: parent.width
             height: Math.max(0, parent.height - header.height)
             model: root.viewModel.tableModel
-            // 2026-12-18 (owner: "o redimensionamento das colunas com mouse esta absolutamente quebrado
-            // arrasta de forma desvinculada e nao faz nada"): after a jump (scroll bar dragged to the
-            // end) the TableView places the columns it loads at an estimated x, so the last column can
-            // end past the exact sum of the widths; the content then grows to its real right edge, or
-            // the end of that column, and its resize edge, stay out of reach.
+            // Owner 2026-12-18: after a jump (scroll bar dragged to the end) the TableView places the
+            // columns it loads at an estimated x, so the last column can end past the exact sum of the
+            // widths; the content then grows to its real right edge, or the end of that column, and its
+            // resize edge, stay out of reach.
             property real lastColumnRight: 0
             contentWidth: Math.max(root.totalColumnsWidth, lastColumnRight)
             clip: true

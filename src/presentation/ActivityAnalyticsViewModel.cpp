@@ -825,7 +825,7 @@ namespace ssa::presentation {
                   // 24): a person without occurrences is a zero only in the areas where the
                   // person list found them. Not for an unavailable result, nor for a deadline
                   // chart over time: neither seeds people. Owner 2026-12-08 (item 4): screen and
-                  // filtered data agree. Assumed reading (owner questionnaire 2, block E1 (b)):
+                  // filtered data agree. Design choice (owner questionnaire 2, block E1 (b)):
                   // the people list filters whatever the boxes say. Owner 2026-12-08 (item 5):
                   // three boxes; the zeros are seeded only when the person box names the series.
                   const bool seedsPeople = mode == application::AnalyticsChartMode::Custom ||

@@ -181,8 +181,8 @@ ApplicationWindow {
     }
     modality: Qt.NonModal
     // Not a transient of the main window: a transient stays above its owner, and during an import
-    // the main window could not come in front (owner 2026-12-16: "deveria permitir o uso normal").
-    // It opens centered on centerWindow instead, as AnalyticsWindow does without an owner.
+    // the main window could not come in front (owner 2026-12-16). It opens centered on
+    // centerWindow instead, as AnalyticsWindow does without an owner.
     transientParent: null
     property Window centerWindow: null
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint

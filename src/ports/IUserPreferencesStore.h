@@ -111,7 +111,7 @@ namespace ssa::ports {
         // Owner 2026-12-03 (A26): the same for the compact "Campos" grid, kept apart.
         std::vector<std::string> detailsCompactFieldOrder;
         // Owner 2026-12-08 (questionnaire 15): details fields unchecked in the standard list and
-        // in the compact one. Assumed reading: kept apart from the order, so hiding a field never
+        // in the compact one. Design choice: kept apart from the order, so hiding a field never
         // moves it; empty shows every field (optional keys).
         std::vector<std::string> detailsHiddenFields;
         std::vector<std::string> detailsCompactHiddenFields;

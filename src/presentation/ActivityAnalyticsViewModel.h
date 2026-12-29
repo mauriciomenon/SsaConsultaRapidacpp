@@ -39,8 +39,8 @@ namespace ssa::presentation {
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
         Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
-        // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Assumed
-        // reading: what the last list request and the last chart request of the custom analysis
+        // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Design
+        // choice: what the last list request and the last chart request of the custom analysis
         // are doing, whatever the other request kinds do: "idle", "loading", "ready", "failed" or
         // "canceled".
         Q_PROPERTY(
@@ -114,9 +114,9 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] QVariantMap currentIsoMonthSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap lastTwelveIsoMonthsSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantList isoYearCalendar(int year);
-        // Owner 2026-12-09 ("Selecionar via calendario", Data inicial / Data final): the ISO week
-        // of a day ({year, week}), and the Monday, the Sunday and the reference month of an ISO
-        // week ({monday, sunday, month}); empty for an invalid day or week.
+        // Owner 2026-12-09 (Data inicial / Data final): the ISO week of a day ({year, week}), and
+        // the Monday, the Sunday and the reference month of an ISO week ({monday, sunday,
+        // month}); empty for an invalid day or week.
         Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekOfDate(QDate date) const;
         Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekDays(int year, int week) const;
         // The last week of an ISO year (52 or 53), the upper end of the week fields (review

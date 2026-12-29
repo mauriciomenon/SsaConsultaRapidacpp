@@ -34,8 +34,8 @@ Item {
     property bool dark: false
     property url requestedUrl
     property url lastSamUrl
-    // Owner 2026-12-09 (P157 item 5, "o navegador interno demorou muito para abrir"): how long
-    // the last page took to load, also written to the log; -1 before the first one.
+    // Owner 2026-12-09 (P157 item 5): how long the last page took to load, also written to the
+    // log; -1 before the first one.
     property int lastLoadMs: -1
     property double loadStartedAt: 0
     readonly property double openedAt: Date.now()

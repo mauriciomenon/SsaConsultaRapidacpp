@@ -159,7 +159,7 @@ namespace ssa::infra::sqlite {
             std::string failures;
         };
 
-        // Owner 2026-12-17 (P191 (1): "estamos perdendo rastreabilidade"): each file of an import
+        // Owner 2026-12-17 (P191 (1)): each file of an import
         // of derivadas that is not in docs_entrada yet is kept there, as "Importar XLSX externo"
         // keeps its files. A relation report under its SAM name goes to docs_entrada itself, so the
         // rescans read it again like the reports already there; another name goes to

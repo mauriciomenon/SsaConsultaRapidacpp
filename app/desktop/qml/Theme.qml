@@ -1136,7 +1136,7 @@ QtObject {
 
     // ---------------------------------------------------------------------------
     // AnalyticsForm - owner 2026-12-08: a required field still missing wears two lines in the
-    // accent color (items 1 and 2). Item 4 (nothing erased without a warning), assumed reading of
+    // accent color (items 1 and 2). Item 4 (nothing erased without a warning), design choice for
     // it: a checked item stays on screen when the lists no longer have it.
     // ---------------------------------------------------------------------------
     readonly property int requiredOutlineWidth: 1 // each of the two lines

@@ -1,6 +1,6 @@
-// Qt Quick Test of the size of the theme window (owner 2026-12-10, "a tela de mudanca de tema esta
-// menor do que o necessario"): it opens at the size its content needs, never smaller than before
-// and inside the screen, and a message shown while it is open does not resize it (UI rule 4).
+// Qt Quick Test of the size of the theme window (owner 2026-12-10): it opens at the size its
+// content needs, never smaller than before and inside the screen, and a message shown while it is
+// open does not resize it (UI rule 4).
 import QtQuick
 import QtQuick.Window
 import QtTest

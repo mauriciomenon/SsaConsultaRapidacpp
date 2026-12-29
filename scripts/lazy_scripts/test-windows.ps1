@@ -86,7 +86,7 @@ foreach ($listPath in $slowListPath, $measuredWaitListPath) {
 $slowTests = @(Get-Content -LiteralPath $slowListPath)
 $measuredWaitTests = @(Get-Content -LiteralPath $measuredWaitListPath)
 if ($Quick) {
-    # Owner 2026-12-17 (test levels: quick, the area, full; "de acordo"): the quick level leaves out the slow GUI tests
+    # Owner 2026-12-17 (test levels: quick, the area, full): the quick level leaves out the slow GUI tests
     # and runs the rest in parallel. Measured 2026-12-17 on 8 processors (4 jobs): 611 tests in 151 s; the full
     # suite took 1014 s one at a time and 859 s with the same 4 jobs.
     $quickJobs = [Math]::Max(2, [int]([Environment]::ProcessorCount / 2))

@@ -79,7 +79,7 @@ namespace ssa::presentation {
             return QString::fromStdString(detail);
         }
 
-        // Owner 2026-12-17 (P185, "chave por dentro"): who holds the lock. This program itself
+        // Owner 2026-12-17 (P185): who holds the lock. This program itself
         // (another task of it) must never be sent to the Task Manager.
         QString lockHolderNote(const std::string& message) {
             const auto pid = ports::lock_failure::holderPid(message);
@@ -95,9 +95,8 @@ namespace ssa::presentation {
                 .arg(pid);
         }
 
-        // Lock review 2026-12-17 (P1-3, owner: "fail safe para o usuario"): what the user can do
-        // when an import, SAM import or rescan cannot take its locks, and who holds them. Empty for
-        // any other result.
+        // Lock review 2026-12-17 (P1-3): what the user can do when an import, SAM import or rescan
+        // cannot take its locks, and who holds them. Empty for any other result.
         QString lockFailureText(const std::string& message) {
             namespace codes = ports::lock_failure;
             if (message.starts_with(codes::kImportRunning)) {

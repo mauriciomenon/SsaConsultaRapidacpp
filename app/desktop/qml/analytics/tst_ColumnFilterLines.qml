@@ -114,10 +114,9 @@ Item {
             return found;
         }
 
-        // Owner 2026-12-07 (icons where an icon fits, no text buttons) and 2026-12-09 ("porque o
-        // botao limpar todos ficou imune a alteracoes por simbolos svg"): the panel has no text
-        // button; "Limpar todos" is the drawing and the hint of the clear button of the applied
-        // filters, and it clears every filter.
+        // Owner 2026-12-07 (icons where an icon fits, no text buttons) and 2026-12-09: the panel
+        // has no text button; "Limpar todos" is the drawing and the hint of the clear button of
+        // the applied filters, and it clears every filter.
         // Pictures of 2026-12-28: in a band with no room for the list its lines were drawn over the
         // whole window, because a frame of no height clips nothing.
         function test_a_list_with_no_room_draws_nothing() {

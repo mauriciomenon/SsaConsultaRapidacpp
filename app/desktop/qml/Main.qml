@@ -186,8 +186,7 @@ ApplicationWindow {
             onTriggered: root.openPreferences()
         }
 
-        // Owner 2026-12-10: left of Ajuda, the last menu ("corrija deixando na esquerda de
-        // ajuda").
+        // Owner 2026-12-10: left of Ajuda, the last menu.
         Component.onCompleted: insertItem(count - 1, preferencesEntry)
 
         AppMenu {
@@ -913,9 +912,8 @@ ApplicationWindow {
             ColumnLayout {
                 id: samColumn
                 objectName: "samColumn"
-                // Owner 2026-12-10: a share of the split, 30% to 70%, 50 for half ("0,50
-                // corresponde a metade ... deixar faixa entre 30% e 70%"); the left side keeps its
-                // own minimum, so a narrow window gives the SAM less than 70%.
+                // Owner 2026-12-10: a share of the split, 30% to 70%, 50 for half; the left side
+                // keeps its own minimum, so a narrow window gives the SAM less than 70%.
                 readonly property real splitRoom: Math.max(0, mainWorkSplitView.width - Theme.splitHandleThickness)
                 readonly property real widest: Math.max(0, Math.min(splitRoom * root.vm.ui.samMaximumColumnPercent / 100, splitRoom - mainContentSplitView.SplitView.minimumWidth))
                 SplitView.preferredWidth: Math.round(splitRoom * root.samColumnShare)

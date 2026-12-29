@@ -104,10 +104,10 @@ namespace ssa::domain {
     };
 
     // Owner 2026-12-16: a click on a card lists the SSAs it counts. The size of the list is a
-    // design choice ("uma largura maxima definida agora aleatoria podemos refinar").
+    // design choice.
     inline constexpr std::size_t kStageSsaListLimit = 500;
 
-    // Owner 2026-12-17 (P182 (3), "de acordo" with the design choice): the order of a card's
+    // Owner 2026-12-17 (P182 (3)): the order of a card's
     // list. WorstCase is the order the list opens with: Execucao by the oldest data_limite first,
     // the others by the oldest data_cadastro first, rows without the date last, then the SSA
     // number. The SSA and Localizacao headers sort A-Z and Z-A.

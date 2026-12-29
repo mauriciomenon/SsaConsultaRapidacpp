@@ -2,7 +2,7 @@
 // colors of the theme on screen (owner 2026-12-03, A25; 2026-12-07, the theme in the "Tema" box
 // only). Each choice shows at once; the window footer applies or discards them.
 // Owner 2026-12-09: the choices in two columns, every box of the same width, and "Filtros" a box
-// like the others ("porque nao padronizou tudo com caixa de selecao").
+// like the others.
 pragma ComponentBehavior: Bound
 
 import QtQuick

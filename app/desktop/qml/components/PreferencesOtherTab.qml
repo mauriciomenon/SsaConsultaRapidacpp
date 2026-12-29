@@ -169,7 +169,7 @@ Rectangle {
             spacing: Theme.gap
 
             // Owner 2026-12-09: the red sentence that stood above the buttons is the tip of
-            // "Restaurar tudo..." now ("texto que deveriam estar em tooltip").
+            // "Restaurar tudo..." now.
             ActionButton {
                 id: restoreEverythingButton
                 objectName: "preferencesRestoreEverything"

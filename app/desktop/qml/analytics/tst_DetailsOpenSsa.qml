@@ -1,6 +1,6 @@
-// Owner 2026-12-09 ("o botao direito ... em cima do numero da ssa ou outros locais em detalhes da
-// ssa"): the right-click menu of a details field opens the SSA of the details in the program or
-// in the external browser, as the table menu; without the SAM tabs it has one open item.
+// Owner 2026-12-09: the right-click menu of a details field opens the SSA of the details in the
+// program or in the external browser, as the table menu; without the SAM tabs it has one open
+// item.
 import QtQuick
 import QtTest
 import "../components" as Components

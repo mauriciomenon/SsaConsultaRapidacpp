@@ -29,8 +29,8 @@ namespace ssa::presentation {
         constexpr auto kBaixar = "ssas_para_baixar";
         constexpr auto kExecutadasSetor = "ssas_executadas_setor";
         constexpr auto kExecutadasDivisao = "ssas_executadas_divisao";
-        // Owner 2026-12-17 (P195, "1. b"): every SSA that needs an action, by the "Acao
-        // pendente" card; it stays selected while the card holds every category, as Baixar.
+        // Owner 2026-12-17 (P195): every SSA that needs an action, by the "Acao pendente" card;
+        // it stays selected while the card holds every category, as Baixar.
         constexpr auto kPrecisaAcao = "precisa_de_acao";
 
         QString pendingActionKey() {

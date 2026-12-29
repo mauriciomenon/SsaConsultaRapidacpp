@@ -480,7 +480,7 @@ TEST_CASE("derivadas replacement preview counts the relations that would leave b
             std::map<std::string, std::size_t>{{"", 1}, {"Complementa a", 1}, {"Derivada da", 2}});
 }
 
-// Owner 2026-12-17 (P191 (1), "estamos perdendo rastreabilidade"): the files of an import of
+// Owner 2026-12-17 (P191 (1)): the files of an import of
 // derivadas are kept in docs_entrada - a relation report under its SAM name in docs_entrada
 // itself, another name in docs_entrada/derivadas; the same file is not copied twice, and another
 // file of the same name gets _2.
