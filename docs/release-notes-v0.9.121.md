@@ -1,6 +1,6 @@
 # Release notes v0.9.121
 
-Tag `v0.9.121`, 2026-12-28. Versao de estabilizacao: revisao de todas as telas e do codigo, com consertos de tela,
+Tag `v0.9.121`, 2026-12-29. Versao de estabilizacao: revisao de todas as telas e do codigo, com consertos de tela,
 filtros, Preferencias e importacao. A lista completa esta no `CHANGELOG.md`, secao 0.9.121.
 
 Pacotes: Windows 11 amd64 e arm64 (instalador e zip), Debian amd64 e arm64, macOS arm64 e Intel (dmg e zip), Arch amd64

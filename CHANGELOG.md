@@ -4,7 +4,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
-## 0.9.121 - 2026-12-28 (tag `v0.9.121`; notas em `docs/release-notes-v0.9.121.md`)
+## 0.9.121 - 2026-12-29 (tag `v0.9.121`; notas em `docs/release-notes-v0.9.121.md`)
 
 ### Corrigido
 
