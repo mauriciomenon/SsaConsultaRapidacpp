@@ -13,6 +13,11 @@ on:
 permissions:
   contents: read
 
+# No job here measures the speed of its machine, so the slow GUI tests get three times their base time: the limit
+# only stops a test that hangs. On 2026-12-29 the Intel macOS package was lost to a test that needed more than 40 s.
+env:
+  SSA_TEST_SPEED_PERCENT: "300"
+
 # Every job uses Qt 6.11.3, the 6.11 fallback of the owner decision of 2026-11-24 (6.12.1
 # preferred, as ci.yml keeps): aqtinstall installs Qt WebEngine (SAM tabs) only up to 6.11.
 jobs:
