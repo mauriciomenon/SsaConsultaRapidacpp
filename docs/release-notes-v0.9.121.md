@@ -9,6 +9,10 @@ programa: o SAM abre no navegador.
 
 ## Principais mudancas
 
+- Painel de detalhes: mostra o registro inteiro da SSA, como a janela de detalhes, e nao so os campos das colunas
+  visiveis na tabela. Um campo que nao interessa se esconde em Preferencias > Detalhes.
+- Tabela: a coluna ordenada mostra o desenho de uma seta no lugar de "^" ou "v".
+- Campos compactos: as colunas escolhidas diminuem num painel estreito, para o numero da SSA caber numa linha.
 - Cartoes de etapa, lista de SSAs: uma descricao com quebra de linha aparece inteira numa linha so, com "..." no fim
   quando nao cabe. Antes ela ficava torta na linha e passava da borda direita.
 - Esc fecha as janelas Ajuda, Sobre, Historico de logs, tema e atualizacao do SAM, sem escolher nada.

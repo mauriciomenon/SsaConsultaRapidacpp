@@ -60,11 +60,25 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Lista de valores de um filtro: o nome do campo aparece inteiro no alto da lista.
 - Cartoes de etapa e lista de colunas: um texto cortado aparece inteiro com o mouse em cima.
 - Historico de logs: um evento longo termina em "..." na lista; antes ele passava da borda.
-- Abertura do programa: uma pasta de downloads na rede que nao responde nao segura mais a janela.
+- Abertura do programa: uma pasta de downloads na rede que nao responde nao segura mais a janela, nem o abrir das outras
+  pastas e do guia de instalacao.
+- Largura das colunas: uma coluna que nasce estreita, como "Sit." (60 px), aumenta aos poucos e volta a largura dela;
+  antes ela pulava para 80 px, na janela de colunas e ao arrastar o titulo.
 - Exportar CSV: um nome terminado em ".CSV" e aceito.
 - Ajuda, guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
   dados"); os menus Filtros, Exibir e Manutencao e as abas das Preferencias tem os itens de hoje; o guia diz como
   instalar os pacotes do Arch e do FreeBSD.
+
+### Alterado
+
+- Painel de detalhes: mostra o registro inteiro da SSA, como a janela de detalhes. Antes so apareciam os campos das
+  colunas visiveis na tabela. Quem nao quer um campo o esconde em Preferencias > Detalhes.
+- Detalhes: "Qtd Derivadas" aparece tambem na janela de detalhes, numa SSA relacionada e no `--details` da linha de
+  comando.
+- Tabela: a coluna ordenada mostra o desenho de uma seta, como o resto do programa; era a letra "^" ou "v". Um titulo
+  cortado nao esconde mais a seta.
+- Campos compactos com 2 ou 3 colunas escolhidas: num painel estreito o numero de colunas cai quando o numero da SSA
+  nao cabe numa linha, e volta quando o painel alarga.
 
 ## 0.9.120 - 2026-12-27 (tag `v0.9.120`; notas em `docs/release-notes-v0.9.120.md`)
 

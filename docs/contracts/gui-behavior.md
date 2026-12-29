@@ -15,6 +15,8 @@
 - Header width edits are applied through `ColumnSettingsModel`, persisted by column key, and do not
   reload the SQL page.
 - Header click sorts by that column and cycles ascending, descending, then no explicit sort.
+  [2026-12-28] The sorted column draws the up or down chevron of the icon set right after its title
+  (owner 2026-12-28; it was "^" or "v"); a cut title leaves it room.
 - Sorting by column `numero_ssa` applies status-last ordering before SSA ordering by design.
   Owner 2026-11-24: status-last moves the closed statuses `SCA`, `SCC`, `SES` and `STE` to the
   end, as the Python GUI does since 2026-10-23; before, only `STE` moved.
@@ -33,7 +35,10 @@
 - The column selector is parented to `Overlay.overlay`, right-aligned to the
   actual menu item that opened it, and clamped on both axes. Position and size
   are recalculated together while the popup remains visible during resize.
-- Details panel for the selected SSA.
+- Details panel for the selected SSA. [2026-12-28] It shows the whole record, as the details window
+  does, whatever columns the table shows (owner 2026-12-28): a page carries every column of the
+  table plus `qtd_derivadas` and `acao_pendente` (`SqlQueryBuilder::build`). The field order and the
+  hidden fields of Preferencias > Detalhes still apply.
 - Preferences dialog with theme selection, visual density, visible column selection, column width
   editing, select all, defaults reset, detail panel visibility, detail panel width, local column
   filtering, apply, and close actions.
@@ -215,6 +220,8 @@ Added on 2026-12-03; the lines above stay as they were written and this list say
   the last cell stretching too. The label column is measured with the font the label really
   draws and measures again when the label size changes (2026-12-09; Claude choice, not asked to
   the owner). [2026-12-13] F2-Q1 to F2-Q4 still open with the owner: docs/local/RECOVERY_BACKLOG.md P162.
+  [2026-12-28] The 2 or 3 chosen columns hold while each cell shows an SSA number on one line beside
+  its label; a narrower panel gets fewer columns (owner 2026-12-28).
 - SAM bar (gallery section 7): back, forward, reload, zoom out, zoom in, downloads and open in
   the browser are icon buttons with hints; the zoom percent is a label that still returns to
   100% on a click; the downloads count sits beside its button in muted micro text and hides at
