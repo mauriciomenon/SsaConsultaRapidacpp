@@ -40,8 +40,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Preferencias > Outros, "Substituir relacoes...": a pergunta aparece tambem quando se muda de aba enquanto os arquivos
   sao lidos; antes a escolha se perdia sem aviso.
 - Preferencias > Tabela: num perfil novo as colunas ficam na ordem e na largura da tabela; a busca acha o nome inteiro.
+- Preferencias > Detalhes: a lista mostra o segundo nome do campo so quando ele e diferente; a maioria repetia o mesmo
+  nome.
 - Filtros: "Todas com Reprog." troca os valores ja aplicados; um codigo de situacao em minusculas marca o botao dele;
-  uma semana 53 salva num ano de 52 semanas e descartada (a lista nao carregava).
+  uma semana 53 salva num ano de 52 semanas e descartada (a lista nao carregava). O filtro de reprogramacoes salvo por
+  uma versao antiga volta tambem quando o campo novo esta vazio.
 - Filtros: textos cortados, e a caixa "Setor" com "...", mostram tudo com o mouse em cima. As listas de valores seguem a
   janela quando ela muda de tamanho, e os tempos ficam em ordem de duracao.
 - Grafo de derivadas: o menu de uma SSA abre onde foi o clique.
@@ -50,7 +53,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   como cancelamento; escolher outro arquivo desiste do XLS que esperava o conversor.
 - Reescaneamento sem arquivos novos: cancelar aparece como cancelamento, e nao como importacao recusada.
 - "Configurar dados": o mesmo erro duas vezes seguidas aparece de novo.
-- Abas do SAM: fechar a aba da frente mostra a vizinha da esquerda.
+- Abas do SAM: fechar a aba da frente mostra a vizinha da esquerda. Uma aba aberta enquanto outra janela do programa usa
+  o login do SAM carrega a pagina quando ele fica livre; antes ela ficava vazia.
 - Janela de analises: o indicador de espera so aparece depois de cerca de 1 s; um grafico sem dados mostra o titulo em
   cima e o motivo uma vez so, dentro do cartao (o texto passava por cima da borda); a janela de alerta digitada na
   analise customizada nao e mais trocada pela do Painel.
