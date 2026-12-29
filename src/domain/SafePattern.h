@@ -1,5 +1,5 @@
 // Domain rule of the safe search pattern: its wildcard, the operators it does not support and the
-// check that rejects an unsupported or too long one. Contract: docs/contracts/query-contract.md.
+// check that rejects an unsupported or too long one.
 #pragma once
 
 #include "domain/SsaTypes.h"

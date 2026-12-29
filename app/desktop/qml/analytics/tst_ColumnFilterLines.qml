@@ -146,8 +146,8 @@ Item {
         }
 
         // Owner 2026-12-06 ("Campos..." as in the advanced filters): a hidden line goes away; that
-        // it stays while its filter is active is a design choice 2026-12-06, not asked to the
-        // owner; the list offers every line with its name.
+        // it stays while its filter is active is a design choice 2026-12-06; the list offers every
+        // line with its name.
         function test_a_hidden_line_goes_away_unless_its_filter_is_active() {
             compare(panel.columnChoices.map(choice => choice.key + "=" + choice.label), ["situacao=Situacao", "responsavel_execucao=Responsavel execucao", "setor_executor=Setor executor"]);
             panel.hiddenColumns = ["responsavel_execucao", "setor_executor"];
@@ -324,7 +324,7 @@ Item {
         }
 
         // Owner 2026-12-14: a short name sits right-aligned inside the shared label column,
-        // Theme.gap away from its box (design choice, not asked to the owner).
+        // Theme.gap away from its box (design choice).
         function test_a_short_name_sits_next_to_its_box() {
             const label = partOf(0, "columnFilterLineLabel");
             const box = partOf(0, "columnFilterLineBox");

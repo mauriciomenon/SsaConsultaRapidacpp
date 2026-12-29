@@ -673,9 +673,9 @@ TEST_CASE("a pending consolidation whose spreadsheet was deleted or changed is d
 }
 
 TEST_CASE("a pending consolidation that no run can finish is discarded and the import goes on") {
-    // External review 2026-12-28: after a stop between the move and the journal, the archived copy
-    // was replaced (a sync client) or the same report was dropped in the input folder again. The
-    // row could never finish and refused every later import (owner decision C of 2026-11-11).
+    // Review 2026-12-28: after a stop between the move and the journal, the archived copy was
+    // replaced (a sync client) or the same report was dropped in the input folder again. The row
+    // could never finish and refused every later import (owner decision C of 2026-11-11).
     TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
     for (const auto change : {"archived copy replaced", "both files present"}) {
@@ -1012,7 +1012,7 @@ TEST_CASE("a failed derivadas sync fails the import and leaves no staged copy be
     CHECK(std::filesystem::exists(sheet));
 }
 
-// External review 2026-12-28: a cancel while the relations were read was told as a failure.
+// Review 2026-12-28: a cancel while the relations were read was told as a failure.
 TEST_CASE("a cancel during the derivadas sync is told as a cancel and not as a failure") {
     const bool rescan = GENERATE(false, true);
     CAPTURE(rescan);
@@ -1071,8 +1071,8 @@ TEST_CASE("a cancel during the derivadas sync is told as a cancel and not as a f
           (rescan ? "0" : "1"));
 }
 
-// External review 2026-12-28: the same cancel in a round without new files was told as a
-// rejected import.
+// Review 2026-12-28: the same cancel in a round without new files was told as a rejected
+// import.
 TEST_CASE("a cancel of a round without files is told as a cancel and not as a rejection") {
     TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -4342,7 +4342,7 @@ TEST_CASE("joined import diagnostics stop at 4096 bytes when the separator reach
     CHECK(shortText == "first; second");
 }
 
-// External review 2026-12-28: a path with accents cut at the limit left half a character.
+// Review 2026-12-28: a path with accents cut at the limit left half a character.
 TEST_CASE("joined import diagnostics never end inside a character") {
     std::string joined(4'091, 'a');
     // Three bytes are left after the separator: one whole two-byte character and no half of the

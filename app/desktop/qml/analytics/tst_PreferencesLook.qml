@@ -1,10 +1,9 @@
 // Qt Quick Test of the look of the Preferences window (review 2026-12-08, defects measured in
 // pixels, F2-13 to F2-16, F2-22, N07, N08 and N11): the tabs and sub-tabs are the standard tabs
 // (assumed reading of owner rule 2026-12-08, questionnaire item 10, asked for the Analyses window;
-// applying it to Preferences is a design choice, not asked to the owner), the field and column
-// lists draw one soft line between rows and end on a whole row, the field rows take the whole
-// width, the number boxes take the theme width, and the import defaults use the format of their
-// boxes.
+// applying it to Preferences is a design choice), the field and column lists draw one soft line
+// between rows and end on a whole row, the field rows take the whole width, the number boxes take
+// the theme width, and the import defaults use the format of their boxes.
 import QtQuick
 import QtQuick.Controls
 import QtTest

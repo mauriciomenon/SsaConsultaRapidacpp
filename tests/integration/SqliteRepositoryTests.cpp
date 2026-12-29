@@ -853,7 +853,7 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     CHECK(numbers() == Values{"202500003", "202500002", "202500001", "202500000"});
     request.sort.ascending = false;
     CHECK(numbers() == Values{"202500001", "202500002", "202500003", "202500000"});
-    // External review 2026-12-28: the value list of the filters kept the order of the texts.
+    // Review 2026-12-28: the value list of the filters kept the order of the texts.
     ssa::domain::DistinctValuesRequest durations;
     durations.columnKey = "tempo_excedido";
     CHECK(repository.distinctValues(durations) ==

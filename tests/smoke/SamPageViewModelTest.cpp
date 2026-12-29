@@ -263,9 +263,9 @@ namespace {
 #endif
         }
 
-        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit,
-        // not asked to the owner: the rule on real files, through the real SamSite, so the
-        // downloads list never enables "Abrir" for a file the OpenPath command then refuses.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit:
+        // the rule on real files, through the real SamSite, so the downloads list never enables
+        // "Abrir" for a file the OpenPath command then refuses.
         void only_the_listed_types_open_and_never_a_file_that_can_run() {
             QTemporaryDir directory;
             QVERIFY(directory.isValid());

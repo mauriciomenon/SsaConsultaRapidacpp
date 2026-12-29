@@ -271,7 +271,7 @@ TEST_CASE("derivadas import reads TXT and TSV as explicit sources") {
             Rows{"202600001|202600002|<null>", "202600002|202600003|<null>"});
 }
 
-// External review 2026-12-28: a line break inside quotes refused the whole file; pandas reads it.
+// Review 2026-12-28: a line break inside quotes refused the whole file; pandas reads it.
 TEST_CASE("derivadas import reads a quoted cell with a line break and refuses an open quote") {
     const Fixture fixture;
     const auto source = fixture.path("quoted.csv");
@@ -388,7 +388,7 @@ TEST_CASE("derivadas import keeps every parent of a child as Python") {
 
 // Owner 2026-12-17 (P189 d): a relation report can be partial, so an edge it lacks is not taken
 // as removed; the edges of every load add up. Replaces "derivadas import deactivates sheet edges
-// absent from the next import" (docs/development/approved-test-removals.md, 2026-12-17).
+// absent from the next import".
 TEST_CASE("derivadas import keeps sheet edges absent from a later import") {
     const Fixture fixture;
     const auto first = fixture.path("first.csv");

@@ -1,11 +1,10 @@
 // SSA results table: headers that sort, resize and reorder the columns, row selection by mouse
-// and keyboard, and context menus to copy, filter by a cell, open SAM or the details window.
-// The owner asked for table gestures on 2026-12-02 (P145); which click does what is a design
-// choice 2026-12-03, not asked to the owner: a click on the SSA number copies it, a double click
-// opens the SSA (in the program when it has the SAM tabs), and the cell menu offers the program
-// and the browser.
-// Owner 2026-12-17 (P188): the header is a HorizontalHeaderView synced to the table; the old
-// Flickable header, moved only by contentX, drifted from the columns the TableView estimated.
+// and keyboard, and context menus to copy, filter by a cell, open SAM or the details window. The
+// owner asked for table gestures on 2026-12-02 (P145); which click does what is a design choice
+// 2026-12-03: a click on the SSA number copies it, a double click opens the SSA (in the program
+// when it has the SAM tabs), and the cell menu offers the program and the browser. Owner
+// 2026-12-17 (P188): the header is a HorizontalHeaderView synced to the table; the old Flickable
+// header, moved only by contentX, drifted from the columns the TableView estimated.
 pragma ComponentBehavior: Bound
 
 import QtQuick

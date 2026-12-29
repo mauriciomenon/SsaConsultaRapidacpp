@@ -66,8 +66,8 @@ Item {
         name: "DerivadasGraph"
         when: windowShown
 
-        // External review 2026-12-28: the menu of a node opened away from the click, by the room
-        // around a small graph.
+        // Review 2026-12-28: the menu of a node opened away from the click, by the room around a
+        // small graph.
         function test_node_menu_is_asked_at_the_point_of_the_click() {
             graph.graphModel = oneNode;
             contextSpy.clear();

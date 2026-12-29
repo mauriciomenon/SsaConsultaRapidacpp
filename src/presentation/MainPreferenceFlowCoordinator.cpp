@@ -814,9 +814,8 @@ namespace ssa::presentation {
         const auto themesWithoutRoom =
             imported ? ui_.addUserThemes(replacement.values.userThemes) : QStringList{};
         applySections(replacement.values, ports::kPreferenceSections);
-        // Design choice 2026-12-07, not asked to the owner (P154 (a) is another point, the
-        // "Carregar padrao"): confirmed on its own, so closing Preferencias does not undo it, and
-        // it persists immediately.
+        // Design choice 2026-12-07 (P154 (a) is another point, the "Carregar padrao"): confirmed
+        // on its own, so closing Preferencias does not undo it, and it persists immediately.
         if (editStart_) {
             auto start = buildPreferencesSnapshot();
             // No section holds these three: an edit of them still waits for "Aplicar".
@@ -847,8 +846,7 @@ namespace ssa::presentation {
             const auto note = [](const QString& text, const QStringList& names) {
                 return names.isEmpty() ? QString{} : text.arg(names.join(QStringLiteral(", ")));
             };
-            // Design choice (PR #18 review and review 2026-12-24, not asked to the owner): the
-            // wording of these notes.
+            // Design choice (PR #18 review and review 2026-12-24): the wording of these notes.
             setDefaultsMessage(
                 QStringLiteral("Op\u00E7\u00F5es recuperadas de %1.%2%3%4")
                     .arg(replacement.source, copied,

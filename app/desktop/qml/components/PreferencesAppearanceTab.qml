@@ -125,8 +125,8 @@ Rectangle {
             AppearanceComboBox {
                 id: fontSizeCombo
                 objectName: "preferencesFontSize"
-                // Owner 2026-12-20 (P157 (13)): one step above "Maior"; its name "Muito grande" is a
-                // design choice, not asked to the owner.
+                // Owner 2026-12-20 (P157 (13)): one step above "Maior"; its name "Muito grande" is
+                // a design choice.
                 readonly property var fontSizeOptions: ["small", "normal", "large", "larger", "largest"]
                 // What the list shows for each stored value above, in the same order.
                 readonly property var fontSizeLabels: ["Pequena", "Normal", "Grande", "Maior", "Muito grande"]
@@ -141,8 +141,7 @@ Rectangle {
 
             // Owner 2026-12-20 (P157 (9)): the height a drag of the band saves, here too, in the
             // form of "Largura dos detalhes" (a choice and the number in px, never a 0 that means
-            // "follows the window"). Both under the screen split is a design choice, not asked to
-            // the owner.
+            // "follows the window"). Both under the screen split is a design choice.
             SettingsLabel {
                 Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
                 text: "Faixa de baixo"

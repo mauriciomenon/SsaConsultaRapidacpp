@@ -1,6 +1,5 @@
 // Main window: menu bar, search tabs, search bar with pager, SSA table, details and filter panes
 // and status bar; it also opens the dialogs and secondary windows.
-// Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -25,7 +24,7 @@ ApplicationWindow {
     property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
     readonly property int bottomSplitHandleHeight: 9
     // Width of the SAM column, saved (owner 2026-12-08, item 17): a drag or Preferencias sets
-    // it; zero keeps the default 50/50 split (design recommendation, no owner answer on it).
+    // it; zero keeps the default 50/50 split (design choice).
     readonly property int samColumnPercent: root.vm.ui.samColumnPercent
     // The share of the split the SAM column takes: the saved whole percent, or the exact share a
     // drag of its handle left (saved rounded), so the column does not jump on the release.
@@ -996,7 +995,7 @@ ApplicationWindow {
 
     // Also the question of a failed final save of the options (P151 (26), UI rule 32: the program
     // says what happened and the user decides); the same box, its texts and buttons by the case.
-    // Design choice, not asked to the owner: the wording and one box for both cases.
+    // Design choice: the wording and one box for both cases.
     Dialog {
         id: forceShutdownDialog
         objectName: "forceShutdownDialog"
@@ -1252,9 +1251,8 @@ ApplicationWindow {
     }
 
     // The owner asked for table gestures on 2026-12-02 (P145); where the SSA opens is a design
-    // choice 2026-12-03, not asked to the owner: an SSA opens in a SAM tab of the program when the
-    // build has the tabs; the browser is then the explicit choice (cell menu, SAM menu), and the
-    // only way otherwise.
+    // choice 2026-12-03: an SSA opens in a SAM tab of the program when the build has the tabs; the
+    // browser is then the explicit choice (cell menu, SAM menu), and the only way otherwise.
     function openSsaInSam(ssaNumber) {
         if (root.vm.actions.samPage.available)
             root.openSamPage(root.vm.actions.samPage.ssaUrl(ssaNumber.trim()));

@@ -116,7 +116,7 @@ $realDataVariables = @()
 $ctestArgs = @("--test-dir", $buildDir, "--output-on-failure", "--no-tests=error") + $selection + $CtestExtraArgs
 # The factor lives only for this ctest: a plain ctest later in the same shell uses the bases again.
 if ($percent -gt 0) { $env:SSA_TEST_SPEED_PERCENT = "$percent" }
-# Without a console window (CI, an agent shell) QtTest logs to OutputDebugString and a failed Qt test prints nothing;
+# Without a console window (CI) QtTest logs to OutputDebugString and a failed Qt test prints nothing;
 # this sends its log to stdout. Set only for this ctest, unless the caller already chose a value.
 $setStderrLogging = -not $env:QT_FORCE_STDERR_LOGGING
 if ($setStderrLogging) { $env:QT_FORCE_STDERR_LOGGING = "1" }

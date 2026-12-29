@@ -1,6 +1,5 @@
 // UserPreferencesJsonCodec: converts the preferences JSON document to and from
 // ports::UserPreferencesSnapshot, migrating documents of older schema versions on read.
-// Contract: docs/contracts/preferences-schema.md.
 
 #pragma once
 

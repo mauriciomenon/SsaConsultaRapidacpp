@@ -1,6 +1,6 @@
 // ActivityAnalyticsViewModel: view model of the activity analytics window. Gives QML the dashboard,
 // custom series, dimension values and metric availability, loaded off the GUI thread with one
-// latest-wins request per kind. Contract: docs/contracts/sam-ssa-analytics.md
+// latest-wins request per kind.
 #pragma once
 
 #include "application/ActivityAnalyticsService.h"

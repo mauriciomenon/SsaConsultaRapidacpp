@@ -1,5 +1,5 @@
 // Port for the SAM site as the SAM tabs inside the app see it: the pages they open and the check
-// that keeps them on the SAM site. Contract: docs/contracts/gui-behavior.md.
+// that keeps them on the SAM site.
 #pragma once
 
 #include <optional>

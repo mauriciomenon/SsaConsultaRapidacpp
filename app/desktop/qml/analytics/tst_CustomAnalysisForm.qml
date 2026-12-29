@@ -334,8 +334,8 @@ Item {
             compare(findChild(t.form, "analyticsUnknownStateWarning"), null);
         }
 
-        // Item 5 (B-Q3, assumed reading of owner item 4, pending owner questionnaire 2, block
-        // E1 (b)): the three lists filter whatever the boxes say.
+        // Item 5 (B-Q3, assumed reading of owner item 4): the three lists filter whatever the
+        // boxes say.
         function test_lists_filter_outside_the_breakdown() {
             const t = makeForm();
             t.model.publish(scene.lists);
@@ -405,10 +405,9 @@ Item {
         }
 
         // Owner 2026-12-08 (item 4): nothing deleted or emptied without a warning; 2026-12-03:
-        // "Ano ate agora" stops clearing. Assumed reading (coordinator), pending owner
-        // questionnaire A-Q3: a new division clears no sector and no person; new lists without
-        // them keep them checked, first and without data (the look: design recommendation,
-        // pending owner questionnaire A-Q1).
+        // "Ano ate agora" stops clearing. Assumed reading: a new division clears no sector and
+        // no person; new lists without them keep them checked, first and without data (the
+        // look: design choice).
         function test_division_change_and_new_lists_keep_every_pick() {
             const t = makeForm();
             t.model.publish(scene.lists);
@@ -535,7 +534,7 @@ Item {
             verify(!("warningWindowDays" in t.form.requestSelection()));
         }
 
-        // External review 2026-12-28: a new saved value replaced the number typed for this analysis alone.
+        // Review 2026-12-28: a new saved value replaced the number typed for this analysis alone.
         function test_a_saved_warning_window_never_replaces_the_typed_one() {
             const t = makeForm();
             const field = findChild(t.form, "analyticsCustomWarningField");
@@ -547,8 +546,8 @@ Item {
             compare(field.text, "14");
         }
 
-        // Item 9 (owner 2026-12-08) and spec D 10a (assumed reading, not asked to the owner): a
-        // stepped year asks for the lists once, when the steps stop, and the chart waits for them.
+        // Item 9 (owner 2026-12-08) and spec D 10a (assumed reading): a stepped year asks for the
+        // lists once, when the steps stop, and the chart waits for them.
         function test_stepped_year_asks_the_lists_once() {
             const t = makeForm();
             t.model.publish(scene.lists);
@@ -973,7 +972,7 @@ Item {
             compare(t.form.stateFilterText, "");
         }
 
-        // External review 2026-12-28: the open list stayed where its button had been.
+        // Review 2026-12-28: the open list stayed where its button had been.
         function test_open_state_chooser_takes_its_place_again() {
             failOnWarning(/TypeError/);
             const chooser = findChild(makeForm().form, "analyticsStateChooser");

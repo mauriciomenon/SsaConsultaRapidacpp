@@ -1226,8 +1226,8 @@ namespace {
             // An import moved Ana's only SSA from SMIN to SMIT; the people list still used SMIN.
             // Owner 2026-12-08 (questionnaire item 4): nothing deleted without a warning. Assumed
             // reading of it: the sector the new list lacks stays checked, shown as without data
-            // (the look: design recommendation, pending owner questionnaire A-Q1), and nothing is
-            // asked again (it was pruned and the lists asked once more).
+            // (the look: design choice), and nothing is asked again (it was pruned and the lists
+            // asked once more).
             viewModel.publishDimensionValues(
                 {{QStringLiteral("divisions"), QStringList{QStringLiteral("SMI")}},
                  {QStringLiteral("sectors"), QStringList{QStringLiteral("SMIT")}},
@@ -1436,9 +1436,8 @@ namespace {
             QCOMPARE(chart->property("categories").toList().size(), 2);
         }
 
-        // Review 2026-12-07; fix not asked to the
-        // owner: with the people only in their sectors, a sector of zeros and gaps of people
-        // outside it is still a sector without occurrences.
+        // Review 2026-12-07: with the people only in their sectors, a sector of zeros and
+        // gaps of people outside it is still a sector without occurrences.
         void custom_chart_hides_a_sector_of_zeros_and_people_outside_it() {
             QQmlEngine engine;
             FakeAnalyticsViewModel viewModel;
@@ -2137,8 +2136,8 @@ namespace {
                  QStringList{QStringLiteral("MEL1"), QStringLiteral("MEL2")}},
                 {QStringLiteral("people"), QStringList{QStringLiteral("Dora")}}};
             // Owner 2026-12-08 (item 4): nothing deleted or emptied without a warning. Assumed
-            // reading (coordinator), pending owner questionnaire A-Q3: a new division no longer
-            // clears the sectors, so the user clears the old sector too.
+            // reading: a new division no longer clears the sectors, so the user clears the old
+            // sector too.
             QVERIFY(invoke(*custom, "clearDivisions"));
             QVERIFY(invoke(*custom, "clearSectors"));
             QVERIFY(invoke(*custom, "selectDivision", QStringLiteral("SMME")));
@@ -2436,8 +2435,8 @@ namespace {
 
             // Nothing chosen: the lists of the year fill what the breakdown needs, as before.
             // Owner 2026-12-08 (item 4): nothing deleted or emptied without a warning. Assumed
-            // reading (coordinator), pending owner questionnaire A-Q3: clearing the divisions no
-            // longer clears the sectors and people, so the three are cleared.
+            // reading: clearing the divisions no longer clears the sectors and people, so the
+            // three are cleared.
             QVERIFY(invoke(*custom, "clearDivisions"));
             QVERIFY(invoke(*custom, "clearSectors"));
             QVERIFY(invoke(*custom, "clearPeople"));
@@ -2504,9 +2503,9 @@ namespace {
             const std::array<Period, 3> periods{{{"Week", viewModel.currentIsoWeekSelection(), 0},
                                                  {"Month", viewModel.currentIsoMonthSelection(), 2},
                                                  {"Year", viewModel.yearToDateSelection(), 1}}};
-            // Owner 2026-12-08 (questionnaire item 5): three boxes. Spec B 3.5 (assumed reading,
-            // not asked to the owner): both check the box Setor; the second checks Pessoa too
-            // (they were the combo indexes 1 and 3).
+            // Owner 2026-12-08 (questionnaire item 5): three boxes. Spec B 3.5 (assumed
+            // reading): both check the box Setor; the second checks Pessoa too (they were the
+            // combo indexes 1 and 3).
             struct Kind final {
                 const char* key;
                 const char* text;

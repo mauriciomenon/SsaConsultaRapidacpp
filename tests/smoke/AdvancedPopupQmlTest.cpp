@@ -599,8 +599,8 @@ namespace {
             QVERIFY(derivation->reprogrammingValues().isEmpty());
         }
 
-        // External review 2026-12-28: with a value applied, "Todas com Reprog." of the box cleared
-        // the value and filtered nothing.
+        // Review 2026-12-28: with a value applied, "Todas com Reprog." of the box cleared the
+        // value and filtered nothing.
         void reprogramming_box_all_replaces_an_applied_value() {
             auto service = std::make_shared<ssa::query::SsaQueryService>(
                 std::make_shared<CountingRepository>());

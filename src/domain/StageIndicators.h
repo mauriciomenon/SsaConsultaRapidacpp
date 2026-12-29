@@ -1,7 +1,6 @@
 // Indicators per stage of the SSA over the rows of the current search: the SAM report families
 // Emissao, Planejamento, Programacao and Execucao (owner 2026-12-03). Every number follows a rule
-// of docs/contracts/sam-ssa-analytics.md: 4.2 (states), 6.3 (missing is never zero), 7.1 R01,
-// 7.2 R02, 7.5 R05, 7.6 R06, 7.9 R09 and 9.7 (deadline classes).
+// of the SAM: the states, missing is never zero, R01, R02, R05, R06, R09 and the deadline classes.
 #pragma once
 
 #include <array>
@@ -108,10 +107,10 @@ namespace ssa::domain {
     // design choice ("uma largura maxima definida agora aleatoria podemos refinar").
     inline constexpr std::size_t kStageSsaListLimit = 500;
 
-    // Owner 2026-12-17 (P182 (3), "de acordo" with the design recommendation): the order of a
-    // card's list. WorstCase is the order the list opens with: Execucao by the oldest data_limite
-    // first, the others by the oldest data_cadastro first, rows without the date last, then the
-    // SSA number. The SSA and Localizacao headers sort A-Z and Z-A.
+    // Owner 2026-12-17 (P182 (3), "de acordo" with the design choice): the order of a card's
+    // list. WorstCase is the order the list opens with: Execucao by the oldest data_limite first,
+    // the others by the oldest data_cadastro first, rows without the date last, then the SSA
+    // number. The SSA and Localizacao headers sort A-Z and Z-A.
     enum class StageSsaOrder : std::uint8_t {
         WorstCase,
         NumberAscending,

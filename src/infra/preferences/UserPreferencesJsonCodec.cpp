@@ -819,10 +819,9 @@ namespace ssa::infra::preferences {
 
         // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
         // fell back to the default; name it instead of hiding it. Null in the defaults means the
-        // key takes more than one shape and is not checked. Audit 2026-11-30, item 15 (reviewer),
-        // fixed under the owner's go-ahead of 2026-11-30: the entries of an
-        // object key are checked too ("sam_refresh.interval_minutes"), and a fraction where a
-        // number is expected ("page_size": 12.5) also fell back to the default.
+        // key takes more than one shape and is not checked. Audit 2026-11-30, item 15: the
+        // entries of an object key are checked too ("sam_refresh.interval_minutes"), and a
+        // fraction where a number is expected ("page_size": 12.5) also fell back to the default.
         void appendWrongTypeKeys(const QJsonObject& expected, const QJsonObject& actual,
                                  const QString& prefix, std::vector<std::string>& keys) {
             for (auto value = actual.begin(); value != actual.end(); ++value) {

@@ -79,8 +79,8 @@ TEST_CASE("activity analytics accepts a state filter only for event metrics") {
 }
 
 // Owner 2026-12-08 (questionnaire item 5): the breakdown is three check boxes. Design choice
-// 2026-12-08, not asked to the owner: only the person box asks for chosen people. No box at all
-// is valid (design recommendation, pending owner questionnaire B-Q2).
+// 2026-12-08: only the person box asks for chosen people. No box at all is valid (design
+// choice).
 TEST_CASE("activity analytics asks for chosen people only when the person box is checked") {
     AnalyticsRequest request;
     request.period = {{2026, 1}, {2026, 9}};

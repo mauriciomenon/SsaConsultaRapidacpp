@@ -495,9 +495,8 @@ TEST_CASE("json preferences save reports a lock file held by another window") {
     REQUIRE_NOTHROW(store.save(snapshot));
 }
 
-// Audit 2026-11-30, item 15; fixed under the owner's go-ahead of
-// 2026-11-30: the wrong-type warning also names the entries of object keys and a fraction where an
-// integer is expected; both fell back to the default in silence.
+// Audit 2026-11-30, item 15: the wrong-type warning also names the entries of object keys and a
+// fraction where an integer is expected; both fell back to the default in silence.
 TEST_CASE("json preferences name nested keys and fractions that fell back to the default") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1028,7 +1027,7 @@ TEST_CASE("json preferences keep the bottom pane height and the filters switch o
 }
 
 // Owner 2026-12-08 (items 17 and 19): the page mode, the zoom and the column width of the SAM
-// browser, saved. Design recommendation, no owner answer on it: in a section of their own.
+// browser, saved. Design choice: in a section of their own.
 TEST_CASE("json preferences keep the sam browser options optional and inside their ranges") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1451,9 +1450,8 @@ TEST_CASE("json preferences store round-trips the hidden advanced filter cards a
             std::vector<std::string>{"situacao", "derivation"});
 }
 
-// Owner 2026-12-06: "Campos..." also on the per-column filters. Design choice 2026-12-06, not
-// asked to the owner: the hidden lines are an optional key of schema 14, kept in the
-// advanced_filters section.
+// Owner 2026-12-06: "Campos..." also on the per-column filters. Design choice 2026-12-06: the
+// hidden lines are an optional key of schema 14, kept in the advanced_filters section.
 TEST_CASE("json preferences store round-trips the hidden column filter lines") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1729,7 +1727,7 @@ TEST_CASE("json filter preset store canonicalizes legacy reprogramming equals") 
     REQUIRE_FALSE(
         QJsonDocument::fromJson(readBytes(path)).object().contains("reprogramming_equals"));
 
-    // External review 2026-12-28 (preferences-schema.md): also beside an empty new field.
+    // Review 2026-12-28 (preferences-schema.md): also beside an empty new field.
     writeObject(path, QJsonObject{{"schema_version", 1},
                                   {"reprogramming_values", ""},
                                   {"reprogramming_equals", "4"}});
@@ -1767,8 +1765,8 @@ TEST_CASE("A32 preferences without the new keys load as before and the first sav
     REQUIRE(saved.value("theme").toString() == "gruvbox");
     const auto factory = saved.value("factory_defaults").toObject();
     // "sam_browser" since 2026-12-08: the owner asked for the Navegador do SAM tab (item 17); its
-    // own section of options is a design choice (X6 recommendation 5), not asked to the owner.
-    // "analytics" since 2026-12-09: the Analises tab (owner item 18), a section as the SAM one.
+    // own section of options is a design choice (X6 recommendation 5). "analytics" since
+    // 2026-12-09: the Analises tab (owner item 18), a section as the SAM one.
     REQUIRE(factory.keys() == QStringList{"advanced_filters", "analytics", "appearance", "details",
                                           "import", "sam_browser", "table"});
     REQUIRE(factory.value("appearance").toObject() == QJsonObject{{"theme", "ssa-dark"},
@@ -1929,8 +1927,8 @@ TEST_CASE("A26 compact details field order is kept apart and reconciled like the
 
 // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields (2 or 3; 0 lets
 // the panel width choose) and the fields hidden in the standard list and in the compact one are
-// optional keys of schema 14. Design choice 2026-12-08, not asked to the owner: kept in the
-// details section and apart from the field order.
+// optional keys of schema 14. Design choice 2026-12-08: kept in the details section and apart
+// from the field order.
 TEST_CASE("details compact columns and hidden fields round trip and read the default otherwise") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

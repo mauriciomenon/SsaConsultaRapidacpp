@@ -128,7 +128,7 @@ namespace ssa::app::desktop {
         }
 
         // A requested size that did not hold fails the capture instead of saving a picture of the
-        // wrong size (external review 2026-12-14; every capture path since the PR #19 review).
+        // wrong size (review 2026-12-14; every capture path since the PR #19 review).
         bool requestedSizeHolds(const QPointer<QQuickWindow>& window,
                                 const DesktopSmokeCaptureOptions& options) {
             if (window.isNull() ||

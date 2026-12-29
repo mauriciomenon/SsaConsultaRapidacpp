@@ -109,7 +109,7 @@ Item {
         }
 
         // Owner rule 31: one line, and a cut message whole under the mouse. The bar showed the
-        // end of a long message, with no tooltip (external review 2026-12-28).
+        // end of a long message, with no tooltip (review 2026-12-28).
         function test_a_cut_message_shows_its_start_and_is_whole_under_the_mouse() {
             const bar = createTemporaryObject(pillComponent, scene, {
                 status: statusStub
@@ -145,9 +145,8 @@ Item {
             compare(messageText(), statusStub.message);
         }
 
-        // Review 2026-12-07; fix not asked to the
-        // owner: after a slow load, a switch to a tab that is already loading starts its 1 s
-        // again: no busy indicator and no loading message before that.
+        // Review 2026-12-07: after a slow load, a switch to a tab that is already loading
+        // starts its 1 s again: no busy indicator and no loading message before that.
         function test_switch_to_a_loading_tab_waits_its_own_second() {
             statusStub.set(true, "Consultando dados...");
             tryVerify(() => pill.slowLoading, 3000);
@@ -167,9 +166,8 @@ Item {
             compare(messageText(), "Exibindo 1-100 de 500");
         }
 
-        // Review 2026-12-07; fix not asked to the
-        // owner: a bar created while a load runs shows no message and no busy indicator before
-        // 1 s either.
+        // Review 2026-12-07: a bar created while a load runs shows no message and no busy
+        // indicator before 1 s either.
         function test_created_during_a_load_waits_its_second() {
             const created = createTemporaryObject(pillComponent, scene, {
                 status: loadingStub

@@ -446,9 +446,9 @@ namespace ssa::presentation {
         if (analytics_) {
             analytics_->shutdown();
         }
-        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit,
-        // not asked to the owner: closing waits for a SAM download or PDF still writing, so its
-        // file is not cut, and says that is what it waits for.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit:
+        // closing waits for a SAM download or PDF still writing, so its file is not cut, and
+        // says that is what it waits for.
         if (actions_.samPage()->activeTransfers() > 0) {
             browse_.status()->setMessage(
                 QStringLiteral("Fechando quando o download ou o PDF do SAM terminar"));

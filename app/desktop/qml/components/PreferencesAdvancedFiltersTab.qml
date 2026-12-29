@@ -27,8 +27,8 @@ Rectangle {
         spacing: Theme.gap
 
         // Assumed reading of owner rule 2026-12-08 (questionnaire item 10, standard tabs, asked for
-        // the Analyses window); applying it to Preferences is a design choice, not asked to the
-        // owner: the tabs of the details panel.
+        // the Analyses window); applying it to Preferences is a design choice: the tabs of the
+        // details panel.
         BrowserTabBar {
             id: filterKind
             objectName: "preferencesFilterKind"

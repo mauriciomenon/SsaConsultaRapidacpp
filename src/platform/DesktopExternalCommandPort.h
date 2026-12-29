@@ -1,5 +1,5 @@
 // DesktopExternalCommandPort: ports::IExternalCommandPort that dispatches each external command
-// to the SAM or the local-open handler. Contract: docs/contracts/external-commands.md.
+// to the SAM or the local-open handler.
 
 #pragma once
 

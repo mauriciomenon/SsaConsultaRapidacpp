@@ -1,5 +1,5 @@
 // TextFilterSqlCompiler: compiles the general search, column search, quick sector and status
-// filters into WHERE conditions with bindings. Contract: docs/contracts/query-contract.md.
+// filters into WHERE conditions with bindings.
 #pragma once
 
 #include "domain/SsaTypes.h"

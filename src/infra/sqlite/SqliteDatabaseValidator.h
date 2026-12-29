@@ -1,6 +1,5 @@
 // SqliteDatabaseValidator: ports::IDatabaseValidator that checks a file is a usable SSA database
 // (integrity check, table columns, schema version) before the app adopts it.
-// Contract: docs/contracts/sqlite-schema.md.
 
 #pragma once
 

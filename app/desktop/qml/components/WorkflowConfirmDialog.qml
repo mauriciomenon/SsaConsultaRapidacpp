@@ -1,5 +1,5 @@
 // Confirmation dialog for slow maintenance and full reimport workflows (owner 2026-12-17, items a,
-// e). Width (500 px) follows forceShutdownDialog (design choice, not asked to the owner).
+// e). Width (500 px) follows forceShutdownDialog (design choice).
 pragma ComponentBehavior: Bound
 
 import QtQuick

@@ -237,10 +237,10 @@ if package_publish_release_set "${integrity_stage_retry}" "${integrity_dist}" \
   exit 1
 fi
 
-# External audit 2026-11-30 (release lot ordered by the owner); design choice from the audit,
-# not asked to the owner: the 0.9.105 package was built before HEAD was the tag and left no
-# releases/ folder. With --release the script stops before building unless HEAD is the tag.
-# It runs from the fixture, the only clone the native guard accepts under this HOME.
+# External audit 2026-11-30 (release lot ordered by the owner); design choice from the audit:
+# the 0.9.105 package was built before HEAD was the tag and left no releases/ folder. With
+# --release the script stops before building unless HEAD is the tag. It runs from the
+# fixture, the only clone the native guard accepts under this HOME.
 cp "${repo_root}/scripts/package-debian.sh" "${repo_root}/scripts/package-macos.sh" \
   "${fixture_repo}/scripts/"
 cp "${repo_root}/scripts/lib/package_common.sh" "${fixture_repo}/scripts/lib/"

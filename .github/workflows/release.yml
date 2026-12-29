@@ -1,7 +1,7 @@
 name: release
 
 # P134 (owner 2026-11-30): a tag builds nothing here. The release is created from the local
-# Windows amd64 and Debian amd64 packages (docs/development/build-run-test.md, "Release");
+# Windows amd64 and Debian amd64 packages;
 # this manual run only adds the targets we cannot build locally (macOS, arm64).
 on:
   workflow_dispatch:

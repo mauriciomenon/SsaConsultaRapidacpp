@@ -33,7 +33,7 @@ namespace ssa::infra::exporting {
 
         constexpr std::size_t kExportPageSize = 500;
         // What the user reads; the reason, in English, is the diagnostic (review 2026-12-24: the
-        // status bar showed the English text. Design wording, not asked to the owner).
+        // status bar showed the English text. Design wording).
         constexpr const char* kExportFailed = "Falha ao exportar dados";
         constexpr const char* kWriteFailed =
             "Falha ao gravar o arquivo de exporta\xC3\xA7\xC3\xA3o";

@@ -1,7 +1,6 @@
 // Limits and accepted values of user preferences: details panel and column widths, theme,
 // density, font size and main layout names, the Analises window choices, with their validators
 // and clamps.
-// Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
 #include "domain/Utf8Text.h"
@@ -186,9 +185,9 @@ namespace ssa::ports {
     // Owner 2026-12-08 (item 18, "Nova aba Analises"; item 19, what changes on screen is kept and
     // Preferencias shows it) and 2026-12-09 ("opcoes faltantes"): the choices of the Analises
     // window, kept between sessions. Each is a whole number from 0 to `max`; its default is the
-    // window's own of 2026-12-09. Design choices, not asked to the owner: one table instead of a
-    // field per choice; the data of the query (divisions, sectors, people, states, typed weeks)
-    // is not kept; the two periods at opening are set in Preferencias only.
+    // window's own of 2026-12-09. Design choices: one table instead of a field per choice; the
+    // data of the query (divisions, sectors, people, states, typed weeks) is not kept; the two
+    // periods at opening are set in Preferencias only.
     struct AnalyticsOption {
         std::string_view key;
         int max{};

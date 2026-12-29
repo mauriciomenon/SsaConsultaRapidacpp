@@ -1,6 +1,5 @@
 // Port for loading and saving user preferences, with the snapshot structs it carries (filters,
 // saved filters, SAM refresh, import execution) and the option sections of Preferencias.
-// Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
 #include "domain/ColumnCatalog.h"
@@ -201,7 +200,7 @@ namespace ssa::ports {
         "advanced_filter_card_order", "column_filter_order"};
     inline constexpr std::array<std::string_view, 1> kImportSectionKeys{"import_execution"};
     // Owner 2026-12-08 (item 17) asked for the Navegador do SAM tab; its own section of options is
-    // a design choice (X6 recommendation 5), not asked to the owner.
+    // a design choice (X6 recommendation 5).
     inline constexpr std::array<std::string_view, 3> kSamBrowserSectionKeys{
         "sam_page_mode", "sam_zoom_percent", "sam_column_percent"};
     // Owner 2026-12-08 (item 18): the Analises tab; one section for it, as for the SAM browser.

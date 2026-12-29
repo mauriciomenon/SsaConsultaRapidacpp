@@ -2810,9 +2810,9 @@ namespace {
         }
 
         // The owner asked for table gestures on 2026-12-02 (P145); which click does what is a
-        // design choice 2026-12-03, not asked to the owner: in a build with the SAM tabs a click
-        // on the SSA number copies it, a double click opens the SSA in a SAM tab, and the browser
-        // is a second cell menu item.
+        // design choice 2026-12-03: in a build with the SAM tabs a click on the SSA number copies
+        // it, a double click opens the SSA in a SAM tab, and the browser is a second cell menu
+        // item.
         void ssa_number_click_copies_and_double_click_opens_a_sam_tab() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);

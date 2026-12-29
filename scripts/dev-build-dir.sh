@@ -16,7 +16,7 @@ esac
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # The Windows clone seen from WSL (P170, 2026-12-14): a Windows PATH that lists the WSL bash.exe before Git's bash
-# sends pre-commit hooks here. Each host builds and checks only its own clone (AGENTS.md, host isolation).
+# sends pre-commit hooks here. Each host builds and checks only its own clone (host isolation).
 # WSL_DISTRO_NAME, not the kernel name: a Docker container on the WSL2 kernel shares "microsoft" in uname -r.
 if [[ "${host}" == linux && -n "${WSL_DISTRO_NAME:-}" && "${root}" == /mnt/* ]]; then
   printf '%s\n' "this is a Windows clone seen from WSL (${root}): run pre-commit from Git Bash," \

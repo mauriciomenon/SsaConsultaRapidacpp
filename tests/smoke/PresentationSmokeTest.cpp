@@ -845,8 +845,8 @@ namespace {
 
         void shutdown_says_it_waits_for_a_sam_download_or_pdf() {
             // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the
-            // audit, not asked to the owner: closing waits for a SAM download or PDF still
-            // writing, so its file is not cut, and the status says that is what it waits for.
+            // audit: closing waits for a SAM download or PDF still writing, so its file is
+            // not cut, and the status says that is what it waits for.
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
             ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>());
@@ -2017,8 +2017,8 @@ namespace {
             QCOMPARE(model.browse()->search()->text(), QString("saved query"));
         }
 
-        // External review 2026-12-28: the column options of a new profile had another order than
-        // the table and widened its narrow columns to 80 px, so "Aplicar" changed both.
+        // Review 2026-12-28: the column options of a new profile had another order than the
+        // table and widened its narrow columns to 80 px, so "Aplicar" changed both.
         void column_options_of_a_new_profile_match_the_table() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -2038,7 +2038,7 @@ namespace {
             QVERIFY(columns->rowCount() < rows);
         }
 
-        // External review 2026-12-28: a filter by one sector was always named "Filtro combinado N".
+        // Review 2026-12-28: a filter by one sector was always named "Filtro combinado N".
         void suggested_filter_name_is_the_search_then_the_lone_sector() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -2388,8 +2388,8 @@ namespace {
 
         // P154 (questionnaire 4): "Aplicar"/"Descartar" was requested by the owner; the immediate
         // in-memory draft and the user default of every section at once are a design choice
-        // 2026-12-07, not asked to the owner. "Descartar" puts every section and the filters
-        // switch back, "Aplicar" keeps them, and the user default covers every section at once.
+        // 2026-12-07. "Descartar" puts every section and the filters switch back, "Aplicar" keeps
+        // them, and the user default covers every section at once.
         void options_edit_discards_or_applies_and_the_user_default_covers_every_section() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -2443,8 +2443,7 @@ namespace {
             ui->setTheme("gruvbox");
             ui->setDensity("compact");
             ui->setDetailsVisible(false);
-            // Review 2026-12-07; fix not asked to
-            // the owner: one pass over the screen, not one per section.
+            // Review 2026-12-07: one pass over the screen, not one per section.
             QSignalSpy settingsChanged(ui,
                                        &ssa::presentation::UiSettingsViewModel::settingsChanged);
             flow->restoreAllUserDefaults();
@@ -2455,9 +2454,8 @@ namespace {
             QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio carregado"));
         }
 
-        // Review 2026-12-07; fix not asked to the
-        // owner: "Descartar" puts the SAM tab back too, and closing without a change touches
-        // nothing (before, every close applied the options again).
+        // Review 2026-12-07: "Descartar" puts the SAM tab back too, and closing without a
+        // change touches nothing (before, every close applied the options again).
         void options_edit_discard_puts_back_the_sam_tab_and_a_close_without_change_does_nothing() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -2682,8 +2680,8 @@ namespace {
             QCOMPARE(preferences->snapshot().theme, std::string("gruvbox"));
         }
 
-        // External review 2026-12-28: with Preferencias open, the copy took the edits still
-        // waiting for "Aplicar", and the restore saved the ones that no section holds.
+        // Review 2026-12-28: with Preferencias open, the copy took the edits still waiting
+        // for "Aplicar", and the restore saved the ones that no section holds.
         void options_restore_everything_leaves_out_the_edits_that_wait_for_apply() {
             auto initial = preferencesWithFiltersWidthsAndSam();
             initial.theme = "gruvbox";
@@ -2714,8 +2712,8 @@ namespace {
             QCOMPARE(model.ui()->theme(), QString("ssa-dark"));
         }
 
-        // External review 2026-12-28: when the options on screen could not be saved, the copy was
-        // made without them and "Restaurar tudo" went on.
+        // Review 2026-12-28: when the options on screen could not be saved, the copy was made
+        // without them and "Restaurar tudo" went on.
         void options_restore_everything_changes_nothing_when_the_save_before_the_copy_fails() {
             auto initial = preferencesWithFiltersWidthsAndSam();
             initial.theme = "gruvbox";
@@ -3066,7 +3064,7 @@ namespace {
 
         // Review R4 2026-12-09 (finding 4): "Restaurar tudo" also puts the page, the zoom and the
         // column width of the Navegador do SAM back to their defaults (their own section since
-        // 2026-12-08, design choice, not asked to the owner).
+        // 2026-12-08, design choice).
         void options_restore_everything_puts_back_the_sam_browser_options() {
             auto initial = preferencesWithFiltersWidthsAndSam();
             initial.samPageMode = "dark";
@@ -3147,8 +3145,8 @@ namespace {
         }
 
         // Owner 2026-12-08 (items 17 and 19): the page mode, the zoom and the column width of the
-        // SAM browser are saved and read back. Design recommendation, no owner answer on it: they
-        // are kept inside their ranges, and "Descartar" of Preferencias gives them back.
+        // SAM browser are saved and read back. Design choice: they are kept inside their ranges,
+        // and "Descartar" of Preferencias gives them back.
         void sam_browser_options_are_saved_restored_and_discarded() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -3606,9 +3604,8 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields and the
-        // hidden fields. Design choice 2026-12-08, not asked to the owner: they live in the
-        // details section, so "Descartar" of Preferencias gives them back and "Aplicar" keeps
-        // them.
+        // hidden fields. Design choice 2026-12-08: they live in the details section, so
+        // "Descartar" of Preferencias gives them back and "Aplicar" keeps them.
         void options_edit_discard_gives_back_the_compact_columns_and_the_hidden_fields() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());

@@ -47,11 +47,11 @@ Rectangle {
         // line. Owner 2026-12-10 (P158 h, H3): every option a selection box, name left and box
         // right ("Sim/Nao nas tres primeiras; as duas que travam viram uma escolha so cada"):
         // "Campos" holds the compact switch and its columns, "Largura dos detalhes" the share
-        // switch, and both number boxes stay open. Design choices, not asked to the owner: one
-        // grid, so the lines of both sides share their heights; "Campos" reaching under the width
-        // part, which has no fourth line, so its long texts keep the window as wide as before; the
-        // Nao/Sim boxes as wide as the number boxes; two cards' padding between the parts; "px"
-        // after the width (until 2026-12-17, when the owner put the units in the labels, P181 (1)).
+        // switch, and both number boxes stay open. Design choices: one grid, so the lines of both
+        // sides share their heights; "Campos" reaching under the width part, which has no fourth
+        // line, so its long texts keep the window as wide as before; the Nao/Sim boxes as wide as
+        // the number boxes; two cards' padding between the parts; "px" after the width (until
+        // 2026-12-17, when the owner put the units in the labels, P181 (1)).
         GridLayout {
             id: optionsGrid
             objectName: "detailsOptionsGrid"
@@ -188,8 +188,7 @@ Rectangle {
         // Which order the list below edits: the standard fields or the compact ones. It opens on
         // the kind in use; a click on the other one keeps it. Assumed reading of owner rule
         // 2026-12-08 (questionnaire item 10, standard tabs, asked for the Analyses window);
-        // applying it to Preferences is a design choice, not asked to the owner: the tabs of the
-        // details panel.
+        // applying it to Preferences is a design choice: the tabs of the details panel.
         BrowserTabBar {
             id: fieldOrderKind
             objectName: "preferencesFieldOrderKind"

@@ -444,8 +444,8 @@ ApplicationWindow {
             QCOMPARE(harness.find("workflowProgressBar")->property("value").toInt(), 100);
         }
 
-        // External review 2026-12-28: a run that ended with nothing to report had the buttons of
-        // the log and of the help, and none of them showed anything.
+        // Review 2026-12-28: a run that ended with nothing to report had the buttons of the log
+        // and of the help, and none of them showed anything.
         void log_and_help_show_after_a_run_with_nothing_to_report() {
             FakeWorkflowViewModel workflow;
             DialogHarness harness(&workflow);

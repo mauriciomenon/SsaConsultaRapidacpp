@@ -261,8 +261,8 @@ TEST_CASE("activity analytics initializer moves tables an older build kept in ma
         path, 202605, "2026-02-01");
 
     // P137 (owner 2026-12-01: SCC closed and one recapture). Turning this CHECK_FALSE into CHECK
-    // was a design choice 2026-12-01, not asked to the owner: tables an older build kept in main
-    // carry no pending rule, so their current week is captured once more after the move.
+    // was a design choice 2026-12-01: tables an older build kept in main carry no pending rule,
+    // so their current week is captured once more after the move.
     CHECK(migrated.changed);
     db = openReadWrite(path);
     CHECK(scalarInt(db, "SELECT COUNT(*) FROM main.sqlite_master "
@@ -967,10 +967,10 @@ TEST_CASE("P3 an import never marks a history the start did not scan as checked"
 }
 
 TEST_CASE("activity analytics initializer scans the points again only after they change") {
-    // Startup lot ordered by the owner 2026-11-30; measure and fix are a design choice, not asked
-    // to the owner (startup time): the two point scans took 0.5 s at every start of the real
-    // database. A start that scanned a valid history stores what it scanned; a change in the
-    // points (here an added row) must bring both scans back.
+    // Startup lot ordered by the owner 2026-11-30; measure and fix are a design choice (startup
+    // time): the two point scans took 0.5 s at every start of the real database. A start that
+    // scanned a valid history stores what it scanned; a change in the points (here an added row)
+    // must bring both scans back.
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
     const auto path = createFixture(directory, "ssas.db");

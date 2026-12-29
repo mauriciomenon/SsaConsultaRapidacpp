@@ -457,7 +457,7 @@ TestCase {
         verify(legend.bottom >= Theme.cardGap, "bottom " + legend.bottom);
     }
 
-    // External review 2026-12-28: in a low card the margin pushed the legend out of the image.
+    // Review 2026-12-28: in a low card the margin pushed the legend out of the image.
     function test_export_of_a_low_card_keeps_the_whole_legend() {
         const item = createChart(shortTaggedStackedBarComponent);
         item.title = "AFRA/LCC Export";
@@ -835,8 +835,8 @@ TestCase {
         }
     }
 
-    // External review 2026-12-28: with the window open, a larger letter grew the texts of the table
-    // and not its columns, and the texts were cut.
+    // Review 2026-12-28: with the window open, a larger letter grew the texts of the table and not
+    // its columns, and the texts were cut.
     function test_table_columns_follow_the_letter_size() {
         const table = createTemporaryObject(zeroValuesTableComponent, testCase.Window.window.contentItem);
         verify(table !== null && table.visible);

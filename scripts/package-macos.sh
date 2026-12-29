@@ -278,7 +278,7 @@ codesign --force --deep --sign "${codesign_identity}" "${bundle_copy}"
 codesign --verify --deep --strict "${bundle_copy}"
 
 # The packaged app must load its interface from the bundle alone, as in package-debian.sh. Its
-# project, database and config go to a temp folder (AGENTS: HOME alone does not isolate). perl
+# project, database and config go to a temp folder (HOME alone does not isolate). perl
 # alarm stands in for timeout, which macOS does not ship.
 smoke_root="$(mktemp -d)"
 if ! QT_QPA_PLATFORM=offscreen perl -e 'alarm shift; exec @ARGV' 120 \

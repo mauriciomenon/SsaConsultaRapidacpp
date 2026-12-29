@@ -1,7 +1,6 @@
 // JsonUserPreferencesStore: ports::IUserPreferencesStore over the preferences JSON file; a save
 // replaces only the keys (and the entries of object keys) this instance changed, under a lock
 // file, so two open windows keep each other's changes.
-// Contract: docs/contracts/preferences-schema.md.
 
 #pragma once
 

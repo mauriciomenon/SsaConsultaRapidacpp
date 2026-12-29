@@ -1,6 +1,5 @@
 // FilterPreferencesJsonCodec: reads and writes the filter state (ports::FilterPreferencesSnapshot)
 // inside a JSON object, for the preferences file and for filter presets.
-// Contract: docs/contracts/preferences-schema.md.
 
 #pragma once
 

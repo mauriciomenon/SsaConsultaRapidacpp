@@ -1,5 +1,5 @@
 // Port that captures the rows of a request into a frozen snapshot with its own browse and export
-// ports. Contract: docs/contracts/frozen-search.md.
+// ports.
 #pragma once
 
 #include "ports/ISsaBrowsePort.h"

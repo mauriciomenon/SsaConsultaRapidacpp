@@ -349,9 +349,9 @@ Item {
                     continue;
                 }
                 // Owner 2026-12-08 (questionnaire 14): the cell before a long text stretches to
-                // the end of its row, and so does the last one (design recommendation, pending
-                // owner questionnaire F2-Q4); the other short cells keep one
-                // width. One pixel of tolerance: the layout may snap the columns to whole pixels.
+                // the end of its row, and so does the last one (design choice); the other short
+                // cells keep one width. One pixel of tolerance: the layout may snap the columns
+                // to whole pixels.
                 if (cell.compactCell.span > 1) {
                     fuzzyCompare(cell.x + cell.width, grid.width, 1, cell.key);
                 } else {
@@ -479,8 +479,8 @@ Item {
             }
         }
 
-        // 2026-12-09 (found by the coordinator): the compact label column measured once, with the
-        // font of its first evaluation, and kept that width when the label size changed.
+        // 2026-12-09: the compact label column measured once, with the font of its first
+        // evaluation, and kept that width when the label size changed.
         function test_compact_label_column_follows_the_label_size() {
             const grid = compactGrid();
             const normal = compactPanel.detailsLabelWidth;
@@ -495,8 +495,7 @@ Item {
         }
 
         // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row in its place; the
-        // cell before it reaches the end of its row, and so does the last one (design
-        // recommendation, pending owner questionnaire F2-Q4).
+        // cell before it reaches the end of its row, and so does the last one (design choice).
         function test_compact_long_text_takes_a_row_and_the_cell_before_stretches() {
             const grid = compactGrid();
             compactPanel.compactColumnsChoice = 3;
@@ -580,9 +579,8 @@ Item {
         }
 
         // Questionnaire 13 (owner 2026-12-08) is the label width; this check comes from defect 2
-        // of the pixel review F2 2026-12-08, fix not asked to the owner: the first
-        // line of the value sits on the baseline of its label, also when the two fonts differ
-        // (comfortable density) and the value wraps.
+        // of the pixel review F2 2026-12-08: the first line of the value sits on the baseline of
+        // its label, also when the two fonts differ (comfortable density) and the value wraps.
         function test_compact_value_sits_on_the_label_baseline() {
             const grid = compactGrid();
             compactPanel.compactColumnsChoice = 3;
@@ -623,8 +621,8 @@ Item {
             tryCompare(navigator, "height", startHeight);
         }
 
-        // External review 2026-12-28: only "Origem" grew with the letter size option, and the three
-        // lines crossed the border of the node.
+        // Review 2026-12-28: only "Origem" grew with the letter size option, and the three lines
+        // crossed the border of the node.
         function test_relation_node_keeps_its_lines_inside_at_the_largest_letter() {
             const node = findChild(navigator, "relationNode-0");
             const badge = findChild(navigator, "relationNodeBadge-0");

@@ -1141,7 +1141,7 @@ QtObject {
     // ---------------------------------------------------------------------------
     readonly property int requiredOutlineWidth: 1 // each of the two lines
     readonly property int requiredOutlineGap: 1 // between the two lines
-    // Design recommendation, pending owner questionnaire A-Q1: the look of the old "ignored" list.
+    // Design choice: the look of the old "ignored" list.
     readonly property real withoutDataOpacity: 0.55 // checked item the lists do not have
     readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
     readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
@@ -1190,9 +1190,8 @@ QtObject {
     readonly property int stageSsaListPopupMinWidth: 320
     readonly property int stageSsaListPopupMaxWidth: 680
     readonly property int stageSsaListNumberWidth: 96
-    // Owner 2026-12-17 (P182): overdue square column, sort chevron and fixed-length location column.
-    // The sizes below and the sample are design choices, not asked to the owner (shown to him in
-    // the questionnaire of 2026-12-17).
+    // Owner 2026-12-17 (P182): overdue square column, sort chevron and fixed-length location
+    // column. The sizes below and the sample are design choices.
     readonly property int stageSsaListStatusWidth: 14 // fixed first column for the stage SSA status square
     readonly property int stageSsaListStatusSquareSize: 8 // side of the small status square inside the status column
     readonly property int sortArrowSize: 12 // small chevron icon after a sorted column header
@@ -1289,7 +1288,7 @@ QtObject {
     // ScrollBarMetrics - owner 2026-12-17 (P187, "ambos"): keep the discreet 6 px
     // Fusion handle at rest, widen the transparent grab padding around it, and grow
     // the handle while hovered or pressed. The active handle thickness (10 px) and
-    // grab padding (5 px) are design choices, not asked to the owner.
+    // grab padding (5 px) are design choices.
     // ---------------------------------------------------------------------------
     readonly property int scrollBarHandleThickness: 6
     readonly property int scrollBarHandleActiveThickness: 10

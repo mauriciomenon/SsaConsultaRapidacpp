@@ -3,11 +3,11 @@
 // order of the standard and the compact fields in the Detalhes tab, the font size choice, and
 // every opening centered on the work area of the main window's screen. Owner 2026-12-07
 // (questionnaire 4): user default, Aplicar, Descartar; one footer for them that replaced the
-// buttons of each section is a design choice 2026-12-07, not asked to the owner. Owner 2026-12-08
-// (items 16, 17 and 21): an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros
-// avancados" and the question before "Restaurar padrao" of the Tabela tab. Owner 2026-12-09: six
-// tabs of one width ("SAM" holds the browser and the refresh, "Outros" the import and the global
-// defaults) and the window as wide as their bar; then seven, with "Analises" (item 18).
+// buttons of each section is a design choice 2026-12-07. Owner 2026-12-08 (items 16, 17 and 21):
+// an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros avancados" and the question
+// before "Restaurar padrao" of the Tabela tab. Owner 2026-12-09: six tabs of one width ("SAM"
+// holds the browser and the refresh, "Outros" the import and the global defaults) and the window
+// as wide as their bar; then seven, with "Analises" (item 18).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -137,8 +137,7 @@ Item {
         property int restoreCount: 0
         property var importedFrom: []
         property string defaultsMessage: ""
-        // The footer calls, recorded as "<kind>" (one footer: design choice 2026-12-07, not
-        // asked to the owner).
+        // The footer calls, recorded as "<kind>" (one footer: design choice 2026-12-07).
         function hasAnyUserDefault() {
             return Object.keys(savedSections).length > 0;
         }
@@ -581,8 +580,7 @@ Item {
         }
 
         // Owner 2026-12-08 (item 16): "Filtros avancados" has the two sub-tabs of the filter panel.
-        // Design recommendation (report X6, no owner answer on it): "Avancados" in front; "Por
-        // coluna" has "Todos" and one box per line.
+        // Design choice: "Avancados" in front; "Por coluna" has "Todos" and one box per line.
         function test_filters_tab_has_the_two_sub_tabs_of_the_filter_panel() {
             showTab(3);
             const kind = named("preferencesFilterKind");
@@ -694,8 +692,8 @@ Item {
         }
 
         // Owner 2026-12-07 (questionnaire 4): save and load the user's default. One footer for
-        // every tab that replaced the three buttons of each section is a design choice 2026-12-07,
-        // not asked to the owner (test_each_section_row_calls_its_own_section before).
+        // every tab that replaced the three buttons of each section is a design choice 2026-12-07
+        // (test_each_section_row_calls_its_own_section before).
         function test_footer_saves_and_loads_the_user_default_of_every_section() {
             for (const name of sections)
                 verify(findChild(dialog, name + "DefaultsSave") === null, name);
@@ -1279,8 +1277,8 @@ Item {
             }
         }
 
-        // External review 2026-12-28: a change of tab while the preview ran dropped the files and
-        // the answer without a word.
+        // Review 2026-12-28: a change of tab while the preview ran dropped the files and the
+        // answer without a word.
         function test_replace_question_comes_up_over_another_tab() {
             showTab(6);
             const tab = named("preferencesOtherTab");
@@ -1296,7 +1294,7 @@ Item {
             compare(tab.pendingReplacementFiles.length, 0);
         }
 
-        // External review 2026-12-28: "Restaurar tudo?" waited, still open, for the next opening.
+        // Review 2026-12-28: "Restaurar tudo?" waited, still open, for the next opening.
         function test_closing_the_window_closes_the_restore_everything_question() {
             showTab(6);
             const confirm = named("preferencesRestoreConfirm");

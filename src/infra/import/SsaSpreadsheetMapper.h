@@ -1,6 +1,5 @@
 // SsaSpreadsheetMapper: maps a SpreadsheetTable to an SsaImportBatch (header recognition, row
 // checks, warnings), optionally capturing event records and source values.
-// Contract: docs/contracts/ssa-import.md.
 
 #pragma once
 
@@ -34,8 +33,7 @@ namespace ssa::infra::importing {
                                                 const std::stop_token& stopToken,
                                                 const MappingCheckpoint& afterFirstRowMapped);
         // events, when given, receives every data row of a sheet with an event marker column.
-        // sourceValues, when given, receives every cell of each accepted row as it arrived
-        // (contract: docs/contracts/sqlite-schema.md, "Valores de origem").
+        // sourceValues, when given, receives every cell of each accepted row as it arrived.
         [[nodiscard]] static SsaImportBatch map(SpreadsheetTable table,
                                                 const FileMetadata& metadata,
                                                 const std::stop_token& stopToken,

@@ -664,9 +664,9 @@ namespace {
             QCOMPARE(preferences->snapshot().pageSize, 100);
         }
 
-        // External review 2026-12-28: Preferencias opened on a search tab took the table of that
-        // tab for the one of the current search: a save wrote it, and "Descartar" after a change
-        // of tab put it on the current search.
+        // Review 2026-12-28: Preferencias opened on a search tab took the table of that tab for
+        // the one of the current search: a save wrote it, and "Descartar" after a change of tab
+        // put it on the current search.
         void preferences_of_a_search_tab_never_change_the_table_of_the_current_search() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -867,8 +867,8 @@ namespace {
             window->hide();
         }
 
-        // External review 2026-12-28: a search tab that opened while the columns window was open
-        // put its own columns in that window, and the choice made for the tab before stayed staged.
+        // Review 2026-12-28: a search tab that opened while the columns window was open put its own
+        // columns in that window, and the choice made for the tab before stayed staged.
         void a_new_search_tab_closes_the_columns_window_and_drops_its_choice() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -906,7 +906,7 @@ namespace {
         }
 
         // Owner rule 40: one option moves every letter. The menus and the texts with no size of
-        // their own kept the size of the system (external review 2026-12-28).
+        // their own kept the size of the system (review 2026-12-28).
         void the_letter_option_moves_the_menus_too() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -927,8 +927,8 @@ namespace {
             harness.window->hide();
         }
 
-        // External review 2026-12-28: an XLS waiting for the converter check asked its question
-        // after another file had already been chosen.
+        // Review 2026-12-28: an XLS waiting for the converter check asked its question after
+        // another file had already been chosen.
         void a_later_file_choice_drops_the_xls_that_waits_for_the_converter() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));

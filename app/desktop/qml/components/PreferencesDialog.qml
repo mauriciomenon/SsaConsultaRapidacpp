@@ -1,8 +1,7 @@
-// Preferences window with tabs for appearance, details, table columns, advanced filter cards,
-// SAM (browser and refresh), the Analises window and the other options (spreadsheet import and the
-// global defaults); each option tab is a file of its own.
-// The footer saves or reads the user's default and applies or discards the changes.
-// Behavior contract: docs/contracts/gui-behavior.md.
+// Preferences window with tabs for appearance, details, table columns, advanced filter cards, SAM
+// (browser and refresh), the Analises window and the other options (spreadsheet import and the
+// global defaults); each option tab is a file of its own. The footer saves or reads the user's
+// default and applies or discards the changes.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -53,12 +52,11 @@ Window {
     // numero de abas pode mudar. o melhor e deixar o numero dividido o mais igualmente possivel e a
     // sobra dividir ... para quem precisa ... sem exageros"; replaces the window as wide as a bar
     // of tabs of the widest title (2026-12-09). The bar is shared below; the screen still caps it.
-    // 800 at the normal letter, scaled with the letter (design choice, not asked to the owner: at a
-    // fixed 800 the larger letters cut "Filtros avancados" and Aparencia and Detalhes needed up to
-    // 82 px more, measured 2026-12-10).
-    // Design choice 2026-12-10 (owner informed): never narrower than 800 px, it grows only with
-    // the larger letters; at the small letter (736 px) "Filtros avancados" had 7 px each side,
-    // under the Theme.gap of the breathing-room rule.
+    // 800 at the normal letter, scaled with the letter (design choice: at a fixed 800 the larger
+    // letters cut "Filtros avancados" and Aparencia and Detalhes needed up to 82 px more, measured
+    // 2026-12-10). Design choice 2026-12-10 (owner informed): never narrower than 800 px, it grows
+    // only with the larger letters; at the small letter (736 px) "Filtros avancados" had 7 px each
+    // side, under the Theme.gap of the breathing-room rule.
     readonly property int windowWidth: Math.round(800 * Math.max(1, Theme.fontScale))
     // The tab whose title is the longest takes the rest of the equal split (a few px): it needs
     // room the most ("no caso atual temos somente filtros avancados"). By letters, not measured.
@@ -73,7 +71,7 @@ Window {
     // for its frame and title bar (as ThemeDialog.qml); capped at the whole work area, the footer
     // went under the taskbar of a 1366x768 laptop at 150% (910x485 logical). The width never goes
     // under 800 px (owner: "janela em 800px"): on a work area narrower than 848 px the window
-    // fills it, without that room, as before (design choice, not asked to the owner).
+    // fills it, without that room, as before (design choice).
     minimumWidth: Theme.clampedWindowDimension(availableScreenWidth, windowWidth, Math.min(availableScreenWidth, 800))
     minimumHeight: Theme.clampedWindowDimension(availableScreenHeight, 620, 0)
     width: minimumWidth
@@ -120,8 +118,8 @@ Window {
     // As wide as its title: the equal split of the bar cropped the long titles over each other.
     // The title in the label size (A23). Assumed reading of owner rule 2026-12-08 (questionnaire
     // item 10, standard tabs, asked for the Analyses window); applying it to Preferences is a
-    // design choice 2026-12-08, not asked to the owner: the face and the height of the search and
-    // details tabs (TabFace, as in BrowserTabBar.qml); the Fusion tab was 21 px in a bar of 30.
+    // design choice 2026-12-08: the face and the height of the search and details tabs (TabFace,
+    // as in BrowserTabBar.qml); the Fusion tab was 21 px in a bar of 30.
     component PreferencesTab: TabButton {
         id: preferencesTab
         // Owner 2026-12-09: Theme.spacingSm padding and Theme.fontSizeBody match BrowserTabBar
@@ -262,7 +260,7 @@ Window {
             // Owner 2026-12-07 (questionnaire 4): the user's default, then apply or discard what
             // the tabs show; the program default lives apart, in Padroes globais, behind its
             // confirmation. One footer, with the user's default of every tab at once, is a design
-            // choice 2026-12-07, not asked to the owner.
+            // choice 2026-12-07.
             RowLayout {
                 id: preferencesFooter
                 // A call, not a property: read again each time a user default is saved or read.

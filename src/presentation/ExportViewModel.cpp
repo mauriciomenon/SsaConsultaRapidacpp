@@ -91,8 +91,7 @@ namespace ssa::presentation {
     }
 
     void ExportViewModel::exportFilteredList(const QUrl& outputUrl) try {
-        // Texts of the three refusals: design wording 2026-12-24, not asked to the owner (they
-        // were in English).
+        // Texts of the three refusals: design wording 2026-12-24 (they were in English).
         if (exportWatcher_.isRunning()) {
             setExportState("rejected",
                            QStringLiteral("J\u00E1 existe uma exporta\u00E7\u00E3o em andamento"),

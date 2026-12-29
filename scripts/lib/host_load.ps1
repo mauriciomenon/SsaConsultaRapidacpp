@@ -67,12 +67,12 @@ function Get-ConfiguredTestCount {
 }
 
 # Speed of this machine right now, measured, not guessed, as a percent for SSA_TEST_SPEED_PERCENT (100 = factor 1):
-# the faster of two runs of a short GUI test against its reference time. Windows CI Debug measured 5.1, 6.2 and
-# 8.4 s for it while help_about took 255 s, 324 s and over 400 s, so the ratio follows the slow tests. External
-# review on 2026-12-14: two runs (a cold first run inflates it), each with its own limit and exit code checked, a
-# floor of 2.5 on battery (this notebook measured 2.5 times slower there: a conscious choice, so a battery run does
-# not fail on a slow phase the short probe missed) and a ceiling of 3, so a bad sample never turns into an endless
-# limit. Each slow test limit = its base in CMakeLists.txt times this factor.
+# the faster of two runs of a short GUI test against its reference time. Windows CI Debug measured 5.1, 6.2 and 8.4
+# s for it while help_about took 255 s, 324 s and over 400 s, so the ratio follows the slow tests. Review on
+# 2026-12-14: two runs (a cold first run inflates it), each with its own limit and exit code checked, a floor of
+# 2.5 on battery (this notebook measured 2.5 times slower there: a conscious choice, so a battery run does not fail
+# on a slow phase the short probe missed) and a ceiling of 3, so a bad sample never turns into an endless limit.
+# Each slow test limit = its base in CMakeLists.txt times this factor.
 function Measure-HostSpeedPercent {
     param(
         [Parameter(Mandatory)] [string]$BuildDir,

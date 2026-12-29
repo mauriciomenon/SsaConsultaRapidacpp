@@ -123,7 +123,7 @@ namespace ssa::presentation {
                     "N\u00E3o foi poss\u00EDvel criar a trava da "
                     "importa\u00E7\u00E3o (permiss\u00E3o ou disco); veja o log.");
             }
-            // Design choice 2026-12-24, not asked to the owner: the text of the import lock above.
+            // Design choice 2026-12-24: the text of the import lock above.
             if (message.starts_with(codes::kDatabaseLockUnavailable)) {
                 return QStringLiteral("N\u00E3o foi poss\u00EDvel criar a trava do banco "
                                       "(permiss\u00E3o ou disco); veja o log.");
@@ -157,7 +157,7 @@ namespace ssa::presentation {
         // included (SsaImportPolicy::isOpenAfterTerminal), so the line tells the situation and
         // does not call it open. It ends with the situation the SSA is left with, which a newer
         // terminal row may have decided; a situation the import could not read when the run
-        // ended is left out. Design choice, not asked to the owner: the wording.
+        // ended is left out. Design choice: the wording.
         QString openAfterTerminalText(const ports::ImportOpenAfterTerminal& example) {
             const auto file = [](const std::string& name) {
                 return name.empty() ? QStringLiteral("arquivo sem nome")
@@ -273,7 +273,7 @@ namespace ssa::presentation {
             if (reason == reasons::kCanceled) {
                 return QStringLiteral("opera\u00E7\u00E3o cancelada");
             }
-            // Design choice 2026-12-24, not asked to the owner: these two showed the code.
+            // Design choice 2026-12-24: these two showed the code.
             if (reason == reasons::kSourceInUse) {
                 return QStringLiteral("arquivo aberto em outro programa; feche-o e importe de "
                                       "novo");

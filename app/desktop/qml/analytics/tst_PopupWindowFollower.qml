@@ -1,5 +1,5 @@
 // Qt Quick Test of PopupWindowFollower: an open list takes its place again when the window changes
-// its size (external review 2026-12-28: the lists of values stayed where the trigger had been).
+// its size (review 2026-12-28: the lists of values stayed where the trigger had been).
 import QtQuick
 import QtQuick.Controls
 import QtTest

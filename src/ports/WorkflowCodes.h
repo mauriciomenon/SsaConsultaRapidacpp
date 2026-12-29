@@ -2,7 +2,6 @@
 // ImportFileResult::reason) and which lock stopped the run (lock_failure, at the start of
 // WorkflowResult::message). src/infra writes them and the presentation gives the text of the
 // screen. Logs and the command line show the code itself, so a value never changes.
-// Contract: docs/contracts/ssa-import.md.
 #pragma once
 
 #include <array>

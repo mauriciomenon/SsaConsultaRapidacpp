@@ -1,5 +1,5 @@
 // Browser-style tabs of the searches: the current search, which never closes, and the frozen
-// ones, each with its close mark inside. Contract: docs/contracts/frozen-search.md.
+// ones, each with its close mark inside.
 pragma ComponentBehavior: Bound
 
 import QtQuick

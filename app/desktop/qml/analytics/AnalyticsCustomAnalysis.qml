@@ -88,12 +88,11 @@ Item {
     // Assumed reading: a state edit that ends on the same codes asks nothing.
     property string listedStateKey: ""
 
-    // Owner 2026-12-08 (item 5): the breakdown is three independent boxes. Owner 2026-12-08
-    // (item 4): screen and filtered data agree. Assumed reading (owner questionnaire 2, block
-    // E1 (b), which took in B-Q3): the three lists are always a filter of the chart, whatever
-    // the boxes say.
-    // Design recommendation, pending owner questionnaire B-Q2 and B-Q3: no box checked is allowed
-    // and is the total; a list outside the breakdown still filters.
+    // Owner 2026-12-08 (item 5): the breakdown is three independent boxes. Owner 2026-12-08 (item
+    // 4): screen and filtered data agree. Assumed reading (owner questionnaire 2, block E1 (b),
+    // which took in B-Q3): the three lists are always a filter of the chart, whatever the boxes
+    // say. Design choice: no box checked is allowed and is the total; a list outside the
+    // breakdown still filters.
     property bool breakdownDivision: true
     property bool breakdownSector: false
     property bool breakdownPerson: false
@@ -230,8 +229,7 @@ Item {
     }
 
     // Owner 2026-12-09: the help of the "?" beside "Metricas" and "Grafico" ("sem explicar
-    // absolutamente nada"). Only what the program does: docs/contracts/sam-ssa-analytics.md
-    // sections 9.6, 9.7, 10.1 and 10.2, and the options of this form.
+    // absolutamente nada"). Only what the program does and the options of this form.
     readonly property string metricsHelp: qsTr("<b>Métrica</b>: o que o gráfico conta. Cadastradas: SSAs cadastradas no período (semana de cadastro), pelo setor executor. Emitidas: as mesmas, pelo setor emissor. Executadas: SSAs em STE ou SES, pela semana de execução. Atenção parcial, SPG, APG, APL, Pendentes e Prazo das pendentes: o estoque de hoje, guardado semana a semana; Pendentes são as SSAs fora de SCA, SES e STE.<br><b>Papel da pessoa</b>: com Pessoa marcada no gráfico, qual pessoa da SSA conta: solicitante, planejamento/programação ou execução.<br><b>Situação atual</b>: %1<br><b>Janela de alerta em dias</b>: só em Prazo das pendentes; a pendente cuja data limite vence em até esse número de dias conta como em alerta; com a data limite já passada, conta como atrasada.").arg(root.stateFilterHelp)
     readonly property string chartHelp: qsTr("<b>Granularidade do gráfico</b>: separa as barras por Divisão, Setor e Pessoa, em qualquer combinação; nenhuma marcada é o total.<br><b>Legenda</b>: no gráfico, ou separada por setor, por divisão ou geral, em ordem alfabética.<br><b>Ordenação</b>: a ordem padrão, ou os setores em ordem alfabética.<br><b>Granularidade no tempo</b>: Acumulado no período soma o período todo; Separado por semana ISO dá uma barra por semana; Separado por mês ISO, uma por mês ISO (cada semana conta no mês da sua quinta-feira).<br><b>Ocultar categorias / séries sem ocorrências</b>: tira do gráfico o que não teve nenhuma SSA. <b>Incluir pessoas sem ocorrências</b> (com Pessoa marcada): mostra também quem não teve SSA. <b>Listar valores zero</b>: lista à parte o que ficou em zero.")
 
@@ -480,9 +478,8 @@ Item {
 
     // One list of the form: divisions, sectors or people. Owner 2026-12-08 (item 9): after a
     // cancel or a failure of the list request it offers "Tentar de novo"; showing only its title
-    // and that button is spec A R3, not asked to the owner.
-    // Owner 2026-12-09: match AreaBox margins/tokens and keep consistent row spacing without
-    // loose pixel numbers.
+    // and that button is spec A R3. Owner 2026-12-09: match AreaBox margins/tokens and keep
+    // consistent row spacing without loose pixel numbers.
     component ListBox: Rectangle {
         id: listBox
 
@@ -548,8 +545,8 @@ Item {
         property string displayText: value
         property bool checked: false
         // Owner 2026-12-08 (item 4): checked, but the lists of this period and metric do not
-        // have it. It stays checked and on screen, and says so.
-        // Design recommendation, pending owner questionnaire A-Q1: first in the list and dimmed.
+        // have it. It stays checked and on screen, and says so. Design choice: first in the list
+        // and dimmed.
         property bool withoutData: false
         signal toggled(bool selected)
 
@@ -990,10 +987,9 @@ Item {
     }
 
     // Owner 2026-12-08 (questionnaire item 4, nothing deleted without a warning) and 2026-12-03
-    // ("Ano ate agora" stops clearing). Assumed reading (coordinator), pending owner
-    // questionnaire A-Q3: a pick in one list never clears another. A sector or person the new
-    // lists lack stays checked, shown as without data (the look: design recommendation, pending
-    // owner questionnaire A-Q1).
+    // ("Ano ate agora" stops clearing). Assumed reading: a pick in one list never clears
+    // another. A sector or person the new lists lack stays checked, shown as without data (the
+    // look: design choice).
     function setDivision(value, selected) {
         root.selectedDivisions = root.toggleValue(root.selectedDivisions, value, selected);
         return root.invalidateCustomAnalysis();
@@ -1033,8 +1029,7 @@ Item {
 
     // Owner 2026-12-08 (item 4): nothing deleted without a warning. Assumed reading: a new metric
     // or person role keeps the divisions, sectors and people chosen; the ones its lists do not
-    // have stay checked, shown as without data (the look: design recommendation, pending owner
-    // questionnaire A-Q1).
+    // have stay checked, shown as without data (the look: design choice).
     function changeMetric(index) {
         metricCombo.currentIndex = index;
         return root.invalidateCustomAnalysis();
@@ -1193,8 +1188,7 @@ Item {
     // The four period shortcuts follow one rule, the one the owner gave "Ano ate agora" on
     // 2026-12-03: they keep the divisions, sectors and people chosen, and the lists of the new
     // period fill the sectors and people the breakdown needs when none of them is chosen.
-    // Design recommendation, pending owner questionnaire A (section 3.2, point 5): the other
-    // three shortcuts only changed the period before.
+    // Design choice: the other three shortcuts only changed the period before.
     function applyPeriodShortcut(period, scope) {
         // Waits only for lists it asked for: a form never opened asks none.
         root.quickPresetWaitingForDimensions = root.applyPeriod(period, scope) && (root.breakdownSector || root.breakdownPerson);
@@ -1222,8 +1216,7 @@ Item {
         return chosen.filter(value => shown.indexOf(value) < 0).concat(shown);
     }
 
-    // Each list clears only itself (assumed reading of owner item 4, pending owner questionnaire
-    // A-Q3).
+    // Each list clears only itself (assumed reading of owner item 4).
     function selectAllDivisions() {
         root.selectedDivisions = root.withAllShown(root.selectedDivisions, root.filteredDimensionList("divisions", root.divisionSearchText));
         root.invalidateCustomAnalysis();
@@ -1255,10 +1248,9 @@ Item {
     }
 
     // The quick reports keep the divisions and sectors the user chose (owner 2026-12-01). Each
-    // configure function returns whether it asked for the dimensions.
-    // Owner 2026-12-08 (questionnaire item 5): three boxes. Spec B 3.5 (assumed reading, not
-    // asked to the owner): the reports by area check only the sector box; the reports by person
-    // check the sector and the person boxes.
+    // configure function returns whether it asked for the dimensions. Owner 2026-12-08
+    // (questionnaire item 5): three boxes. Spec B 3.5 (assumed reading): the reports by area
+    // check only the sector box; the reports by person check the sector and the person boxes.
     function configureOverdueByArea() {
         metricCombo.currentIndex = 8;
         grainCombo.currentIndex = 0;
@@ -1283,8 +1275,7 @@ Item {
     // A preset only fills the selection; the user starts the analysis, which can be slow. Every
     // report puts the people aside, as before 2026-12-08: the lists always filter, so people left
     // from another report would narrow a report by area unseen (review R2-01 2026-12-09; design
-    // choice, not asked to the owner, questionnaire 2 block E1). A report by person fills them
-    // again from its lists.
+    // choice, questionnaire 2 block E1). A report by person fills them again from its lists.
     // Owner 2026-12-09: a quick report never picks a division or a sector by itself; with nothing
     // chosen it covers them all (before, it started on a default division and sector, "SMMU e
     // MMU1", a defect the owner named).
@@ -1319,8 +1310,7 @@ Item {
     }
 
     // Owner 2026-12-08 (questionnaire item 4): a checked value the lists of this period and
-    // metric lack stays checked and on screen.
-    // Design recommendation, pending owner questionnaire A-Q1: first in its list.
+    // metric lack stays checked and on screen. Design choice: first in its list.
     function listedValues(key, selected, query) {
         const listed = root.dimensionList(key);
         const missing = selected.filter(value => listed.indexOf(value) < 0 && root.matchesQuery(value, query));
@@ -1364,8 +1354,8 @@ Item {
             if (Object.keys(root.analyticsViewModel.dimensionValues).length === 0)
                 return;
             // Owner 2026-12-08 (questionnaire item 4): nothing deleted without a warning, so new
-            // lists never uncheck a value. Design choice 2026-12-08, not asked to the owner: only
-            // a waiting quick report completes the selection.
+            // lists never uncheck a value. Design choice 2026-12-08: only a waiting quick report
+            // completes the selection.
             if (!root.quickPresetWaitingForDimensions)
                 return;
             // Owner 2026-12-09: no default scope any more; the divisions and sectors chosen stay
@@ -1863,10 +1853,9 @@ Item {
                     }
                 }
 
-                // Owner 2026-12-08 (questionnaire item 6): comfortable spacing. Design
-                // recommendation, pending owner questionnaire 2, block E2 (the 4 x 2 grid of the
-                // F1 review): four pairs of label and field in each of two rows, or two pairs
-                // when the row does not hold four; every field one width.
+                // Owner 2026-12-08 (questionnaire item 6): comfortable spacing. Design choice
+                // (the 4 x 2 grid of the F1 review): four pairs of label and field in each of
+                // two rows, or two pairs when the row does not hold four; every field one width.
                 // Owner 2026-12-09: "Metricas" holds the data of the chart (Metrica, Papel da
                 // pessoa, Situacao atual, Janela de alerta); its columns far apart ("ta tudo
                 // encavalado"); its help behind the "?" beside the title.
@@ -2398,8 +2387,7 @@ Item {
                             onClicked: root.clearDivisions()
                         }
                     }
-                    // Design recommendation, pending owner questionnaire A-Q2: nothing checked is
-                    // every division, and says so.
+                    // Design choice: nothing checked is every division, and says so.
                     SelectionOption {
                         Layout.fillWidth: true
                         value: ""
@@ -2466,7 +2454,7 @@ Item {
                             onClicked: root.clearSectors()
                         }
                     }
-                    // Design recommendation, pending owner questionnaire A-Q2.
+                    // Design choice.
                     SelectionOption {
                         Layout.fillWidth: true
                         value: ""

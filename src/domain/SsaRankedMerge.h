@@ -1,5 +1,5 @@
 // SsaRankedMerge: merges an incoming import row into the stored row field by field, by the rank of
-// the observation that owns each field. Domain rule; contract: docs/contracts/ssa-import.md.
+// the observation that owns each field. Domain rule.
 #pragma once
 
 #include "domain/SsaFieldRanks.h"

@@ -113,9 +113,9 @@ Item {
             return (color.r + color.g + color.b) / 3;
         }
 
-        // P153 (owner 2026-12-07: a switch on screen). Design choice 2026-12-07, not asked to the
-        // owner: one drawing for the dark or light page; the hint names what a click gives, and a
-        // click only asks the SAM area, which owns the choice for every tab.
+        // P153 (owner 2026-12-07: a switch on screen). Design choice 2026-12-07: one drawing for
+        // the dark or light page; the hint names what a click gives, and a click only asks the
+        // SAM area, which owns the choice for every tab.
         function test_dark_button_names_the_other_look_and_asks_the_area() {
             const button = findChild(page, "samPageDarkButton");
             verify(button !== null, "dark button");

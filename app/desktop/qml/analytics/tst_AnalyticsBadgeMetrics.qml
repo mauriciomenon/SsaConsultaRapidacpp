@@ -132,8 +132,8 @@ TestCase {
     }
 
     // Owner 2026-12-08 (item 20): always at a medium luminance (the WCAG band of the canvas is an
-    // assumed reading of "luminancia media", not asked to the owner). The shades of before sank into
-    // the panel (series 23 was #223659 on the catppuccin panel #333241, and white on classico).
+    // assumed reading of "luminancia media"). The shades of before sank into the panel (series 23
+    // was #223659 on the catppuccin panel #333241, and white on classico).
     function test_series_past_the_palette_stand_out_on_every_panel() {
         const size = Theme.chartSeriesColors.length;
         const canvas = chartOfSeries(size * 5);
@@ -255,10 +255,10 @@ TestCase {
         compare(badgesOnEachOther(canvas), "");
     }
 
-    // Owner 2026-12-08 (C-Q1): never hidden, and none on top of another. Assumed reading of
-    // 'so nao da para nao ver', not asked to the owner: the last resort draws even if it overlaps.
-    // A short canvas of many narrow bars has no free place for every badge: each one is still
-    // drawn, above its bar or in it.
+    // Owner 2026-12-08 (C-Q1): never hidden, and none on top of another. Assumed reading of 'so
+    // nao da para nao ver': the last resort draws even if it overlaps. A short canvas of many
+    // narrow bars has no free place for every badge: each one is still drawn, above its bar or in
+    // it.
     function test_badges_without_a_free_place_are_drawn_anyway() {
         const values = [];
         for (let index = 0; index < 12; ++index)

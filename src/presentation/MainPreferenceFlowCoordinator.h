@@ -96,11 +96,10 @@ namespace ssa::presentation {
         [[nodiscard]] const QString& defaultsMessage() const {
             return defaultsMessage_;
         }
-        // Owner 2026-12-03 (A33): copies the preferences file first; only then every section
-        // takes the code defaults. "Meu padrao", saved filters, column widths and SAM stay.
-        // [note 2026-12-09] "SAM" is the SAM refresh settings: the Navegador do SAM options (page,
-        // zoom, column width) are a section since 2026-12-08 and take the defaults too (design
-        // choice, not asked to the owner).
+        // Owner 2026-12-03 (A33): copies the preferences file first; only then every section takes
+        // the code defaults. "Meu padrao", saved filters, column widths and SAM stay. [note
+        // 2026-12-09] "SAM" is the SAM refresh settings: the Navegador do SAM options (page, zoom,
+        // column width) are a section since 2026-12-08 and take the defaults too (design choice).
         // Owner 2026-12-04 (P148 o1, o7): the copy runs on a worker and the sections change when
         // it is done; with no file there is nothing to copy and the defaults apply.
         Q_INVOKABLE void restoreEverything();
@@ -109,10 +108,10 @@ namespace ssa::presentation {
         // nothing. The file is read, and the options copied, on a worker (P148 o7).
         Q_INVOKABLE void importFrom(const QUrl& fileUrl);
         // P154 (questionnaire 4): "Aplicar" or "Descartar" was requested by the owner; showing
-        // each change immediately as an in-memory draft is a design choice 2026-12-07, not asked
-        // to the owner (P154 (a) is another point, the "Carregar padrao").
-        // "Aplicar" persists the draft; "Descartar" or closing puts every section, "Filtros" and
-        // SAM back as they were at the opening. A restore or import of Padroes globais stays.
+        // each change immediately as an in-memory draft is a design choice 2026-12-07 (P154 (a)
+        // is another point, the "Carregar padrao"). "Aplicar" persists the draft; "Descartar" or
+        // closing puts every section, "Filtros" and SAM back as they were at the opening. A
+        // restore or import of Padroes globais stays.
         Q_INVOKABLE void beginOptionsEdit();
         Q_INVOKABLE void applyOptionsEdit();
         Q_INVOKABLE void discardOptionsEdit();

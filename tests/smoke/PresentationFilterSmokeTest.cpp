@@ -925,8 +925,8 @@ namespace {
             QCOMPARE(model.browse()->filters()->statusShortcutState("STE"), 1);
         }
 
-        // External review 2026-12-28: the query ignores the case of a code, but the shortcut did
-        // not know "=sca", stayed off and added a second term.
+        // Review 2026-12-28: the query ignores the case of a code, but the shortcut did not know
+        // "=sca", stayed off and added a second term.
         void status_shortcuts_know_a_code_typed_in_lower_case() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -948,7 +948,7 @@ namespace {
             QCOMPARE(text->textFilter("situacao"), QString(""));
         }
 
-        // External review 2026-12-28: a saved year of 52 weeks with week 53 made every query fail.
+        // Review 2026-12-28: a saved year of 52 weeks with week 53 made every query fail.
         void saved_week_53_of_a_year_without_it_is_dropped() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());

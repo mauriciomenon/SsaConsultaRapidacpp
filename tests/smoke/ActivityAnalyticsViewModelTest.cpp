@@ -648,8 +648,8 @@ namespace {
                                     "semana(s)"));
         }
 
-        // External review 2026-12-28: sam-ssa-analytics.md keeps an unknown code as its raw value;
-        // the list showed "NAO ATRIBUIDO" for a sector that is not filled in.
+        // Review 2026-12-28: sam-ssa-analytics.md keeps an unknown code as its raw value; the list
+        // showed "NAO ATRIBUIDO" for a sector that is not filled in.
         void an_unknown_sector_code_shows_as_it_is_stored() {
             const ssa::presentation::ActivityAnalyticsViewModel model(
                 serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
@@ -753,9 +753,9 @@ namespace {
                                              .sourceRevision = "revision-1"};
             };
             // P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a
-            // design choice 2026-12-07, not asked to the owner; the owner answered P154 (d) on
-            // 2026-12-08, item 24): a person is a zero only in the areas the port finds for
-            // them; here the three people work in the three sectors, so the zeros stay as before.
+            // design choice 2026-12-07; the owner answered P154 (d) on 2026-12-08, item 24): a
+            // person is a zero only in the areas the port finds for them; here the three people
+            // work in the three sectors, so the zeros stay as before.
             port->areasFunction = [](const AnalyticsRequest&, const std::stop_token&) {
                 std::vector<AnalyticsPoint> areas;
                 for (const char* person : {"Ana", "Bia", "Caio"}) {
@@ -811,10 +811,9 @@ namespace {
             QCOMPARE(seriesValues(2), (QVariantList{0.0, 0.0, 0.0}));
         }
 
-        // Review 2026-12-07; fix not asked to the
-        // owner: an unavailable stock result stays an unavailable chart with "Incluir pessoas sem
-        // ocorrencias"; the areas are not read (the port refuses them without the projection, and
-        // that error replaced the chart).
+        // Review 2026-12-07: an unavailable stock result stays an unavailable chart with "Incluir
+        // pessoas sem ocorrencias"; the areas are not read (the port refuses them without the
+        // projection, and that error replaced the chart).
         void unavailableCustomSeriesWithEmptyPeopleReadsNoAreas() {
             auto port = std::make_shared<FunctionalAnalyticsPort>();
             port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
@@ -851,9 +850,8 @@ namespace {
             QCOMPARE(*areaReads, 0);
         }
 
-        // Review 2026-12-07; fix not asked to the
-        // owner: a deadline chart over time does not seed people, so it reads no person areas;
-        // over the whole period it does.
+        // Review 2026-12-07: a deadline chart over time does not seed people, so it reads no
+        // person areas; over the whole period it does.
         void deadlineChartOverTimeReadsNoPersonAreas() {
             auto port = std::make_shared<FunctionalAnalyticsPort>();
             port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
@@ -1129,8 +1127,7 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire item 5): the three boxes reach the port as one
-        // breakdown. Design recommendation, pending owner questionnaire B-Q2: no box checked is
-        // the total.
+        // breakdown. Design choice: no box checked is the total.
         void customSeriesSendsTheThreeBoxes() {
             struct Seen final {
                 std::mutex mutex;
@@ -1162,9 +1159,9 @@ namespace {
                                                          ssa::domain::Breakdown::DivisionSector}));
         }
 
-        // Owner 2026-12-08 (questionnaire item 5): three boxes. Design recommendation, pending
-        // owner questionnaire B-Q1: a series name has one part per checked box, division, sector
-        // and person; the legend sorts by the sector part, by the division part or by the person.
+        // Owner 2026-12-08 (questionnaire item 5): three boxes. Design choice: a series name has
+        // one part per checked box, division, sector and person; the legend sorts by the sector
+        // part, by the division part or by the person.
         void legendSortsSeriesOfTheThreeBoxes() {
             ssa::presentation::ActivityAnalyticsViewModel model(
                 serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
@@ -1391,7 +1388,7 @@ namespace {
             QVERIFY(!model.ready());
         }
 
-        // External review 2026-12-28: a chart asked while the program closes held the exit.
+        // Review 2026-12-28: a chart asked while the program closes held the exit.
         void aRequestAfterTheShutdownDoesNotStart() {
             const auto calls = std::make_shared<std::atomic_int>(0);
             const auto port = std::make_shared<FunctionalAnalyticsPort>();

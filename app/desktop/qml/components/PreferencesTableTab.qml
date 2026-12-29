@@ -1,7 +1,7 @@
 // Tabela tab of Preferencias: the rows per page of the search tab on screen, and the visible
 // columns with their widths, kept as a draft until "Aplicar" of the window ("Aplicar": owner
 // 2026-12-07, questionnaire 4; the draft and one window footer instead of "Aplicar colunas" and
-// "Reverter colunas" are a design choice 2026-12-07, not asked to the owner).
+// "Reverter colunas" are a design choice 2026-12-07).
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -55,9 +55,9 @@ Rectangle {
         spacing: Theme.cardGap
 
         // Owner 2026-12-20 (P157 (9)): the sort of the table header, here too; it applies at once
-        // and "Descartar" puts it back, as "Linhas por pagina". Design choices, not asked to the
-        // owner: the row above the list, every column offered by its whole name, each box as wide
-        // as its longest choice (at "Maior" on an 800 px screen the standard widths passed the tab).
+        // and "Descartar" puts it back, as "Linhas por pagina". Design choices: the row above the
+        // list, every column offered by its whole name, each box as wide as its longest choice (at
+        // "Maior" on an 800 px screen the standard widths passed the tab).
         RowLayout {
             Layout.fillWidth: true
             spacing: Theme.gap

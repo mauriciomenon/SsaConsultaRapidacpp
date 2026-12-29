@@ -1,6 +1,5 @@
 // Domain types and rules of activity analytics: metrics, ISO week periods, breakdowns, request and
 // result structs, division prefixes, deadline classes and request validation.
-// Knowledge base: docs/contracts/sam-ssa-analytics.md.
 #pragma once
 
 #include <array>
@@ -54,9 +53,7 @@ namespace ssa::domain {
     // Owner 2026-12-08 (questionnaire item 5): the custom analysis is split by three independent
     // check boxes. One bit per box: division 1, sector 2, person 4. A value names its boxes in
     // that order, and a series or bar is named by the same parts joined by " / " (the name:
-    // design recommendation, pending owner questionnaire B-Q1).
-    // Design recommendation, pending owner questionnaire B-Q2: no box checked is allowed and is
-    // the total.
+    // design choice). Design choice: no box checked is allowed and is the total.
     enum class Breakdown : std::uint8_t {
         Total = 0,
         Division = 1,

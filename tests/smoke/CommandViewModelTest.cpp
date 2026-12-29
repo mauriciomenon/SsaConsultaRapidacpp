@@ -269,8 +269,7 @@ namespace {
             }
         }
 
-        // docs/contracts/gui-behavior.md: a public error never carries the text of the program;
-        // that one goes to the log.
+        // A public error never carries the text of the program; that one goes to the log.
         void a_refusal_of_the_real_port_says_why_in_the_words_of_the_screen() {
             const DesktopFolders folders;
             QVERIFY(folders.ready());
