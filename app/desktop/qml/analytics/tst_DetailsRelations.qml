@@ -445,9 +445,12 @@ Item {
                 checkLabels();
             }
             // Where the old cap bites: three columns in a panel whose cell is so narrow that 40%
-            // of it is less than the widest label (at 790 px and the default font it is not).
-            compactPanel.width = 560;
-            tryVerify(() => grid.columns === 3 && grid.width < 560 && !isPolishScheduled(grid));
+            // of it is less than the widest label. Owner 2026-12-28: three columns need room for an
+            // SSA number in each, so the narrowest panel that has them follows the font (it was
+            // 560 px, too narrow for the letters of macOS).
+            const narrowest = 3 * compactPanel.compactChosenCell + 60;
+            compactPanel.width = narrowest;
+            tryVerify(() => grid.columns === 3 && grid.width < narrowest && !isPolishScheduled(grid));
             verify(compactPanel.detailsLabelWidth > Math.floor(grid.width / 3 * 0.4));
             checkLabels();
         }
@@ -462,6 +465,13 @@ Item {
                 compactPanel.compactColumnsChoice = 3;
                 compactPanel.width = 560;
                 tryVerify(() => grid.width < 560 && grid.columns < 3 && !isPolishScheduled(grid), 1000, "columns " + grid.columns);
+                // Owner 2026-12-28: at every width the SSA number stays on one line.
+                const numberValue = () => collect(compactPanel, "detailsFieldValue", []).find(value => value.text === "202600002");
+                for (const width of [560, 640, 720, 800, 900]) {
+                    compactPanel.width = width;
+                    tryVerify(() => grid.width < width && grid.width > width - 60 && !isPolishScheduled(grid));
+                    compare(numberValue().lineCount, 1, "at " + width + " px with " + grid.columns + " columns");
+                }
                 compactPanel.width = 3 * compactPanel.compactChosenCell + 60;
                 tryCompare(grid, "columns", 3);
             } finally {
