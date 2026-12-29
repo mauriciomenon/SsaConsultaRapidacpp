@@ -62,8 +62,8 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Historico de logs: um evento longo termina em "..." na lista; antes ele passava da borda.
 - Abertura do programa: uma pasta de downloads na rede que nao responde nao segura mais a janela, nem o abrir das outras
   pastas e do guia de instalacao.
-- Largura das colunas: uma coluna que nasce estreita, como "Sit." (60 px), aumenta aos poucos e volta a largura dela;
-  antes ela pulava para 80 px, na janela de colunas e ao arrastar o titulo.
+- Janela de colunas: a caixa de largura de uma coluna que nasce estreita, como "Sit." (60 px), aumenta aos poucos e volta
+  a largura dela; antes ela pulava para 80 px.
 - Exportar CSV: um nome terminado em ".CSV" e aceito.
 - Ajuda, guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
   dados"); os menus Filtros, Exibir e Manutencao e as abas das Preferencias tem os itens de hoje; o guia diz como

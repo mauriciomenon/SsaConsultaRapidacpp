@@ -101,13 +101,6 @@ Rectangle {
         return Math.max(minWidth, Math.min(maxWidth, desired));
     }
 
-    // The narrowest width a drag gives: a column whose default width is below the general minimum
-    // can go back to it.
-    function narrowestWidth(entry) {
-        const least = root.columnSettings.minColumnWidth;
-        return typeof entry.defaultWidth === "number" ? Math.min(least, entry.defaultWidth) : least;
-    }
-
     function columnOfKey(key) {
         const count = root.tableColumns ? root.tableColumns.length : 0;
         for (let column = 0; column < count; ++column) {
@@ -593,7 +586,7 @@ Rectangle {
                                 return;
                             }
                             const currentX = resizeHandle.mapToItem(null, mouse.x, mouse.y).x;
-                            const bounded = Math.max(root.narrowestWidth(headerCell.columnData), Math.min(root.columnSettings.maxColumnWidth, headerCell.dragStartWidth + (currentX - headerCell.dragStartX)));
+                            const bounded = Math.max(root.columnSettings.minColumnWidth, Math.min(root.columnSettings.maxColumnWidth, headerCell.dragStartWidth + (currentX - headerCell.dragStartX)));
                             headerCell.previewWidth = bounded;
                             root.previewColumnWidth = bounded;
                             table.forceLayout();

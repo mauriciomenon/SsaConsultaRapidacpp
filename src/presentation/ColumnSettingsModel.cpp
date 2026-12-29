@@ -174,15 +174,6 @@ namespace ssa::presentation {
         return true;
     }
 
-    std::optional<int> ColumnSettingsModel::boundedColumnWidth(const std::string_view columnKey,
-                                                               const int width) const {
-        const auto item = findColumn(columnKey);
-        if (item == columns_.end()) {
-            return std::nullopt;
-        }
-        return boundedWidth(width, item->defaultWidth);
-    }
-
     bool ColumnSettingsModel::moveColumn(const int fromRow, const int toRow) {
         if (fromRow < 0 || toRow < 0 || fromRow == toRow) {
             return false;

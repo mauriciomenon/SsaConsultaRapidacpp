@@ -9,7 +9,6 @@
 
 #include <cstdint>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -48,10 +47,6 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] bool setColumnVisibleByKey(const QString& columnKey,
                                                              bool visible);
         Q_INVOKABLE [[nodiscard]] bool setColumnWidth(const QString& columnKey, int width);
-        // The width a column takes when a user asks for one: from the narrowest width, or from its
-        // default one when that is narrower, to the widest. An unknown column has none.
-        [[nodiscard]] std::optional<int> boundedColumnWidth(std::string_view columnKey,
-                                                            int width) const;
         Q_INVOKABLE [[nodiscard]] bool moveColumn(int fromRow, int toRow);
         Q_INVOKABLE void selectAll();
         Q_INVOKABLE void setFilterText(const QString& filterText);
