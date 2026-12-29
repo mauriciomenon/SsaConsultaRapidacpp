@@ -635,8 +635,8 @@ namespace ssa::presentation {
             return;
         }
         const auto start = *editStart_;
-        const auto putTableBack = [this](const ports::UserPreferencesSnapshot& table,
-                                         BrowseViewModel& browse, ColumnSettingsModel& columns) {
+        const auto putTableBack = [](const ports::UserPreferencesSnapshot& table,
+                                     BrowseViewModel& browse, ColumnSettingsModel& columns) {
             ports::UserPreferencesSnapshot shown;
             browse.writePreferences(shown);
             if (!sameTable(table, shown)) {
