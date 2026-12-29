@@ -5,7 +5,6 @@
 #include "domain/ColumnCatalog.h"
 #include "domain/ColumnValuePriorityPolicy.h"
 #include "domain/PendingAction.h"
-#include "domain/SsaRelationGraph.h"
 #include "query/ActivityAnalyticsSqlBuilder.h"
 #include "query/SqlQueryText.h"
 
@@ -25,19 +24,6 @@ namespace ssa::query {
                 return ssa::domain::ColumnCatalog::visibleKeysOrDefault(request.visibleColumns);
             }
             return ssa::domain::ColumnCatalog::visibleKeysOrDefault({});
-        }
-
-        // The details panel builds Origem and Relacionada from the selected grid row, so the page
-        // always carries those columns; the table still shows only the visible ones.
-        domain::SsaPageRequest withRelationColumns(domain::SsaPageRequest request) {
-            auto columns = selectColumns(request);
-            for (auto& key : domain::SsaRelationGraph::columnKeys()) {
-                if (std::ranges::find(columns, key) == columns.end()) {
-                    columns.push_back(std::move(key));
-                }
-            }
-            request.visibleColumns = std::move(columns);
-            return request;
         }
 
         std::string qualifiedColumnIdentifier(const std::string& qualifier,
@@ -266,6 +252,49 @@ namespace ssa::query {
             return order.str();
         }
 
+        SqlQuery limitedToPage(SqlQuery query, const domain::SsaPageRequest& request) {
+            if (request.pageSize == 0) {
+                return query;
+            }
+            if (request.pageIndex > (std::numeric_limits<std::size_t>::max() / request.pageSize)) {
+                throw std::overflow_error("page offset exceeds supported range");
+            }
+            query.sql += " LIMIT ? OFFSET ?";
+            query.bindings.push_back(std::to_string(request.pageSize));
+            query.bindings.push_back(std::to_string(request.pageIndex * request.pageSize));
+            return query;
+        }
+
+        // The rows of a page with every column of the table and the computed ones: the details
+        // panel shows the whole record of the selected row, whatever the table shows (owner
+        // 2026-12-28). The rows are chosen first and read whole after it, so a sort never carries
+        // the long texts (38,017 rows by "solicitante", 500 rows at 30,000: 75 ms, 1,146 ms in one
+        // step).
+        SqlQuery wholePageQuery(const domain::SsaPageRequest& request, const std::string& tableName,
+                                const SqlWhereClause& where, const bool useDerivedCountSummary) {
+            selectColumns(request); // refuses an unknown column
+            const auto table = quoteTableIdentifier(tableName);
+            const auto derivedCounts = derivedCountJoinSql(tableName, useDerivedCountSummary);
+            const auto order = " ORDER BY " + orderByClause(request);
+            const auto rowId = table + ".rowid";
+            auto page = limitedToPage(
+                {"SELECT " + rowId + " FROM " + table +
+                     (domain::ColumnCatalog::isDerivedCountColumn(request.sort.columnKey)
+                          ? derivedCounts
+                          : std::string{}) +
+                     (where.sql.empty() ? "" : " WHERE " + where.sql) + order,
+                 where.bindings},
+                request);
+            page.sql = "SELECT " + table + ".*, " +
+                       selectExpressionForColumn(
+                           std::string{domain::ColumnCatalog::derivedCountColumnKey()}) +
+                       ", " +
+                       selectExpressionForColumn(std::string{domain::kPendingActionColumnKey}) +
+                       " FROM " + table + derivedCounts + " WHERE " + rowId + " IN (" + page.sql +
+                       ")" + order;
+            return page;
+        }
+
     } // namespace
 
     SqlQueryBuilder::SqlQueryBuilder(std::string tableName, const bool searchIndexAvailable,
@@ -317,18 +346,9 @@ namespace ssa::query {
                                    const std::string& tableName, const std::string& where,
                                    const std::vector<std::string>& whereBindings,
                                    const bool useDerivedCountSummary) {
-        auto query =
-            buildSelectQuery(request, tableName, where, whereBindings, useDerivedCountSummary);
-        if (request.pageSize == 0) {
-            return query;
-        }
-        if (request.pageIndex > (std::numeric_limits<std::size_t>::max() / request.pageSize)) {
-            throw std::overflow_error("page offset exceeds supported range");
-        }
-        query.sql += " LIMIT ? OFFSET ?";
-        query.bindings.push_back(std::to_string(request.pageSize));
-        query.bindings.push_back(std::to_string(request.pageIndex * request.pageSize));
-        return query;
+        return limitedToPage(
+            buildSelectQuery(request, tableName, where, whereBindings, useDerivedCountSummary),
+            request);
     }
 
     SqlQuery SqlQueryBuilder::buildRows(const domain::SsaPageRequest& request,
@@ -346,8 +366,7 @@ namespace ssa::query {
                                           const bool useDerivedCountSummary) const {
         const auto where = whereClauseFromRequest(request, parser_, predicateBuilder_);
 
-        SqlQuery page = buildPagedSelectQuery(withRelationColumns(request), tableName_, where.sql,
-                                              where.bindings, useDerivedCountSummary);
+        SqlQuery page = wholePageQuery(request, tableName_, where, useDerivedCountSummary);
 
         SqlQuery count{"SELECT COUNT(*) FROM " + quoteTableIdentifier(tableName_) +
                            (where.sql.empty() ? "" : " WHERE " + where.sql),
@@ -424,14 +443,19 @@ namespace ssa::query {
     }
 
     SqlRecordQuery SqlQueryBuilder::buildRecordBySsaNumber(const domain::SsaNumber& number) const {
-        // The details read the pending action too (P195): it is not a column of the table.
-        const auto pendingAction = std::string{domain::kPendingActionColumnKey};
-        return {SqlQuery{"SELECT *, " + columnValueExpression(pendingAction) + " AS " +
-                             quoteColumnIdentifier(pendingAction) + " FROM " +
-                             quoteTableIdentifier(tableName_) + " WHERE " +
-                             quoteColumnIdentifier(std::string{domain::kSsaNumberColumnKey}) +
-                             " = ? ORDER BY " + quoteColumnIdentifier("id") + " ASC LIMIT 1",
-                         {std::string{number.value()}}}};
+        // The details read the pending action (P195) and the number of derived SSAs too: they are
+        // not columns of the table. The count is the one of buildDirectDerivations.
+        const auto table = quoteTableIdentifier(tableName_);
+        return {SqlQuery{
+            "SELECT *, " + selectExpressionForColumn(std::string{domain::kPendingActionColumnKey}) +
+                ", (SELECT COUNT(*) FROM " + table + " AS \"child\" WHERE \"child\"." +
+                quoteColumnIdentifier("derivada_de") + " = " + table + "." +
+                quoteColumnIdentifier(std::string{domain::kSsaNumberColumnKey}) + ") AS " +
+                quoteColumnIdentifier(std::string{domain::ColumnCatalog::derivedCountColumnKey()}) +
+                " FROM " + table + " WHERE " +
+                quoteColumnIdentifier(std::string{domain::kSsaNumberColumnKey}) + " = ? ORDER BY " +
+                quoteColumnIdentifier("id") + " ASC LIMIT 1",
+            {std::string{number.value()}}}};
     }
 
     SqlQuery SqlQueryBuilder::buildDirectDerivations(const domain::SsaNumber& number) const {

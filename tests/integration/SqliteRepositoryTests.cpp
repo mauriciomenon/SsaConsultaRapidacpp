@@ -310,6 +310,44 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository pages carry the record the details window reads") {
+    // Owner 2026-12-28: the details panel shows the whole record of the selected row, whatever
+    // columns the table shows.
+    executeSql(path, "UPDATE ssa_table SET derivada_de = '202500003' "
+                     "WHERE numero_ssa IN ('202500001', '202500002')");
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 2;
+    request.visibleColumns = {"numero_ssa", "situacao"};
+    request.excludeScaSesSte = false;
+    const auto number = [](const auto& row) { return std::string{row.valueOf("numero_ssa")}; };
+
+    for (const std::string sortKey : {"numero_ssa", "descricao_ssa", "qtd_derivadas"}) {
+        CAPTURE(sortKey);
+        request.sort = {.columnKey = sortKey, .ascending = false, .statusLast = false};
+        std::vector<std::string> numbers;
+        for (request.pageIndex = 0; request.pageIndex < 2; ++request.pageIndex) {
+            const auto page = repository.page(request);
+            REQUIRE(page.rows.size() == 2);
+            for (const auto& row : page.rows) {
+                numbers.push_back(number(row));
+                const auto record =
+                    repository.recordBySsaNumber(ssa::domain::SsaNumber{numbers.back()});
+                REQUIRE(record.has_value());
+                REQUIRE(row.fields().size() == record->fields().size());
+                for (const auto& [key, value] : record->fields()) {
+                    CAPTURE(key);
+                    CHECK(row.valueOf(key) == value);
+                }
+                CHECK(row.valueOf("qtd_derivadas") == (number(row) == "202500003" ? "2" : "0"));
+            }
+        }
+        const std::vector<std::string> byText{"202500003", "202500001", "202500002", "202500000"};
+        const std::vector<std::string> byNumber{"202500003", "202500002", "202500001", "202500000"};
+        CHECK(numbers == (sortKey == "descricao_ssa" ? byText : byNumber));
+    }
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository matches date column filters against the displayed date") {
     struct DateCase final {
         std::string expression;
