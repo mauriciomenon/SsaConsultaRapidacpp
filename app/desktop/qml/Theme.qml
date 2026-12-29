@@ -1195,7 +1195,7 @@ QtObject {
     // the questionnaire of 2026-12-17).
     readonly property int stageSsaListStatusWidth: 14 // fixed first column for the stage SSA status square
     readonly property int stageSsaListStatusSquareSize: 8 // side of the small status square inside the status column
-    readonly property int stageSsaListSortArrowSize: 12 // small chevron icon after a sorted column header
+    readonly property int sortArrowSize: 12 // small chevron icon after a sorted column header
     readonly property string stageSsaListLocationSample: "M000M000" // fixed 8-char location code sample (widest format letters)
     readonly property int stageSsaListLocationPadding: gap // breathing room after the fixed-width location column
 

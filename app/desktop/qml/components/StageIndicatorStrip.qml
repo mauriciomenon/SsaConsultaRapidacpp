@@ -62,7 +62,7 @@ GridLayout {
             spacing: Theme.spacingSm
 
             Label {
-                Layout.maximumWidth: Math.max(0, headerCell.width - (sortArrow.visible ? Theme.stageSsaListSortArrowSize + Theme.spacingSm : 0))
+                Layout.maximumWidth: Math.max(0, headerCell.width - (sortArrow.visible ? Theme.sortArrowSize + Theme.spacingSm : 0))
                 text: headerCell.labelText
                 color: Theme.text
                 font.family: Theme.fontFamily
@@ -75,10 +75,10 @@ GridLayout {
                 objectName: headerCell.isSorted ? "stageSsaListSortArrow" : ""
                 visible: headerCell.isSorted
                 Layout.alignment: Qt.AlignVCenter
-                Layout.preferredWidth: Theme.stageSsaListSortArrowSize
-                Layout.preferredHeight: Theme.stageSsaListSortArrowSize
+                Layout.preferredWidth: Theme.sortArrowSize
+                Layout.preferredHeight: Theme.sortArrowSize
                 source: Qt.resolvedUrl(headerCell.sortAscending ? "../icons/chevron-up.svg" : "../icons/chevron-down.svg")
-                sourceSize: Qt.size(Theme.stageSsaListSortArrowSize, Theme.stageSsaListSortArrowSize)
+                sourceSize: Qt.size(Theme.sortArrowSize, Theme.sortArrowSize)
                 color: Theme.text
             }
             Item {
@@ -331,7 +331,7 @@ GridLayout {
         // the Localizacao header with its sort arrow, whichever is wider.
         readonly property int locationColumnWidth: {
             const sampleWidth = Math.ceil(Math.max(locationSampleMetrics.advanceWidth, locationSampleMetrics.width)) + Theme.stageSsaListLocationPadding;
-            const headerWidth = Math.ceil(Math.max(locationHeaderMetrics.advanceWidth, locationHeaderMetrics.width)) + Theme.spacingSm + Theme.stageSsaListSortArrowSize + Theme.stageSsaListLocationPadding;
+            const headerWidth = Math.ceil(Math.max(locationHeaderMetrics.advanceWidth, locationHeaderMetrics.width)) + Theme.spacingSm + Theme.sortArrowSize + Theme.stageSsaListLocationPadding;
             return Math.max(sampleWidth, headerWidth);
         }
 

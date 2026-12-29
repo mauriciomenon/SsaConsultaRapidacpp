@@ -10,6 +10,8 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+// IconImage: draws the tinted chevron of the sorted column.
+import QtQuick.Controls.impl
 import SsaConsultaRapida
 
 Rectangle {
@@ -42,8 +44,7 @@ Rectangle {
     readonly property int relayoutDelayMs: 33
     readonly property bool relayoutPendingForSmoke: relayoutTimer.running
     readonly property real bestFitMaxShareOfTable: 0.5
-    readonly property string sortAscSuffix: "  ^"
-    readonly property string sortDescSuffix: "  v"
+    readonly property int sortArrowRoom: Theme.sortArrowSize + Theme.spacingSm // the arrow and the gap before it
     readonly property var tableColumns: root.viewModel.tableHeaders
     // The exact width of all columns: TableView would estimate it (P188), and the scroll bar with it.
     readonly property real totalColumnsWidth: {
@@ -84,7 +85,7 @@ Rectangle {
         const maxLimit = halfTable > 0 ? Math.min(root.columnSettings.maxColumnWidth, halfTable) : root.columnSettings.maxColumnWidth;
         const maxWidth = Math.max(minWidth, maxLimit);
         const headerLabel = root.headerLabelFromData(root.tableColumns[column]);
-        let widest = Math.max(Theme.measurePlainTextWidth(bestFitMeasure, headerLabel + root.sortAscSuffix), Theme.measurePlainTextWidth(bestFitMeasure, headerLabel + root.sortDescSuffix));
+        let widest = Theme.measurePlainTextWidth(bestFitMeasure, headerLabel) + root.sortArrowRoom;
         const maxTextWidth = maxWidth - 2 * root.cellHorizontalMargin;
         const tableModel = root.viewModel ? root.viewModel.tableModel : null;
         if (widest < maxTextWidth && tableModel !== null && tableModel !== undefined && typeof tableModel.columnTexts === "function") {
@@ -99,6 +100,13 @@ Rectangle {
         }
         const desired = Math.ceil(widest) + 2 * root.cellHorizontalMargin;
         return Math.max(minWidth, Math.min(maxWidth, desired));
+    }
+
+    // The narrowest width a drag gives: a column whose default width is below the general minimum
+    // can go back to it.
+    function narrowestWidth(entry) {
+        const least = root.columnSettings.minColumnWidth;
+        return typeof entry.defaultWidth === "number" ? Math.min(least, entry.defaultWidth) : least;
     }
 
     function columnOfKey(key) {
@@ -447,18 +455,34 @@ Rectangle {
                 onModelDataChanged: previewWidth = modelWidth
 
                 Text {
+                    id: titleText
                     anchors.fill: parent
                     anchors.leftMargin: root.cellHorizontalMargin
-                    anchors.rightMargin: root.cellHorizontalMargin
+                    anchors.rightMargin: root.cellHorizontalMargin + (sortArrow.visible ? root.sortArrowRoom : 0)
                     anchors.topMargin: Theme.spacingSm
                     anchors.bottomMargin: Theme.spacingSm
-                    text: headerCell.effectiveLabel + (headerCell.columnData.sorted ? (headerCell.columnData.sortAscending ? root.sortAscSuffix : root.sortDescSuffix) : "")
+                    text: headerCell.effectiveLabel
                     color: Theme.readableText(headerCell.color, Theme.accentStrong)
                     font.bold: false
                     font.pixelSize: root.textSize
                     horizontalAlignment: headerCell.centerText ? Text.AlignHCenter : Text.AlignLeft
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
+                }
+
+                // Right after the title, which leaves it room, so a cut title never hides it.
+                IconImage {
+                    id: sortArrow
+                    readonly property real titleWidth: Math.min(titleText.contentWidth, titleText.width)
+                    objectName: "ssaHeaderSortArrow"
+                    visible: headerCell.columnData.sorted === true
+                    x: Math.round(titleText.x + (headerCell.centerText ? (titleText.width + titleWidth) / 2 : titleWidth)) + Theme.spacingSm
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.sortArrowSize
+                    height: Theme.sortArrowSize
+                    source: visible ? Qt.resolvedUrl(headerCell.columnData.sortAscending ? "../icons/chevron-up.svg" : "../icons/chevron-down.svg") : ""
+                    sourceSize: Qt.size(Theme.sortArrowSize, Theme.sortArrowSize)
+                    color: Theme.readableText(headerCell.color, Theme.accentStrong)
                 }
 
                 Text {
@@ -570,7 +594,7 @@ Rectangle {
                                 return;
                             }
                             const currentX = resizeHandle.mapToItem(null, mouse.x, mouse.y).x;
-                            const bounded = Math.max(root.columnSettings.minColumnWidth, Math.min(root.columnSettings.maxColumnWidth, headerCell.dragStartWidth + (currentX - headerCell.dragStartX)));
+                            const bounded = Math.max(root.narrowestWidth(headerCell.columnData), Math.min(root.columnSettings.maxColumnWidth, headerCell.dragStartWidth + (currentX - headerCell.dragStartX)));
                             headerCell.previewWidth = bounded;
                             root.previewColumnWidth = bounded;
                             table.forceLayout();
