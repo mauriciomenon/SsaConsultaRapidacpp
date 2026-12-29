@@ -132,7 +132,7 @@ jobs:
 
   # Owner 2026-12-14: a fix never deletes an earlier test. Fails when a test (Catch2 TEST_CASE, QtTest slot, QML
   # test_ function) or an assert of a test file disappears without the owner's order written in
-  # docs/development/approved-test-removals.md. A tool checks it, not an agent's memory.
+  # docs/development/approved-test-removals.md.
   # Named trava-remocao-testes since 2026-12-14 (owner), test-guard before.
   trava-remocao-testes:
     runs-on: ubuntu-24.04
@@ -156,10 +156,10 @@ jobs:
           if [ "$(git rev-parse "$base")" = "$(git rev-parse HEAD)" ]; then base="HEAD~1"; fi
           python3 scripts/checks/trava_remocao_testes.py --base "$base" --head HEAD
 
-  # P167 (4), owner 2026-12-14 ("devem rodar no pre-check e serem chamados de forma automatica") and the agy audit of
-  # 2026-12-15: clang-format ran only in the macos job, which is cancelled when no machine is free, and shellcheck only
-  # in the pre-commit hook. Both run here on every PR, on all files, with clang-format 22.1.3 as on the owner's machine.
-  # jscpd stays in the pre-commit hook: against master it reports 6 old clones whose fingerprints changed (P166).
+  # P167 (4), owner 2026-12-14 and the audit of 2026-12-15: clang-format ran only in the macos job, which is cancelled
+  # when no machine is free, and shellcheck only in the pre-commit hook. Both run here on every PR, on all files, with
+  # clang-format 22.1.3 as on the owner's machine. jscpd stays in the pre-commit hook: against master it reports 6 old
+  # clones whose fingerprints changed (P166).
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -172,7 +172,7 @@ jobs:
           set -euo pipefail
           pipx install clang-format==22.1.3
           clang-format --version
-          # *.hpp too (tools/theme_lab/ThemePaletteLab.hpp; review of agy, 2026-12-15)
+          # *.hpp too (tools/theme_lab/ThemePaletteLab.hpp; review 2026-12-15)
           git ls-files -z 'src/*.cpp' 'src/*.h' 'app/*.cpp' 'app/*.h' 'tests/*.cpp' 'tests/*.h' 'tools/*.cpp' \
             'tools/*.h' '*.hpp' | xargs -0 clang-format --dry-run --Werror
       - name: Shell scripts
@@ -181,9 +181,6 @@ jobs:
           command -v shellcheck >/dev/null || { sudo apt-get update -q && sudo apt-get install -y -q shellcheck; }
           shellcheck --version
           git ls-files -z '*.sh' | xargs -0 shellcheck --exclude=SC1091
-
-  # 2026-12-15 22h40: the backlog-check job moved to backlog.yml. Here it never ran when only the backlog changed,
-  # because this workflow ignores **/*.md and docs/** (review of agy and omp).
 
   linux:
     runs-on: ubuntu-24.04
@@ -223,9 +220,9 @@ jobs:
             --warmup-pages 40 \
             --max-footprint-delta-kb 2048
 
-  # 2026-11-30 (agy audit item 18): the jobs above install Qt 6.12.1, which has no Qt WebEngine on
+  # 2026-11-30 (audit item 18): the jobs above install Qt 6.12.1, which has no Qt WebEngine on
   # Linux, so the SAM tabs (P126) were never built nor tested in CI. This job uses the 6.11.3 kit
-  # with WebEngine (the one documented in packaging/linux/README.md) and runs only the SAM tests.
+  # with WebEngine and runs only the SAM tests.
   linux-sam-tabs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -426,7 +423,7 @@ jobs:
             $log = Join-Path $buildDir "$name.diagnose.txt"
             # 200 s per rerun. Written when the largest ctest TIMEOUT was 180 s; since 2026-12-14 the slow GUI tests have
             # longer limits (base x measured speed, CMakeLists.txt), and a rerun of one of them is killed at 200 s and
-            # prints its partial log, which is what this step is for (PR #19 review, cubic).
+            # prints its partial log, which is what this step is for (PR #19 review).
             $process = Start-Process -FilePath $exe -ArgumentList @("-o", "$log,txt") -NoNewWindow -PassThru
             $null = $process.Handle
             if ($process.WaitForExit(200000)) {

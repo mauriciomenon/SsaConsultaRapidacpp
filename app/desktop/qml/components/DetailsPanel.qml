@@ -36,8 +36,7 @@ Rectangle {
     // label, with no cap and never wrapped. It comes from the text measure alone, never from the
     // cell width: the smallest cell is built from it (no binding loop). The labels measured are
     // those of every field a record can show, so the column keeps its width from one record to
-    // the next (Claude recommendation, pending owner questionnaire F2-Q1; the labels on screen
-    // are root.viewModel.fields.labels).
+    // the next (design choice; the labels on screen are root.viewModel.fields.labels).
     readonly property int detailsLabelWidth: {
         // CI 2026-12-09: the compact column is the widest label as a Label lays it out (the
         // hidden labelFontProbe below) plus the 2 px of Theme.detailsLabelFullWidth. FontMetrics
@@ -52,15 +51,16 @@ Rectangle {
         void labelMetrics.font;
         return Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.width);
     }
-    // Room a compact value keeps beside its label (Claude recommendation, pending owner
-    // questionnaire F2-Q3).
+    // Room a compact value keeps beside its label (design choice).
     readonly property int compactValueFloor: Theme.densityValue(root.density, 124, 136, 151)
     // The smallest compact cell: margin, label, gap, value floor, margin. It grows with the label.
     readonly property int compactMinimumCell: root.detailsLabelWidth + root.compactValueFloor + 3 * Theme.gap
     // Compact "Campos": the columns the user chose or, in automatic, as many smallest cells as
-    // fit, from 1 to 3 (the single column of a narrow panel is a Claude recommendation, pending
-    // owner questionnaire F2-Q2).
-    readonly property int compactColumns: root.compactColumnsChoice > 0 ? root.compactColumnsChoice : Math.max(1, Math.min(3, Math.floor(compactGrid.width / root.compactMinimumCell)))
+    // fit, from 1 to 3 (the single column of a narrow panel is a design choice). The chosen
+    // columns hold while a cell shows an SSA number on one line beside its label (owner
+    // 2026-12-28).
+    readonly property int compactChosenCell: root.detailsLabelWidth + Math.ceil(ssaNumberProbe.implicitWidth) + 2 + 3 * Theme.gap
+    readonly property int compactColumns: Math.max(1, Math.min(root.compactColumnsChoice > 0 ? root.compactColumnsChoice : 3, Math.floor(compactGrid.width / (root.compactColumnsChoice > 0 ? root.compactChosenCell : root.compactMinimumCell))))
     // Span and row end of each compact cell, by row of the model; empty in the list.
     readonly property var compactCells: root.compactFields ? root.compactCellPlan(root.viewModel.fields.keys, root.compactColumns) : []
     signal graphWindowRequested
@@ -79,9 +79,9 @@ Rectangle {
     }
 
     // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row in its place and the
-    // cell before it stretches to the end of its row; so does the last cell (Claude
-    // recommendation, pending owner questionnaire F2-Q4). Planned from the keys in order and the
-    // number of columns alone: reading where a cell landed would loop with the layout.
+    // cell before it stretches to the end of its row; so does the last cell (design choice).
+    // Planned from the keys in order and the number of columns alone: reading where a cell
+    // landed would loop with the layout.
     function compactCellPlan(keys, columns) {
         const cells = [];
         let used = 0;
@@ -134,6 +134,15 @@ Rectangle {
         // CI 2026-12-09: compact only, every label a record can show, one per line: the
         // implicit width is the widest of them as drawn.
         text: root.compactFields ? root.viewModel.fields.allLabels.join(":\n") + ":" : ""
+    }
+
+    // The width of an SSA number as the values are drawn.
+    Label {
+        id: ssaNumberProbe
+        visible: false
+        font.pixelSize: root.valueTextSize
+        font.bold: false
+        text: "888888888"
     }
 
     // The relations diagram; its own box collapses it for the session.
@@ -299,8 +308,8 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): 8 px between the list border
-        // and the field names, as in SsaDetailsWindow.qml.
+        // Owner 2026-12-15 (questionnaire item 2): 8 px between the list border and the field
+        // names, as in SsaDetailsWindow.qml.
         anchors.margins: Theme.gap
         spacing: root.blockSpacing
 

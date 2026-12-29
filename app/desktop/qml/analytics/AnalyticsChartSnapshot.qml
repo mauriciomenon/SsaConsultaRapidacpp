@@ -11,6 +11,10 @@ Rectangle {
     required property var chart
     property var colors: Theme.palette
     property real renderScale: 1
+    // On screen the card gives the margin; the image of an export has only its own.
+    readonly property int contentMargin: snapshot.renderScale === 1 ? 0 : Theme.cardGap
+    // The titles, the smallest plot and the legend, with the margin.
+    readonly property real neededHeight: content.implicitHeight + 2 * snapshot.contentMargin
     readonly property alias canvas: chartCanvas
     readonly property alias legend: chartLegend
     // The plot is drawn: a grab before this has an empty plot area.
@@ -19,7 +23,10 @@ Rectangle {
     color: snapshot.colors.panel
 
     ColumnLayout {
+        id: content
+
         anchors.fill: parent
+        anchors.margins: snapshot.contentMargin
         spacing: Theme.gap
 
         ColumnLayout {
@@ -62,7 +69,8 @@ Rectangle {
 
             Text {
                 Layout.fillWidth: true
-                visible: snapshot.chart.qualityText.length > 0
+                // A chart with no data says the reason once, in the middle of the card.
+                visible: snapshot.chart.qualityText.length > 0 && !(snapshot.chart.compact && snapshot.chart.emptyMessage.includes(snapshot.chart.qualityText))
                 text: snapshot.chart.qualityText
                 textFormat: Text.PlainText
                 color: Theme.readableText(snapshot.colors.panel, snapshot.colors.dangerStrong, snapshot.colors)
@@ -75,9 +83,8 @@ Rectangle {
 
         Item {
             Layout.fillWidth: true
-            Layout.fillHeight: !snapshot.chart.compact
+            Layout.fillHeight: true
             Layout.minimumHeight: snapshot.chart.compact ? 42 : 220
-            Layout.preferredHeight: snapshot.chart.compact ? 42 : -1
 
             AnalyticsChartCanvas {
                 id: chartCanvas

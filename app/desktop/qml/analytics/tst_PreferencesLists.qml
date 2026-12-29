@@ -377,7 +377,7 @@ Item {
             verify(findChild(row(standardList, 2), "detailsFieldIncludeButton").visible);
         }
 
-        // Owner 2026-12-08 (questionnaire 15): a check box per field. Claude reading: "Todos" sits
+        // Owner 2026-12-08 (questionnaire 15): a check box per field. Design choice: "Todos" sits
         // above each field list, checked and locked while every field is shown; checking it shows
         // them all.
         function test_todos_box_of_a_field_list_shows_every_field() {
@@ -527,6 +527,20 @@ Item {
 
         // P157 (13), rule 40: the width box shows the width the table shows; a default width grows
         // with the font, a width the user set does not.
+        // Owner rule 40: the names kept the size of the system under every letter option.
+        function test_names_follow_the_letter_option() {
+            const columns = createTemporaryObject(columnConfigComponent, scene);
+            verify(columns !== null);
+            const names = () => [findChild(columns, "columnDisplayLabel"), findChild(columns, "columnWholeLabel"), findChild(standardList, "detailsFieldName"), findChild(standardList, "detailsFieldWholeLabel")];
+            tryVerify(() => names().every(name => name !== null));
+            Theme.fontSize = "largest";
+            const sizes = names().map(name => name.font.pixelSize);
+            const body = Theme.fontSizeBody;
+            Theme.fontSize = "normal";
+            verify(body > Theme.fontSizeBody);
+            compare(sizes, [body, body, body, body]);
+        }
+
         function test_width_box_shows_the_width_the_table_shows() {
             const savedFontSize = Theme.fontSize;
             const columns = createTemporaryObject(defaultWidthConfigComponent, scene);

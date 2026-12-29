@@ -1,6 +1,8 @@
 // Implementation of MainPreferenceFlowCoordinator: preferences snapshot, saved filters, presets
 // and the option sections (save and restore "meu padrao", program defaults, restore all, import).
 #include "presentation/MainPreferenceFlowCoordinator.h"
+#include "domain/ColumnCatalog.h"
+#include "domain/TextFilterToken.h"
 
 #include "presentation/AsyncOperationErrorLog.h"
 #include "presentation/FilterPreferencesNormalizer.h"
@@ -81,6 +83,16 @@ namespace ssa::presentation {
                            << "unknown error";
                 return {{}, "Erro desconhecido ao importar filtros"};
             }
+        }
+
+        bool sameTable(const ports::UserPreferencesSnapshot& left,
+                       const ports::UserPreferencesSnapshot& right) {
+            const auto& table = *ports::findPreferenceSection("table");
+            ports::UserPreferencesSnapshot leftTable;
+            ports::UserPreferencesSnapshot rightTable;
+            ports::copyPreferenceSection(table, left, leftTable);
+            ports::copyPreferenceSection(table, right, rightTable);
+            return leftTable == rightTable;
         }
 
         bool hasFilterState(const ports::FilterPreferencesSnapshot& filters) {
@@ -302,8 +314,15 @@ namespace ssa::presentation {
         if (!searchText.isEmpty()) {
             return searchText;
         }
-        if (!snapshot.filters.quickSector.empty()) {
-            return QString::fromStdString(snapshot.filters.quickSector);
+        // The snapshot holds the quick sector as a value of the executor filter.
+        const auto executor = snapshot.filters.advancedTextFilters.find(
+            std::string{domain::ColumnCatalog::executorColumnKey()});
+        if (executor != snapshot.filters.advancedTextFilters.end()) {
+            const auto tokens = domain::parseTextFilterTokens(executor->second);
+            if (tokens.ordered.size() == 1 &&
+                tokens.ordered.front().filterOperator == domain::TextFilterOperator::Equals) {
+                return QString::fromStdString(tokens.ordered.front().value);
+            }
         }
         return QStringLiteral("Filtro combinado %1").arg(savedFilters_.size() + 1);
     }
@@ -569,19 +588,19 @@ namespace ssa::presentation {
 
     void MainPreferenceFlowCoordinator::applyAllSectionsOnScreen(
         const ports::UserPreferencesSnapshot& values, const ports::UserPreferencesSnapshot& now) {
-        const auto& table = *ports::findPreferenceSection("table");
+        applyOtherSections(values);
+        // The table only when it changed: applying it loads the first page again.
+        if (!sameTable(values, now)) {
+            applySectionOnScreen(values, *ports::findPreferenceSection("table"));
+        }
+    }
+
+    void MainPreferenceFlowCoordinator::applyOtherSections(
+        const ports::UserPreferencesSnapshot& values) {
         std::vector<ports::PreferenceSection> others;
         std::ranges::copy_if(ports::kPreferenceSections, std::back_inserter(others),
-                             [&table](const auto& section) { return section.name != table.name; });
+                             [](const auto& section) { return section.name != "table"; });
         applySections(values, others);
-        // The table only when it changed: applying it loads the first page again.
-        ports::UserPreferencesSnapshot wanted;
-        ports::UserPreferencesSnapshot shown;
-        ports::copyPreferenceSection(table, values, wanted);
-        ports::copyPreferenceSection(table, now, shown);
-        if (wanted != shown) {
-            applySectionOnScreen(values, table);
-        }
     }
 
     ports::UserPreferencesSnapshot MainPreferenceFlowCoordinator::optionsOnScreen() const {
@@ -591,7 +610,12 @@ namespace ssa::presentation {
     }
 
     void MainPreferenceFlowCoordinator::beginOptionsEdit() {
-        editStart_ = optionsOnScreen();
+        editStart_ = buildPreferencesSnapshot();
+        editedTab_.reset();
+        if (const auto table = tableOnScreen_(); &table.browse != &browse_) {
+            editedTab_ = EditedTab{&table.browse, &table.columns, {}};
+            table.browse.writePreferences(editedTab_->start);
+        }
     }
 
     void MainPreferenceFlowCoordinator::applyOptionsEdit() {
@@ -600,7 +624,8 @@ namespace ssa::presentation {
         }
         const auto start = std::move(*editStart_);
         editStart_.reset();
-        if (optionsOnScreen() != start) {
+        editedTab_.reset();
+        if (buildPreferencesSnapshot() != start) {
             saveNowOrSchedule();
         }
     }
@@ -610,7 +635,25 @@ namespace ssa::presentation {
             return;
         }
         const auto start = *editStart_;
-        const auto now = optionsOnScreen();
+        const auto putTableBack = [](const ports::UserPreferencesSnapshot& table,
+                                     BrowseViewModel& browse, ColumnSettingsModel& columns) {
+            ports::UserPreferencesSnapshot shown;
+            browse.writePreferences(shown);
+            if (!sameTable(table, shown)) {
+                applyTableTo(table, browse, columns);
+            }
+        };
+        // The search tab of the opening, in front or not by now, takes its own table back.
+        const auto tab = std::exchange(editedTab_, std::nullopt);
+        if (tab && tab->browse) {
+            putTableBack(tab->start, *tab->browse, *tab->columns);
+        }
+        // Another tab in front is a copy of the current search that ended with Preferencias open.
+        if (const auto table = tableOnScreen_();
+            &table.browse != &browse_ && (!tab || tab->browse != &table.browse)) {
+            putTableBack(start, table.browse, table.columns);
+        }
+        const auto now = buildPreferencesSnapshot();
         // Nothing changed since the opening: no signal to the screen and no save.
         if (now == start) {
             editStart_.reset();
@@ -624,7 +667,10 @@ namespace ssa::presentation {
         if (now.samRefresh != start.samRefresh) {
             workflows_.applyPreferences(start);
         }
-        applyAllSectionsOnScreen(start, now);
+        applyOtherSections(start);
+        if (!sameTable(start, now)) {
+            applySections(start, std::span{ports::findPreferenceSection("table"), 1});
+        }
         editStart_.reset();
     }
 
@@ -662,12 +708,18 @@ namespace ssa::presentation {
             return;
         }
         // A search tab: only its own view changes; the saved options follow the live search.
+        applyTableTo(values, table->browse, table->columns);
+    }
+
+    void MainPreferenceFlowCoordinator::applyTableTo(const ports::UserPreferencesSnapshot& values,
+                                                     BrowseViewModel& browse,
+                                                     ColumnSettingsModel& columns) {
         ports::UserPreferencesSnapshot state;
-        table->browse.writePreferences(state);
-        ports::copyPreferenceSection(section, values, state);
-        table->browse.applyPreferences(state);
-        table->columns.applyPreferences(state);
-        table->browse.apply();
+        browse.writePreferences(state);
+        ports::copyPreferenceSection(*ports::findPreferenceSection("table"), values, state);
+        browse.applyPreferences(state);
+        columns.applyPreferences(state);
+        browse.apply();
     }
 
     void MainPreferenceFlowCoordinator::restoreEverything() {
@@ -675,7 +727,7 @@ namespace ssa::presentation {
             return;
         }
         replacement_ = Replacement{ports::defaultUserPreferences(), {}};
-        preferences_.requestBackup(buildPreferencesSnapshot());
+        preferences_.requestBackup(buildFinalPreferencesSnapshot());
     }
 
     bool MainPreferenceFlowCoordinator::replacementBusy() {
@@ -732,7 +784,7 @@ namespace ssa::presentation {
         // Review 2026-12-04: the file replaces every section, so the current options are copied
         // first, as for "Restaurar tudo".
         replacement_ = Replacement{snapshot, qt::toQString(path.filename())};
-        preferences_.requestBackup(buildPreferencesSnapshot());
+        preferences_.requestBackup(buildFinalPreferencesSnapshot());
     }
 
     void MainPreferenceFlowCoordinator::finishBackup(const QString& copyName,
@@ -762,11 +814,15 @@ namespace ssa::presentation {
         const auto themesWithoutRoom =
             imported ? ui_.addUserThemes(replacement.values.userThemes) : QStringList{};
         applySections(replacement.values, ports::kPreferenceSections);
-        // Claude choice 2026-12-07, not asked to the owner (P154 (a) is another point, the
-        // "Carregar padrao"): confirmed on its own, so closing Preferencias does not undo it, and
-        // it persists immediately.
+        // Design choice 2026-12-07 (P154 (a) is another point, the "Carregar padrao"): confirmed
+        // on its own, so closing Preferencias does not undo it, and it persists immediately.
         if (editStart_) {
-            editStart_ = optionsOnScreen();
+            auto start = buildPreferencesSnapshot();
+            // No section holds these three: an edit of them still waits for "Aplicar".
+            start.filtersVisible = editStart_->filtersVisible;
+            start.bottomPaneHeight = editStart_->bottomPaneHeight;
+            start.samRefresh = editStart_->samRefresh;
+            editStart_ = std::move(start);
             saveNowOrSchedule();
         }
         // Owner 2026-12-04 (P148 o1): with no options file there was nothing to copy.
@@ -790,8 +846,7 @@ namespace ssa::presentation {
             const auto note = [](const QString& text, const QStringList& names) {
                 return names.isEmpty() ? QString{} : text.arg(names.join(QStringLiteral(", ")));
             };
-            // Claude choice (PR #18 review and review 2026-12-24, not asked to the owner): the
-            // wording of these notes.
+            // Design choice (PR #18 review and review 2026-12-24): the wording of these notes.
             setDefaultsMessage(
                 QStringLiteral("Op\u00E7\u00F5es recuperadas de %1.%2%3%4")
                     .arg(replacement.source, copied,

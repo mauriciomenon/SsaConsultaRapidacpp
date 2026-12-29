@@ -176,16 +176,8 @@ ComboBox {
             }
         }
         // P114: a window resized while the list is open moves the trigger and the bounds.
-        Connections {
-            target: root.Window.window
-            function onWidthChanged() {
-                if (root.popup.visible)
-                    comboPopup.updatePopupPosition();
-            }
-            function onHeightChanged() {
-                if (root.popup.visible)
-                    comboPopup.updatePopupPosition();
-            }
+        PopupWindowFollower {
+            popup: comboPopup
         }
 
         contentItem: ListView {

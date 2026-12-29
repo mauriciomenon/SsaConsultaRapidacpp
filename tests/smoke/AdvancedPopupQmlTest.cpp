@@ -362,6 +362,11 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // A QML error in the log is a failure of the test that caused it.
+        void init() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("TypeError|ReferenceError")));
+        }
+
         void initTestCase() {
             const QDir root = repositoryRoot();
             const QUrl themeUrl = QUrl::fromLocalFile(root.filePath("app/desktop/qml/Theme.qml"));
@@ -397,6 +402,9 @@ namespace {
             QVERIFY(
                 qmlRegisterType(QUrl::fromLocalFile(components.filePath("ValueOptionsStatus.qml")),
                                 "SsaConsultaRapida", 1, 0, "ValueOptionsStatus") >= 0);
+            QVERIFY(
+                qmlRegisterType(QUrl::fromLocalFile(components.filePath("PopupWindowFollower.qml")),
+                                "SsaConsultaRapida", 1, 0, "PopupWindowFollower") >= 0);
             QVERIFY(qmlRegisterType(
                         QUrl::fromLocalFile(components.filePath("AdvancedTextValuePopup.qml")),
                         "SsaConsultaRapida", 1, 0, "AdvancedTextValuePopup") >= 0);
@@ -589,6 +597,38 @@ namespace {
             QTRY_COMPARE_WITH_TIMEOUT(harness->property("applyCount").toInt(), 1, 1000);
             QCOMPARE(derivation->onlyReprogrammed(), true);
             QVERIFY(derivation->reprogrammingValues().isEmpty());
+        }
+
+        // Review 2026-12-28: with a value applied, "Todas com Reprog." of the box cleared the
+        // value and filtered nothing.
+        void reprogramming_box_all_replaces_an_applied_value() {
+            auto service = std::make_shared<ssa::query::SsaQueryService>(
+                std::make_shared<CountingRepository>());
+            ssa::presentation::FilterPanelViewModel filters(service);
+            auto* advanced =
+                qobject_cast<ssa::presentation::FilterPanelAdvancedViewModel*>(filters.advanced());
+            QVERIFY(advanced != nullptr);
+            auto* derivation = qobject_cast<ssa::presentation::AdvancedDerivationFilterViewModel*>(
+                advanced->derivation());
+            QVERIFY(derivation != nullptr);
+            derivation->setReprogrammingValues({QStringLiteral("1")});
+            QQmlEngine engine;
+            engine.rootContext()->setContextProperty(QStringLiteral("testFilterViewModel"),
+                                                     &filters);
+            QQmlComponent component(&engine);
+            component.setData(kReprogrammingHarness,
+                              QUrl(QStringLiteral("inmemory:/ReprogrammingBoxHarness.qml")));
+            QTRY_VERIFY_WITH_TIMEOUT(component.status() != QQmlComponent::Loading,
+                                     ssa::tests::qmlLoadWaitMs());
+            std::unique_ptr<QObject> harness(component.create());
+            QVERIFY2(harness != nullptr, qPrintable(component.errorString()));
+            auto* box = harness->findChild<QObject*>(QStringLiteral("reprogrammingValueSelector"));
+            QVERIFY(box != nullptr);
+            box->setProperty("currentIndex", 0);
+            QVERIFY(QMetaObject::invokeMethod(box, "activated", Q_ARG(int, 0)));
+            QCOMPARE(derivation->onlyReprogrammed(), true);
+            QVERIFY(derivation->reprogrammingValues().isEmpty());
+            QCOMPARE(harness->property("applyCount").toInt(), 1);
         }
 
         void hidden_advanced_card_leaves_the_grid_and_the_macro_row_keeps_its_height() {
@@ -1135,7 +1175,7 @@ namespace {
         }
 
         void export_background_menu_opens_under_the_trigger_right_edge_and_emits_dark() {
-            // Codex review 2026-11-23: the menu opened to the right of its button, and no test
+            // Review 2026-11-23: the menu opened to the right of its button, and no test
             // opened it or chose "Fundo escuro".
             QQmlEngine engine;
             QQmlComponent component(&engine);
@@ -1383,7 +1423,7 @@ namespace {
         }
 
         void week_cards_reload_drafts_when_the_tab_week_changes() {
-            // Scan 2026-11-11 (Fable and Codex): a typed draft survived a tab switch, and Enter
+            // Scan 2026-11-11: a typed draft survived a tab switch, and Enter
             // then wrote the other tab's range into this tab.
             auto repository = std::make_shared<CountingRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1444,7 +1484,7 @@ namespace {
         }
 
         void column_list_drag_handle_moves_the_column() {
-            // Scan 2026-11-11 (Fable): Drag.active false only sends a leave event, so the
+            // Scan 2026-11-11: Drag.active false only sends a leave event, so the
             // drop handler never ran and the drag handle never reordered anything.
             // P181 (3): the rows of the list are OrderableListRow, registered with it.
             QVERIFY(qmlRegisterType(QUrl::fromLocalFile(repositoryRoot().filePath(
@@ -1515,7 +1555,7 @@ namespace {
         }
 
         void table_header_drag_moves_the_column() {
-            // Scan 2026-11-11 (Fable): the header handle had no drag target and never dropped.
+            // Scan 2026-11-11: the header handle had no drag target and never dropped.
             QQmlEngine engine;
             QQmlComponent component(&engine);
             component.setData(R"QML(
@@ -1854,7 +1894,7 @@ namespace {
         }
 
         void analytics_chart_cpp_export_follows_the_chart_export_scale() {
-            // agy review 2026-12-01: the custom analysis asks exportScale 3, but ChartImageExport
+            // Review 2026-12-01: the custom analysis asks exportScale 3, but ChartImageExport
             // grabbed at a fixed 2x, so the saved PNG stayed at 2x.
             QQmlEngine engine;
             ssa::app::desktop::ChartImageExport exporter;
@@ -2075,7 +2115,7 @@ namespace {
         }
 
         void analytics_chart_svg_embeds_a_2x_png_and_blocks_a_second_export() {
-            // Codex review 2026-11-23: no test wrote an SVG, and a second export while one ran
+            // Review 2026-11-23: no test wrote an SVG, and a second export while one ran
             // replaced the pending one.
             QQmlEngine engine;
             ssa::app::desktop::ChartImageExport exporter;

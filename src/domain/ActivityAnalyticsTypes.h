@@ -1,6 +1,5 @@
 // Domain types and rules of activity analytics: metrics, ISO week periods, breakdowns, request and
 // result structs, division prefixes, deadline classes and request validation.
-// Knowledge base: docs/contracts/sam-ssa-analytics.md.
 #pragma once
 
 #include <array>
@@ -54,9 +53,7 @@ namespace ssa::domain {
     // Owner 2026-12-08 (questionnaire item 5): the custom analysis is split by three independent
     // check boxes. One bit per box: division 1, sector 2, person 4. A value names its boxes in
     // that order, and a series or bar is named by the same parts joined by " / " (the name:
-    // Claude recommendation, pending owner questionnaire B-Q1).
-    // Claude recommendation, pending owner questionnaire B-Q2: no box checked is allowed and is
-    // the total.
+    // design choice). Design choice: no box checked is allowed and is the total.
     enum class Breakdown : std::uint8_t {
         Total = 0,
         Division = 1,
@@ -244,7 +241,7 @@ namespace ssa::domain {
     [[nodiscard]] bool isValidIsoWeek(IsoWeek value) noexcept;
     // The week after value; past the last week of the year it is week 1 of the next year.
     // value must be valid (isValidIsoWeek): every caller validates its start week first, and an
-    // invalid one gives an unrelated week ({2021, 0} gives {2021, 1}; PR #19 review, cubic).
+    // invalid one gives an unrelated week ({2021, 0} gives {2021, 1}; PR #19 review).
     [[nodiscard]] IsoWeek nextIsoWeek(IsoWeek value);
     [[nodiscard]] std::optional<IsoWeek> isoWeekForDate(std::string_view isoDate) noexcept;
     [[nodiscard]] int toIsoYearWeek(IsoWeek value);

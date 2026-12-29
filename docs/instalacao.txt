@@ -19,15 +19,21 @@ macOS
 
 Linux
 - Pacote .deb (Debian e derivados): instale com o gerenciador de pacotes do sistema.
+- Pacote .pkg.tar.zst (Arch e derivados): instale com sudo pacman -U e o nome do arquivo.
 - Arquivo .tar.gz: extraia numa pasta e abra pelo lancador ssa_consulta_rapida que vem na
   pasta (nao pelo binario de dentro de bin, que depende do lancador).
+
+FreeBSD 15
+- Pacote .pkg: instale com sudo pkg add e o nome do arquivo. Ele usa o Qt do sistema: se o pkg
+  disser que falta um pacote, instale-o com sudo pkg install e repita. Nesta versao o SAM abre
+  no navegador do sistema, nao em abas do programa.
 
 Primeira abertura
 1. O programa usa a pasta .ssaconsultarapida dentro da pasta do usuario (no Windows:
    C:\Users\<usuario>\.ssaconsultarapida).
 2. Sem banco, o assistente Configurar dados abre e cria o banco e as pastas.
 3. Coloque as planilhas .xlsx exportadas do SAM na pasta de entrada (Arquivo > Abrir pasta de
-   entrada) e use Importacao > Atualizar dados.
+   entrada) e use Importacao > Importar planilhas novas.
 4. Para usar outra pasta de dados ou outro banco: Arquivo > Configurar dados... ou
    Arquivo > Carregar outro banco.
 

@@ -1,5 +1,5 @@
 // SsaImportGroup: folds every row of one SSA seen in an import run into one result that does not
-// depend on the arrival order. Domain rule; contract: docs/contracts/ssa-import.md.
+// depend on the arrival order. Domain rule.
 #pragma once
 
 #include "domain/SsaFieldRanks.h"

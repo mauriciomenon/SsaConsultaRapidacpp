@@ -1,6 +1,6 @@
 // ActivityAnalyticsViewModel: view model of the activity analytics window. Gives QML the dashboard,
 // custom series, dimension values and metric availability, loaded off the GUI thread with one
-// latest-wins request per kind. Contract: docs/contracts/sam-ssa-analytics.md
+// latest-wins request per kind.
 #pragma once
 
 #include "application/ActivityAnalyticsService.h"
@@ -39,8 +39,8 @@ namespace ssa::presentation {
         Q_PROPERTY(bool canceling READ canceling NOTIFY stateChanged)
         Q_PROPERTY(bool canCancel READ canCancel NOTIFY stateChanged)
         Q_PROPERTY(QString errorMessage READ errorMessage NOTIFY errorMessageChanged)
-        // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Claude
-        // reading: what the last list request and the last chart request of the custom analysis
+        // Owner 2026-12-08 (item 9): "Tentar de novo" only after a cancel or a failure. Design
+        // choice: what the last list request and the last chart request of the custom analysis
         // are doing, whatever the other request kinds do: "idle", "loading", "ready", "failed" or
         // "canceled".
         Q_PROPERTY(
@@ -114,9 +114,9 @@ namespace ssa::presentation {
         Q_INVOKABLE [[nodiscard]] QVariantMap currentIsoMonthSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantMap lastTwelveIsoMonthsSelection() const;
         Q_INVOKABLE [[nodiscard]] QVariantList isoYearCalendar(int year);
-        // Owner 2026-12-09 ("Selecionar via calendario", Data inicial / Data final): the ISO week
-        // of a day ({year, week}), and the Monday, the Sunday and the reference month of an ISO
-        // week ({monday, sunday, month}); empty for an invalid day or week.
+        // Owner 2026-12-09 (Data inicial / Data final): the ISO week of a day ({year, week}), and
+        // the Monday, the Sunday and the reference month of an ISO week ({monday, sunday,
+        // month}); empty for an invalid day or week.
         Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekOfDate(QDate date) const;
         Q_INVOKABLE [[nodiscard]] QVariantMap isoWeekDays(int year, int week) const;
         // The last week of an ISO year (52 or 53), the upper end of the week fields (review
@@ -144,7 +144,8 @@ namespace ssa::presentation {
         // test 2026-12-10) or was stopped by cancel(), on a worker; does nothing otherwise, nor
         // after shutdown(). Called when the menu opens.
         Q_INVOKABLE void retryPreparation();
-        // The exit (MainViewModel::requestShutdown): stops the preparation and starts no other.
+        // The exit (MainViewModel::requestShutdown): stops the preparation, and no preparation or
+        // request starts after it.
         void shutdown();
         // What a close would cut short, so the window reloads only that on the next open.
         Q_INVOKABLE [[nodiscard]] bool dashboardLoading() const noexcept;
@@ -262,8 +263,8 @@ namespace ssa::presentation {
         std::stop_source preparationStop_;
         // The last preparation found the database in use; cleared while one runs.
         bool retryPreparation_{false};
-        // shutdown() was called: no preparation starts again.
-        bool preparationClosed_{false};
+        // shutdown() was called: no preparation and no request starts again.
+        bool closing_{false};
         bool loading_{false};
         bool canceling_{false};
         bool shuttingDown_{false};

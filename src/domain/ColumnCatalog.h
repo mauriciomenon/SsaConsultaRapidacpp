@@ -1,5 +1,5 @@
 // ColumnCatalog: the SSA column contract of the domain - keys, types, default visible and details
-// fields, filter and week columns and the situation codes. Schema: docs/contracts/sqlite-schema.md.
+// fields, filter and week columns and the situation codes.
 #pragma once
 
 #include <array>

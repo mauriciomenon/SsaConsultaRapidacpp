@@ -42,17 +42,3 @@ grafo. O schema SQLite permanece ASCII canonico e nao recebeu migration.
   preservando descendentes nao comprovados no registry.
 - Menus possuem contratos de efeito; popup preserva pointer real; grafo usa o
   modelo C++ real para determinismo, bounds, overlap, teclado e exportacao.
-
-## Validacao local
-
-- Build canonico `dev` e target `all_qmllint`: passaram.
-- `ctest --preset dev --output-on-failure`: 443/443 em 71.39 segundos depois
-  do bump de versao, incluindo os contratos GUI e CLI de `0.9.10`.
-- O caso de substituicao de fonte com mesmo tamanho/mtime passou 50/50.
-- Gitleaks, detect-secrets e TruffleHog: zero segredo encontrado.
-- CodeRabbit encontrou dois findings no fechamento final; ambos foram
-  corrigidos e os gates repetidos.
-
-Windows, Linux, GitHub Actions e pacotes de distribuicao nao sao declarados
-como validados nesta nota. GitLab e Bitbucket recebem branch e tag; quotas de CI
-continuam dependencias externas.

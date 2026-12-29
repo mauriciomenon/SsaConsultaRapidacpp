@@ -381,9 +381,8 @@ TEST_CASE("cli refuses a page below 1 and exits with 2 for a command line to fix
     CHECK(controller.run({"ssa", "--page", "1", "--db", databasePath.c_str()}) == 0);
 }
 
-// agy audit 2026-11-30, item 16 (AI reviewer), fixed by Claude under the owner's go-ahead of
-// 2026-11-30: an unknown --columns or --sort key is a command line to fix (2); it exited with 1
-// like a failure while running.
+// Audit 2026-11-30, item 16: an unknown --columns or --sort key is a command line to fix (2);
+// it exited with 1 like a failure while running.
 TEST_CASE("cli exits with 2 for an unknown column or sort key") {
     CHECK_THROWS_AS(mappedRequest({"--sort", "no_such_column"}), ssa::app::cli::SsaCliUsageError);
     CHECK(mappedRequest({"--sort", "situacao"}).sort.columnKey == "situacao");

@@ -213,6 +213,18 @@ Item {
             }
         }
 
+        // Seen in the real window 2026-12-28 ("Filtrar igual" on a description with a line break): the
+        // text sat high in the chip and the remove mark was out of it.
+        function test_chip_of_a_text_with_a_line_break_is_one_line_with_its_remove_mark() {
+            showTerms(["contem Desativar o ponto\r\n\r\nCoordenar com o MEL1.\n"]);
+            const tag = visibleTags(searchBar, [])[0];
+            const label = findChild(tag, "summaryTagLabel");
+            compare(label.lineCount, 1);
+            verify(label.text.endsWith("o ponto Coordenar com o MEL1."), label.text);
+            const remove = boxIn(findChild(tag, "summaryTagRemoveButton"), tag);
+            verify(remove.x >= 0 && remove.y >= 0 && remove.x + remove.width <= tag.width && remove.y + remove.height <= tag.height, "remove mark " + remove + " in " + tag.width + " x " + tag.height);
+        }
+
         function test_chip_text_uses_the_chip_font_with_one_chip_or_many() {
             for (const terms of [shortTerms, ["contem TRAFO"]]) {
                 showTerms(terms);
@@ -268,9 +280,8 @@ Item {
             // preferences.secondary, a text button).
             compare(preferences.symbol, "settings");
             compare(preferences.ToolTip.text, "Preferências");
-            // Owner 2026-12-09: the import arrow points up (was "download", pointing down).
-            // Owner 2026-12-16 reversed it ("deve ser um icone para baixo e nao para cima"): until
-            // then this line expected "upload".
+            // Owner 2026-12-09: the import arrow points up (was "download", pointing down). Owner
+            // 2026-12-16 reversed it: until then this line expected "upload".
             compare(named("mainImportXlsxButton").symbol, "download");
             compare(named("mainImportXlsxButton").ToolTip.text, "Importar XLSX");
             verify(plus.secondary);

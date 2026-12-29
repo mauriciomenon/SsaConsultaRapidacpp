@@ -38,10 +38,9 @@ namespace ssa::domain {
         // partial or wait) with no snapshot inside; it runs from "desde" to "ate_2".
         bool fromRecord = false;
         // Owner 2026-11-25: a band seen first in a snapshot began after this instant, the last
-        // snapshot (or P122 record end) before its first snapshot; agy audit 2A (AI reviewer,
-        // verified by Claude), fixed under the owner's go-ahead of 2026-11-30: the previous
-        // band's start when that is later (a second state seen at the same instant). Empty for
-        // the first band of the SSA.
+        // snapshot (or P122 record end) before its first snapshot; audit 2A (verified): the
+        // previous band's start when that is later (a second state seen at the same instant).
+        // Empty for the first band of the SSA.
         std::string notBefore;
         // P122, owner 2026-11-30: notBefore is the exact end ("ate_2") of the record band before
         // this one, so a start equal to it counts.

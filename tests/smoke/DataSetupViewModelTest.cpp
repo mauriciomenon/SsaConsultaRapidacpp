@@ -238,6 +238,23 @@ namespace {
             QCOMPARE(model.errorMessage(), QStringLiteral("setup failed"));
         }
 
+        // Found 2026-12-28: "Executar" twice without a folder did nothing at the second time, since
+        // the error box opens when the message changes.
+        void theSameErrorTwiceShowsTwice() {
+            const auto port = std::make_shared<FakeDataSetupPort>();
+            const auto launcher = std::make_shared<FakeLauncher>();
+            ssa::presentation::DataSetupViewModel model(port, launcher, QStringLiteral("C:/home"));
+            model.setDestinationMode(1);
+            int shown = 0;
+            connect(&model, &ssa::presentation::DataSetupViewModel::errorMessageChanged, &model,
+                    [&model, &shown] { shown += model.errorMessage().isEmpty() ? 0 : 1; });
+            model.execute();
+            QCOMPARE(shown, 1);
+            model.execute();
+            QCOMPARE(shown, 2);
+            QCOMPARE(port->calls.load(), 0);
+        }
+
         void launcherFailureRetriesPublishedTargetWithoutRepeatingSetup() {
             const QTemporaryDir temporary;
             QVERIFY(temporary.isValid());

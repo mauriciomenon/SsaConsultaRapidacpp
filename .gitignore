@@ -15,9 +15,6 @@ out/
 dist/
 coverage/
 config/ssa_cpp_preferences.json
-.idea/
-.antigravitycli/
-.clawpatch/
 docs_entrada/
 /tmp/
 reports/
@@ -26,17 +23,24 @@ backups/
 # Owner backup rule: a copy beside the file as <file>.<ISO date>.bkp; never versioned, never blocks package -Release.
 *.bkp
 
-# Local tool dirs (never version)
-.vscode/
-.cursor/
-.codex/
-.claude/
-.opencode/
-.zed/
-.zcode/
-.trunk/
+# Local tool folders: every hidden folder but the two of the project (never version)
+.*/
+!/.github/
+!/.semgrep/
 cmake-build-debug/
 testResults.xml
+
+# Only the documents of the user are versioned; the others stay in docs/local
+/*.md
+!/README.md
+!/CHANGELOG.md
+!/THIRD_PARTY_NOTICES.md
+/docs/*
+!/docs/instalacao.txt
+!/docs/release-notes-v*.md
+!/docs/development/
+/docs/development/*
+!/docs/development/approved-test-removals.md
 
 # Local env files
 .env
@@ -46,10 +50,6 @@ testResults.xml
 /run*.txt
 /test_*.txt
 
-.deps-cache/
-.deepsec/
-# Agent work area: copies of real sheets, databases, logs and scripts. Never versioned.
-/.clawness/
 CMakeLists.txt.bak*
 cmake/*.bak*
 CMakePresets.json.bak*

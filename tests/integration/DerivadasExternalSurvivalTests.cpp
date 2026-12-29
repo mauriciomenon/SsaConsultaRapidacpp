@@ -71,10 +71,10 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
 // active); fixed the same day by keeping relation report edges additive (SqliteDerivadasSync).
 TEST_CASE("derivadas imported from a file outside docs_entrada survive the next incremental "
           "rescan") {
-    // Owner 2026-12-17 (P189 d): "antes, um teste confirma ou descarta o risco". Risk read in the
-    // code: every sheet edge has the source name sheet_derivadas (DerivadasSourceReader.cpp), and
-    // a sync that receives sheets deactivates that source and reactivates only the edges of its
-    // own sheets (SqliteDerivadasSync.cpp, writeSources). The rescan re-reads docs_entrada only.
+    // Owner 2026-12-17 (P189 d): a test confirms or discards the risk. Risk read in the code:
+    // every sheet edge has the source name sheet_derivadas (DerivadasSourceReader.cpp), and a
+    // sync that receives sheets deactivates that source and reactivates only the edges of its own
+    // sheets (SqliteDerivadasSync.cpp, writeSources). The rescan re-reads docs_entrada only.
     const QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -118,10 +118,10 @@ TEST_CASE("derivadas imported from a file outside docs_entrada survive the next 
 }
 
 TEST_CASE("relations of the SSA reports and of the relation report stay together after a rescan") {
-    // Owner 2026-12-17 (P189 d): "as relacoes extraidas de reports comuns x report de relacoes
-    // ... devem ser complementares". A -> B comes from the derivada_de column of the SSA rows (the
-    // common reports), C -> D from the relation report kept in docs_entrada; a rescan whose
-    // relation report lacks A -> B must keep it.
+    // Owner 2026-12-17 (P189 d): the relations of the common reports and of the relation report
+    // complete each other. A -> B comes from the derivada_de column of the SSA rows (the common
+    // reports), C -> D from the relation report kept in docs_entrada; a rescan whose relation
+    // report lacks A -> B must keep it.
     const QTemporaryDir tempDir;
     REQUIRE(tempDir.isValid());
     const auto root = std::filesystem::path{tempDir.path().toStdString()};

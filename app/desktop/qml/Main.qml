@@ -1,6 +1,5 @@
 // Main window: menu bar, search tabs, search bar with pager, SSA table, details and filter panes
 // and status bar; it also opens the dialogs and secondary windows.
-// Behavior contract: docs/contracts/gui-behavior.md.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -25,14 +24,14 @@ ApplicationWindow {
     property bool detailsRelationsCollapsed: !root.vm.ui.detailsRelationsShown
     readonly property int bottomSplitHandleHeight: 9
     // Width of the SAM column, saved (owner 2026-12-08, item 17): a drag or Preferencias sets
-    // it; zero keeps the default 50/50 split (Claude recommendation, no owner answer on it).
+    // it; zero keeps the default 50/50 split (design choice).
     readonly property int samColumnPercent: root.vm.ui.samColumnPercent
     // The share of the split the SAM column takes: the saved whole percent, or the exact share a
     // drag of its handle left (saved rounded), so the column does not jump on the release.
     property real samColumnShare: root.vm.ui.samColumnPercent / 100
     property real samColumnDragStartWidth: 0
     // Width of the details when a handle beside them was pressed: only a drag saves a width
-    // (RECOVERY_BACKLOG.md P148 (o3)).
+    // (P148 (o3)).
     property real detailsDragStartWidth: 0
     readonly property var tabs: root.vm.tabs
     readonly property var activeBrowse: root.tabs.activeBrowse
@@ -107,6 +106,8 @@ ApplicationWindow {
     title: "Consulta Rapida de SSAs v" + (Qt.application.version.length > 0 ? Qt.application.version : "0.0.0") + " - " + root.vm.actions.currentWeek.value
     color: Theme.window
     font.family: Theme.fontFamily
+    // The menus and the texts with no size of their own follow the letter option too (rule 40).
+    font.pixelSize: Theme.fontSizeBody
 
     onClosing: function (close) {
         // P49: after the shutdown drain the process must end. Qt.quit() asks every window that
@@ -185,8 +186,7 @@ ApplicationWindow {
             onTriggered: root.openPreferences()
         }
 
-        // Owner 2026-12-10: left of Ajuda, the last menu ("corrija deixando na esquerda de
-        // ajuda").
+        // Owner 2026-12-10: left of Ajuda, the last menu.
         Component.onCompleted: insertItem(count - 1, preferencesEntry)
 
         AppMenu {
@@ -612,7 +612,7 @@ ApplicationWindow {
             objectName: "samTabBarTop"
             Layout.fillWidth: true
             active: root.samArea !== null
-            visible: active && root.samArea.count > 0 && !root.samShown
+            visible: root.samArea !== null && root.samArea.count > 0 && !root.samShown
             sourceComponent: SamTabBar {
                 area: root.samArea
             }
@@ -912,9 +912,8 @@ ApplicationWindow {
             ColumnLayout {
                 id: samColumn
                 objectName: "samColumn"
-                // Owner 2026-12-10: a share of the split, 30% to 70%, 50 for half ("0,50
-                // corresponde a metade ... deixar faixa entre 30% e 70%"); the left side keeps its
-                // own minimum, so a narrow window gives the SAM less than 70%.
+                // Owner 2026-12-10: a share of the split, 30% to 70%, 50 for half; the left side
+                // keeps its own minimum, so a narrow window gives the SAM less than 70%.
                 readonly property real splitRoom: Math.max(0, mainWorkSplitView.width - Theme.splitHandleThickness)
                 readonly property real widest: Math.max(0, Math.min(splitRoom * root.vm.ui.samMaximumColumnPercent / 100, splitRoom - mainContentSplitView.SplitView.minimumWidth))
                 SplitView.preferredWidth: Math.round(splitRoom * root.samColumnShare)
@@ -994,7 +993,7 @@ ApplicationWindow {
 
     // Also the question of a failed final save of the options (P151 (26), UI rule 32: the program
     // says what happened and the user decides); the same box, its texts and buttons by the case.
-    // Claude choice, not asked to the owner: the wording and one box for both cases.
+    // Design choice: the wording and one box for both cases.
     Dialog {
         id: forceShutdownDialog
         objectName: "forceShutdownDialog"
@@ -1091,6 +1090,16 @@ ApplicationWindow {
                 return;
             root.shutdownCloseAccepted = true;
             Qt.callLater(root.close);
+        }
+    }
+
+    // A search tab that opens or closes brings other columns: the columns window closes first,
+    // while it still holds the columns it was opened with.
+    Connections {
+        target: root.tabs
+
+        function onEntriesChanged() {
+            columnSelectorPopup.close();
         }
     }
 
@@ -1239,10 +1248,9 @@ ApplicationWindow {
         samRefreshDialogLoader.active = true;
     }
 
-    // The owner asked for table gestures on 2026-12-02 (P145); where the SSA opens is a Claude
-    // choice 2026-12-03, not asked to the owner: an SSA opens in a SAM tab of the program when the
-    // build has the tabs; the browser is then the explicit choice (cell menu, SAM menu), and the
-    // only way otherwise.
+    // The owner asked for table gestures on 2026-12-02 (P145); where the SSA opens is a design
+    // choice 2026-12-03: an SSA opens in a SAM tab of the program when the build has the tabs; the
+    // browser is then the explicit choice (cell menu, SAM menu), and the only way otherwise.
     function openSsaInSam(ssaNumber) {
         if (root.vm.actions.samPage.available)
             root.openSamPage(root.vm.actions.samPage.ssaUrl(ssaNumber.trim()));

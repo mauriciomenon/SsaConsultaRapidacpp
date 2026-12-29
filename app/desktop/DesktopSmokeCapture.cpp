@@ -96,7 +96,7 @@ namespace ssa::app::desktop {
             const auto reapplied = std::make_shared<int>(0);
             // One platform resize emits widthChanged and heightChanged before our new size lands;
             // the second call sees the same wrong size and is skipped, so each correction counts
-            // once (PR #19 review, cubic and Amazon Q).
+            // once (PR #19 review).
             const auto handledWrongSize = std::make_shared<QSize>();
             const QPointer<QQuickWindow> guardedWindow{&window};
             const auto reapply = [guardedWindow, options, reapplied, handledWrongSize] {
@@ -128,7 +128,7 @@ namespace ssa::app::desktop {
         }
 
         // A requested size that did not hold fails the capture instead of saving a picture of the
-        // wrong size (external review 2026-12-14; every capture path since the PR #19 review).
+        // wrong size (review 2026-12-14; every capture path since the PR #19 review).
         bool requestedSizeHolds(const QPointer<QQuickWindow>& window,
                                 const DesktopSmokeCaptureOptions& options) {
             if (window.isNull() ||

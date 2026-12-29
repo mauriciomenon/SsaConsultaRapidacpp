@@ -22,6 +22,12 @@ Window {
     width: Math.min(980, Screen.desktopAvailableWidth)
     height: Math.min(680, Screen.desktopAvailableHeight)
 
+    // Owner 2026-12-09 (rule 87): Esc leaves any box without choosing anything.
+    Shortcut {
+        sequence: "Esc"
+        onActivated: root.close()
+    }
+
     Rectangle {
         anchors.fill: parent
         anchors.margins: Theme.dialogFrameMargin
@@ -40,6 +46,7 @@ Window {
                 text: root.viewModel.logs.count === 1 ? "Último evento (limite: 30)" : "Últimos " + root.viewModel.logs.count + " eventos (limite: 30)"
                 color: Theme.text
                 font.bold: true
+                font.pixelSize: Theme.fontSizeBody
             }
 
             SplitView {
@@ -57,6 +64,7 @@ Window {
                     currentIndex: count > 0 ? 0 : -1
 
                     delegate: ItemDelegate {
+                        id: eventLine
                         required property int index
                         required property string timestamp
                         required property string severity
@@ -64,8 +72,31 @@ Window {
                         required property string message
                         width: ListView.view.width
                         highlighted: ListView.isCurrentItem
+                        font.pixelSize: Theme.fontSizeBody
                         text: timestamp + "  [" + severity + "] " + source + "\n" + message
                         onClicked: eventList.currentIndex = index
+
+                        // The start of each line, with "..." where it is cut; the event at the
+                        // right is whole.
+                        contentItem: Column {
+                            Repeater {
+                                model: [eventLine.timestamp + "  [" + eventLine.severity + "] " + eventLine.source, Theme.oneLine(eventLine.message)]
+
+                                Label {
+                                    required property string modelData
+                                    width: eventLine.availableWidth
+                                    text: modelData
+                                    textFormat: Text.PlainText
+                                    color: eventLine.highlighted ? Theme.readableText(Theme.accentSoft, Theme.accentText) : Theme.text
+                                    font: eventLine.font
+                                    elide: Text.ElideRight
+                                }
+                            }
+                        }
+                        background: Rectangle {
+                            color: eventLine.highlighted ? Theme.accentSoft : "transparent"
+                            radius: Theme.radiusSoft
+                        }
                     }
                 }
 

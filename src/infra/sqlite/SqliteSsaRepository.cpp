@@ -276,12 +276,12 @@ namespace ssa::infra::sqlite {
 
     domain::SsaPageResult SqliteSsaRepository::page(const domain::SsaPageRequest& request,
                                                     std::stop_token stopToken) const {
-        const bool usesDerivedCount =
-            requestUsesDerivedCount(request) && ensureDerivedCountSummary(stopToken);
+        // The details panel shows the count, so a page reads it even when the table hides it.
+        const bool countSummaryReady = ensureDerivedCountSummary(stopToken);
         const MainWindowRead read(dbPath_, openMode_, stopToken, synchronization_);
         SqliteReadTransaction transaction(read.handle(), stopToken, read.cancel());
         const auto builder = requestBuilder(read.handle(), hasGeneralSearch(request), stopToken);
-        const auto queries = builder.build(request, usesDerivedCount);
+        const auto queries = builder.build(request, countSummaryReady);
 
         domain::SsaPageResult result;
         result.totalRows = executeCount(read.handle(), queries.count, stopToken, read.cancel());
@@ -307,7 +307,12 @@ namespace ssa::infra::sqlite {
     std::optional<domain::SsaRecord>
     SqliteSsaRepository::recordBySsaNumber(const domain::SsaNumber& number,
                                            std::stop_token stopToken) const {
-        const auto query = queryBuilder_.buildRecordBySsaNumber(number);
+        // The pages make the summary; one record alone never waits for it.
+        const bool countSummaryReady = [this] {
+            const std::scoped_lock guard(derivedCountSummaryMutex_);
+            return derivedCountSummaryAvailable_;
+        }();
+        const auto query = queryBuilder_.buildRecordBySsaNumber(number, countSummaryReady);
         const MainWindowRead read(dbPath_, openMode_, stopToken);
         SqliteStatement statement(read.handle(), query.record.sql, read.cancel());
         bindAll(statement, query.record.bindings);

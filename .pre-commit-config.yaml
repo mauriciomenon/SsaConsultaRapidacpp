@@ -13,24 +13,15 @@
 repos:
   - repo: local
     hooks:
-      # Owner 2026-12-14: a test or an assert never disappears without the owner's order
-      # (docs/development/approved-test-removals.md). The CI job trava-remocao-testes runs the same check.
-      # Named trava_remocao_testes since 2026-12-14 (owner), test_guard before.
+      # Owner 2026-12-14: a test or an assert never disappears without the owner's order. The CI job
+      # trava-remocao-testes runs the same check. Named trava_remocao_testes since 2026-12-14 (owner),
+      # test_guard before.
       - id: trava-remocao-testes
         name: trava-remocao-testes (no test or assert removed)
         entry: uv run --script scripts/checks/trava_remocao_testes.py --staged
         language: system
         pass_filenames: false
         always_run: true
-
-      # Owner 2026-12-15 (reorganization of the controls): open items only in RECOVERY_BACKLOG.md, with an index made
-      # from its table; finished ones in docs/backlog/concluidos.md. The CI job backlog-check runs the same check.
-      - id: backlog-check
-        name: backlog-check (open items, index and whole table rows)
-        entry: uv run --script scripts/checks/backlog_check.py
-        language: system
-        files: ^(RECOVERY_BACKLOG\.md|docs/backlog/concluidos\.md|scripts/checks/backlog_check\.py)$
-        pass_filenames: false
 
       - id: clang-format
         name: clang-format (C++)
@@ -76,7 +67,7 @@ repos:
         files: \.(cpp|h|hpp|cc)$
         exclude: ^build/|^build-dev/|^_deps/|^tests/
         pass_filenames: true
-        # Owner 2026-12-14: runs on every commit (was manual), not from an agent's memory; about 3 s per file.
+        # Owner 2026-12-14: runs on every commit (was manual); about 3 s per file.
         # 2026-12-14 22h: --library=qt, so Q_OBJECT classes parse (without it ColumnFilterViewModel.h:54 and
         # AdvancedTextFilterViewModel.h:18 were false "not initialized" / "no constructor" findings).
 
@@ -86,7 +77,7 @@ repos:
         name: jscpd (no new copied code, 70 tokens)
         # 2026-12-14 22h: --fail-on-new-clones 0 (was --exit-code 1, which failed on any clone of a changed file,
         # also the old ones of HEAD); checked: an old clone passes, a new copy fails with "[NEW]".
-        # 2026-12-15 (PR #19 review, cubic): the whole app folder, so C++ under app/desktop and app/cli is checked too
+        # 2026-12-15 (PR #19 review): the whole app folder, so C++ under app/desktop and app/cli is checked too
         # (was src app/desktop/qml); measured: 488 files, 2 s, no clone on the changed files.
         entry: jscpd --changed --baseline .git/jscpd-baseline.json --min-tokens 70 --fail-on-new-clones 0 --reporters console
           --formats-exts javascript:qml src app

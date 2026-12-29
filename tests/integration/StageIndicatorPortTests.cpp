@@ -288,7 +288,7 @@ TEST_CASE("stage trend is empty for a filtered search", "[infra][stages]") {
     }
 }
 
-// Claude choice 2026-12-04 (P148 o5), proposed and not answered by the owner: the trend shows
+// Design choice 2026-12-04 (P148 o5), proposed and not answered by the owner: the trend shows
 // only while the newest imported week is the week of the observed day or the one before it.
 TEST_CASE("stage trend is empty when the newest week is older than the previous week",
           "[infra][stages]") {
@@ -469,7 +469,7 @@ TEST_CASE("stage list marks the overdue SSAs of the execution card only", "[infr
     CHECK_FALSE(programming.rows[0].overdue);
 }
 
-// Owner 2026-12-17 (P182 (3), "de acordo"): worst case first, then the headers sort A-Z/Z-A.
+// Owner 2026-12-17 (P182 (3)): worst case first, then the headers sort A-Z/Z-A.
 TEST_CASE("stage list opens worst case first and sorts by SSA and by location", "[infra][stages]") {
     const StageFixture fixture;
     addListColumns(fixture);

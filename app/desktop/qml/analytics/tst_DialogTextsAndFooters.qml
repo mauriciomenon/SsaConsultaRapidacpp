@@ -65,6 +65,33 @@ Item {
         visible: false
     }
 
+    Components.HelpDialog {
+        id: helpDialog
+        helpText: "Ajuda"
+    }
+
+    Components.AboutDialog {
+        id: aboutDialog
+    }
+
+    QtObject {
+        id: samRefreshStub
+        property bool samRefreshEnabled: false
+        property bool samAutoRefreshEnabled: false
+        property bool running: false
+        property string samScrapRoot: ""
+        property string samCaFile: ""
+        property string samApiBaseUrl: ""
+        property string samExecutorSectors: ""
+        property string samScopeName: "consulta"
+        property int samRefreshIntervalMinutes: 30
+    }
+
+    Components.SamRefreshDialog {
+        id: samRefreshDialog
+        workflowViewModel: samRefreshStub
+    }
+
     QtObject {
         id: dataSetupStub
         property int action: 0
@@ -155,6 +182,43 @@ Item {
             return buttons;
         }
 
+        // Owner 2026-12-09 (rule 87): Esc leaves any box; on 2026-12-28 these four had no Esc.
+        function test_escape_closes_the_help_about_log_and_sam_windows_data() {
+            return [
+                {
+                    tag: "help",
+                    dialog: helpDialog,
+                    focused: "helpTextArea"
+                },
+                {
+                    tag: "about",
+                    dialog: aboutDialog,
+                    focused: ""
+                },
+                {
+                    tag: "log",
+                    dialog: logDialog,
+                    focused: "logHistoryDetail"
+                },
+                {
+                    tag: "sam",
+                    dialog: samRefreshDialog,
+                    focused: ""
+                }
+            ];
+        }
+
+        function test_escape_closes_the_help_about_log_and_sam_windows(data) {
+            data.dialog.show();
+            data.dialog.requestActivate();
+            tryVerify(() => data.dialog.active, 5000, "window active");
+            // The text the user was selecting holds the keyboard.
+            if (data.focused.length > 0)
+                findChild(data.dialog, data.focused).forceActiveFocus();
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !data.dialog.visible, 5000, "window closed by Esc");
+        }
+
         function test_workflow_progress_dialog_uses_accented_report_and_help_terms() {
             const terms = progressDialog.helpRows.map(row => row.term);
             verify(terms.indexOf("Sem alteração / SSAs sem alteração") >= 0);
@@ -191,6 +255,26 @@ Item {
                 message: "Evento 3"
             });
             compare(label.text, "Últimos 3 eventos (limite: 30)");
+        }
+
+        // Pictures of 2026-12-28: a long event ran out of the list with no sign of the cut.
+        function test_long_event_of_the_log_ends_in_dots_in_the_list() {
+            logDialog.show();
+            tryVerify(() => logDialog.visible, 5000);
+            const message = "orphan derivation cleanup workflow adapter is unavailable ".repeat(4);
+            logsModel.append({
+                timestamp: "2026-12-28 10:03:00",
+                severity: "Error",
+                source: "Workflow",
+                message: message
+            });
+            const list = findChild(logDialog, "logHistoryList");
+            tryVerify(() => list.itemAtIndex(0) !== null);
+            const lines = list.itemAtIndex(0).contentItem.children;
+            tryVerify(() => lines[1].truncated === true);
+            compare(lines[0].text, "2026-12-28 10:03:00  [Error] Workflow");
+            verify(!lines[0].truncated);
+            verify(lines[1].width <= list.width);
         }
 
         function test_data_setup_wizard_footer_buttons_keep_theme_margin_from_edges() {

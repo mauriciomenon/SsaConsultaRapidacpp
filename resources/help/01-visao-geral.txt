@@ -23,8 +23,8 @@ Menus
   carregar outro banco, exportar os resultados e abrir as pastas de entrada, de processados e de
   redundantes.
 - Importacao: relatorio da ultima importacao, importar planilhas de outra pasta, importar
-  derivadas, atualizar dados (so arquivos novos), reescaneamento completo e contar referencias
-  orfas de derivadas.
+  derivadas, importar planilhas novas (so arquivos novos), reimportar tudo (recria o banco) e
+  contar referencias orfas de derivadas.
 - SAM: abrir o SAM, abrir no SAM a SSA selecionada e configurar a atualizacao direta pelo SAM
   (desligada por padrao).
 - SAM no programa (Windows e Linux): "Abrir SAM no programa" (menu Exibir) e "Abrir SSA
@@ -34,13 +34,13 @@ Menus
   O menu SAM tambem comeca por "Abrir SAM no programa"; os itens do navegador do sistema se
   chamam "... no navegador externo". O globo no fim da barra de abas abre mais uma aba. A pagina
   acompanha o tema (escura nos temas escuros); o botao de contraste da barra troca para o outro
-  jeito em todas as abas e fica gravado, como em Preferencias, aba "Navegador do SAM".
+  jeito em todas as abas e fica gravado, como em Preferencias, aba "SAM".
 - Filtros: desfazer ou voltar filtros, copiar o historico de filtros, aplicar, abrir os filtros
-  avancados, exportar a lista, exportar e importar filtros e salvar as preferencias.
+  avancados, exportar a lista e exportar ou importar filtros.
 - Exibir: exibir ou ocultar os detalhes das SSAs, exibir ou ocultar os filtros, escolher a
-  divisao da tela (detalhes e filtros embaixo, faixa de baixo menor, que e o padrao, ou detalhes
-  na lateral direita), abrir a janela de detalhes, abrir o SAM no programa e abrir a pesquisa
-  atual em nova aba.
+  divisao da tela (detalhes e filtros embaixo, faixa de baixo menor, que e o padrao, detalhes na
+  lateral direita, ou detalhes e filtros na lateral direita), abrir a janela de detalhes, abrir o
+  SAM no programa e abrir a pesquisa atual em nova aba.
 - Indicadores por etapa: na faixa de baixo menor e com detalhes na lateral, sob os filtros da
   pesquisa atual, quatro cartoes mostram quantas SSAs da busca estao em cada etapa: Emissao (ASE
   e ADI, pendentes de aprovacao), Planejamento (APL), Programacao (APG; "em desvio" conta as SSAs
@@ -54,13 +54,12 @@ Menus
   Na analise customizada, "Situacao atual" conta so as SSAs que estao hoje nas situacoes
   escolhidas (codigos separados por virgula, ou marcados na lista do botao "..."); vale para
   Cadastradas, Executadas e Emitidas. Um codigo fora da lista de Situacoes nao gera o grafico.
-- Manutencao: atualizar dados, reescaneamento completo, contar referencias orfas, compactar o
-  banco, historico de logs e erros e cancelar a consulta em andamento.
+- Manutencao: compactar o banco, historico de logs e erros e cancelar tudo o que esta em andamento.
 - Ajuda: esta ajuda, o guia de instalacao e a janela Sobre (versao e dados do build).
-- Preferencias: item proprio na barra de menus, a direita de Ajuda; um clique abre a janela.
+- Preferencias: item proprio na barra de menus, a esquerda de Ajuda; um clique abre a janela.
   A janela abre no centro da tela da janela principal. Abas: Aparencia (tema, densidade, tamanho
   da fonte e cores do tema), Detalhes (opcoes do painel e ordem dos campos padrao e dos
-  compactos), Tabela, Filtros avancados, Importar planilhas, Atualizacao SAM e Padroes globais.
-  Em cada aba: Salvar meu padrao, Usar meu padrao e Usar padrao do programa. Em Padroes globais:
-  Restaurar tudo (copia o arquivo de opcoes antes; filtros salvos e Atualizacao SAM nao mudam) e
-  Recuperar de arquivo.
+  compactos), Tabela, Filtros avancados, SAM, Analises e Outros (importacao, padroes globais e
+  resolucao de problemas). No pe da janela: Salvar como padrao, Carregar padrao, Descartar e
+  Aplicar. Em Outros: Restaurar tudo (copia o arquivo de opcoes antes; filtros salvos e
+  atualizacao do SAM nao mudam) e Recuperar de arquivo.

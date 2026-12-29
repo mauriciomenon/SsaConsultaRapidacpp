@@ -346,7 +346,7 @@ namespace ssa::infra::importing {
         }
 
         // SAM "SSAs Legadas" report: its own layout with alphanumeric SSA numbers. It is a
-        // known family that is not imported yet (RECOVERY_BACKLOG SAM-LEGACY-IMPORT).
+        // known family that is not imported yet (SAM-LEGACY-IMPORT).
         bool isSamLegacyReport(const std::vector<std::string>& header) {
             const auto hasHeader = [&header](const std::string_view wanted) {
                 return std::ranges::any_of(header, [wanted](const std::string& cell) {

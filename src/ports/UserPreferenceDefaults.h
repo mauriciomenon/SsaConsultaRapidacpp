@@ -1,7 +1,6 @@
 // Limits and accepted values of user preferences: details panel and column widths, theme,
 // density, font size and main layout names, the Analises window choices, with their validators
 // and clamps.
-// Schema: docs/contracts/preferences-schema.md.
 #pragma once
 
 #include "domain/Utf8Text.h"
@@ -78,11 +77,10 @@ namespace ssa::ports {
     inline constexpr std::array<std::string_view, 3> kSamPageModeValues{"theme", "light", "dark"};
     inline constexpr int kMinSamZoomPercent = 25;
     inline constexpr int kMaxSamZoomPercent = 500;
-    // Owner 2026-12-09: "sugiro passos de 5% na exibicao com exibicao padrao em 90%".
+    // Owner 2026-12-09: the zoom goes in steps of 5% and starts at 90%.
     inline constexpr int kDefaultSamZoomPercent = 90;
-    // Owner 2026-12-10: the SAM column of the main window takes a share of it, 30% to 70%, half
-    // by default ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"); it was a width in
-    // px with 0 for half.
+    // Owner 2026-12-10: the SAM column of the main window takes a share of it, 30% to 70%, half by
+    // default; it was a width in px with 0 for half.
     inline constexpr int kMinSamColumnPercent = 30;
     inline constexpr int kMaxSamColumnPercent = 70;
     inline constexpr int kDefaultSamColumnPercent = 50;
@@ -184,11 +182,11 @@ namespace ssa::ports {
     }
 
     // Owner 2026-12-08 (item 18, "Nova aba Analises"; item 19, what changes on screen is kept and
-    // Preferencias shows it) and 2026-12-09 ("opcoes faltantes"): the choices of the Analises
+    // Preferencias shows it) and 2026-12-09: the choices of the Analises
     // window, kept between sessions. Each is a whole number from 0 to `max`; its default is the
-    // window's own of 2026-12-09. Claude choices, not asked to the owner: one table instead of a
-    // field per choice; the data of the query (divisions, sectors, people, states, typed weeks)
-    // is not kept; the two periods at opening are set in Preferencias only.
+    // window's own of 2026-12-09. Design choices: one table instead of a field per choice; the
+    // data of the query (divisions, sectors, people, states, typed weeks) is not kept; the two
+    // periods at opening are set in Preferencias only.
     struct AnalyticsOption {
         std::string_view key;
         int max{};

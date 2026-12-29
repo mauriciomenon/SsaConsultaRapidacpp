@@ -246,6 +246,12 @@ namespace ssa::presentation::filterpanel {
             validatedPreference(snapshot.filters.advancedYear, domain::parseFilterYear);
         input.genericWeek.week =
             validatedPreference(snapshot.filters.advancedWeek, domain::parseIsoWeek);
+        // Week 53 of a year of 52 weeks: every query refuses the pair, so the list never loaded.
+        const auto weekYear = domain::parseFilterYear(input.genericWeek.year.toStdString());
+        const auto weekNumber = domain::parseIsoWeek(input.genericWeek.week.toStdString());
+        if (weekYear && weekNumber && !domain::isValidIsoYearWeek(*weekYear, *weekNumber)) {
+            input.genericWeek.week.clear();
+        }
         input.years.issue =
             validatedPreference(snapshot.filters.issueYear, domain::parseFilterYear);
         input.years.execution =

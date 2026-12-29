@@ -10,8 +10,7 @@ TabBar {
     required property var titles
     // objectName of the tab at the same index; a missing entry leaves the tab without one.
     property var tabObjectNames: []
-    // Owner 2026-12-09 ("DE NOVO VOCE CRIOU ABAS COM TAMANHOS DIFERENTES", Juntos / Por
-    // periodo): every tab of a bar has the width of its widest title.
+    // Owner 2026-12-09: every tab of a bar has the width of its widest title.
     readonly property real tabWidth: {
         let widest = 0;
         for (let index = 0; index < count; ++index) {

@@ -55,20 +55,6 @@ namespace ssa::presentation {
         return QString::fromStdString(domain::joinTextFilterTokens(tokens));
     }
 
-    QString AdvancedTextFilterColumnStore::expressionReplacingWithOperator(
-        const OperatorValueListRequest& request) {
-        const auto filterOperator =
-            domain::textFilterOperatorFromMode(request.operatorMode.toStdString());
-        if (!filterOperator.has_value()) {
-            return {};
-        }
-        domain::TextFilterTokenSet tokens;
-        for (const auto& value : request.values) {
-            domain::addTextFilterValue(tokens, value.toStdString(), *filterOperator);
-        }
-        return QString::fromStdString(domain::joinTextFilterTokens(tokens));
-    }
-
     QString AdvancedTextFilterColumnStore::expressionReplacingWithOperatorLists(
         const OperatorValueListsRequest& request) {
         domain::TextFilterTokenSet tokens;

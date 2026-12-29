@@ -123,6 +123,13 @@ Item {
             tryVerify(() => frozen.checked && !tab(0).checked);
         }
 
+        function test_click_on_the_tab_in_front_changes_nothing() {
+            tryVerify(() => tab(0) !== null);
+            mouseClick(tab(0), tab(0).leftPadding + 2, tab(0).height / 2);
+            compare(switchingSpy.count, 0);
+            compare(searchTabs.activeIndex, 0);
+        }
+
         function test_chosen_tab_follows_the_view_model() {
             tryVerify(() => tab(2) !== null);
             searchTabs.activeIndex = 2;

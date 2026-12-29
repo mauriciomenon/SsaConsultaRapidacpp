@@ -1,14 +1,6 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-# This workflow checks out code and performs a Codacy security scan. For more information on
-# the Codacy security scan action usage and parameters, see
-# https://github.com/codacy/codacy-analysis-cli-action.
-# For more information on Codacy Analysis CLI in general, see
-# https://github.com/codacy/codacy-analysis-cli.
-# Code scanning is off for this private repository (owner decision 2026-11-11), so the SARIF is
+# Codacy CLI V2: Opengrep and Pylint with the default rules of Codacy. Nothing is uploaded to Codacy,
+# so no project token is needed. See https://github.com/codacy/codacy-cli-v2-action.
+# Code scanning is off (owner decision 2026-11-11), so the SARIF is
 # kept as a run artifact instead of a failing upload to the Security tab.
 
 name: Codacy Security Scan
@@ -37,31 +29,48 @@ jobs:
     name: Codacy Security Scan
     runs-on: ubuntu-26.04
     steps:
-      # Checkout the repository to the GitHub Actions runner
       - name: Checkout code
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
 
-      # Execute Codacy Analysis CLI and generate a SARIF output with the security issues identified during the analysis
-      - name: Run Codacy Analysis CLI
-        uses: codacy/codacy-analysis-cli-action@d840f886c4bd4edc059706d09c6a1586111c540b # 1.1.0
+      # Without version.yaml the launcher takes the latest version, asked from the GitHub API.
+      - name: Choose the versions
+        run: |
+          set -euo pipefail
+          mkdir -p .codacy "$HOME/.cache/codacy/codacy-cli-v2"
+          printf 'version: "%s"\n' '1.0.0-main.391.sha.8788ccf' \
+            > "$HOME/.cache/codacy/codacy-cli-v2/version.yaml"
+          printf '%s\n' 'runtimes:' '    - python@3.11.17' \
+            'tools:' '    - opengrep@1.33.1' '    - pylint@3.3.6' > .codacy/codacy.yaml
+
+      # The action runs one tool per call.
+      - name: Codacy CLI V2 (Opengrep)
+        uses: codacy/codacy-cli-v2-action@be2c794209715d99f18b58fce771b3ecbe1cff96 # 0.2.0
         with:
-          # Check https://github.com/codacy/codacy-analysis-cli#project-token to get your project token from your Codacy repository
-          # You can also omit the token and run the tools that support default configurations
-          project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
-          verbose: true
-          output: results.sarif
-          format: sarif
-          # Adjust severity of non-security issues
-          gh-code-scanning-compat: true
-          # Force 0 exit code to allow SARIF file generation
-          max-allowed-issues: 2147483647
+          tool: opengrep
+          sarif_file_path: codacy-opengrep.sarif
+
+      - name: Codacy CLI V2 (Pylint)
+        uses: codacy/codacy-cli-v2-action@be2c794209715d99f18b58fce771b3ecbe1cff96 # 0.2.0
+        with:
+          tool: pylint
+          sarif_file_path: codacy-pylint.sarif
+
+      # The tools end well with findings too. A result without a run means that nothing was checked.
+      - name: Enforce the results
+        run: |
+          set -euo pipefail
+          jq -r '.runs[].results[]? | [.ruleId, .locations[0].physicalLocation.artifactLocation.uri,
+            .locations[0].physicalLocation.region.startLine, .message.text] | @tsv' \
+            codacy-opengrep.sarif codacy-pylint.sarif
+          jq -es 'length == 2 and all(.[]; (.runs | length) > 0 and ([.runs[].results[]?] | length) == 0)' \
+            codacy-opengrep.sarif codacy-pylint.sarif
 
       - name: Upload SARIF artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: codacy-sarif
-          path: results.sarif
+          path: codacy-*.sarif
           retention-days: 30

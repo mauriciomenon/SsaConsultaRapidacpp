@@ -39,15 +39,19 @@ namespace ssa::presentation {
     }
 
     bool FilterPanelSectorViewModel::hasMultipleSectorSelections() const {
+        return selectedSectors().size() > 1;
+    }
+
+    QStringList FilterPanelSectorViewModel::selectedSectors() const {
         const auto tokens = domain::parseTextFilterTokens(
             state_.advanced().textFilter(filterpanel::executorColumnKey()).toStdString());
-        int selectedCount = 0;
+        QStringList sectors;
         for (const auto& token : tokens.ordered) {
-            if (token.filterOperator == domain::TextFilterOperator::Equals && ++selectedCount > 1) {
-                return true;
+            if (token.filterOperator == domain::TextFilterOperator::Equals) {
+                sectors.append(QString::fromStdString(token.value));
             }
         }
-        return false;
+        return sectors;
     }
 
     void FilterPanelSectorViewModel::setQuickSector(const QString& value) {

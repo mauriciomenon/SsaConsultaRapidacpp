@@ -488,10 +488,8 @@ Item {
                 viewModel.tableModel.customColumnTexts = ({
                         "0": ["a", "b"]
                     });
-                measureText.text = wideHeaderLabel + ssaTable.sortAscSuffix;
-                const ascWidth = measureText.implicitWidth;
-                measureText.text = wideHeaderLabel + ssaTable.sortDescSuffix;
-                const expectedHeaderFit = Math.ceil(Math.max(ascWidth, measureText.implicitWidth)) + 2 * ssaTable.cellHorizontalMargin;
+                measureText.text = wideHeaderLabel;
+                const expectedHeaderFit = Math.ceil(measureText.implicitWidth) + ssaTable.sortArrowRoom + 2 * ssaTable.cellHorizontalMargin;
                 columnFlowStub.appliedMaps = [];
                 updatedFitAction.triggered();
                 compare(columnFlowStub.appliedMaps.length, 1);
@@ -509,6 +507,46 @@ Item {
                 viewModel.tableHeaders = originalHeaders;
                 viewModel.tableModel.customColumnTexts = ({});
                 columnFlowStub.appliedMaps = [];
+                tryVerify(() => ssaTable.headerCellForSmoke("c0") !== null);
+            }
+        }
+
+        // Owner 2026-12-28: the sorted column shows the arrow drawing after its title, never a
+        // letter, also when the title is cut or centered.
+        function test_the_sorted_column_draws_its_arrow_after_the_title() {
+            const originalHeaders = viewModel.tableHeaders;
+            const arrowOf = key => findChild(ssaTable.headerCellForSmoke(key), "ssaHeaderSortArrow");
+            try {
+                for (const title of ["Sit.", "Um titulo bem maior que a coluna que o mostra"]) {
+                    for (const key of ["c0", "situacao"]) {
+                        for (const ascending of [true, false]) {
+                            const headers = originalHeaders.slice();
+                            headers[0] = Object.assign({}, originalHeaders[0], {
+                                "key": key,
+                                "label": title,
+                                "sorted": true,
+                                "sortAscending": ascending
+                            });
+                            viewModel.tableHeaders = headers;
+                            // The table makes its header cells again a moment after the headers change.
+                            const drawing = ascending ? "chevron-up.svg" : "chevron-down.svg";
+                            tryVerify(() => ssaTable.headerCellForSmoke(key) !== null && arrowOf(key).visible && String(arrowOf(key).source).endsWith(drawing));
+                            const cell = ssaTable.headerCellForSmoke(key);
+                            const arrow = arrowOf(key);
+                            const what = title + " " + key;
+                            let label = null;
+                            for (let index = 0; index < cell.children.length; ++index)
+                                label = cell.children[index].text === title ? cell.children[index] : label;
+                            verify(label !== null, what);
+                            const titleEnd = label.x + (cell.centerText ? (label.width + Math.min(label.contentWidth, label.width)) / 2 : Math.min(label.contentWidth, label.width));
+                            verify(arrow.x >= titleEnd, what + ": " + arrow.x + " after " + titleEnd);
+                            verify(arrow.x + arrow.width <= cell.width - ssaTable.cellHorizontalMargin + 1, what + ": ends at " + (arrow.x + arrow.width) + " of " + cell.width);
+                            verify(!arrowOf("c1").visible);
+                        }
+                    }
+                }
+            } finally {
+                viewModel.tableHeaders = originalHeaders;
                 tryVerify(() => ssaTable.headerCellForSmoke("c0") !== null);
             }
         }
@@ -552,8 +590,8 @@ Item {
                 viewModel.tableModel.customColumnTexts = ({
                         "0": ["1"]
                     });
-                measureText.text = "X" + ssaTable.sortAscSuffix;
-                verify(Math.ceil(measureText.implicitWidth) + 2 * ssaTable.cellHorizontalMargin < columnFlowStub.minColumnWidth);
+                measureText.text = "X";
+                verify(Math.ceil(measureText.implicitWidth) + ssaTable.sortArrowRoom + 2 * ssaTable.cellHorizontalMargin < columnFlowStub.minColumnWidth);
                 fitAction.triggered();
                 compare(columnFlowStub.appliedMaps.length, 1);
                 compare(columnFlowStub.appliedMaps[0]["c0"], columnFlowStub.minColumnWidth);
@@ -614,7 +652,7 @@ Item {
             verifyVisibleColumnsAligned(header, body);
         }
 
-        // Review 2026-12-17 (omp): while a column is resized live, the header cells follow the
+        // Review 2026-12-17: while a column is resized live, the header cells follow the
         // preview width of the body, and the preview ends cleanly.
         function test_live_resize_preview_keeps_header_aligned() {
             const header = headerView();
@@ -641,9 +679,8 @@ Item {
             verifyVisibleColumnsAligned(header, body);
         }
 
-        // Owner 2026-12-18 ("o redimensionamento das colunas com mouse esta absolutamente quebrado arrasta de
-        // forma desvinculada e nao faz nada"): a mouse drag on the right edge of a header cell follows the
-        // pointer while it moves and sets that width when released.
+        // Owner 2026-12-18: a mouse drag on the right edge of a header cell follows the pointer while it
+        // moves and sets that width when released.
         function test_mouse_drag_on_the_resize_handle_sets_the_column_width() {
             const header = headerView();
             const body = bodyView();
@@ -702,7 +739,7 @@ Item {
             }
         }
 
-        // Review of PR #23 (cubic): every header cell got column 0, so "Ajustar largura" on a later
+        // Review of PR #23: every header cell got column 0, so "Ajustar largura" on a later
         // column fitted the first one; the fit goes to the column of the menu.
         function test_fit_on_a_later_column_sets_that_column() {
             const key = "c2";
@@ -720,7 +757,7 @@ Item {
             }
         }
 
-        // Review of PR #23 (cubic): dragging the title of a later column onto the column on its left
+        // Review of PR #23: dragging the title of a later column onto the column on its left
         // moves that column, not the first one.
         function test_header_drag_reorders_a_later_column() {
             const header = headerView();

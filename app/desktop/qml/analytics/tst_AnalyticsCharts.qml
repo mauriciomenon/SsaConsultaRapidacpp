@@ -435,6 +435,45 @@ TestCase {
         tryVerify(() => findChildByObjectName(item, "analyticsChartExportSnapshot") === null, 1000); // dropped
     }
 
+    // Seen in an exported PNG 2026-12-28: the legend started on the left border of the image.
+    function test_export_copy_has_a_margin_and_the_screen_keeps_none() {
+        const item = createChart(shortTaggedStackedBarComponent);
+        compare(findChildByObjectName(item, "analyticsChartLegend").mapToItem(findChildByObjectName(item, "analyticsChartSnapshot"), 0, 0).x, 0);
+        let legend = null;
+        item.imageWriter = function (target, image, path, done) {
+            const box = findChildByObjectName(target, "analyticsChartLegend");
+            const topLeft = box.mapToItem(target, 0, 0);
+            legend = {
+                "left": topLeft.x,
+                "right": target.width - topLeft.x - box.width,
+                "bottom": target.height - topLeft.y - box.height
+            };
+            done(true);
+        };
+        item.savePng("C:/tmp/analytics-export-test.png");
+        tryVerify(() => legend !== null, 3000); // after the copy has drawn its plot
+        compare(legend.left, Theme.cardGap);
+        compare(legend.right, Theme.cardGap);
+        verify(legend.bottom >= Theme.cardGap, "bottom " + legend.bottom);
+    }
+
+    // Review 2026-12-28: in a low card the margin pushed the legend out of the image.
+    function test_export_of_a_low_card_keeps_the_whole_legend() {
+        const item = createChart(shortTaggedStackedBarComponent);
+        item.title = "AFRA/LCC Export";
+        item.height = 200;
+        waitForRendering(item);
+        let bottom = null;
+        item.imageWriter = function (target, image, path, done) {
+            const box = findChildByObjectName(target, "analyticsChartLegend");
+            bottom = target.height - box.mapToItem(target, 0, 0).y - box.implicitHeight;
+            done(true);
+        };
+        item.savePng("C:/tmp/analytics-export-test.png");
+        tryVerify(() => bottom !== null, 3000); // after the copy has drawn its plot
+        verify(bottom >= Theme.cardGap, "bottom " + bottom);
+    }
+
     function test_export_snapshot_taller_than_plot_canvas() {
         const item = createChart(shortTaggedStackedBarComponent);
         item.title = "AFRA/LCC Export";
@@ -765,6 +804,21 @@ TestCase {
     }
 
     Component {
+        id: unavailableCardComponent
+
+        AnalyticsChartCard {
+            width: 560
+            height: preferredCardHeight
+            title: "Estoque SPG"
+            chartModel: ({
+                    "available": false,
+                    "unavailableReason": "histórico de capturas indisponível",
+                    "qualityText": "histórico de capturas indisponível"
+                })
+        }
+    }
+
+    Component {
         id: zeroValuesTableComponent
 
         AnalyticsChartTable {
@@ -779,6 +833,45 @@ TestCase {
                 }
             ]
         }
+    }
+
+    // Review 2026-12-28: with the window open, a larger letter grew the texts of the table and not
+    // its columns, and the texts were cut.
+    function test_table_columns_follow_the_letter_size() {
+        const table = createTemporaryObject(zeroValuesTableComponent, testCase.Window.window.contentItem);
+        verify(table !== null && table.visible);
+        const category = table.categoryColumnWidth;
+        const value = table.measuredValueColumnWidths[0];
+        table.fontSize = 40;
+        verify(table.categoryColumnWidth > category, table.categoryColumnWidth + " of " + category);
+        verify(table.measuredValueColumnWidths[0] > value, table.measuredValueColumnWidths[0] + " of " + value);
+    }
+
+    // Pictures of 2026-12-28: a chart with no data drew its title in the middle of the card and its
+    // message over the lower border, after the same reason in red.
+    function test_a_chart_with_no_data_says_why_inside_its_card() {
+        const card = createTemporaryObject(unavailableCardComponent, testCase.Window.window.contentItem);
+        verify(card !== null && card.unavailable);
+        const texts = [];
+        const collect = item => {
+            for (const child of item.children) {
+                if (child.visible && child.text !== undefined && String(child.text).length > 0)
+                    texts.push(child);
+                collect(child);
+            }
+        };
+        tryVerify(() => {
+            texts.length = 0;
+            collect(card);
+            return texts.length === 2 && texts[0].height > 0 && texts[1].height > 0;
+        });
+        compare(texts.map(item => item.text), ["Estoque SPG", "Indisponível: histórico de capturas indisponível"]);
+        for (const item of texts) {
+            const top = item.mapToItem(card, 0, 0).y;
+            verify(top >= Theme.cardGap - 1, item.text + " at " + top);
+            verify(top + item.height <= card.height - Theme.cardGap + 1, item.text + " ends at " + (top + item.height) + " of " + card.height);
+        }
+        verify(texts[0].mapToItem(card, 0, 0).y < card.height / 4, "the title is at the top");
     }
 
     // Owner 2026-12-16 (P177 (5)): text columns listed in leftAlignedColumns align left while

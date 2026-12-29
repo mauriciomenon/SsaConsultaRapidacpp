@@ -12,7 +12,7 @@ instalacao dentro do programa).
 - Barra de busca geral no topo, tabela de SSAs no centro, detalhes da SSA selecionada ao lado e
   filtros na parte de baixo.
 - A lista abre pelo numero da SSA, da mais nova para a mais antiga, com as encerradas (SCA, SCC,
-  SES e STE) no fim, como no app Python.
+  SES e STE) no fim.
 - Duplo clique numa SSA abre a janela de detalhes, com o diagrama das SSAs derivadas e a linha
   do tempo da SSA.
 - A janela de detalhes tem as abas Detalhes, Linha do tempo e Transicoes (cada mudanca de
@@ -30,19 +30,16 @@ instalacao dentro do programa).
 - Parar o mouse sobre a situacao mostra a descricao do codigo.
 - Botao direito numa celula da tabela: filtrar igual a ou diferente desse valor.
 - Varias pesquisas podem ficar abertas em abas (Arquivo > abrir a pesquisa atual em nova aba).
-- SAM dentro do programa (Windows MSVC, Linux/Debian e macOS com Qt WebEngine; no macOS o build
-  e os testes offscreen passam no CI arm64 e falta provar a abertura de aba no `.app` em Mac
-  real): menu SAM > "Abrir SAM no programa" ou "Abrir SSA selecionada
-  no programa" abre o SAM numa aba da janela principal, ao lado da aba "Consulta". Link que abriria
-  nova janela vira aba nova. Dentro do programa so abre o endereco do SAM; o resto vai por "Abrir no
-  navegador". Download, anexo e imprimir (PDF) vao para a pasta Downloads, e cada arquivo entra na
-  lista `sam_saved_files.jsonl` da pasta de configuracao. O login fica guardado como cookie; o
-  programa nao guarda senha.
-  Desde 2026-12-07 o menu SAM comeca por "Abrir SAM no programa" e chama os itens do navegador do
-  sistema de "... no navegador externo"; Ctrl+Shift+S abre o SAM no programa e o globo no fim da
-  barra de abas abre mais uma aba. [2026-12-09: o atalho Ctrl+Shift+S saiu a pedido do dono; o
-  globo continua.] A pagina fica escura nos temas escuros (modo escuro do Qt
-  WebEngine) e o botao de contraste da barra troca para o outro jeito, ate fechar o programa.
+- SAM dentro do programa (Windows, Linux e macOS; no FreeBSD o SAM abre no navegador): menu SAM >
+  "Abrir SAM no programa" ou "Abrir SSA selecionada no programa" abre o SAM numa aba da janela
+  principal, ao lado da aba "Consulta". Link que abriria nova janela vira aba nova. Dentro do
+  programa so abre o endereco do SAM; o resto vai por "Abrir no navegador". Download, anexo e
+  imprimir (PDF) vao para a pasta Downloads, e cada arquivo entra na lista `sam_saved_files.jsonl`
+  da pasta de configuracao. O login fica guardado como cookie; o programa nao guarda senha.
+  O menu SAM comeca por "Abrir SAM no programa" e chama os itens do navegador do
+  sistema de "... no navegador externo"; o globo no fim da barra de abas abre mais uma aba. A pagina
+  fica escura nos temas escuros (modo escuro do Qt WebEngine) e o botao de contraste da barra troca
+  para o outro jeito, ate fechar o programa.
 
 ## Busca e filtros
 
@@ -67,7 +64,7 @@ instalacao dentro do programa).
 
 1. Exporte do SAM os relatorios de SSA em Excel (.xlsx).
 2. Coloque os arquivos na pasta de entrada (Arquivo > Abrir pasta de entrada).
-3. Use Importacao > Atualizar dados. O programa le so os arquivos novos.
+3. Use Importacao > Importar planilhas novas. O programa le so os arquivos novos.
 4. Confira o resultado em Importacao > Relatorio da importacao.
 
 Planilhas importadas vao para `docs_entrada/processadas`; nenhum arquivo existente e
@@ -94,8 +91,8 @@ Arquivo > Configurar dados... escolhe outra pasta; Arquivo > Carregar outro banc
 banco.
 
 Preferencias (item proprio da barra de menus): abas Aparencia, Detalhes (campos, largura e ordem),
-Tabela (colunas, larguras e linhas por pagina), Filtros avancados, Importar planilhas, Atualizacao
-SAM e Padroes globais.
+Tabela (colunas, larguras e linhas por pagina), Filtros avancados, SAM, Analises e Outros
+(importacao, padroes globais e resolucao de problemas).
 
 ## Ajuda dentro do programa
 

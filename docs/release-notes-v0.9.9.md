@@ -27,14 +27,3 @@ consolidacao somente apos commit.
   nos pacotes Unix; ICO e recurso Windows entram no instalador.
 - O contrato de versao segue `0.9.9`. Nenhuma tag `1.0` sera criada sem ordem
   explicita.
-
-## Validacao local
-
-- `export SSA_CPP_PRESET=dev && ./scripts/build-macos.sh`
-- `ctest --preset dev --output-on-failure`: 396/396
-- Testes de corrida de staging passam para mtime alterado e identidade
-  substituida com tamanho/mtime iguais.
-- Icone verificado no bundle, ZIP e DMG locais.
-
-Windows e Linux CI continuam dependencias externas e nao sao declarados como
-validados nesta nota.

@@ -1,6 +1,5 @@
-// SamReportCatalog: the SAM reports the owner downloads every morning (activity B, "automatizar
-// busca por relatorios"): key, family, the title the SAM writes at the start of the downloaded file
-// name, the report contract (docs/contracts/sam-ssa-analytics.md section 7), the five main reports
+// SamReportCatalog: the SAM reports that are downloaded every morning: key, family, the title the
+// SAM writes at the start of the downloaded file name, the report contract, the five main reports
 // and the report page when it is known. Domain data, no Qt.
 #pragma once
 

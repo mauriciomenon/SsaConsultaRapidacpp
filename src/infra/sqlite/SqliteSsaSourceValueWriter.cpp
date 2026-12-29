@@ -23,7 +23,6 @@ namespace ssa::infra::sqlite {
 
     namespace {
 
-        // Contract: docs/contracts/sqlite-schema.md, "Valores de origem no banco de importacao".
         // The values live in the import database (P103 step 3); the situation days stay in main
         // because the timeline reads them.
         constexpr const char* kSourceValuesDdl = R"(

@@ -18,6 +18,9 @@ Rectangle {
     objectName: "preferencesOtherTab"
     required property var viewModel
     property var pendingReplacementFiles: []
+    // The questions of this tab live with the window, not with the tab: another tab may be in front
+    // when the answer of a preview comes.
+    readonly property bool windowShown: root.Window.window !== null && root.Window.window.visible
     readonly property int troubleshootingColumns: 2
     readonly property int separatorThickness: 1
     // N11: each default in the format of its own box ("1.000" with the Portuguese locale), as the
@@ -47,16 +50,19 @@ Rectangle {
         root.viewModel.actions.workflows.previewReplaceDerivations(selected);
     }
 
-    onVisibleChanged: {
-        if (!visible)
-            root.pendingReplacementFiles = [];
+    onWindowShownChanged: {
+        if (root.windowShown)
+            return;
+        root.pendingReplacementFiles = [];
+        // As in RestoreListConfirm: closing the window answers "Cancelar".
+        restoreConfirm.close();
     }
 
     Connections {
         target: root.viewModel.actions.workflows
 
         function onDerivationsReplacementPreviewed(kept, added, removed, removedSample, reportsRetired, removedByType) {
-            if (!root.visible || root.pendingReplacementFiles.length === 0)
+            if (!root.windowShown || root.pendingReplacementFiles.length === 0)
                 return;
             // Through root: Connections is not an item, so its own Overlay.overlay is null (2026-12-26:
             // the dialog took the button as its host and opened 200 x 200 with its content outside).
@@ -163,7 +169,7 @@ Rectangle {
             spacing: Theme.gap
 
             // Owner 2026-12-09: the red sentence that stood above the buttons is the tip of
-            // "Restaurar tudo..." now ("texto que deveriam estar em tooltip").
+            // "Restaurar tudo..." now.
             ActionButton {
                 id: restoreEverythingButton
                 objectName: "preferencesRestoreEverything"
@@ -185,8 +191,8 @@ Rectangle {
                 onClicked: importFromDialog.open()
             }
         }
-        // The result shows in the footer of the window (Claude choice 2026-12-07, not asked to
-        // the owner; the one-line footer message was kept by the owner on 2026-12-08, item 22).
+        // The result shows in the footer of the window (design choice 2026-12-07; the one-line
+        // footer message was kept by the owner on 2026-12-08, item 22).
 
         Rectangle {
             Layout.fillWidth: true
@@ -267,6 +273,7 @@ Rectangle {
         id: restoreConfirm
         objectName: "preferencesRestoreConfirm"
         modal: true
+        focus: true
         padding: Theme.cardPadding
 
         background: Rectangle {

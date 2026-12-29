@@ -29,7 +29,6 @@ exclude_patterns = [
   "CMakeUserPresets.json",
   "config/**",
   ".idea/**",
-  ".clawpatch/**",
   "*.db",
   "*.sqlite",
   "*.sqlite3"

@@ -36,11 +36,6 @@ namespace ssa::presentation {
             QString operatorMode;
         };
 
-        struct OperatorValueListRequest {
-            QStringList values;
-            QString operatorMode;
-        };
-
         struct OperatorValueListsRequest {
             QStringList includeValues;
             QStringList excludeValues;
@@ -51,8 +46,6 @@ namespace ssa::presentation {
         void setExpression(const ExpressionUpdate& update);
         [[nodiscard]] static std::optional<QString>
         expressionWithAddedValue(const AddValueRequest& request);
-        [[nodiscard]] static QString
-        expressionReplacingWithOperator(const OperatorValueListRequest& request);
         [[nodiscard]] static QString
         expressionReplacingWithOperatorLists(const OperatorValueListsRequest& request);
         bool refreshFrom(const std::map<std::string, std::string>& filters);

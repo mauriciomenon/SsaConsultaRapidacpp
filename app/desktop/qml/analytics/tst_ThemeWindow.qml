@@ -1,6 +1,6 @@
-// Qt Quick Test of the size of the theme window (owner 2026-12-10, "a tela de mudanca de tema esta
-// menor do que o necessario"): it opens at the size its content needs, never smaller than before
-// and inside the screen, and a message shown while it is open does not resize it (UI rule 4).
+// Qt Quick Test of the size of the theme window (owner 2026-12-10): it opens at the size its
+// content needs, never smaller than before and inside the screen, and a message shown while it is
+// open does not resize it (UI rule 4).
 import QtQuick
 import QtQuick.Window
 import QtTest
@@ -72,6 +72,17 @@ Item {
                 verify(column.height >= column.implicitHeight, column.height + " of " + column.implicitHeight);
             else
                 compare(themeWindow.height, roomHeight);
+        }
+
+        // Owner 2026-12-09 (rule 87): Esc leaves the window without choosing the theme on test.
+        function test_escape_closes_and_gives_the_theme_back() {
+            openWindow();
+            tryVerify(() => themeWindow.active, 5000, "window active");
+            themeWindow.pendingTheme = "paper";
+            uiStub.theme = "paper";
+            keyClick(Qt.Key_Escape);
+            tryVerify(() => !themeWindow.visible, 5000, "window closed by Esc");
+            compare(uiStub.theme, "ssa-dark");
         }
 
         // Nor does it widen the next opening: the hidden window measures its colors again (a

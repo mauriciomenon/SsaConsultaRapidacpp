@@ -74,6 +74,9 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
+            // A frame of no height clips nothing: in a very low band the lines were drawn over the
+            // whole window. Not visible: false, which would keep the layout from giving it room again.
+            opacity: height >= 1 ? 1 : 0
             contentWidth: width
             contentHeight: filterGrid.implicitHeight
 
@@ -175,24 +178,32 @@ Rectangle {
 
                 Label {
                     Layout.fillWidth: true
-                    text: root.columnViewModel.activeFilterCount === 0 ? "Sem filtros por coluna" : root.columnViewModel.activeFilterCount + " filtros por coluna"
+                    text: root.columnViewModel.activeFilterCount === 0 ? "Sem filtros por coluna" : root.columnViewModel.activeFilterCount === 1 ? "1 filtro por coluna" : root.columnViewModel.activeFilterCount + " filtros por coluna"
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeBody
                     elide: Text.ElideRight
                 }
 
                 Label {
+                    id: syntaxHintLabel
                     Layout.fillWidth: true
                     visible: root.columnViewModel.activeFilterCount > 0
                     text: root.filterSyntaxHint
                     color: Theme.mutedText
                     font.pixelSize: Theme.fontSizeCaption
                     elide: Text.ElideRight
+                    ToolTip.visible: syntaxHintLabel.truncated && syntaxHintHover.hovered
+                    ToolTip.text: syntaxHintLabel.text
+                    ToolTip.delay: Theme.toolTipDelayMs
+
+                    HoverHandler {
+                        id: syntaxHintHover
+                    }
                 }
             }
 
-            // Owner 2026-12-09 ("porque o botao limpar todos ficou imune a alteracoes por simbolos
-            // svg"): the drawing and the hint of the clear button of the applied filters.
+            // Owner 2026-12-09: the drawing and the hint of the clear button of the applied
+            // filters.
             IconButton {
                 objectName: "columnFilterClearAll"
                 symbol: "close"

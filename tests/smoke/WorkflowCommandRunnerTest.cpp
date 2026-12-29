@@ -508,8 +508,8 @@ namespace {
                      QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation));
             QVERIFY(!model.running());
         }
-        // Owner 2026-12-17 (P184 "b"): undated SSAs in SCC, ASE or ADI stay in the summary count
-        // and leave the file detail and "Erros e avisos"; the other undated ones still warn.
+        // Owner 2026-12-17 (P184): undated SSAs in SCC, ASE or ADI stay in the summary count and
+        // leave the file detail and "Erros e avisos"; the other undated ones still warn.
         void undated_ssas_in_scc_ase_adi_are_counted_but_no_warning() {
             auto importPort = std::make_shared<ReportImportPort>();
             ssa::ports::ImportFileResult pending;
@@ -709,8 +709,8 @@ namespace {
                      qPrintable(issues));
         }
 
-        // Owner 2026-12-24 (P204, "esse monte de erro ... nao ta legal"): files applied and files
-        // failed is a partial import, at 100%; "Falha" is left for a run that applied nothing.
+        // Owner 2026-12-24 (P204): files applied and files failed is a partial import, at 100%;
+        // "Falha" is left for a run that applied nothing.
         void an_import_that_applied_files_and_failed_on_others_is_partial_not_a_failure() {
             auto importPort = std::make_shared<ReportImportPort>();
             importPort->status = ssa::ports::WorkflowStatus::Failed;
@@ -809,7 +809,7 @@ namespace {
             QTest::newRow("not read when the run ended") << "" << "";
         }
 
-        // Codex review 2026-12-24 of P204: the line said the SSA stayed in the situation of the
+        // Review 2026-12-24 of P204: the line said the SSA stayed in the situation of the
         // terminal row it names; a newer terminal row may have decided another one.
         void the_line_of_an_open_ssa_ends_with_the_situation_the_ssa_is_left_with() {
             QFETCH(const QString, finalSituation);
@@ -1102,8 +1102,8 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
         }
 
-        // Owner 2026-12-17 ("de banco travado etc tambem ali"): the write lock check says the
-        // database is free, or what to do and who holds it - never the technical code.
+        // Owner 2026-12-17: the write lock check says the database is free, or what to do and
+        // who holds it - never the technical code.
         void view_model_write_lock_check_says_free_or_who_holds_the_database() {
             auto port = std::make_shared<SizingMaintenancePort>();
             auto workflows =
@@ -1198,7 +1198,7 @@ namespace {
                                                 ssa::ports::DerivationsSheetMode::Replace}));
         }
 
-        // Owner 2026-12-17 (P185, "chave por dentro"): the text names the process to close, and
+        // Owner 2026-12-17 (P185): the text names the process to close, and
         // never sends the user to close this program itself.
         void view_model_names_the_process_that_holds_a_lock() {
             auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(

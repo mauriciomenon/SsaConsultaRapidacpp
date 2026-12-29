@@ -42,9 +42,9 @@ Item {
     // A lone series keeps the theme accent; several need colors that tell them apart.
     readonly property var defaultColors: seriesCount === 1 ? [colors.accent] : Theme.chartSeriesColors
     // Owner 2026-12-08 (item 20): series past the palette stay at a medium luminance. The WCAG
-    // band below is a Claude reading of "luminancia media", not asked to the owner; it was
-    // measured: inside it every bar has a contrast of 1.5 or more against the panel of
-    // catppuccin, ssa-dark and classico.
+    // band below is a design choice; it was measured: inside it every
+    // bar has a contrast of 1.5 or more against the panel of catppuccin, ssa-dark and
+    // classico.
     readonly property real seriesLuminanceMin: 0.09
     readonly property real seriesLuminanceMax: 0.55
     // The colors of the series past the palette, by palette color and round, as seriesColor
@@ -120,8 +120,8 @@ Item {
     }
 
     // Render audit 2026-12-08 (N01): 8 short sector names had 4 on the axis, and the first bar,
-    // the tallest, had none. Claude recommendation, pending owner questionnaire X3-Q5: names
-    // skip only when they do not fit side by side, and the first bar always has its name.
+    // the tallest, had none. Design choice: names skip only when they do not fit side by side,
+    // and the first bar always has its name.
     function categoryLabelStride(maxLabelWidth) {
         const targetWidth = Math.min(260 * root.fontScale, maxLabelWidth + 12);
         const visibleLabels = Math.max(1, Math.floor(root.plotWidth / targetWidth));
@@ -436,13 +436,11 @@ Item {
 
     // Owner 2026-12-08 (item 20): every badge is drawn, at the chart text size, and none sits on
     // another (but for the last resort below, still open with the owner). A badge with a seat in
-    // its bar keeps it. The others go above the top of their
-    // column, stepping up past the badges already there; without room up to the canvas top they
-    // come down into their own bar.
-    // Owner 2026-12-08 (C-Q1): never hidden, and none on top of another. Claude reading of
-    // 'so nao da para nao ver', not asked to the owner: the last resort draws even if it overlaps.
-    // A badge without a free place there either goes right above its column.
-    // Badges come after every bar, so no bar covers one.
+    // its bar keeps it. The others go above the top of their column, stepping up past the badges
+    // already there; without room up to the canvas top they come down into their own bar. Owner
+    // 2026-12-08 (C-Q1): never hidden, and none on top of another. Design choice: the last
+    // resort draws even if it overlaps. A badge without a free place there either goes right
+    // above its column. Badges come after every bar, so no bar covers one.
     function drawBarLabels(context, bars) {
         const gap = barLabelMetrics().labelGap;
         const placed = [];

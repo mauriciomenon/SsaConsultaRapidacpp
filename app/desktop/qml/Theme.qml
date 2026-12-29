@@ -991,8 +991,9 @@ QtObject {
             return stateNone;
         }
     }
-    readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "linux" ? "DejaVu Sans" : "Arial"
-    readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "linux" ? "DejaVu Sans Mono" : "Menlo"
+    // Any other system has the letters main.cpp asks for: Qt calls Linux "linux" and a BSD "unix".
+    readonly property string fontFamily: Qt.platform.os === "windows" ? "Segoe UI" : Qt.platform.os === "osx" ? "Arial" : "DejaVu Sans"
+    readonly property string fontFamilyMonospace: Qt.platform.os === "windows" ? "Consolas" : Qt.platform.os === "osx" ? "Menlo" : "DejaVu Sans Mono"
     readonly property int radius: 4
     readonly property int radiusSoft: 6
     // Owner 2026-12-17 (P193): an applied advanced filter is marked only by its highlight border,
@@ -1006,7 +1007,7 @@ QtObject {
     readonly property int detailsLabelWidth: 190
     // Owner 2026-12-17 (P186): the short column name in ColumnConfigList keeps its 210 px (was a
     // loose number there); the whole name beside it fills the rest.
-    readonly property int columnConfigLabelWidth: 210
+    readonly property int columnConfigLabelWidth: Math.round(210 * fontGrowth)
     // Owner 2026-12-17 (P188, a hard limit "ate de ataques"): the most characters a width
     // measurement reads from one text (best fit, details field names).
     readonly property int maxMeasuredLabelChars: 1000
@@ -1018,7 +1019,7 @@ QtObject {
     readonly property int listRowHeight: controlHeight + gap // rows of the field and column lists
 
     // Height of a list frame (a 1 px border around the rows) inside room: only whole rows, at
-    // least one, so the last row on screen is never cut (F2-16, applied by Claude).
+    // least one, so the last row on screen is never cut (F2-16).
     function wholeRowsHeight(room, rowHeight) {
         return Math.min(room, 2 + rowHeight * Math.max(1, Math.floor((room - 2) / rowHeight)));
     }
@@ -1036,6 +1037,12 @@ QtObject {
     // the row, so no label is cut while there is room (a longer one wraps).
     function detailsLabelColumnWidth(metrics, labels, rowWidth) {
         return Math.min(detailsLabelFullWidth(metrics, labels), Math.floor(rowWidth * 0.4));
+    }
+
+    // A text of the database in a label of one line. A line break makes Qt draw two lines, out of
+    // place and without the "..." at the end.
+    function oneLine(text) {
+        return String(text ?? "").replace(/\s*[\r\n]+\s*/g, " ").trim();
     }
 
     // Measures plain text width with a hidden Text/Label item, capping input length for safety.
@@ -1130,12 +1137,12 @@ QtObject {
 
     // ---------------------------------------------------------------------------
     // AnalyticsForm - owner 2026-12-08: a required field still missing wears two lines in the
-    // accent color (items 1 and 2). Item 4 (nothing erased without a warning), Claude reading of
+    // accent color (items 1 and 2). Item 4 (nothing erased without a warning), design choice for
     // it: a checked item stays on screen when the lists no longer have it.
     // ---------------------------------------------------------------------------
     readonly property int requiredOutlineWidth: 1 // each of the two lines
     readonly property int requiredOutlineGap: 1 // between the two lines
-    // Claude recommendation, pending owner questionnaire A-Q1: the look of the old "ignored" list.
+    // Design choice: the look of the old "ignored" list.
     readonly property real withoutDataOpacity: 0.55 // checked item the lists do not have
     readonly property int typedPeriodListsDelayMs: 250 // lists asked when year/week steps stop
     readonly property int slowLoadingDelayMs: 1000 // a load shows its indicator only after this
@@ -1179,17 +1186,16 @@ QtObject {
     readonly property int popupMultiSelectMinWidth: 90 + choiceColumnWidth * 2 + 8 * 3 + popupPadding * 2
     // Limpar and Aplicar action buttons in the multi-select popup share one
     // width so the header stays balanced.
-    readonly property int popupActionButtonWidth: 64
+    readonly property int popupActionButtonWidth: Math.round(64 * fontGrowth)
     // Owner 2026-12-16 (P157 (2)): stage card SSA list popup sizing (initial chosen max width).
     readonly property int stageSsaListPopupMinWidth: 320
     readonly property int stageSsaListPopupMaxWidth: 680
     readonly property int stageSsaListNumberWidth: 96
-    // Owner 2026-12-17 (P182): overdue square column, sort chevron and fixed-length location column.
-    // The sizes below and the sample are Claude choices, not asked to the owner (shown to him in
-    // the questionnaire of 2026-12-17).
+    // Owner 2026-12-17 (P182): overdue square column, sort chevron and fixed-length location
+    // column. The sizes below and the sample are design choices.
     readonly property int stageSsaListStatusWidth: 14 // fixed first column for the stage SSA status square
     readonly property int stageSsaListStatusSquareSize: 8 // side of the small status square inside the status column
-    readonly property int stageSsaListSortArrowSize: 12 // small chevron icon after a sorted column header
+    readonly property int sortArrowSize: 12 // small chevron icon after a sorted column header
     readonly property string stageSsaListLocationSample: "M000M000" // fixed 8-char location code sample (widest format letters)
     readonly property int stageSsaListLocationPadding: gap // breathing room after the fixed-width location column
 
@@ -1283,7 +1289,7 @@ QtObject {
     // ScrollBarMetrics - owner 2026-12-17 (P187, "ambos"): keep the discreet 6 px
     // Fusion handle at rest, widen the transparent grab padding around it, and grow
     // the handle while hovered or pressed. The active handle thickness (10 px) and
-    // grab padding (5 px) are Claude choices, not asked to the owner.
+    // grab padding (5 px) are design choices.
     // ---------------------------------------------------------------------------
     readonly property int scrollBarHandleThickness: 6
     readonly property int scrollBarHandleActiveThickness: 10

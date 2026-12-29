@@ -208,8 +208,4 @@ namespace ssa::presentation {
         return &rows_[rowIndex];
     }
 
-    QStringList SsaTableModel::columnKeys() const {
-        return columns_.keys();
-    }
-
 } // namespace ssa::presentation

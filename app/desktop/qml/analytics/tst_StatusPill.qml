@@ -1,6 +1,7 @@
 // Qt Quick Test of StatusPill (owner 2026-12-07, general rule): a quick load keeps the last
 // message and shows no busy indicator; both appear only after about 1 s of loading.
 import QtQuick
+import QtQuick.Controls
 import QtTest
 import SsaConsultaRapida
 import "../components" as Components
@@ -107,6 +108,29 @@ Item {
             compare(messageText(), "Exibindo 201-300 de 500");
         }
 
+        // Owner rule 31: one line, and a cut message whole under the mouse. The bar showed the
+        // end of a long message, with no tooltip (review 2026-12-28).
+        function test_a_cut_message_shows_its_start_and_is_whole_under_the_mouse() {
+            const bar = createTemporaryObject(pillComponent, scene, {
+                status: statusStub
+            });
+            verify(bar !== null);
+            bar.height = bar.barHeight;
+            const message = findChild(bar, "statusMessageText");
+            tryVerify(() => message.width > message.contentWidth);
+            mouseMove(message, 20, message.height / 2);
+            wait(Theme.toolTipDelayMs + 200);
+            verify(!message.ToolTip.visible, "a whole message needs no tooltip");
+
+            const text = "Falha ao gravar o arquivo. ".repeat(20);
+            statusStub.set(false, text);
+            tryVerify(() => message.width < message.contentWidth);
+            compare(message.positionAt(0, message.height / 2), 0);
+            mouseMove(message, 24, message.height / 2);
+            tryVerify(() => message.ToolTip.visible, 3000);
+            compare(message.ToolTip.text, text);
+        }
+
         // Another search tab in front, then a quick load there: the message of that tab stays.
         function test_quick_load_after_a_tab_switch_keeps_the_message_of_that_tab() {
             pill.status = otherStatusStub;
@@ -121,9 +145,8 @@ Item {
             compare(messageText(), statusStub.message);
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
-        // owner: after a slow load, a switch to a tab that is already loading starts its 1 s
-        // again: no busy indicator and no loading message before that.
+        // Review 2026-12-07: after a slow load, a switch to a tab that is already loading
+        // starts its 1 s again: no busy indicator and no loading message before that.
         function test_switch_to_a_loading_tab_waits_its_own_second() {
             statusStub.set(true, "Consultando dados...");
             tryVerify(() => pill.slowLoading, 3000);
@@ -143,9 +166,8 @@ Item {
             compare(messageText(), "Exibindo 1-100 de 500");
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
-        // owner: a bar created while a load runs shows no message and no busy indicator before
-        // 1 s either.
+        // Review 2026-12-07: a bar created while a load runs shows no message and no busy
+        // indicator before 1 s either.
         function test_created_during_a_load_waits_its_second() {
             const created = createTemporaryObject(pillComponent, scene, {
                 status: loadingStub

@@ -1,7 +1,7 @@
 // SamPageViewModel: what the SAM tabs of the main window read from C++ (P126): whether this build
 // has them, the SAM pages they open, the check that keeps them on the SAM site, the file a printed
 // page goes to, the history of the files they save, which saved file may be opened and how many
-// downloads and prints are still writing. Contract: docs/contracts/gui-behavior.md.
+// downloads and prints are still writing.
 #pragma once
 
 #include "ports/ISamSavedFilesPort.h"

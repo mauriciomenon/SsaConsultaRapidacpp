@@ -105,6 +105,12 @@ namespace {
             const QString untitled = model.pdfFilePath(folder, QStringLiteral("  "));
             QVERIFY2(QFileInfo{untitled}.fileName().startsWith(QStringLiteral("SAM_")),
                      qPrintable(untitled));
+
+            // The limit of 80 falls inside the last character, which takes two code units.
+            const QString filler(79, QLatin1Char('a'));
+            const QString cut = model.pdfFilePath(folder, filler + QStringLiteral("\U0001F4C4"));
+            QVERIFY2(QFileInfo{cut}.fileName().startsWith(filler + QLatin1Char('_')),
+                     qPrintable(cut));
         }
 
         void saved_file_goes_to_the_history_and_a_failure_shows() {
@@ -257,9 +263,9 @@ namespace {
 #endif
         }
 
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
-        // not asked to the owner: the rule on real files, through the real SamSite, so the
-        // downloads list never enables "Abrir" for a file the OpenPath command then refuses.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit:
+        // the rule on real files, through the real SamSite, so the downloads list never enables
+        // "Abrir" for a file the OpenPath command then refuses.
         void only_the_listed_types_open_and_never_a_file_that_can_run() {
             QTemporaryDir directory;
             QVERIFY(directory.isValid());

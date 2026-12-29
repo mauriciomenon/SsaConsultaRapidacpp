@@ -1,8 +1,8 @@
-// Sort key of the durations SAM writes as text (P197, owner 2026-12-17: "ordenar ... nao listou
-// corretamente"): "2a, 10m, 24d 7h : 28mi" (anos, meses, dias, horas, minutos; the minutes may
-// carry decimals, "19.3mi") and ISO 8601 "P7M8DT10H58M". The result is minutes with a year of 365
-// days and a month of 30, only to order rows; it is never shown. Any other text ("Fora de Prazo")
-// has no value and sorts with the empty ones.
+// Sort key of the durations SAM writes as text (P197, owner 2026-12-17): "2a, 10m, 24d 7h : 28mi"
+// (anos, meses, dias, horas, minutos; the minutes may carry decimals, "19.3mi") and ISO 8601
+// "P7M8DT10H58M". The result is minutes with a year of 365 days and a month of 30, only to order
+// rows; it is never shown. Any other text ("Fora de Prazo") has no value and sorts with the empty
+// ones.
 #pragma once
 
 #include "domain/SsaImportPolicy.h"

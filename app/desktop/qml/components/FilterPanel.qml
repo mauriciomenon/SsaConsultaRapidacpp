@@ -59,9 +59,8 @@ Rectangle {
             spacing: Theme.gap
 
             // Up to 330 px; shrinks to its natural width before the header overflows the panel.
-            // Owner 2026-12-09 ("voltou a ser botao em vez de aba"; rule of 2026-11-29, real tabs,
-            // not buttons): the browser-style tabs of the search, as the same two sub-tabs of
-            // Preferencias > Filtros avancados.
+            // Owner 2026-12-09 (rule of 2026-11-29: real tabs, not buttons): the browser-style
+            // tabs of the search, as the same two sub-tabs of Preferencias > Filtros avancados.
             BrowserTabBar {
                 id: filterTabs
                 Layout.fillWidth: true
@@ -92,7 +91,7 @@ Rectangle {
                 readonly property bool iconOnly: freeWithText < Theme.controlHeight
                 // Owner 2026-12-06: on both tabs; each one chooses its own fields.
                 secondary: true
-                // Owner 2026-12-09: "Campos", without the "..." ("nao precisa da merda dos ...").
+                // Owner 2026-12-09: "Campos", without the "...".
                 text: iconOnly ? String.fromCharCode(0x2630) : "Campos" // trigram for heaven (menu)
                 padding: iconOnly ? 0 : Theme.gap
                 font.pixelSize: Theme.fontSizeMicro

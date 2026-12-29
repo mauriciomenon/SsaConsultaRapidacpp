@@ -2,7 +2,7 @@
 
 // FNV-1a, 64 bits. Stored fingerprints depend on these constants and on the bytes each caller
 // feeds (SsaFieldRanks::rowHash, the analytics projection of infra): never change either.
-// One copy since the PR #19 review (cubic): the two callers had their own loops.
+// One copy since the PR #19 review: the two callers had their own loops.
 
 #include <cstdint>
 

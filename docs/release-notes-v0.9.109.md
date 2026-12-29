@@ -1,12 +1,12 @@
 # Release notes v0.9.109
 
 Tag `v0.9.109`, 2026-12-10. Release da `master` depois do merge do PR 17 (branch `pos-pr15`): a
-Analise customizada refeita na ordem do dono, as Preferencias com larguras e caixas padronizadas,
+Analise customizada refeita, as Preferencias com larguras e caixas padronizadas,
 acentos nos textos da tela, o SAM com login guardado e zoom de 90%, e o botao direito dos detalhes
 abrindo a SSA. A lista completa esta no `CHANGELOG.md`, secao 0.9.109.
 
 Pacotes publicados: so Windows 11 amd64 (instalador e zip), feitos e abertos localmente antes de
-publicar. Debian, macOS e arm64 ficam para depois, por decisao temporaria do dono (as plataformas
+publicar. Debian, macOS e arm64 ficam para depois (as plataformas
 continuam mantidas no codigo, nos scripts e no CI).
 
 ## Novo
@@ -17,7 +17,7 @@ continuam mantidas no codigo, nos scripts e no CI).
   tema do programa nunca e sobrescrito.
 - Filtros, aba "Por coluna": "Campos..." escolhe quais colunas tem linha de filtro.
 - Abas do SAM: pagina escura nos temas escuros, com botao de contraste; globo para abrir o SAM numa
-  aba nova; relatorios do SAM da lista do dono com a pagina de cada um.
+  aba nova; relatorios do SAM com a pagina de cada um.
 - Preferencias: aba "SAM" com o navegador (pagina, zoom, largura da coluna) e a atualizacao; aba
   Detalhes com o numero de colunas dos detalhes compactos.
 
@@ -48,8 +48,3 @@ continuam mantidas no codigo, nos scripts e no CI).
 - "Incluir pessoas sem ocorrencias" nao poe mais zero em setores onde a pessoa nunca trabalhou.
 - Detalhes: a coluna dos rotulos mede de novo quando a densidade muda.
 - Busca: um filtro aplicado logo depois de digitar nao reaplica a consulta 2 s depois.
-
-## Validacao
-
-- Ver a secao "Resultado do release 0.9.109" em `ROUND_STATUS.md` (suite, pacote, abertura no banco
-  copia e SHA-256).

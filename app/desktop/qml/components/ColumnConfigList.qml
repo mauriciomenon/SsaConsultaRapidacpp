@@ -69,7 +69,7 @@ Item {
         }
 
         // The room of the list; its frame takes the whole rows that fit and leaves the rest (less
-        // than a row) under it, so the last row on screen is never cut (N08, applied by Claude).
+        // than a row) under it, so the last row on screen is never cut (N08).
         Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -151,26 +151,45 @@ Item {
                             spacing: Theme.gap
 
                             Label {
+                                id: shortName
                                 objectName: "columnDisplayLabel"
                                 Layout.preferredWidth: Theme.columnConfigLabelWidth
                                 Layout.maximumWidth: Theme.columnConfigLabelWidth
                                 text: columnDelegate.columnLabel
                                 color: Theme.text
+                                font.pixelSize: Theme.fontSizeBody
                                 elide: Text.ElideRight
+                                ToolTip.visible: shortNameHover.hovered && shortName.truncated
+                                ToolTip.text: text
+                                ToolTip.delay: Theme.toolTipDelayMs
+
+                                HoverHandler {
+                                    id: shortNameHover
+                                }
                             }
                             Label {
+                                id: wholeName
                                 objectName: "columnWholeLabel"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
                                 text: columnDelegate.columnWholeLabel
                                 color: Theme.mutedText
+                                font.pixelSize: Theme.fontSizeBody
                                 elide: Text.ElideRight
+                                ToolTip.visible: wholeNameHover.hovered && wholeName.truncated
+                                ToolTip.text: text
+                                ToolTip.delay: Theme.toolTipDelayMs
+
+                                HoverHandler {
+                                    id: wholeNameHover
+                                }
                             }
                             AppSpinBox {
                                 id: widthSpin
                                 objectName: "columnWidthSpin"
-                                from: root.viewModel.minColumnWidth
+                                // A default width below the narrowest one a user can set shows as it is.
+                                from: Math.min(root.viewModel.minColumnWidth, columnDelegate.columnDefaultWidth)
                                 to: root.viewModel.maxColumnWidth
                                 stepSize: 5
                                 // The width the table shows (rule 40: a default width grows with the font).

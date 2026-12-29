@@ -19,7 +19,7 @@ FilterCard {
     signal applyRequested
 
     // Constant height received from parent - never derived from childrenRect
-    // (binding loop lesson, see RECOVERY_BACKLOG [QML-LAYOUT-LOOP]).
+    // (binding loop lesson, see [QML-LAYOUT-LOOP]).
     width: cardWidth
     height: cardHeight
     color: "transparent"
@@ -130,8 +130,9 @@ FilterCard {
             }
             onActivated: {
                 if (currentText === root.allWithReprogLabel) {
-                    root.derivation.onlyReprogrammed = true;
+                    // The values go first: "only" is refused while there are any.
                     root.derivation.reprogrammingValues = [];
+                    root.derivation.onlyReprogrammed = true;
                 } else {
                     root.derivation.onlyReprogrammed = false;
                     root.derivation.reprogrammingValues = [currentText];

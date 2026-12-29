@@ -14,6 +14,8 @@ Item {
     required property var viewModel
     property string statusMessage: ""
     readonly property var rows: root.viewModel ? root.viewModel.transitions : []
+    // The message of an export belongs to the diagram it saved, not to the next SSA.
+    onRowsChanged: root.statusMessage = ""
     // Palette of the next PNG export, chosen in the background menu.
     property var exportColors: Theme.palette
     // imageWriter(context, image, path, done): the app writes the PNG on a worker
@@ -58,6 +60,7 @@ Item {
             spacing: 2
 
             Label {
+                id: stateLabel
                 Layout.fillWidth: true
                 text: card.code + "  " + card.name
                 textFormat: Text.PlainText
@@ -65,6 +68,13 @@ Item {
                 font.bold: true
                 font.pixelSize: Theme.fontSizeLabel
                 elide: Text.ElideRight
+                ToolTip.visible: stateLabel.truncated && stateHover.hovered
+                ToolTip.text: stateLabel.text
+                ToolTip.delay: Theme.toolTipDelayMs
+
+                HoverHandler {
+                    id: stateHover
+                }
             }
             Label {
                 text: card.source.length > 0 ? card.when + " - " + card.source : card.when

@@ -44,7 +44,8 @@ namespace ssa::query {
         [[nodiscard]] SqlQuery buildCount(const domain::SsaPageRequest& request) const;
         [[nodiscard]] SqlQuery buildExecutadasReport(const domain::SsaPageRequest& request,
                                                      bool byDivision) const;
-        [[nodiscard]] SqlRecordQuery buildRecordBySsaNumber(const domain::SsaNumber& number) const;
+        [[nodiscard]] SqlRecordQuery buildRecordBySsaNumber(const domain::SsaNumber& number,
+                                                            bool useDerivedCountSummary) const;
         [[nodiscard]] SqlQuery buildDirectDerivations(const domain::SsaNumber& number) const;
         [[nodiscard]] SqlQuery
         buildDistinctValues(const domain::DistinctValuesRequest& request) const;

@@ -39,15 +39,15 @@ namespace ssa::presentation {
         return canceling_;
     }
 
-    QString DataSetupViewModel::errorMessage() const {
+    const QString& DataSetupViewModel::errorMessage() const {
         return errorMessage_;
     }
 
-    QString DataSetupViewModel::progressMessage() const {
+    const QString& DataSetupViewModel::progressMessage() const {
         return progressMessage_;
     }
 
-    QString DataSetupViewModel::noticeMessage() const {
+    const QString& DataSetupViewModel::noticeMessage() const {
         return noticeMessage_;
     }
 
@@ -73,11 +73,12 @@ namespace ssa::presentation {
         return destinationMode_;
     }
 
-    void DataSetupViewModel::setAction(const int action) {
-        if (running_ || pendingLaunchTargets_ || action < 0 || action > 3 || action_ == action) {
+    void DataSetupViewModel::setAction(const int nextAction) {
+        if (running_ || pendingLaunchTargets_ || nextAction < 0 || nextAction > 3 ||
+            action_ == nextAction) {
             return;
         }
-        action_ = action;
+        action_ = nextAction;
         setErrorMessage({});
         emit selectionChanged();
     }
@@ -142,6 +143,8 @@ namespace ssa::presentation {
         if (running_ || shuttingDown_) {
             return;
         }
+        // The same error twice in a row must show twice: the box opens on the change.
+        setErrorMessage({});
         if (!launcher_) {
             setErrorMessage(QStringLiteral(
                 "A configura\u00E7\u00E3o de dados n\u00E3o est\u00E1 dispon\u00EDvel"));
@@ -313,11 +316,11 @@ namespace ssa::presentation {
             });
     }
 
-    void DataSetupViewModel::setRunning(const bool running) {
-        if (running_ == running) {
+    void DataSetupViewModel::setRunning(const bool isRunning) {
+        if (running_ == isRunning) {
             return;
         }
-        running_ = running;
+        running_ = isRunning;
         if (!running_) {
             canceling_ = false;
         }

@@ -444,6 +444,29 @@ ApplicationWindow {
             QCOMPARE(harness.find("workflowProgressBar")->property("value").toInt(), 100);
         }
 
+        // Review 2026-12-28: a run that ended with nothing to report had the buttons of the log
+        // and of the help, and none of them showed anything.
+        void log_and_help_show_after_a_run_with_nothing_to_report() {
+            FakeWorkflowViewModel workflow;
+            DialogHarness harness(&workflow);
+            QVERIFY2(harness.window, qPrintable(harness.component.errorString()));
+            workflow.start();
+            workflow.output(QStringLiteral("Atualizando indicadores"));
+            workflow.finish();
+            auto* output = qobject_cast<QQuickItem*>(harness.find("workflowProgressOutput"));
+            auto* help = qobject_cast<QQuickItem*>(harness.find("workflowProgressHelp"));
+            QVERIFY(output != nullptr);
+            QVERIFY(help != nullptr);
+            QVERIFY(!output->isVisible());
+            QVERIFY(
+                QMetaObject::invokeMethod(harness.find("workflowProgressLogToggle"), "clicked"));
+            QVERIFY(output->isVisible());
+            QVERIFY(
+                QMetaObject::invokeMethod(harness.find("workflowProgressHelpButton"), "clicked"));
+            QVERIFY(help->isVisible());
+            QVERIFY(!output->isVisible());
+        }
+
         // Owner rule 38 (text is never cut): at the largest font size the cancel button shows
         // "Cancelamento solicitado" whole (measured 2026-12-18: 169 px of text in 160), and its
         // width does not jump when its text changes.
@@ -480,9 +503,9 @@ ApplicationWindow {
             owner->setPosition(80, 100);
             workflow.start();
             QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
-            // Owner 2026-12-16 ("deveria permitir o uso normal"): no transient parent, so the main
-            // window can come in front during an import; it still opens centered on it. Until
-            // then this line pinned transientParent() == owner.
+            // Owner 2026-12-16: no transient parent, so the main window can come in front during
+            // an import; it still opens centered on it. Until then this line pinned
+            // transientParent() == owner.
             QCOMPARE(harness.window->transientParent(), nullptr);
             const auto expected = owner->geometry().center();
             QTRY_VERIFY(qAbs(harness.window->geometry().center().x() - expected.x()) <= 1);
@@ -571,6 +594,7 @@ ApplicationWindow {
             QVERIFY(table && tableBar && issues && issuesBar && log && logBar);
             for (const bool needed : {true, false}) {
                 const int lines = needed ? kLinesBelowTheFold : kLinesThatFit;
+                const int policy = needed ? Qt::ScrollBarAlwaysOn : Qt::ScrollBarAsNeeded;
                 workflow.start();
                 for (int line = 0; line < lines; ++line) {
                     workflow.output(QStringLiteral("log line %1").arg(line));
@@ -580,12 +604,19 @@ ApplicationWindow {
                 workflow.finish();
                 harness.settle();
                 QTRY_VERIFY_WITH_TIMEOUT(table->isVisible() && issues->isVisible(), layoutWaitMs);
-                QTRY_COMPARE_WITH_TIMEOUT(tableBar->isVisible(), needed, layoutWaitMs);
-                QTRY_COMPARE_WITH_TIMEOUT(issuesBar->isVisible(), needed, layoutWaitMs);
+                // Only the layout is waited for: a bar shows or leaves in the same step as its
+                // policy, so a bar that fades out fails here.
+                QTRY_COMPARE_WITH_TIMEOUT(tableBar->property("policy").toInt(), policy,
+                                          layoutWaitMs);
+                QCOMPARE(tableBar->isVisible(), needed);
+                QTRY_COMPARE_WITH_TIMEOUT(issuesBar->property("policy").toInt(), policy,
+                                          layoutWaitMs);
+                QCOMPARE(issuesBar->isVisible(), needed);
                 // The expanded log takes the place of the two lists.
                 QVERIFY(harness.window->setProperty("logExpanded", true));
                 QTRY_VERIFY_WITH_TIMEOUT(log->isVisible(), layoutWaitMs);
-                QTRY_COMPARE_WITH_TIMEOUT(logBar->isVisible(), needed, layoutWaitMs);
+                QTRY_COMPARE_WITH_TIMEOUT(logBar->property("policy").toInt(), policy, layoutWaitMs);
+                QCOMPARE(logBar->isVisible(), needed);
             }
         }
 
@@ -904,7 +935,7 @@ ApplicationWindow {
                 qPrintable(issueText));
 
             // A screen change is looked at before it is delivered
-            // (docs/development/ui-rules-checklist.md, section 3). With
+            // (the screen rules, section 3). With
             // SSA_PROGRESS_SCREENSHOT_DIR set, this report is saved at the normal font size, in
             // the theme of SSA_PROGRESS_SCREENSHOT_THEME when it is given: as it opens, and with
             // "Erros e avisos" rolled to its last line.

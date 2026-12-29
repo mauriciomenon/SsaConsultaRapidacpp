@@ -185,9 +185,8 @@ Rectangle {
                 id: importButton
                 objectName: "mainImportXlsxButton"
                 Layout.leftMargin: Theme.spacingLg
-                // Owner 2026-12-09: the arrow of the import points up ("a seta e PARA CIMA").
-                // Owner 2026-12-16 reversed it: "eu estava errado, realmente o icone svg para
-                // importacao deve ser um icone para baixo e nao para cima".
+                // Owner 2026-12-16: the arrow of the import points down (it pointed up since
+                // 2026-12-09).
                 symbol: "download"
                 hint: "Importar XLSX"
                 density: root.density

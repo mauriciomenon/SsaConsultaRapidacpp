@@ -76,8 +76,13 @@ namespace ssa::platform {
                 character.unicode() < 0x20 || QStringLiteral("\\/:*?\"<>|").contains(character);
             stem.append(forbidden ? QChar{'_'} : character);
         }
+        stem.truncate(kMaxTitleLength);
+        // The limit never leaves half of a character that takes two code units.
+        if (!stem.isEmpty() && stem.back().isHighSurrogate()) {
+            stem.chop(1);
+        }
         // Windows drops trailing dots and spaces from a file name.
-        stem = stem.left(kMaxTitleLength).trimmed();
+        stem = stem.trimmed();
         while (stem.endsWith('.')) {
             stem.chop(1);
             stem = stem.trimmed();

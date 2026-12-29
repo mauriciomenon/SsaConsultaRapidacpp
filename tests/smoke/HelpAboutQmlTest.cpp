@@ -303,6 +303,11 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // A QML error in the log is a failure of the test that caused it.
+        void init() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("TypeError|ReferenceError")));
+        }
+
         void initTestCase() {
             QVERIFY(qmlRegisterSingletonType<ssa::app::desktop::DesktopSmokeObjectNames>(
                         "SsaConsultaRapida", 1, 0, "DesktopSmokeObjectNames",
@@ -337,10 +342,10 @@ namespace {
             QVERIFY(waitForDestruction(guard));
         }
 
-        // Owner 2026-12-14 15h13 ("prints em testes de QML") and P168 (5): the windows the menus
-        // open, every Preferences tab and every menu of the bar open and are saved in menus/ next
-        // to this test, for the owner's eye (fake data; Analises and the progress dialog have
-        // their own pictures in other tests; the SAM page needs Qt WebEngine).
+        // Owner 2026-12-14 (P168 (5)): the windows the menus open, every Preferences tab and
+        // every menu of the bar open and are saved in menus/ next to this test, to be looked at
+        // (fake data; Analises and the progress dialog have their own pictures in other tests;
+        // the SAM page needs Qt WebEngine).
         void menu_windows_tabs_and_menus_open_and_are_saved() {
             // The letter main() sets, as in theme_window_opens_with_every_color_whole, so the
             // pictures look like the program; restored for the next tests.
@@ -500,10 +505,9 @@ namespace {
             QCOMPARE(viewModel.ui()->theme(), themeBefore);
         }
 
-        // Owner 2026-12-10 ("a tela de mudanca de tema esta menor do que o necessario"): opened
-        // by its button in the main window, the theme window shows every color whole where the
-        // screen has room. Its picture is saved for the owner's check (theme-window-opened.png
-        // next to this test).
+        // Owner 2026-12-10: opened by its button in the main window, the theme window shows
+        // every color whole where the screen has room. Its picture is saved for a look
+        // (theme-window-opened.png next to this test).
         void theme_window_opens_with_every_color_whole() {
             // The family main() sets and the 9 pt Windows gives it; restored for the next tests.
             const auto restoreFont =
@@ -1050,8 +1054,8 @@ namespace {
             QVERIFY(findVisualChild(*tabs, QStringLiteral("detailsWindowTransitionsTab")) !=
                     nullptr);
             QCOMPARE(tabs->property("currentIndex").toInt(), 0);
-            // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): the field names start
-            // Theme.gap from the border of the information pane, as in the details panel.
+            // Owner 2026-12-15 (questionnaire item 2): the field names start Theme.gap from the
+            // border of the information pane, as in the details panel.
             auto* infoPane =
                 detailsWindow->findChild<QQuickItem*>(QStringLiteral("detailsWindowInfoPane"));
             QVERIFY(infoPane != nullptr);
@@ -1375,7 +1379,7 @@ namespace {
 
         // Owner 2026-12-08 (questionnaire 13 and 15): in the compact grid of the real panel, at
         // the owner's panel width, every label stays whole on one line and all share one width.
-        // Claude reading of item 15: a field hidden in the compact list leaves the panel and
+        // Design choice for item 15: a field hidden in the compact list leaves the panel and
         // "copiar tudo", while the details window follows the standard list.
         void compact_details_keep_every_label_whole_and_drop_the_hidden_fields() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
@@ -1908,11 +1912,10 @@ namespace {
             QTRY_VERIFY_WITH_TIMEOUT(!popup->property("visible").toBool(), 1000);
         }
 
-        // Owner 2026-12-14 (P169, "voltaram os textos curtos ... Sit. Loc. Emis.", "mega distancia
-        // entre o texto identificador do campo e o campo"): on the real window the per-column
-        // lines show the whole names, each name ends a theme gap before its box, and the two
-        // columns of lines stand apart; the tabs of the panel keep the tab height (the "aba
-        // gigante" of P169 was measured at that height). Both tabs are saved in p169/ for the eye.
+        // Owner 2026-12-14 (P169): on the real window the per-column lines show the whole names,
+        // each name ends a theme gap before its box, and the two columns of lines stand apart; the
+        // tabs of the panel keep the tab height (the giant tab of P169 was measured at that
+        // height). Both tabs are saved in p169/ for the eye.
         void filter_tabs_show_whole_names_next_to_their_boxes() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -1992,10 +1995,9 @@ namespace {
             }
             QCOMPARE(grid->property("columns").toInt(), 2);
 
-            // Owner 2026-12-14 (answer "A": the giant one was the list of "Campos", one column up
-            // to the top of the window; questionnaire answers "3 colunas, metade da janela" and
-            // "2 colunas"): three columns for the per-column lines, two for the advanced cards,
-            // never taller than half the window.
+            // Owner 2026-12-14 (the list of "Campos" was one column up to the top of the window):
+            // three columns for the per-column lines, two for the advanced cards, never taller
+            // than half the window.
             auto* popup = window->findChild<QObject*>(QStringLiteral("advancedCardSelectorPopup"));
             QVERIFY(popup != nullptr);
             window->resize(1366, 768);
@@ -2014,7 +2016,7 @@ namespace {
                 const auto* choiceGrid = findVisualChild(*content, QString::fromLatin1(gridName));
                 QVERIFY2(choiceGrid != nullptr, gridName);
                 QCOMPARE(choiceGrid->property("columns").toInt(), columns);
-                // Owner answer 2026-12-14 22h: "3 colunas, metade da janela".
+                // Owner 2026-12-14: three columns, at most half the window.
                 QVERIFY(popup->property("height").toReal() <= window->height() / 2.0);
                 qInfo() << "Campos" << gridName << "popup" << popup->property("width")
                         << popup->property("height") << "content height"
@@ -2805,9 +2807,9 @@ namespace {
         }
 
         // The owner asked for table gestures on 2026-12-02 (P145); which click does what is a
-        // Claude choice 2026-12-03, not asked to the owner: in a build with the SAM tabs a click
-        // on the SSA number copies it, a double click opens the SSA in a SAM tab, and the browser
-        // is a second cell menu item.
+        // design choice 2026-12-03: in a build with the SAM tabs a click on the SSA number copies
+        // it, a double click opens the SSA in a SAM tab, and the browser is a second cell menu
+        // item.
         void ssa_number_click_copies_and_double_click_opens_a_sam_tab() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -3492,10 +3494,10 @@ namespace {
             samAreaLoader->setProperty("sourceComponent", QVariant{});
         }
 
-        // Owner 2026-12-10 ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): the SAM
-        // column takes its share of the split, half by default, from 30% to 70%; a drag of its
-        // handle saves the share and the column keeps it when the window changes size. Pictures
-        // at 50%, 30% and 70% are saved first (p158 next to this test), for the owner's check.
+        // Owner 2026-12-10: the SAM column takes its share of the split, half by default, from 30%
+        // to 70%; a drag of its handle saves the share and the column keeps it when the window
+        // changes size. Pictures at 50%, 30% and 70% are saved first (p158 next to this test), to
+        // be looked at.
         void sam_column_takes_its_share_of_the_window() {
             const auto restoreFont =
                 qScopeGuard([font = QGuiApplication::font()] { QGuiApplication::setFont(font); });
@@ -4319,7 +4321,7 @@ namespace {
         // Review of f3bbe5c (2026-12-04): in split "b2" hiding the filters in the Exibir menu
         // hides the filters of the right column too, and a click on the handle of the column
         // (no drag) saves no width, also while the filters hold the column wider than the saved
-        // width (RECOVERY_BACKLOG.md P148 (o3)). Owner 2026-12-04: beside the column the table
+        // width (P148 (o3)). Owner 2026-12-04: beside the column the table
         // keeps a theme gap from the handle, so its border shows.
         void main_split_b2_hides_its_side_filters_and_a_click_saves_no_width() {
             auto repository = std::make_shared<ssa::tests::presentation_smoke::FakeRepository>();

@@ -35,11 +35,11 @@ Item {
     // Owner mockup (AreasLab section 9): one line per card. Owner 2026-12-04: no label column, each
     // box shows its field name inside it; the widest name in its short form, the room every box
     // keeps for it.
-    // Only cards on screen count, as in cardFloor below (Codex review 2026-12-16).
+    // Only cards on screen count, as in cardFloor below (review 2026-12-16).
     readonly property real nameWidth: Math.ceil(root.shownCards.reduce((widest, card) => Math.max(widest, card.nameImplicitWidth), 0))
     // The narrowest card: that name room plus the controls floor less the clear button, or more for
     // a card whose controls cannot shrink that far and say so in minimumCardWidth (the week cards).
-    // Only cards on screen count: a hidden week card does not narrow the columns (OpenCode, 2026-12-16).
+    // Only cards on screen count: a hidden week card does not narrow the columns (review 2026-12-16).
     readonly property real cardFloor: Math.ceil(root.shownCards.reduce((widest, card) => Math.max(widest, card.minimumCardWidth ?? 0), root.nameWidth + Theme.filterCardMinWidth - Theme.iconBoxSmall))
     function columnsForWidth(availableWidth) {
         return Math.max(1, Math.min(Theme.filterCardMaxColumns, Math.floor((availableWidth + Theme.cardPadding) / (root.cardFloor + Theme.cardPadding))));

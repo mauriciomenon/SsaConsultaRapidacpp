@@ -14,7 +14,7 @@ namespace ssa::platform {
     namespace {
 
         ports::ExternalCommandResult openResolvedPath(const std::filesystem::path& resolved) {
-            // GUI thread on purpose (Claude triage 2026-12-04, GUI-thread sweep item 10; no
+            // GUI thread on purpose (triage 2026-12-04, GUI-thread sweep item 10; no
             // written owner source, audit G1/G2 2026-12-08):
             // QDesktopServices::openUrl must be called from the GUI thread; it hands the path to
             // the system and returns.

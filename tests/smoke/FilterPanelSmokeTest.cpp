@@ -487,7 +487,7 @@ namespace {
             QVERIFY(!filters.advancedFilters().textFilters.contains("situacao"));
         }
 
-        // Owner 2026-12-17 (P195, "1. b"): "Precisa de acao" fills the "Acao pendente" card with
+        // Owner 2026-12-17 (P195): "Precisa de acao" fills the "Acao pendente" card with
         // every category; it stays selected while the card holds them all, and its "x" removes
         // only that card's filter.
         void pending_action_macro_fills_its_card_and_its_clear_button_removes_it() {
@@ -620,8 +620,8 @@ namespace {
             QCOMPARE(numbers, expected);
         }
 
-        // Owner 2026-12-14 ("voltaram os textos curtos ... Sit. Loc. Emis."): the per-column
-        // filter lines carry the whole names of the details panel, not the table headers.
+        // Owner 2026-12-14: the per-column filter lines carry the whole names of the details
+        // panel, not the table headers.
         void column_filter_lines_carry_the_whole_column_names() {
             ssa::presentation::filterpanel::FilterPanelState state;
             const ssa::presentation::ColumnFilterViewModel columns(state);
@@ -693,6 +693,7 @@ namespace {
 
             QVERIFY(sector->hasMultipleSectorSelections());
             QCOMPARE(sector->quickSector(), QString());
+            QCOMPARE(sector->selectedSectors(), QStringList({"IEE3", "IEE1"}));
 
             text->setTextFilter("setor_executor", "=IEE3");
 

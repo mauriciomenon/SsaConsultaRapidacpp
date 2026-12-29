@@ -314,7 +314,8 @@ namespace ssa::infra::importing {
             return fields;
         }
 
-        // pandas read_csv: a UTF-8 BOM is not part of the header and blank lines are skipped.
+        // pandas read_csv: a UTF-8 BOM is not part of the header, blank lines are skipped and a
+        // quoted cell may hold line breaks (an odd count of quotes leaves the record open).
         DerivadasSourceResult readDelimited(const std::filesystem::path& source,
                                             const char delimiter, const std::stop_token& stopToken,
                                             const std::function<void()>& afterFirstParsingChunk) {
@@ -328,31 +329,46 @@ namespace ssa::infra::importing {
                         {},
                         "file_too_large max_bytes=" + std::to_string(kMaxSourceFileBytes)};
             }
+            DerivadasSourceResult malformed{DerivadasSourceStatus::Rejected,
+                                            {},
+                                            "derivadas source has malformed delimited data"};
             SpreadsheetTable table;
             table.sourcePath = source;
             std::string line;
+            std::string record;
+            bool recordOpen = false;
             while (std::getline(input, line)) {
                 throwIfCanceled(stopToken);
-                if (table.rows.empty() && line.starts_with("\xEF\xBB\xBF")) {
+                if (table.rows.empty() && record.empty() && line.starts_with("\xEF\xBB\xBF")) {
                     line.erase(0, 3);
                 }
                 if (!line.empty() && line.back() == '\r') {
                     line.pop_back();
                 }
-                if (line.empty()) {
+                if (line.empty() && !recordOpen) {
+                    continue;
+                }
+                if (recordOpen) {
+                    record.push_back('\n');
+                }
+                record += line;
+                recordOpen = recordOpen != (std::ranges::count(line, '"') % 2 != 0);
+                if (recordOpen) {
                     continue;
                 }
                 auto parsed =
-                    parseDelimitedLine(line, delimiter, stopToken, afterFirstParsingChunk);
+                    parseDelimitedLine(record, delimiter, stopToken, afterFirstParsingChunk);
+                record.clear();
                 if (!parsed) {
-                    return {DerivadasSourceStatus::Rejected,
-                            {},
-                            "derivadas source has malformed delimited data"};
+                    return malformed;
                 }
                 table.rows.push_back(std::move(*parsed));
             }
             if (input.bad()) {
                 return {DerivadasSourceStatus::Failed, {}, "cannot read derivadas source"};
+            }
+            if (recordOpen) {
+                return malformed;
             }
             // pandas raises on a file without a header line.
             if (table.rows.empty()) {

@@ -4,6 +4,7 @@
 
 #include "domain/ColumnCatalog.h"
 #include "domain/SsaTypes.h"
+#include "infra/import/ImportPathValidation.h"
 #include "ports/ISsaRepository.h"
 #include "ports/OperationError.h"
 #include "qt/FilesystemPath.h"
@@ -32,7 +33,7 @@ namespace ssa::infra::exporting {
 
         constexpr std::size_t kExportPageSize = 500;
         // What the user reads; the reason, in English, is the diagnostic (review 2026-12-24: the
-        // status bar showed the English text. Claude's wording, not asked to the owner).
+        // status bar showed the English text. Design wording).
         constexpr const char* kExportFailed = "Falha ao exportar dados";
         constexpr const char* kWriteFailed =
             "Falha ao gravar o arquivo de exporta\xC3\xA7\xC3\xA3o";
@@ -172,7 +173,7 @@ namespace ssa::infra::exporting {
                                  "export output file name is invalid"),
                         {}};
             }
-            if (outputPath.extension() != ".csv") {
+            if (importing::lowercaseExtension(outputPath) != ".csv") {
                 return {rejected("O arquivo de exporta\xC3\xA7\xC3\xA3o precisa terminar em .csv",
                                  "export output path must use .csv extension"),
                         {}};

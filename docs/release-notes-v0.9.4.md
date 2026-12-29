@@ -25,9 +25,3 @@ Linux depois da publicacao.
 - `./scripts/build-macos.sh`: build incremental do preset selecionado por
   `SSA_CPP_PRESET`.
 - `./scripts/package-macos.sh`: rebuild release, testes e ZIP/DMG.
-
-## Publicacao
-
-A tag anotada `v0.9.4` deve ser criada somente depois dos gates locais, pacote
-macOS, refs de `master` em GitLab e Bitbucket e pipeline Linux verde. O remote
-`gh` permanece fora da publicacao.

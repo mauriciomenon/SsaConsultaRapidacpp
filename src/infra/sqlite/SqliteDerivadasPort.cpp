@@ -3,6 +3,7 @@
 
 #include "infra/sqlite/SqliteDerivadasPort.h"
 
+#include "infra/import/CancelableFileCopy.h"
 #include "infra/import/DerivadasSourceReader.h"
 #include "infra/import/ImportPathValidation.h"
 #include "infra/import/LegacySpreadsheetConverter.h"
@@ -158,7 +159,7 @@ namespace ssa::infra::sqlite {
             std::string failures;
         };
 
-        // Owner 2026-12-17 (P191 (1): "estamos perdendo rastreabilidade"): each file of an import
+        // Owner 2026-12-17 (P191 (1)): each file of an import
         // of derivadas that is not in docs_entrada yet is kept there, as "Importar XLSX externo"
         // keeps its files. A relation report under its SAM name goes to docs_entrada itself, so the
         // rescans read it again like the reports already there; another name goes to
@@ -183,12 +184,15 @@ namespace ssa::infra::sqlite {
                 }
                 std::filesystem::create_directories(folder, error);
                 const auto target = targetIn(source, folder);
-                if (!(std::filesystem::exists(target, error) && sameBytes(source, target)) &&
-                    (!std::filesystem::copy_file(source, target, error) || error)) {
-                    appendFailure(kept.failures, "kept_copy_failed " +
-                                                     qt::toUtf8(source.filename()) + ": " +
-                                                     error.message());
-                    continue;
+                if (!(std::filesystem::exists(target, error) && sameBytes(source, target))) {
+                    // Whole or not at all: a rescan would read a file cut in the middle.
+                    if (const auto copy = importing::copyFileAtomically({source, target});
+                        !copy.ok()) {
+                        appendFailure(kept.failures, "kept_copy_failed " +
+                                                         qt::toUtf8(source.filename()) + ": " +
+                                                         copy.diagnostic);
+                        continue;
+                    }
                 }
                 kept.paths.push_back(target);
             }
@@ -480,6 +484,10 @@ namespace ssa::infra::sqlite {
         SqliteConnection connection(databasePath_, SqliteOpenMode::QueryOnly);
         SqliteBusyHandler busy(connection.handle(), stopToken, request.execution.sqliteBusyWait,
                                synchronization_.busyEntered.get());
+        SqliteProgressHandler progress(connection.handle(), stopToken);
+        // One view of the database for its three reads, also while another window writes.
+        SqliteReadTransaction transaction(connection.handle(), stopToken,
+                                          busy.cancellationObserved());
         auto preview =
             previewSheetReplacement(connection.handle(), input, busy.cancellationObserved());
         ports::WorkflowResult result{ports::WorkflowStatus::NoChanges,

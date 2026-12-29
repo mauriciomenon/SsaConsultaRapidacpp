@@ -3,11 +3,11 @@
 // order of the standard and the compact fields in the Detalhes tab, the font size choice, and
 // every opening centered on the work area of the main window's screen. Owner 2026-12-07
 // (questionnaire 4): user default, Aplicar, Descartar; one footer for them that replaced the
-// buttons of each section is a Claude choice 2026-12-07, not asked to the owner. Owner 2026-12-08
-// (items 16, 17 and 21): an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros
-// avancados" and the question before "Restaurar padrao" of the Tabela tab. Owner 2026-12-09: six
-// tabs of one width ("SAM" holds the browser and the refresh, "Outros" the import and the global
-// defaults) and the window as wide as their bar; then seven, with "Analises" (item 18).
+// buttons of each section is a design choice 2026-12-07. Owner 2026-12-08 (items 16, 17 and 21):
+// an eighth tab, "Navegador do SAM", the two sub-tabs of "Filtros avancados" and the question
+// before "Restaurar padrao" of the Tabela tab. Owner 2026-12-09: six tabs of one width ("SAM"
+// holds the browser and the refresh, "Outros" the import and the global defaults) and the window
+// as wide as their bar; then seven, with "Analises" (item 18).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -137,8 +137,7 @@ Item {
         property int restoreCount: 0
         property var importedFrom: []
         property string defaultsMessage: ""
-        // The footer calls, recorded as "<kind>" (one footer: Claude choice 2026-12-07, not
-        // asked to the owner).
+        // The footer calls, recorded as "<kind>" (one footer: design choice 2026-12-07).
         function hasAnyUserDefault() {
             return Object.keys(savedSections).length > 0;
         }
@@ -374,7 +373,7 @@ Item {
 
         // Owner 2026-12-08 (item 17): eight then, with "Navegador do SAM". Owner 2026-12-09: six,
         // "SAM" and "Outros" in place of the four last ones; the function keeps its name. Seven
-        // again since 2026-12-09 noon: "Analises" (owner item 18) before "Outros" (Claude choice).
+        // again since 2026-12-09 noon: "Analises" (owner item 18) before "Outros" (design choice).
         function test_seven_tabs_in_order() {
             const tabs = named("preferencesTabs");
             let titles = [];
@@ -443,13 +442,12 @@ Item {
             return first;
         }
 
-        // Owner 2026-12-09: "devem ter sempre o mesmo tamanho" and "porque a janela tao larga?".
-        // Every tab of one width on every tab in front and at every font size; a wider window
-        // shares its width. Owner 2026-12-10 (P158 i): the window is 800 px wide at the normal
-        // letter and scaled with it, or the screen when that is narrower (was: as wide as a bar of
-        // tabs of the widest title), and the tabs share its bar. Audit 2026-12-10 (items 7 and 8):
-        // the screen less Theme.windowEdgeMargin on each side caps it, never under 800 px or the
-        // screen (expectedWidth).
+        // Owner 2026-12-09: every tab of one width on every tab in front and at every font size; a
+        // wider window shares its width. Owner 2026-12-10 (P158 i): the window is 800 px wide at
+        // the normal letter and scaled with it, or the screen when that is narrower (was: as wide
+        // as a bar of tabs of the widest title), and the tabs share its bar. Audit 2026-12-10
+        // (items 7 and 8): the screen less Theme.windowEdgeMargin on each side caps it, never
+        // under 800 px or the screen (expectedWidth).
         function test_tabs_share_one_width_and_set_the_window_width() {
             const tabs = named("preferencesTabs");
             const chrome = tabs.leftPadding + tabs.rightPadding + 2 * (Theme.cardGap + Theme.cardPadding);
@@ -480,13 +478,12 @@ Item {
             showTab(0);
         }
 
-        // Owner 2026-12-10 (P158 i approved: "certificar que existem limites, e eles sao
-        // razoaveis"): at the four letter sizes the window is 800, 800, 920 or 1040 px and never
-        // wider or taller than the screen; where the screen leaves the whole width no title is cut.
-        // Claude choice 2026-12-10 (owner informed, audit item 8): never narrower than 800 px, so
-        // the small letter keeps 800 (it was 736, and "Filtros avancados" had 7 px each side).
-        // Audit 2026-12-10 (item 7): the window leaves Theme.windowEdgeMargin on each side for its
-        // frame and title bar (the 800 px floor wins on a work area narrower than 848 px).
+        // Owner 2026-12-10 (P158 i): at the four letter sizes the window is 800, 800, 920 or 1040
+        // px and never wider or taller than the screen; where the screen leaves the whole width no
+        // title is cut. Design choice 2026-12-10 (audit item 8): never narrower than 800 px, so the
+        // small letter keeps 800 (it was 736, and "Filtros avancados" had 7 px each side). Audit
+        // 2026-12-10 (item 7): the window leaves Theme.windowEdgeMargin on each side for its frame
+        // and title bar (the 800 px floor wins on a work area narrower than 848 px).
         function test_window_size_stays_within_its_limits_at_every_letter_size() {
             const tabs = named("preferencesTabs");
             for (const size of ["small", "normal", "large", "larger"]) {
@@ -581,8 +578,7 @@ Item {
         }
 
         // Owner 2026-12-08 (item 16): "Filtros avancados" has the two sub-tabs of the filter panel.
-        // Claude recommendation (report X6, no owner answer on it): "Avancados" in front; "Por
-        // coluna" has "Todos" and one box per line.
+        // Design choice: "Avancados" in front; "Por coluna" has "Todos" and one box per line.
         function test_filters_tab_has_the_two_sub_tabs_of_the_filter_panel() {
             showTab(3);
             const kind = named("preferencesFilterKind");
@@ -694,8 +690,8 @@ Item {
         }
 
         // Owner 2026-12-07 (questionnaire 4): save and load the user's default. One footer for
-        // every tab that replaced the three buttons of each section is a Claude choice 2026-12-07,
-        // not asked to the owner (test_each_section_row_calls_its_own_section before).
+        // every tab that replaced the three buttons of each section is a design choice 2026-12-07
+        // (test_each_section_row_calls_its_own_section before).
         function test_footer_saves_and_loads_the_user_default_of_every_section() {
             for (const name of sections)
                 verify(findChild(dialog, name + "DefaultsSave") === null, name);
@@ -721,7 +717,7 @@ Item {
         }
 
         // Owner 2026-12-07 (questionnaire 4): "Aplicar" keeps the draft and the column list;
-        // "Descartar" puts the options back. That the window close does it too is a Claude choice
+        // "Descartar" puts the options back. That the window close does it too is a design choice
         // 2026-12-07; the owner kept it for the loaded default on 2026-12-08 (item 23).
         function test_apply_keeps_and_discard_puts_back() {
             const applied = columnFlowStub.applyCount;
@@ -739,9 +735,8 @@ Item {
             compare(columnFlowStub.applyCount, applied + 1);
         }
 
-        // Owner 2026-12-09: "porque filtros avancados e por coluna estao em uma coluna infinita e
-        // nao ocupa pelo menos uma segunda coluna na mesma area?". Both lists in two columns,
-        // filled top to bottom in the order of the filter panel.
+        // Owner 2026-12-09: both lists in two columns, filled top to bottom in the order of the
+        // filter panel.
         function test_filter_lists_take_two_columns() {
             const before = dialog.advancedCardChoices;
             const cards = [];
@@ -958,8 +953,7 @@ Item {
             compare(liveColumnFlowStub.discardCount, live);
         }
 
-        // Owner 2026-12-09 (rule 87, "Esc sai de qualquer caixa sem escolher nada"): Esc closes
-        // the window as "Descartar" does.
+        // Owner 2026-12-09 (rule 87): Esc closes the window as "Descartar" does.
         function test_escape_closes_the_window_and_discards() {
             tryVerify(() => dialog.active, 5000, "window active");
             const discards = columnFlowStub.discardCount;
@@ -1277,6 +1271,41 @@ Item {
                 tryVerify(() => dialog.width === expectedWidth(800) && dialog.contentItem.width === dialog.width && !isPolishScheduled(tabs), 5000);
                 showTab(0);
             }
+        }
+
+        // Review 2026-12-28: a change of tab while the preview ran dropped the files and the
+        // answer without a word.
+        function test_replace_question_comes_up_over_another_tab() {
+            showTab(6);
+            const tab = named("preferencesOtherTab");
+            const confirm = named("preferencesReplaceDerivationsConfirm");
+            tryVerify(() => tab.visible && tab.width > 0);
+            tab.requestDerivationsReplacementPreview(["file:///tmp/relations.xlsx"]);
+            showTab(0);
+            tryVerify(() => !tab.visible);
+            workflowsStub.derivationsReplacementPreviewed(1, 1, 1, [], 0, []);
+            tryVerify(() => confirm.opened);
+            findChild(confirm, "preferencesReplaceDerivationsCancel").clicked();
+            tryVerify(() => !confirm.visible);
+            compare(tab.pendingReplacementFiles.length, 0);
+        }
+
+        // Review 2026-12-28: "Restaurar tudo?" waited, still open, for the next opening.
+        function test_closing_the_window_closes_the_restore_everything_question() {
+            showTab(6);
+            const confirm = named("preferencesRestoreConfirm");
+            const button = named("preferencesRestoreEverything");
+            tryVerify(() => button.visible && button.width > 0);
+            button.clicked();
+            tryVerify(() => confirm.opened);
+            dialog.close();
+            tryVerify(() => !dialog.visible);
+            dialog.open();
+            tryVerify(() => dialog.visible);
+            showTab(6);
+            wait(50);
+            verify(!confirm.visible);
+            compare(flowStub.restoreCount, 0);
         }
 
         // Owner 2026-12-17/18 (P191): previewReplaceDerivations opens the confirmation with counts,

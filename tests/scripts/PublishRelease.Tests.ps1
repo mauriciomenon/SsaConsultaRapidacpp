@@ -1,7 +1,7 @@
 # Pester tests of the Windows release publication: the previous delivery survives a failed swap.
 $ErrorActionPreference = "Stop"
 
-# Build review 2026-11-11 (P76, Codex F01, Fable A1): when final\ could not be moved aside (the app
+# Build review 2026-11-11 (P76, F01 and A1): when final\ could not be moved aside (the app
 # open from it, antivirus), the rollback deleted final\ and current.json, the previous delivery.
 Describe "Windows release publication" {
     BeforeAll {

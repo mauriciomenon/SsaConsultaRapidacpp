@@ -1,15 +1,16 @@
 // SSA results table: headers that sort, resize and reorder the columns, row selection by mouse
-// and keyboard, and context menus to copy, filter by a cell, open SAM or the details window.
-// The owner asked for table gestures on 2026-12-02 (P145); which click does what is a Claude
-// choice 2026-12-03, not asked to the owner: a click on the SSA number copies it, a double click
-// opens the SSA (in the program when it has the SAM tabs), and the cell menu offers the program
-// and the browser.
-// Owner 2026-12-17 (P188): the header is a HorizontalHeaderView synced to the table; the old
-// Flickable header, moved only by contentX, drifted from the columns the TableView estimated.
+// and keyboard, and context menus to copy, filter by a cell, open SAM or the details window. The
+// owner asked for table gestures on 2026-12-02 (P145); which click does what is a design choice
+// 2026-12-03: a click on the SSA number copies it, a double click opens the SSA (in the program
+// when it has the SAM tabs), and the cell menu offers the program and the browser. Owner
+// 2026-12-17 (P188): the header is a HorizontalHeaderView synced to the table; the old Flickable
+// header, moved only by contentX, drifted from the columns the TableView estimated.
 pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+// IconImage: draws the tinted chevron of the sorted column.
+import QtQuick.Controls.impl
 import SsaConsultaRapida
 
 Rectangle {
@@ -42,8 +43,7 @@ Rectangle {
     readonly property int relayoutDelayMs: 33
     readonly property bool relayoutPendingForSmoke: relayoutTimer.running
     readonly property real bestFitMaxShareOfTable: 0.5
-    readonly property string sortAscSuffix: "  ^"
-    readonly property string sortDescSuffix: "  v"
+    readonly property int sortArrowRoom: Theme.sortArrowSize + Theme.spacingSm // the arrow and the gap before it
     readonly property var tableColumns: root.viewModel.tableHeaders
     // The exact width of all columns: TableView would estimate it (P188), and the scroll bar with it.
     readonly property real totalColumnsWidth: {
@@ -84,7 +84,7 @@ Rectangle {
         const maxLimit = halfTable > 0 ? Math.min(root.columnSettings.maxColumnWidth, halfTable) : root.columnSettings.maxColumnWidth;
         const maxWidth = Math.max(minWidth, maxLimit);
         const headerLabel = root.headerLabelFromData(root.tableColumns[column]);
-        let widest = Math.max(Theme.measurePlainTextWidth(bestFitMeasure, headerLabel + root.sortAscSuffix), Theme.measurePlainTextWidth(bestFitMeasure, headerLabel + root.sortDescSuffix));
+        let widest = Theme.measurePlainTextWidth(bestFitMeasure, headerLabel) + root.sortArrowRoom;
         const maxTextWidth = maxWidth - 2 * root.cellHorizontalMargin;
         const tableModel = root.viewModel ? root.viewModel.tableModel : null;
         if (widest < maxTextWidth && tableModel !== null && tableModel !== undefined && typeof tableModel.columnTexts === "function") {
@@ -447,18 +447,34 @@ Rectangle {
                 onModelDataChanged: previewWidth = modelWidth
 
                 Text {
+                    id: titleText
                     anchors.fill: parent
                     anchors.leftMargin: root.cellHorizontalMargin
-                    anchors.rightMargin: root.cellHorizontalMargin
+                    anchors.rightMargin: root.cellHorizontalMargin + (sortArrow.visible ? root.sortArrowRoom : 0)
                     anchors.topMargin: Theme.spacingSm
                     anchors.bottomMargin: Theme.spacingSm
-                    text: headerCell.effectiveLabel + (headerCell.columnData.sorted ? (headerCell.columnData.sortAscending ? root.sortAscSuffix : root.sortDescSuffix) : "")
+                    text: headerCell.effectiveLabel
                     color: Theme.readableText(headerCell.color, Theme.accentStrong)
                     font.bold: false
                     font.pixelSize: root.textSize
                     horizontalAlignment: headerCell.centerText ? Text.AlignHCenter : Text.AlignLeft
                     verticalAlignment: Text.AlignVCenter
                     elide: Text.ElideRight
+                }
+
+                // Right after the title, which leaves it room, so a cut title never hides it.
+                IconImage {
+                    id: sortArrow
+                    readonly property real titleWidth: Math.min(titleText.contentWidth, titleText.width)
+                    objectName: "ssaHeaderSortArrow"
+                    visible: headerCell.columnData.sorted === true
+                    x: Math.round(titleText.x + (headerCell.centerText ? (titleText.width + titleWidth) / 2 : titleWidth)) + Theme.spacingSm
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: Theme.sortArrowSize
+                    height: Theme.sortArrowSize
+                    source: visible ? Qt.resolvedUrl(headerCell.columnData.sortAscending ? "../icons/chevron-up.svg" : "../icons/chevron-down.svg") : ""
+                    sourceSize: Qt.size(Theme.sortArrowSize, Theme.sortArrowSize)
+                    color: Theme.readableText(headerCell.color, Theme.accentStrong)
                 }
 
                 Text {
@@ -583,7 +599,7 @@ Rectangle {
                                 headerCell.previewWidth = headerCell.modelWidth;
                             root.endColumnPreview();
                         }
-                        // Review 2026-12-17 (pi): a drag another item or window took over ends
+                        // Review 2026-12-17: a drag another item or window took over ends
                         // without a release; the preview width must not stay applied.
                         onCanceled: {
                             headerCell.previewWidth = headerCell.modelWidth;
@@ -600,11 +616,10 @@ Rectangle {
             width: parent.width
             height: Math.max(0, parent.height - header.height)
             model: root.viewModel.tableModel
-            // 2026-12-18 (owner: "o redimensionamento das colunas com mouse esta absolutamente quebrado
-            // arrasta de forma desvinculada e nao faz nada"): after a jump (scroll bar dragged to the
-            // end) the TableView places the columns it loads at an estimated x, so the last column can
-            // end past the exact sum of the widths; the content then grows to its real right edge, or
-            // the end of that column, and its resize edge, stay out of reach.
+            // Owner 2026-12-18: after a jump (scroll bar dragged to the end) the TableView places the
+            // columns it loads at an estimated x, so the last column can end past the exact sum of the
+            // widths; the content then grows to its real right edge, or the end of that column, and its
+            // resize edge, stay out of reach.
             property real lastColumnRight: 0
             contentWidth: Math.max(root.totalColumnsWidth, lastColumnRight)
             clip: true
@@ -673,7 +688,7 @@ Rectangle {
                     relayoutTimer.restart();
                 }
 
-                // Review 2026-12-17 (pi): a drag or a preview names a column of the old list.
+                // Review 2026-12-17: a drag or a preview names a column of the old list.
                 function onTableColumnsChanged() {
                     root.draggedColumnIndex = -1;
                     root.reorderHoverIndex = -1;

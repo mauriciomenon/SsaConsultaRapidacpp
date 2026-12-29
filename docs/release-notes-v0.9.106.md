@@ -1,12 +1,11 @@
 # Release notes v0.9.106
 
-Tag `v0.9.106`, 2026-12-01. Correcoes da auditoria externa de 2026-12-01 (lotes A a F) e os
-pedidos do dono do mesmo dia: o SAM abre numa coluna a direita, detalhes com relacoes recolhiveis e
+Tag `v0.9.106`, 2026-12-01. Correcoes e mudancas de tela: o SAM abre numa coluna a direita, detalhes com relacoes recolhiveis e
 campos compactos, faxina dos relatorios e o grafico da analise customizada maior e legivel. A lista
 completa esta no `CHANGELOG.md`, secao 0.9.106.
 
 Pacotes publicados: so Windows 11 amd64 (instalador e zip), feitos e abertos localmente antes de
-publicar. Debian, macOS e arm64 ficam para depois, por decisao temporaria do dono (as plataformas
+publicar. Debian, macOS e arm64 ficam para depois (as plataformas
 continuam mantidas no codigo, nos scripts e no CI). Nenhum build de CI/CD rodou para esta tag.
 
 ## Novo
@@ -40,10 +39,3 @@ continuam mantidas no codigo, nos scripts e no CI). Nenhum build de CI/CD rodou 
 - O PNG/SVG da analise customizada desta versao sai com 2 vezes os pixels, nao 3 como dito acima:
   o exportador do programa (`ChartImageExport.cpp`) usava escala fixa 2. Corrigido na `dev` depois
   da tag; entra no proximo release.
-
-## Validacao
-
-- Suite completa Windows (Debug) no codigo desta tag; testes novos do titulo, da ordem da legenda e
-  da legenda separada.
-- Pacote Windows 11 amd64 feito com `scripts\package-windows.ps1 -Release` no HEAD da tag e aberto no
-  banco copia antes de publicar; SHA-256 em `SHA256SUMS`.

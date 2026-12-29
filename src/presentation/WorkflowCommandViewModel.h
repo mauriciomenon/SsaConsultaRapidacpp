@@ -139,8 +139,8 @@ namespace ssa::presentation {
         void rescanFull();
         void cleanOrphanDerivations();
         void compactDatabase();
-        // Owner 2026-12-17 ("de banco travado etc tambem ali", Preferencias > Outros): says in
-        // the status bar whether the database is free or who holds it; writes nothing.
+        // Owner 2026-12-17 (Preferencias > Outros): says in the status bar whether the database
+        // is free or who holds it; writes nothing.
         void checkWriteLock();
         void refreshSamNow();
         void cancel();

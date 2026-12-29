@@ -62,7 +62,7 @@ GridLayout {
             spacing: Theme.spacingSm
 
             Label {
-                Layout.maximumWidth: Math.max(0, headerCell.width - (sortArrow.visible ? Theme.stageSsaListSortArrowSize + Theme.spacingSm : 0))
+                Layout.maximumWidth: Math.max(0, headerCell.width - (sortArrow.visible ? Theme.sortArrowSize + Theme.spacingSm : 0))
                 text: headerCell.labelText
                 color: Theme.text
                 font.family: Theme.fontFamily
@@ -75,10 +75,10 @@ GridLayout {
                 objectName: headerCell.isSorted ? "stageSsaListSortArrow" : ""
                 visible: headerCell.isSorted
                 Layout.alignment: Qt.AlignVCenter
-                Layout.preferredWidth: Theme.stageSsaListSortArrowSize
-                Layout.preferredHeight: Theme.stageSsaListSortArrowSize
+                Layout.preferredWidth: Theme.sortArrowSize
+                Layout.preferredHeight: Theme.sortArrowSize
                 source: Qt.resolvedUrl(headerCell.sortAscending ? "../icons/chevron-up.svg" : "../icons/chevron-down.svg")
-                sourceSize: Qt.size(Theme.stageSsaListSortArrowSize, Theme.stageSsaListSortArrowSize)
+                sourceSize: Qt.size(Theme.sortArrowSize, Theme.sortArrowSize)
                 color: Theme.text
             }
             Item {
@@ -141,6 +141,8 @@ GridLayout {
             // a card whose late line has no number has no state.
             readonly property bool counted: typeof modelData.lateCount === "number"
             readonly property color stateColor: Theme.dataStateColor(modelData.state)
+            // The lines a narrow card or a larger letter cuts, whole under the mouse (rule 39).
+            readonly property string cutLines: [captionLabel, lateLabel, partialLabel].filter(label => label.truncated).map(label => label.text).join("\n")
 
             objectName: "stageIndicatorCard"
             Layout.fillWidth: true
@@ -149,6 +151,9 @@ GridLayout {
             color: Theme.panelRaised
             border.color: cardMouse.containsMouse && root.viewModel !== null ? Theme.accent : Theme.border
             radius: Theme.radius
+            ToolTip.visible: cardMouse.containsMouse && card.cutLines.length > 0
+            ToolTip.text: card.cutLines
+            ToolTip.delay: Theme.toolTipDelayMs
 
             // The state stripe along the left border, inside it.
             Rectangle {
@@ -190,6 +195,7 @@ GridLayout {
                         font.weight: Font.DemiBold
                     }
                     Label {
+                        id: captionLabel
                         objectName: "stageIndicatorCaption"
                         Layout.fillWidth: true
                         Layout.alignment: Qt.AlignBaseline
@@ -230,6 +236,7 @@ GridLayout {
                     }
                 }
                 Label {
+                    id: lateLabel
                     objectName: "stageIndicatorLate"
                     Layout.fillWidth: true
                     text: card.modelData.late
@@ -241,6 +248,7 @@ GridLayout {
                 // Owner 2026-12-17 (P196): the wait after a partial execution (R07), a line of its
                 // own on the Programacao card; empty on the others, which keep the same height.
                 Label {
+                    id: partialLabel
                     objectName: "stageIndicatorPartial"
                     Layout.fillWidth: true
                     text: card.modelData.partial ?? ""
@@ -323,7 +331,7 @@ GridLayout {
         // the Localizacao header with its sort arrow, whichever is wider.
         readonly property int locationColumnWidth: {
             const sampleWidth = Math.ceil(Math.max(locationSampleMetrics.advanceWidth, locationSampleMetrics.width)) + Theme.stageSsaListLocationPadding;
-            const headerWidth = Math.ceil(Math.max(locationHeaderMetrics.advanceWidth, locationHeaderMetrics.width)) + Theme.spacingSm + Theme.stageSsaListSortArrowSize + Theme.stageSsaListLocationPadding;
+            const headerWidth = Math.ceil(Math.max(locationHeaderMetrics.advanceWidth, locationHeaderMetrics.width)) + Theme.spacingSm + Theme.sortArrowSize + Theme.stageSsaListLocationPadding;
             return Math.max(sampleWidth, headerWidth);
         }
 
@@ -602,7 +610,7 @@ GridLayout {
                         required property var modelData
                         readonly property string ssaNumber: String(ssaRow.modelData.number ?? "")
                         readonly property string ssaLocation: String(ssaRow.modelData.location ?? "")
-                        readonly property string ssaDescription: String(ssaRow.modelData.description ?? "")
+                        readonly property string ssaDescription: Theme.oneLine(ssaRow.modelData.description)
                         readonly property bool ssaOverdue: ssaRow.modelData.overdue === true
 
                         width: ssaListView.width

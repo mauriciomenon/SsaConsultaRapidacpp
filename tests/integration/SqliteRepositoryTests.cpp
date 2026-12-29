@@ -310,6 +310,49 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
 }
 
 TEST_CASE_METHOD(SqliteRepositoryFixture,
+                 "sqlite repository pages carry the record the details window reads") {
+    // Owner 2026-12-28: the details panel shows the whole record of the selected row, whatever
+    // columns the table shows.
+    executeSql(path,
+               "UPDATE ssa_table SET derivada_de = '202500003' WHERE numero_ssa = '202500001';"
+               "UPDATE ssa_table SET derivada_de = ' 202500003' WHERE numero_ssa = '202500002'");
+    // Before any page the counts of the derived SSAs have no summary table yet.
+    const auto early = repository.recordBySsaNumber(ssa::domain::SsaNumber{"202500003"});
+    REQUIRE(early.has_value());
+    CHECK(early->valueOf("qtd_derivadas") == "2");
+    ssa::domain::SsaPageRequest request;
+    request.pageSize = 2;
+    request.visibleColumns = {"numero_ssa", "situacao"};
+    request.excludeScaSesSte = false;
+    const auto number = [](const auto& row) { return std::string{row.valueOf("numero_ssa")}; };
+
+    for (const std::string sortKey : {"numero_ssa", "descricao_ssa", "qtd_derivadas"}) {
+        CAPTURE(sortKey);
+        request.sort = {.columnKey = sortKey, .ascending = false, .statusLast = false};
+        std::vector<std::string> numbers;
+        for (request.pageIndex = 0; request.pageIndex < 2; ++request.pageIndex) {
+            const auto page = repository.page(request);
+            REQUIRE(page.rows.size() == 2);
+            for (const auto& row : page.rows) {
+                numbers.push_back(number(row));
+                const auto record =
+                    repository.recordBySsaNumber(ssa::domain::SsaNumber{numbers.back()});
+                REQUIRE(record.has_value());
+                REQUIRE(row.fields().size() == record->fields().size());
+                for (const auto& [key, value] : record->fields()) {
+                    CAPTURE(key);
+                    CHECK(row.valueOf(key) == value);
+                }
+                CHECK(row.valueOf("qtd_derivadas") == (number(row) == "202500003" ? "2" : "0"));
+            }
+        }
+        const std::vector<std::string> byText{"202500003", "202500001", "202500002", "202500000"};
+        const std::vector<std::string> byNumber{"202500003", "202500002", "202500001", "202500000"};
+        CHECK(numbers == (sortKey == "descricao_ssa" ? byText : byNumber));
+    }
+}
+
+TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository matches date column filters against the displayed date") {
     struct DateCase final {
         std::string expression;
@@ -815,9 +858,14 @@ TEST_CASE_METHOD(SqliteRepositoryFixture,
     CHECK(numbers() == Values{"202500003", "202500002", "202500001", "202500000"});
     request.sort.ascending = false;
     CHECK(numbers() == Values{"202500001", "202500002", "202500003", "202500000"});
+    // Review 2026-12-28: the value list of the filters kept the order of the texts.
+    ssa::domain::DistinctValuesRequest durations;
+    durations.columnKey = "tempo_excedido";
+    CHECK(repository.distinctValues(durations) ==
+          Values{"6d 2h : 5mi", "P25DT1H9M", "P1M", "Fora de Prazo"});
 }
 
-// Owner 2026-12-17 (P195, "1. b"): the pending action of each SSA, read from the row (contract
+// Owner 2026-12-17 (P195): the pending action of each SSA, read from the row (contract
 // sam-ssa-analytics.md 4.2, 7, 9.7 and P196), shown, filtered, sorted and listed like a column.
 TEST_CASE_METHOD(SqliteRepositoryFixture,
                  "sqlite repository reads the pending action of each SSA from its row") {
@@ -1125,7 +1173,7 @@ TEST_CASE("sqlite maintenance canceled in the middle of its write is canceled, n
     REQUIRE(ssa::infra::sqlite::SqliteSsaRepository(fixture.path).count({}) == 4);
 }
 
-// cubic review of PR #22: with another writer holding the lock, the wait ends at its deadline
+// Review of PR #22: with another writer holding the lock, the wait ends at its deadline
 // instead of running on.
 TEST_CASE("database write lock gives up at the end of its wait while another writer holds it") {
     constexpr std::chrono::milliseconds kShortWait{200};
@@ -1143,7 +1191,7 @@ TEST_CASE("database write lock gives up at the end of its wait while another wri
     REQUIRE(waited < ssa::infra::sqlite::kWriterLockWait);
 }
 
-// cubic review of PR #22: the maintenance that waited the whole kWriterLockWait fails, says why
+// Review of PR #22: the maintenance that waited the whole kWriterLockWait fails, says why
 // and leaves the database as it was.
 TEST_CASE("sqlite maintenance fails and keeps the database when the write lock stays held") {
     const SqliteFixture fixture;
@@ -1414,9 +1462,9 @@ TEST_CASE("sqlite vacuum reports the database bytes before and after") {
     REQUIRE_FALSE(result.orphanReferences.has_value());
 }
 
-// Owner 2026-12-17 ("de banco travado etc tambem ali"): the write lock check tells a free
-// database, the program's write lock with the process that holds it, and a SQLite write lock of
-// another connection; the lock is free again after each check.
+// Owner 2026-12-17: the write lock check tells a free database, the program's write lock with
+// the process that holds it, and a SQLite write lock of another connection; the lock is free
+// again after each check.
 TEST_CASE("sqlite write lock check tells free, the lock holder and a sqlite writer") {
     const SqliteFixture fixture;
     ssa::infra::sqlite::SqliteMaintenancePort maintenance(fixture.path);

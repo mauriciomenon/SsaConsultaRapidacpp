@@ -339,6 +339,20 @@ Item {
             compare(filterModel.retries, 1);
         }
 
+        // Seen in the pictures of 2026-12-28: at the larger letters the box cut the first digit.
+        function test_page_size_box_holds_its_widest_value_at_every_letter_size() {
+            const box = findChild(pager, "pagerPageSize");
+            const saved = Theme.fontSize;
+            try {
+                for (const size of ["normal", "large", "largest"]) {
+                    Theme.fontSize = size;
+                    tryVerify(() => box.width >= box.implicitWidth, 1000, size + " " + box.width + " of " + box.implicitWidth);
+                }
+            } finally {
+                Theme.fontSize = saved;
+            }
+        }
+
         function test_saved_filter_close_keeps_the_margin_and_removes_that_filter() {
             const tag = findChild(savedFilters, "savedFilterTag-0");
             verify(tag !== null);

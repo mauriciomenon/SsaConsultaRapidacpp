@@ -12,7 +12,8 @@ Item {
     required property var viewModel
     required property var filterViewModel
 
-    readonly property int pageSizeWidth: 58
+    // Room for the widest value: with a fixed width the larger letters cut the first digit.
+    readonly property int pageSizeWidth: Math.max(58, Math.ceil(pageSizeBox.implicitWidth))
     readonly property int sectorFilterWidth: 104
     readonly property int sectorFilterLeftPadding: 6
     readonly property int sectorFilterRightPadding: 18
@@ -55,6 +56,8 @@ Item {
             onClicked: root.viewModel.nextPage()
         }
         PageSizeSpinBox {
+            id: pageSizeBox
+            objectName: "pagerPageSize"
             browse: root.viewModel
             Layout.preferredWidth: root.pageSizeWidth
         }
@@ -184,8 +187,9 @@ Item {
             rightPadding: root.sectorFilterRightPadding
             font.pixelSize: Theme.fontSizeMicro
             font.bold: false
-            ToolTip.visible: hovered && root.filterViewModel.sector.optionsError.length > 0
-            ToolTip.text: root.filterViewModel.sector.optionsError
+            // "..." stands for several sectors: the tooltip names them (rule 39).
+            ToolTip.visible: hovered && sectorFilter.ToolTip.text.length > 0
+            ToolTip.text: root.filterViewModel.sector.optionsError.length > 0 ? root.filterViewModel.sector.optionsError : root.filterViewModel.sector.hasMultipleSectorSelections ? root.filterViewModel.sector.selectedSectors.join(", ") : ""
             ToolTip.delay: Theme.toolTipDelayMs
             onActivated: {
                 root.filterViewModel.sector.quickSector = sectorFilter.currentText;

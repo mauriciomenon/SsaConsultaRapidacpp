@@ -162,22 +162,20 @@ namespace ssa::platform {
 #endif
     }
 
-    OpenPathPolicy::OpenPathPolicy(std::vector<std::filesystem::path> allowedRoots) {
-        canonicalAllowedRoots_.reserve(allowedRoots.size());
-        for (auto& root : allowedRoots) {
-            if (!root.is_absolute()) {
-                ++rejectedAllowedRoots_;
-                continue;
-            }
-            auto canonicalRoot = canonicalizePath(root);
-            if (canonicalRoot && !canonicalRoot->empty() &&
-                *canonicalRoot != canonicalRoot->root_path()) {
-                canonicalAllowedRoots_.push_back(std::move(*canonicalRoot));
-            } else {
-                ++rejectedAllowedRoots_;
-            }
+    OpenPathPolicy::OpenPathPolicy(std::vector<std::filesystem::path> allowedRoots)
+        : allowedRoots_(std::move(allowedRoots)) {}
+
+    std::optional<std::filesystem::path>
+    OpenPathPolicy::canonicalAllowedRoot(const std::filesystem::path& root) {
+        if (!root.is_absolute()) {
+            return std::nullopt;
         }
-        canonicalAllowedRoots_.shrink_to_fit();
+        auto canonicalRoot = canonicalizePath(root);
+        if (canonicalRoot &&
+            (canonicalRoot->empty() || *canonicalRoot == canonicalRoot->root_path())) {
+            return std::nullopt;
+        }
+        return canonicalRoot;
     }
 
     std::optional<std::filesystem::path>
@@ -205,14 +203,17 @@ namespace ssa::platform {
         if (!path) {
             return rejected(kInvalidPath, "path cannot be resolved");
         }
-        if (canonicalAllowedRoots_.empty()) {
-            return rejected(kOutsideRoots, rejectedAllowedRoots_ > 0
-                                               ? "open path policy has no valid allowed roots"
-                                               : "open path policy has no allowed roots");
-        }
-        const bool allowed = std::ranges::any_of(canonicalAllowedRoots_, [&path](const auto& root) {
-            return pathIsWithinRoot(*path, root);
+        bool anyValidRoot = false;
+        const bool allowed = std::ranges::any_of(allowedRoots_, [&](const auto& allowedRoot) {
+            const auto root = canonicalAllowedRoot(allowedRoot);
+            anyValidRoot = anyValidRoot || root.has_value();
+            return root && pathIsWithinRoot(*path, *root);
         });
+        if (!anyValidRoot) {
+            return rejected(kOutsideRoots, allowedRoots_.empty()
+                                               ? "open path policy has no allowed roots"
+                                               : "open path policy has no valid allowed roots");
+        }
         if (!allowed) {
             return rejected(kOutsideRoots, "path is outside allowed roots");
         }

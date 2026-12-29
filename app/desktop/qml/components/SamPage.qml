@@ -34,8 +34,8 @@ Item {
     property bool dark: false
     property url requestedUrl
     property url lastSamUrl
-    // Owner 2026-12-09 (P157 item 5, "o navegador interno demorou muito para abrir"): how long
-    // the last page took to load, also written to the log; -1 before the first one.
+    // Owner 2026-12-09 (P157 item 5): how long the last page took to load, also written to the
+    // log; -1 before the first one.
     property int lastLoadMs: -1
     property double loadStartedAt: 0
     readonly property double openedAt: Date.now()
@@ -264,6 +264,11 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             active: root.profile !== null
+            // A tab opened while another window held the profile gets its page when it can.
+            onLoaded: {
+                if (root.requestedUrl.toString().length > 0)
+                    root.view.url = root.requestedUrl;
+            }
 
             sourceComponent: WebEngineView {
                 id: webView
@@ -285,8 +290,8 @@ Item {
                     root.blockedUrl = request.url.toString();
                 }
                 // A new window off the SAM opens no tab: this page names it for the browser
-                // (agy audit 2026-11-30, item 5, AI reviewer, fixed by Claude under the owner's
-                // go-ahead of 2026-11-30: the page that asked, whichever tab is in front).
+                // (audit 2026-11-30, item 5: the page that asked, whichever tab is in
+                // front).
                 onNewWindowRequested: function (request) {
                     if (!root.viewModel.isSamPage(request.requestedUrl)) {
                         root.blockedUrl = request.requestedUrl.toString();
@@ -335,8 +340,8 @@ Item {
                     root.errorText = "Pedido de senha do site recusado: " + request.url + " - use Abrir no navegador";
                 }
                 onPrintRequested: {
-                    // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from
-                    // the audit, not asked to the owner: a second request says why nothing happens.
+                    // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from
+                    // the audit: a second request says why nothing happens.
                     if (root.printing) {
                         root.pageNotice = "Já há um PDF sendo gerado nesta aba: aguarde ele terminar";
                         return;

@@ -20,20 +20,6 @@ migracao de schema nesta versao.
   vezes na cadeia.
 - GUI e CLI recebem `0.9.11` de `PROJECT_VERSION` no build canonico.
 
-## Validacao de release
-
-- CMake `dev` reconfigurou e o build canonico passou. O warning de miniz e
-  preexistente na dependencia cacheada e nao pertence a este release.
-- CTest sequencial completo passou `602/602` em `64.93 s`, incluindo checks de
-  versao GUI/CLI, importacao, SQLite, derivadas, QML, memoria e benchmarks.
-- Semgrep amplo passou `24` regras em `512` arquivos; Gitleaks escaneou
-  `1.43 GB`; TruffleHog nao encontrou segredo verificado ou desconhecido.
-- Os hooks dos commits passaram formatacao e scanners staged. A tag anotada
-  `v0.9.11` marca este HEAD validado.
-- Bitbucket confirma `master` e a tag em `84462d4`. GitLab `origin` permanece
-  bloqueado por OAuth `invalid_grant`; esta nota nao trata esse remote como
-  publicado.
-
 ## Limites conhecidos
 
 - A sincronizacao completa de derivadas com procedencia, closure e resumo

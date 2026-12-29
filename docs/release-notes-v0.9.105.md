@@ -1,7 +1,6 @@
 # Release notes v0.9.105
 
-Tag `v0.9.105`, 2026-11-30. Correcoes da auditoria externa (agy) da PR #12, conferida item a item
-no codigo antes de corrigir, mais zoom e lista de downloads nas abas do SAM. A lista completa esta
+Tag `v0.9.105`, 2026-11-30. Correcoes, mais zoom e lista de downloads nas abas do SAM. A lista completa esta
 no `CHANGELOG.md`, secao 0.9.105.
 
 ## Novo
@@ -40,13 +39,3 @@ no `CHANGELOG.md`, secao 0.9.105.
   com as abas do SAM (Qt 6.12.0 + WebEngine no Windows, Qt 6.11.1 + WebEngine no Debian), no lugar
   dos do CI. Windows arm64, Debian arm64 e macOS sao do CI, sem as abas.
 - O CI ganhou um job Linux com Qt WebEngine que compila as abas e roda os testes delas.
-
-## Validacao local
-
-- Suite dev Windows: 503 testes, 499 passaram e 4 pulados (os mesmos da 0.9.104). Suite Linux
-  (WSL, abas ligadas): 512/512. Nenhum teste da 0.9.104 sumiu; 24 testes Catch2 novos, alem dos
-  novos de QML e QtTest das abas.
-- Prova de falha: os testes novos da ordem da linha do tempo, da protecao das preferencias e da
-  regra de executaveis ficaram vermelhos com o codigo sabotado e verdes de volta.
-- Pacotes locais abertos sobre copia do banco real e varridos por dados pessoais antes de
-  publicar (resultado no `ROUND_STATUS.md` e no handoff).

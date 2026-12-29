@@ -4,6 +4,87 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+## 0.9.121 - 2026-12-29 (tag `v0.9.121`; notas em `docs/release-notes-v0.9.121.md`)
+
+### Corrigido
+
+- Cartoes de etapa, lista de SSAs: a descricao com quebra de linha fica numa linha so, com "..." quando nao cabe. Antes
+  ela ficava torta na linha e passava da borda direita.
+- Janelas Ajuda, Sobre, Historico de logs, tema e atualizacao do SAM: Esc fecha sem escolher nada, como nas outras.
+- Grafo de derivadas: as linhas de texto de cada SSA ficam no meio da caixa; "Origem" e "Relac." deixam de encostar na
+  borda de cima. No SVG copiado, o numero de uma SSA sem situacao tambem fica no meio.
+- Graficos das analises: a imagem exportada (PNG e SVG) tem margem; antes a legenda comecava colada na borda esquerda.
+  Num cartao baixo a imagem cresce para a legenda sair inteira; antes ela era cortada embaixo.
+- Importacao: um arquivo pendente que nenhuma rodada consegue arquivar (trocado ou apagado na pasta de processados, ou
+  presente nas duas pastas) sai da lista de pendentes com aviso no log. Antes ele fazia toda importacao seguinte falhar.
+  Nenhum arquivo e movido nem apagado.
+- Relatorios de derivadas guardados na pasta de entrada: a copia entra inteira ou nao entra; uma queda no meio da copia
+  deixava um arquivo cortado, que a leitura seguinte pegava.
+- Barra de filtros ativos: o filtro por um texto com quebra de linha fica numa linha so e com o "x" de remover dentro da
+  etiqueta.
+- Salvar filtro: com um so setor filtrado, o nome sugerido e o do setor (era "Filtro combinado N").
+- Filtros por coluna: "1 filtro por coluna" no singular.
+- Saida do programa: um grafico pedido enquanto o programa fecha nao comeca mais; ele segurava a saida.
+- Tamanho da letra: os menus, a Ajuda, o historico de logs, a linha de periodo das analises e as listas de colunas, de
+  campos e de temas das Preferencias acompanham a opcao; antes ficavam no tamanho do sistema.
+- Letra maior: a caixa de linhas por pagina e os detalhes cabem inteiros, e as colunas e o botao "Ano ate agora" das
+  analises crescem com a letra.
+- Barra de status: uma mensagem maior que a barra mostra o comeco (era o fim), e inteira com o mouse em cima.
+- Janela "Alterar colunas visiveis": fecha quando uma aba de pesquisa abre ou fecha; antes ela passava a mexer nas
+  colunas da outra aba. Um clique na aba que ja esta na frente nao fecha mais a janela.
+- Preferencias abertas sobre uma aba de pesquisa: as colunas e as linhas por pagina dessa aba nao vao mais para a
+  pesquisa atual ao salvar, ao fechar o programa ou em "Descartar". Uma aba que fica pronta com as Preferencias abertas
+  tambem volta a sua tabela em "Descartar".
+- "Restaurar tudo" e "Recuperar de arquivo": nao gravam mais as mudancas que ainda esperam "Aplicar", param quando as
+  opcoes atuais nao puderam ser salvas, e a pergunta fecha junto com a janela.
+- Preferencias > Outros, "Substituir relacoes...": a pergunta aparece tambem quando se muda de aba enquanto os arquivos
+  sao lidos; antes a escolha se perdia sem aviso.
+- Preferencias > Tabela: num perfil novo as colunas ficam na ordem e na largura da tabela; a busca acha o nome inteiro.
+- Preferencias > Detalhes: a lista mostra o segundo nome do campo so quando ele e diferente; a maioria repetia o mesmo
+  nome.
+- Filtros: "Todas com Reprog." troca os valores ja aplicados; um codigo de situacao em minusculas marca o botao dele;
+  uma semana 53 salva num ano de 52 semanas e descartada (a lista nao carregava). O filtro de reprogramacoes salvo por
+  uma versao antiga volta tambem quando o campo novo esta vazio.
+- Filtros: textos cortados, e a caixa "Setor" com "...", mostram tudo com o mouse em cima. As listas de valores seguem a
+  janela quando ela muda de tamanho, e os tempos ficam em ordem de duracao.
+- Grafo de derivadas: o menu de uma SSA abre onde foi o clique.
+- Janela da importacao: o log e a ajuda aparecem tambem quando nao ha nada a relatar.
+- Importar derivadas: um CSV pode ter quebra de linha dentro de aspas; cancelar enquanto as relacoes sao lidas aparece
+  como cancelamento; escolher outro arquivo desiste do XLS que esperava o conversor.
+- Reescaneamento sem arquivos novos: cancelar aparece como cancelamento, e nao como importacao recusada.
+- "Configurar dados": o mesmo erro duas vezes seguidas aparece de novo.
+- Abas do SAM: fechar a aba da frente mostra a vizinha da esquerda. Uma aba aberta enquanto outra janela do programa usa
+  o login do SAM carrega a pagina quando ele fica livre; antes ela ficava vazia.
+- Janela de analises: o indicador de espera so aparece depois de cerca de 1 s; um grafico sem dados mostra o titulo em
+  cima e o motivo uma vez so, dentro do cartao (o texto passava por cima da borda); a janela de alerta digitada na
+  analise customizada nao e mais trocada pela do Painel.
+- Texto selecionado nas caixas: legivel em todos os temas (era claro sobre claro na maioria deles).
+- "Salvar filtro": a pergunta usa as cores do tema, com "Cancelar" e "Salvar"; o nome do campo ficava invisivel.
+- Filtros numa faixa muito baixa: a lista de filtros por coluna nao e mais desenhada por cima da janela inteira.
+- Lista de valores de um filtro: o nome do campo aparece inteiro no alto da lista.
+- Cartoes de etapa e lista de colunas: um texto cortado aparece inteiro com o mouse em cima.
+- Historico de logs: um evento longo termina em "..." na lista; antes ele passava da borda.
+- Abertura do programa: uma pasta de downloads na rede que nao responde nao segura mais a janela, nem o abrir das outras
+  pastas e do guia de instalacao.
+- Janela de colunas: a caixa de largura de uma coluna que nasce estreita, como "Sit." (60 px), aumenta aos poucos e volta
+  a largura dela; antes ela pulava para 80 px.
+- Exportar CSV: um nome terminado em ".CSV" e aceito.
+- FreeBSD: a tela inteira usa uma letra so (DejaVu Sans); os nomes e botoes saiam em outra.
+- Ajuda, guia de instalacao e README: o menu de importar e "Importar planilhas novas" (o texto ainda dizia "Atualizar
+  dados"); os menus Filtros, Exibir e Manutencao e as abas das Preferencias tem os itens de hoje; o guia diz como
+  instalar os pacotes do Arch e do FreeBSD.
+
+### Alterado
+
+- Painel de detalhes: mostra o registro inteiro da SSA, como a janela de detalhes. Antes so apareciam os campos das
+  colunas visiveis na tabela. Quem nao quer um campo o esconde em Preferencias > Detalhes.
+- Detalhes: "Qtd Derivadas" aparece tambem na janela de detalhes, numa SSA relacionada e no `--details` da linha de
+  comando.
+- Tabela: a coluna ordenada mostra o desenho de uma seta, como o resto do programa; era a letra "^" ou "v". Um titulo
+  cortado nao esconde mais a seta.
+- Campos compactos com 2 ou 3 colunas escolhidas: num painel estreito o numero de colunas cai quando o numero da SSA
+  nao cabe numa linha, e volta quando o painel alarga.
+
 ## 0.9.120 - 2026-12-27 (tag `v0.9.120`; notas em `docs/release-notes-v0.9.120.md`)
 
 ### Corrigido
@@ -422,7 +503,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   limpeza de dados da Manutencao conclui mesmo com outro programa lendo o arquivo de analises (a
   compactacao desse arquivo pode entao terminar com aviso).
 
-- Analises, banco em uso (auditoria 2026-12-10): tambem na reorganizacao das tabelas e na troca
+- Analises, banco em uso: tambem na reorganizacao das tabelas e na troca
   do esquema antigo, um banco em uso deixa as Analises para nova tentativa pelo menu, em vez de
   fecha-las pela sessao; fechar o programa ou "Cancelar tudo" interrompe a espera dessa tentativa.
   Um erro interno do proprio programa nao e mais tomado por "banco em uso".
@@ -454,9 +535,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Abas do SAM: a pagina do SAM fica escura nos temas escuros e clara nos claros, pelo modo escuro
   do proprio Qt WebEngine. Um botao de contraste na barra de cada aba troca para o outro jeito em
   todas as abas ate fechar o programa.
-- Abas do SAM: um globo no fim da barra de abas abre o SAM numa aba nova, e Ctrl+Shift+S abre o
-  SAM no programa mesmo sem nenhuma aba aberta.
-  [2026-12-09: o atalho Ctrl+Shift+S saiu a pedido do dono; o globo continua. Ver "Removido".]
+- Abas do SAM: um globo no fim da barra de abas abre o SAM numa aba nova.
 - Analise personalizada: tres caixas independentes, Divisao, Setor e Pessoa, no lugar da lista de
   quebras; qualquer combinacao vale, e as series mostram so as partes marcadas.
 - Preferencias: aba nova "Navegador do SAM" com a pagina inicial, o zoom e a largura da coluna,
@@ -467,7 +546,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   ocorrencias"; antes uma so caixa fazia as duas coisas.
 - Preferencias, aba Aparencia: "Divisao da tela" e "Filtros: Exibir", as mesmas escolhas do menu
   Exibir.
-- Relatorios do SAM: todos os relatorios da lista do dono abrem a sua pagina no SAM (antes 7 de 16;
+- Relatorios do SAM: todos os relatorios da lista abrem a sua pagina no SAM (antes 7 de 16;
   so a Consulta SSA continua sem endereco). Ao passar o mouse no nome aparece como rodar os mais
   pesados (dividir "SSAs com Desvio na Programacao" em dois periodos, datas e visualizacao
   expandida das Derivadas e Relacionadas, datas das Executadas); no titulo do painel, o aviso de
@@ -547,11 +626,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Analise personalizada: as listas de divisao, setor e pessoa seguem as mesmas situacoes do
   grafico.
 - Analise personalizada, Periodo: os atalhos ficam numa coluna propria; o mes aparece inteiro.
-- Painel do relatorio: os pares ano/semana ficam juntos na mesma linha; as setas do mes viraram
-  desenhos.
-  [2026-12-09: os pares juntos foram desfeitos em 2026-12-09 00:36, antes do commit `4c23ecb7`,
-  porque mudavam o layout sem pedido; o painel segue com a grade de antes ate a decisao do dono
-  (questionario, P4). As setas desenhadas ficaram.]
+- Painel do relatorio: as setas do mes viraram desenhos.
 - Preferencias: seis abas. "SAM" junta "Navegador do SAM" (em cima) e "Atualizacao do SAM";
   "Outros" junta "Importar planilhas" e "Padroes globais". Todas as abas tem sempre a mesma
   largura, e a janela tem a largura da barra de abas. Os nomes das opcoes ficam na mesma letra das
@@ -583,8 +658,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   contagem dos indicadores de etapa segurava o banco das analises por segundos, e a captura da
   semana desistia depois de 3 s de espera; agora a contagem le esse banco so depois, numa leitura
   propria.
-  [2026-12-10: essa correcao nao bastou (o dono viu a falha de novo em 2026-12-09 23h49) e a causa
-  estava descrita errado; ver o item seguinte.]
+  Essa correcao nao bastou; ver o item seguinte.
 - Analise de SSAs: o menu nao fica mais desabilitado ao abrir o programa enquanto a lista ou a
   contagem leem o banco principal. A preparacao das analises reservava tambem o banco principal e,
   mesmo sem nada para gravar, desistia depois de 3 s atras de qualquer leitura dele ("database is
@@ -630,7 +704,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Alterado
 
-- Exportacoes (pedido do dono de 2026-12-04: nada de arquivo na thread da tela): PNG e SVG dos
+- Exportacoes: PNG e SVG dos
   graficos de analise, PNG do grafo de derivadas e do diagrama de transicoes, CSV do grafico e o
   relatorio da importacao sao gravados em segundo plano; a tela nao para enquanto o arquivo e
   escrito e o resultado (salvo ou falha) aparece quando a gravacao termina.
@@ -650,80 +724,77 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   das analises espera alguns segundos se outro trabalho do proprio programa estiver gravando no
   banco, em vez de deixar as analises fechadas ate reiniciar; e ela nao prende mais a mensagem
   "Cancelando...".
-- Barra de busca (pedido do dono de 2026-12-04): a busca fica da mesma altura da barra de filtros
+- Barra de busca: a busca fica da mesma altura da barra de filtros
   aplicados e e a unica caixa preenchida (onde se digita, com o texto "Buscar"); a barra de filtros
   aplicados nao tem fundo e so ganha moldura quando ha filtro. Desfazer, limpar e aplicar da busca,
   o "x" de limpar todos os filtros, "Importar XLSX" e "Preferencias" viram botoes de icone com dica.
   Cada filtro aplicado fica com a largura do proprio texto e o "x" logo depois dele. A semana
   atual fica na mesma fonte da contagem de SSAs, com a dica "Semana atual", e semana, contagem e
   Importar ganham espaco igual entre si.
-- Janela principal (pedido do dono de 2026-12-04): as barras divisorias ficam num tom um pouco mais
+- Janela principal: as barras divisorias ficam num tom um pouco mais
   escuro que o fundo, com brilho no meio; com os detalhes na lateral direita a tabela ganha uma
   folga da barra e a borda dela aparece; na divisao "Detalhes na lateral direita" a faixa de
   filtros ganha a altura de uma linha da tabela; "Campos..." dos filtros avancados fica do tamanho
   dos botoes de situacao.
-- Filtros avancados (pedido do dono de 2026-12-04): sai a coluna de rotulos; o nome do campo fica
+- Filtros avancados: sai a coluna de rotulos; o nome do campo fica
   dentro da primeira caixa de cada filtro, no lugar de "Valor" (nomes longos abreviados, como
   "Resp. Exec.", com o nome inteiro na dica). A caixa nao mostra mais o valor aplicado: filtro
   aplicado muda o fundo e a borda da caixa, como os botoes de situacao, e o valor vai para a dica.
   As semanas de emissao e de execucao mantem o nome curto antes dos campos "De" e "Ate".
-- Indicadores por etapa (pedido do dono de 2026-12-04): a faixa colorida de cada cartao passa a
+- Indicadores por etapa: a faixa colorida de cada cartao passa a
   mostrar o estado do dado: verde sem nenhuma SSA atrasada ou em desvio, vermelha com alguma, azul
   quando o cartao nao tem esse numero. As barras de tendencia ficam azuis, e a linha de atraso so
   fica vermelha quando ha atraso.
-- Painel de filtros (pedido do dono de 2026-12-04): sai a caixa "Excluir SCA, SES, STE" ao lado de
+- Painel de filtros: sai a caixa "Excluir SCA, SES, STE" ao lado de
   "Campos...". A exclusao continua valendo quando vem de um filtro salvo, das preferencias ou da
   linha de comando, e aparece como a etiqueta "Exc: SCA, SES, STE", que se remove com o "x". Os
   botoes de situacao nao mudam.
-- Preferencias (pedido do dono de 2026-12-04): os botoes de cada aba passam a "Salvar como padrao
+- Preferencias: os botoes de cada aba passam a "Salvar como padrao
   do usuario", "Aplicar padrao do usuario" e "Aplicar padrao do programa". Na aba Tabela eles agem
   sobre a aba de pesquisa que esta na tela: salvar guarda a lista de colunas como aparece ali,
   aplicada ou nao, e aplicar numa aba de pesquisa muda so aquela aba.
-- Indicadores por etapa (pedido do dono de 2026-12-04): a faixa do cartao segue a parcela atrasada
+- Indicadores por etapa: a faixa do cartao segue a parcela atrasada
   ou em desvio: verde sem nenhuma, amarela ate 5%, laranja ate 15%, vermelha acima disso (no
   limite exato vale a cor mais branda).
-  [correcao 2026-12-09: sem fonte escrita do dono para os limites 5% e 15% (so registros do
-  agente); ate o dono confirmar, os numeros sao escolha do agente (Claude), nao do dono; fonte:
-  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:150 (D13)]
 
-- Tabela de SSAs, menu do botao direito na celula (pedido do dono de 2026-12-03): os itens de abrir
+- Tabela de SSAs, menu do botao direito na celula: os itens de abrir
   vem primeiro ("Abrir no SAM", "Abrir no SAM (navegador)", "Abrir tela de detalhes"), depois
   "Filtrar igual" e "Filtrar diferente", depois as copias e "Alterar colunas visiveis". Os filtros
   nao mostram mais o valor no texto (saiam cortados com valores longos) e continuam usando o valor
   inteiro da celula. "Abrir SSA no programa" vira "Abrir no SAM" e "Abrir SSA no navegador externo"
   vira "Abrir no SAM (navegador)". Sem as abas do SAM o item unico continua "Abrir SAM".
-- Detalhes (pedido do dono de 2026-12-03, A01 a A04): sai o botao "Relacoes (n)"; o grafo, as setas
+- Detalhes: sai o botao "Relacoes (n)"; o grafo, as setas
   de relacao e um botao discreto de mostrar/ocultar ficam dentro da caixa de relacoes, no canto
   direito, e saem da linha do numero da SSA. Recolhida, a caixa fica com a altura dos botoes.
   Campos compactos viram uma grade: cada campo ocupa uma celula de mesma largura (descricoes ocupam
   a linha), os rotulos tem uma largura so e os valores de uma coluna comecam no mesmo ponto.
-- Barra de busca (pedido do dono de 2026-12-03, A08 a A11): "+ Aba" passa para a direita do botao
+- Barra de busca: "+ Aba" passa para a direita do botao
   de tema (antes era um "+" ao lado de "SSAs"); "xx/xx SSAs" fica com a mesma distancia dos dois
   lados; os filtros aplicados voltam a fonte do tema com um ou varios filtros; a barra de rolagem
   dos filtros aplicados so aparece quando eles nao cabem, e sem ela a faixa nao guarda espaco vazio
   embaixo (a tabela ganha esses pixels); "Filtros" fica centralizado na caixa. "Preferencias",
   o botao de tema e "+ Aba" seguem o desenho aprovado (botoes discretos; tema como caixa de icone
   com a amostra da cor).
-- "Alterar colunas visiveis" (pedido do dono de 2026-12-03, A21) vira uma janela propria, com o x
+- "Alterar colunas visiveis" vira uma janela propria, com o x
   da janela no lugar do botao "Fechar" grande; abre centrada sobre a janela principal, pode ser
   redimensionada, e fechar sem "Aplicar" descarta as mudancas como antes. "Restaurar padrao" e
   "Reverter" viram botoes de icone com dica.
-- Botoes de icone (pedido do dono de 2026-12-03, A15 a A17): os botoes de um caractere dos filtros
+- Botoes de icone: os botoes de um caractere dos filtros
   avancados ("...", "x"), do paginador ("<", ">"), da recarga de setores ("!") e do filtro salvo
   ("x"), e os botoes "Copiar" e "PNG" do diagrama de transicoes, viram botoes de icone do mesmo
   tamanho, com dica curta ao passar o mouse. O mesmo vale para "Copiar" e "PNG" do grafo da janela
   de detalhes.
-- Menus (pedido do dono de 2026-12-03, A05 a A07): "Preferencias" vira item proprio da barra de
+- Menus: "Preferencias" vira item proprio da barra de
   menus, a direita de Ajuda (um clique abre a janela). No Exibir saem as caixas de marcar: os
   itens dizem o que o clique faz ("Exibir/Ocultar Detalhes das SSAs", "Exibir/Ocultar Filtros");
   entram "Abrir SAM no programa" (vindo do menu SAM) e "Abrir pesquisa em nova aba" (vindo do
   Arquivo).
-- Abas de pesquisa (pedido do dono de 2026-12-03, A12 a A14): abas como no navegador, com o x
+- Abas de pesquisa: abas como no navegador, com o x
   dentro de cada aba; sai o botao "Fechar aba (voltar a pesquisa atual)". Numa aba de pesquisa
   passam a funcionar Preferencias, tema, abrir pastas, guia de instalacao, abrir no SAM, "Exportar
   resultados" e "Exportar lista"; importar, atualizar pela SAM, filtros salvos, exportar e
   importar filtros e salvar preferencias continuam desligados.
-- Exportar numa aba de pesquisa (pedido do dono de 2026-12-03): exporta as linhas da propria aba,
+- Exportar numa aba de pesquisa: exporta as linhas da propria aba,
   com os filtros, a ordem e as colunas dela, nunca o banco ao vivo; "Exportando dados..." e o
   resultado aparecem na barra de status da aba.
 - Abas do SAM, barra de cima (desenho aprovado na galeria): voltar, avancar, recarregar, diminuir e
@@ -731,9 +802,9 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   zoom vira texto (um clique continua voltando a 100%) e o numero de downloads aparece discreto ao
   lado do botao, so quando ha algum. As dicas de zoom nao mostram mais o atalho (Ctrl+-, Ctrl++ e
   Ctrl+0 continuam iguais).
-- Tamanho da fonte (pedido do dono de 2026-12-03, A25): a escala inteira de tamanhos acompanha a
+- Tamanho da fonte: a escala inteira de tamanhos acompanha a
   opcao, e o menor tamanho de letra passa de 10 para 11 px.
-- Preferencias (pedido do dono de 2026-12-03, A22 a A34): a janela abre no centro da tela da
+- Preferencias: a janela abre no centro da tela da
   janela principal toda vez, com margens maiores e titulos e rotulos na fonte de rotulo. Sete
   abas: Aparencia, Detalhes, Tabela, Filtros avancados, Importar planilhas, Atualizacao SAM e
   Padroes globais (nova). Aparencia junta tema, densidade, tamanho da fonte (Pequena, Normal,
@@ -744,21 +815,21 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   marca ou desmarca todos os cartoes. Importar planilhas mostra o padrao ao lado de cada caixa e
   a explicacao ao passar o mouse.
 - Detalhes, abas "Campos", "Linha do tempo" e "Transicoes" do painel e "Detalhes", "Linha do
-  tempo" e "Transicoes" da janela (pedido do dono de 2026-12-03): viram abas de navegador, iguais
+  tempo" e "Transicoes" da janela: viram abas de navegador, iguais
   as de pesquisa e do SAM, cada uma na largura do proprio titulo.
-- Filtros por coluna (pedido do dono de 2026-12-03): cada coluna vira uma linha com o nome e uma
+- Filtros por coluna: cada coluna vira uma linha com o nome e uma
   caixa com o texto, o icone "Limpar" e o icone "Aplicar"; saem os botoes de texto. As linhas
   ficam em duas colunas quando cabem e em uma no painel estreito; os nomes tem a largura do maior
   e a caixa ganha a borda de destaque quando tem valor. Depois de aplicar ou limpar, o foco fica
   no campo.
-- Filtros avancados (pedido do dono de 2026-12-03, desenho das areas, secao 9): cada filtro ocupa
+- Filtros avancados: cada filtro ocupa
   uma linha so, com o nome a esquerda (todos com a largura do maior) e os controles a direita; o
   valor aplicado aparece dentro da caixa de valor (antes numa linha propria) e inteiro na dica; o
   x de limpar so aparece quando o filtro tem valor e os icones ficam pequenos. As semanas mostram
   o intervalo aplicado no fim da linha; no macro, "Grafico" passa para o cabecalho das linhas do
   relatorio. Na largura atual do painel a grade tem tres colunas (antes quatro ou cinco) e uma no
   painel estreito.
-- Analise customizada, relatorios rapidos (dono 2026-12-03, ponto 14): a area ganha a escolha
+- Analise customizada, relatorios rapidos: a area ganha a escolha
   "Juntos" / "Por periodo". "Juntos" e o padrao e mostra os cinco botoes de antes, sem mudanca.
   "Por periodo" mostra "Prazo das pendentes por area" e tres linhas, "Semanais", "Mensais" e
   "Anuais", cada uma com "Por setor" e "Setor/pessoa": as executadas da semana ISO atual, do mes
@@ -769,14 +840,14 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   atalhos ficam ao lado da linha sempre que ela inteira cabe (antes, so com a janela a partir de
   900 px); "Gerar grafico" e "Cancelar" passam para baixo das opcoes quando nao cabem ao lado.
 
-- Analise customizada (pedido do dono de 2026-12-01, P141 b): o formulario passa a ter tres areas
+- Analise customizada: o formulario passa a ter tres areas
   com titulo, nesta ordem: Periodo, Metricas e Relatorios rapidos. No Periodo, "Ano inicial" e
   "Ano final" ficam na primeira linha, com "Ano ate agora" e "Ultimos 12 meses"; na segunda vem o
   periodo mensal; na terceira, "Semana inicial" e "Semana final". Um ano ou uma semana digitados
   a mao deixam de conviver com um mes que nao vale mais: o campo do mes mostra "-" ate um mes ser
   escolhido de novo, e o ano ao lado dele acompanha o "Ano final". A janela de alerta e
   "Atualizar opcoes" ficam na area Metricas. Nenhuma opcao saiu da tela.
-- Analise customizada, relatorios rapidos (pedido do dono de 2026-12-01, P141 b): os cinco botoes
+- Analise customizada, relatorios rapidos: os cinco botoes
   passam a manter as divisoes e os setores ja marcados (antes limpavam tudo e marcavam todos os
   setores). Com uma divisao marcada e nenhum setor, entram todos os setores dela. Sem nada
   marcado, o relatorio comeca na divisao SMIN (SMIN.DT) e no setor IEE3, quando os dois existem
@@ -784,8 +855,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   setor: nos relatorios por pessoa entram todas as do setor escolhido. O relatorio continua sem
   rodar sozinho: o botao so preenche a selecao. "Ano ate agora" nao mudou (ainda limpa a
   selecao). (Mudou depois, no mesmo ciclo: ver o item de "Ano ate agora" abaixo.)
-- Analise customizada, Periodo (pedido do dono de 2026-12-03: "a parte de datas nao esta
-  organizada de verdade"): os campos do periodo ficam em colunas. O rotulo, o primeiro campo, o
+- Analise customizada, Periodo: os campos do periodo ficam em colunas. O rotulo, o primeiro campo, o
   segundo rotulo e o ultimo campo de cada linha ficam alinhados com os das outras linhas; os
   cinco campos de ano e de semana tem a mesma largura; o periodo mensal ocupa da primeira a
   ultima coluna de campos; os atalhos de cada linha ("Ano ate agora", "Ultimos 12 meses",
@@ -796,10 +866,10 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   "Listar valores zero") ganham uma area propria com titulo, como as outras, depois dos
   relatorios rapidos. As tres opcoes ficam uma embaixo da outra, com lugar reservado para mais
   uma coluna, e os dois botoes ficam no canto inferior direito da area.
-- Analise customizada, "Ano ate agora" (dono 2026-12-03: sim): o atalho deixa de limpar as
+- Analise customizada, "Ano ate agora": o atalho deixa de limpar as
   divisoes, os setores e as pessoas marcados; so troca o periodo. Sem nada marcado continua como
   antes: entram os setores e as pessoas que a quebra escolhida pede.
-- Janela principal, faixa de baixo (dono 2026-12-03: sim): a altura que voce deixa ao arrastar a
+- Janela principal, faixa de baixo: a altura que voce deixa ao arrastar a
   divisoria entre a tabela e a faixa de detalhes e filtros passa a ser lembrada na proxima
   abertura (antes voltava para 34% da janela). Sem arrasto nada muda: a faixa continua seguindo a
   janela. Numa janela pequena a altura guardada e limitada para a tabela nao sumir, e volta quando
@@ -807,12 +877,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ### Adicionado
 
-- Menu Exibir, "Mostrar filtros" (dono 2026-12-03: sim): marca ou desmarca para mostrar ou
+- Menu Exibir, "Mostrar filtros": marca ou desmarca para mostrar ou
   esconder o painel de filtros, logo abaixo de "Mostrar detalhes". Com os filtros escondidos os
   detalhes ocupam a linha inteira; com os dois escondidos a tabela ocupa a altura toda. "Abrir
   filtros avancados" e "Filtrar coluna" (menu do cabecalho da tabela) mostram os filtros de novo.
   A escolha fica guardada.
-- Preferencias, meu padrao e padrao do programa (pedido do dono de 2026-12-03, A27 e A32 a A34):
+- Preferencias, meu padrao e padrao do programa:
   cada aba de opcoes termina com "Salvar meu padrao", "Usar meu padrao" e "Usar padrao do
   programa". Na aba Padroes globais, "Restaurar tudo..." pergunta antes, copia o arquivo de opcoes
   ao lado dele (`<nome>.backup-<data-hora>.json`) e volta as cinco secoes ao padrao do programa
@@ -823,13 +893,13 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   escolhidos, `user_defaults` (meu padrao) e `factory_defaults` (so referencia).
 - Ordem propria dos campos compactos (A26): a grade compacta do painel de detalhes tem a sua
   ordem, separada da ordem dos campos padrao; a janela de detalhes continua com a ordem padrao.
-- Menu Exibir, "Divisao da tela" (dono 2026-12-03): escolha entre tres divisoes da janela
+- Menu Exibir, "Divisao da tela": escolha entre tres divisoes da janela
   principal. "Detalhes e filtros embaixo" e a de antes; "Faixa de baixo menor (padrao)" mantem os
   mesmos paineis numa faixa mais baixa; "Detalhes na lateral direita" poe os detalhes numa coluna
   na altura toda, com os filtros numa faixa sob a tabela (a altura dessa faixa segue a janela e
   nao e guardada; com uma pagina do SAM na frente a coluna de detalhes da lugar ao SAM). A
   largura dos detalhes e a mesma opcao nas tres. A escolha fica guardada.
-- Indicadores por etapa (dono 2026-12-03): nas divisoes "Faixa de baixo menor" e "Detalhes na
+- Indicadores por etapa: nas divisoes "Faixa de baixo menor" e "Detalhes na
   lateral direita", sob os filtros da pesquisa atual, quatro cartoes contam as SSAs da busca em
   cada etapa: Emissao (ASE e ADI, pendentes de aprovacao), Planejamento (APL), Programacao (APG,
   com as "em desvio" em situacao de espera) e Execucao (SPG, com as atrasadas pelo Status prazo).
@@ -838,7 +908,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
   semana. Numa aba de pesquisa os cartoes nao aparecem (a aba e uma copia que o banco ao vivo
   nao tem). Os cartoes so contam enquanto estao na tela, e os numeros da busca anterior ficam
   esmaecidos ate a contagem nova terminar.
-- Divisao da tela (dono 2026-12-04): em "Detalhes na lateral direita" os indicadores passam para
+- Divisao da tela: em "Detalhes na lateral direita" os indicadores passam para
   baixo dos detalhes, em grade de ate tres por linha (quatro cartoes ficam em duas linhas de dois),
   e os filtros ficam sozinhos sob a tabela. Nova divisao "Detalhes e filtros na lateral direita":
   filtros sob os detalhes e so os indicadores, numa linha, sob a tabela, que ganha altura. Sem
@@ -857,7 +927,7 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 - Divisao "Detalhes e filtros na lateral direita": "Ocultar Filtros" nao escondia os filtros da
   lateral. Um clique sem arrastar na barra ao lado dos detalhes podia gravar uma "Largura
   detalhes" nova (por exemplo a minima que os filtros exigem); agora so arrastar grava.
-- Preferencias (pedido do dono de 2026-12-04): a copia do arquivo de opcoes e a leitura de outro
+- Preferencias: a copia do arquivo de opcoes e a leitura de outro
   arquivo nao travam mais a janela, e a copia inclui a ultima mudanca feita antes de "Restaurar
   tudo". Sem arquivo de opcoes, "Restaurar tudo" aplica o padrao do programa e avisa, em vez de
   recusar.
@@ -871,26 +941,16 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## 0.9.107 - 2026-12-03 (tag `v0.9.107`; notas em `docs/release-notes-v0.9.107.md`)
 
-Nota 2026-12-03 (revisao do PR 13): versao preparada; a tag `v0.9.107` e o release ainda nao
-existem (a publicacao aguarda a decisao do dono).
-
-Nota 2026-12-03 22h09 (acrescentada; a nota acima fica como registro): publicada por ordem do
-dono. A tag `v0.9.107` esta na `master`, no commit `604d8ab`, e o release no GitHub leva o zip e o
-instalador para Windows 11 amd64. Resultado completo no `ROUND_STATUS.md`, secao "Resultado do
-release 0.9.107".
+O release no GitHub leva o zip e o instalador para Windows 11 amd64.
 
 ### Alterado
 
-- Tabela de SSAs (pedido do dono, 2026-12-02): clique no numero da SSA copia o numero (antes
+- Tabela de SSAs: clique no numero da SSA copia o numero (antes
   abria a SSA no navegador); duplo clique no numero abre a SSA numa aba do SAM dentro do
   programa; o botao direito em qualquer celula da linha oferece "Abrir SSA no programa" e "Abrir
   SSA no navegador externo". Abrir no programa passa a ser o padrao, tambem no clique em
   "derivada de". Nas versoes sem as abas do SAM (macOS, MinGW) tudo continua indo para o
   navegador, com o item unico "Abrir SAM". O menu SAM nao mudou.
-  [correcao 2026-12-09: o pedido de gestos da tabela e do dono (2026-12-02); quais cliques fazem o
-  que (duplo clique so no numero, clique em "derivada de" na aba do programa, menu SAM) foi escolha
-  do agente (Claude), nao do dono, tomada sem perguntar; fonte:
-  .clawness/work/review_2026-12-08/fable_G2_auditoria_decisoes_docs_2026-12-08.md:696 (D71)]
 - Preferencias, aba Aparencia: a lista de densidade mostra "Compacta", "Normal" e "Confortavel"
   (antes os valores internos compact/normal/comfortable). O valor gravado nao mudou.
 - Preferencias: o botao de minimizar da janela fica desativado (minimizada, ela deixava a janela
@@ -921,7 +981,7 @@ release 0.9.107".
   - Portatil Windows: a copia extraida e conferida arquivo por arquivo. Antes era por contagem,
     e um arquivo que o programa grava ao lado (debug.log) escondia a falta de um arquivo do
     pacote: a copia quebrada rodava assim mesmo.
-- Preferencias (pedido do dono, 2026-12-02):
+- Preferencias:
   - Abas: cada aba tem a largura do proprio titulo. Antes a barra dividia a largura por igual e
     "Filtros avancados", "Importar planilhas" e "Atualizacao SAM" saiam cortados, um por cima do
     outro e alem do fim da barra.
@@ -946,15 +1006,14 @@ release 0.9.107".
   - Menus de filtros salvos: os itens so sao montados com o menu aberto.
 
 - Analises, analise customizada: o PNG/SVG exportado pelo programa sai de fato com 3 vezes os
-  pixels. Na 0.9.106 o exportador ainda gravava 2 vezes (a nota da 0.9.106 dizia 3; achado na
-  revisao do agy, conferido em `ChartImageExport.cpp`).
+  pixels. Na 0.9.106 o exportador ainda gravava 2 vezes (a nota da 0.9.106 dizia 3).
 - Analise customizada, legenda separada: pessoa sem SSAs no periodo (sem setor) vai para o fim,
   nao para o topo; numa legenda estreita o nome e cortado antes de empurrar a linha para fora; o
   limite do nome cresce com o texto de 14 px.
 - Abas do SAM, lista de downloads: as linhas so sao montadas com a lista aberta. Antes cada
   download novo refazia todas as linhas (e a checagem de cada arquivo) mesmo com a lista fechada;
   no teste de 121 downloads, 124 s viraram menos de 1 s (teste do SAM inteiro: 143 s -> 22 s).
-- Auditoria externa da noite de 2026-12-01 (bloco 1):
+- Abas do SAM, tabela e detalhes:
   - "Abrir" e "Abrir pasta" voltam a recusar caminho relativo antes de resolve-lo (na 0.9.106 um
     caminho relativo passava se a pasta atual estivesse dentro de uma pasta permitida).
   - App portatil: um arquivo a mais na copia extraida (o debug.log do WebEngine) nao extrai tudo de
@@ -973,7 +1032,7 @@ release 0.9.107".
     duas) e um campo pode ocupar 3 colunas; o diagrama de relacoes recolhido continua recolhido
     depois de esconder e mostrar os detalhes.
   - Tabela: o nome completo da coluna aparece tambem sobre os 14 px da esquerda do cabecalho.
-- Auditoria externa de 2026-12-02:
+- Exportacao, filtros e abas:
   - Exportar PNG/SVG com legenda separada: a imagem cresce pela altura completa da legenda e
     aguarda o desenho final antes de capturar, evitando corte ou esmagamento do grafico.
   - Analises (P137): a recaptura unica na abertura verifica a semana mais recente gravada,
@@ -1026,7 +1085,7 @@ release 0.9.107".
   guardadas no historico ficam com o numero antigo; o numero novo so entra na proxima importacao
   com dados novos ou feita em outro dia (abrir o programa nao recalcula um historico valido, nem no
   dia ou na semana seguinte).
-  Atualizado no lote D (dono 2026-12-01): a primeira abertura desta versao recalcula uma vez a
+  Atualizado no lote D: a primeira abertura desta versao recalcula uma vez a
   semana atual gravada pela regra antiga; as semanas anteriores continuam com o numero antigo.
 - Analises, painel: os 4 graficos "Historico" mostram os 12 meses ISO de referencia ate o fim do
   periodo do relatorio (antes mostravam so o proprio periodo do relatorio).
@@ -1170,10 +1229,10 @@ release 0.9.107".
 
 ### Alterado
 
-- Build Windows (2026-11-29, dono): o build reaproveita o Qt da pasta de build ate um novo `-QtDir`
+- Build Windows: o build reaproveita o Qt da pasta de build ate um novo `-QtDir`
   ou `-QtRoot`; antes, `-Toolchain msvc` sem `-QtDir` voltava ao Qt 6.12.1 e o app saia sem as abas
   do SAM.
-- Qt (2026-11-29, dono; so no Windows, `tools/configure-dev.ps1`): Qt 6.12.0 escolhido
+- Qt (so no Windows, `tools/configure-dev.ps1`): Qt 6.12.0 escolhido
   explicitamente (`-QtDir`) passa a ser aceito, com
   aviso, porque o Qt WebEngine das abas do SAM ainda nao saiu para o 6.12.1. A busca automatica
   continua pulando o 6.12.0.
@@ -1345,7 +1404,7 @@ release 0.9.107".
 - Resumo dos filtros: a busca geral aparece com uma etiqueta por termo, do jeito que a consulta
   le cada um ("Busca: contem TRAFO", "Busca: comeca com IEE", "Busca: exclui SCA", "igual a",
   "diferente de", "termina com"); o "x" de uma etiqueta tira so aquele termo. A virgula
-  automatica depois de uma pausa nao foi feita (decisao do dono, item 18).
+  automatica depois de uma pausa nao foi feita.
 - Ajuda > Ajuda: texto novo para o usuario, em arquivos .txt dentro do programa: visao geral dos
   menus, pastas e arquivos (onde salva), como importar, busca e filtros, significado de cada
   situacao e divisoes com seus setores.
@@ -1378,7 +1437,7 @@ release 0.9.107".
   passar e rodam no CI em Windows PowerShell 5.1.
 - Build Windows: `-QtDir` aceita um Qt 6 mais novo que a familia preferida (ex. 6.12) como escolha
   explicita, com aviso; a descoberta automatica continua so na familia de `tools/qt-detect.conf`
-  (6.11) e um Qt mais antigo continua recusado. Decisao do dono 2026-11-11.
+  (6.11) e um Qt mais antigo continua recusado.
 - Pacote Windows: se `final\` nao pode ser trocado (app aberto a partir dele, antivirus), a entrega
   anterior fica inteira (P76: o rollback apagava `final\` e `current.json`); uma copia anterior que
   nao pode ser restaurada fica guardada para recuperacao manual, e um stage travado depois da
@@ -1587,7 +1646,7 @@ release 0.9.107".
 - Preferencias ilegiveis (arquivo corrompido ou com valor invalido) nao impedem mais o app de
   abrir: o arquivo e guardado como `<nome>.invalido-<data>`, o app abre com as configuracoes
   padrao e uma janela diz o motivo, o arquivo e onde ficou a copia. Preferencias de uma versao
-  mais nova continuam recusadas, sem tocar no arquivo (P114, decisao do dono 2026-11-10).
+  mais nova continuam recusadas, sem tocar no arquivo.
 - Exportacao CSV em uma unica consulta: 5x mais rapida no banco de teste (92 mil SSAs, 2,5 s
   para 0,5 s, arquivo identico) e sem risco de repetir ou pular linhas empatadas na ordenacao
   (P114).

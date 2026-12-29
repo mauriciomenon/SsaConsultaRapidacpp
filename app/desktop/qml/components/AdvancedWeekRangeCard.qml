@@ -10,7 +10,7 @@ import SsaConsultaRapida
 // Writes only to the dedicated <weekPrefix>StartFilter/<weekPrefix>EndFilter contract fields (NOT
 // to the shared weekColumnKey/yearFilter/weekFilter) so it never collides with the Planned card.
 // Inputs are YYYYWW (AAAAASS). Rule: if "De" is set and "Ate" is empty, the apply pre-fills Ate
-// with the current ISO week before submitting; the visible field stays empty.
+// with the current ISO week before submitting; the field shows it, unless it has the focus.
 FilterCard {
     id: root
     required property var week

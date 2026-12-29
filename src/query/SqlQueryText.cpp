@@ -33,7 +33,7 @@ namespace ssa::query {
         return "\"" + name + "\"";
     }
 
-    // One ASCII rule for the whole program (PR #19 review, cubic): domain::ascii::uppercase.
+    // One ASCII rule for the whole program (PR #19 review): domain::ascii::uppercase.
     std::string uppercaseCopy(const std::string_view value) {
         return domain::ascii::uppercase(std::string{value});
     }

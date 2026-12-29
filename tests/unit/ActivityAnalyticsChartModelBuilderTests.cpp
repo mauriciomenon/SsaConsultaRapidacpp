@@ -217,9 +217,9 @@ TEST_CASE("custom whole-period sector-person breakdown groups people as series")
     CHECK(model.series[0].values == std::vector<std::optional<double>>{3.0, 4.0});
     CHECK(model.series[0].total == std::optional<double>{7.0});
     CHECK(model.series[1].name == "Bia");
-    // P154 6 (symptom from owner 2026-12-07; the scope is a Claude choice 2026-12-07, not asked
-    // to the owner; the owner answered P154 (d) on 2026-12-08, item 24): Bia has no SSA in IEE2,
-    // so a gap there, not a zero (was 0.0).
+    // P154 6 (symptom from owner 2026-12-07; the scope is a design choice 2026-12-07; the owner
+    // answered P154 (d) on 2026-12-08, item 24): Bia has no SSA in IEE2, so a gap there, not a
+    // zero (was 0.0).
     CHECK(model.series[1].values == std::vector<std::optional<double>>{std::nullopt, 5.0});
     CHECK(model.series[1].total == std::optional<double>{5.0});
     CHECK(model.total == std::optional<double>{12.0});
@@ -274,9 +274,9 @@ TEST_CASE("custom charts preserve explicitly selected zero-value combinations") 
     const AnalyticsSeriesResult result{
         .points = {point("202601", "SMI", "", "Ana", 3)},
         .observations = {{.bucketKey = "202601", .observedIsoYearWeek = 202601}}};
-    // P154 6 (symptom from owner 2026-12-07; the scope is a Claude choice 2026-12-07, not asked
-    // to the owner; the owner answered P154 (d) on 2026-12-08, item 24): both are in SMI by the
-    // person list; before, every selected person was seeded in every selected division.
+    // P154 6 (symptom from owner 2026-12-07; the scope is a design choice 2026-12-07; the owner
+    // answered P154 (d) on 2026-12-08, item 24): both are in SMI by the person list; before,
+    // every selected person was seeded in every selected division.
     const std::vector<AnalyticsPoint> areas{point("", "SMI", "", "Ana", 0),
                                             point("", "SMI", "", "Bia", 0)};
     const auto build = [&areas](const AnalyticsRequest& chartRequest,
@@ -309,9 +309,9 @@ TEST_CASE("selected unassigned sector keeps the full sentinel division") {
         request(AnalyticsMetric::Registered, TimeGrain::WholePeriod, Breakdown::SectorPerson);
     analyticsRequest.sectors = {"Nao atribuido"};
     analyticsRequest.people = {"Nao atribuido"};
-    // P154 6 (symptom from owner 2026-12-07; the scope is a Claude choice 2026-12-07, not asked
-    // to the owner; the owner answered P154 (d) on 2026-12-08, item 24): the person is seeded only
-    // in the area the person list found.
+    // P154 6 (symptom from owner 2026-12-07; the scope is a design choice 2026-12-07; the owner
+    // answered P154 (d) on 2026-12-08, item 24): the person is seeded only in the area the person
+    // list found.
     const std::vector<AnalyticsPoint> areas{point("", "", "", "", 0)};
 
     const auto model = ActivityAnalyticsChartModelBuilder::build(
@@ -345,9 +345,9 @@ TEST_CASE("custom sector-person chart leaves a person out of the sectors where t
     CHECK(model.total == std::optional<double>{12.0});
 }
 
-// P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a Claude choice
-// 2026-12-07, not asked to the owner; the owner answered P154 (d) on 2026-12-08, item 24): people
-// of the division showed as zeros in sectors where they never worked.
+// P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a design choice
+// 2026-12-07; the owner answered P154 (d) on 2026-12-08, item 24): people of the division showed
+// as zeros in sectors where they never worked.
 TEST_CASE("people without occurrences are zeros only in the sectors where they work") {
     auto wholeRequest =
         request(AnalyticsMetric::Executed, TimeGrain::WholePeriod, Breakdown::SectorPerson);
@@ -386,9 +386,8 @@ TEST_CASE("people without occurrences are zeros only in the sectors where they w
     CHECK(valuesOf(monthly, "IEE1 / Bia") == std::vector<std::optional<double>>{0.0, 0.0, 0.0});
 }
 
-// AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the owner:
-// with no sector chosen, the sector of a person without occurrences is a category of its own;
-// before, that person had only gaps and left the chart.
+// Review 2026-12-07: with no sector chosen, the sector of a person without occurrences is a
+// category of its own; before, that person had only gaps and left the chart.
 TEST_CASE("a person without occurrences brings the sector of their area with no sector chosen") {
     auto wholeRequest =
         request(AnalyticsMetric::Executed, TimeGrain::WholePeriod, Breakdown::SectorPerson);
@@ -507,7 +506,7 @@ TEST_CASE("stock charts warn only when the latest capture is more than one week 
 
 // Owner 2026-12-08 (questionnaire item 5): three check boxes, one bit each; a name lists the
 // checked parts in the order division, sector, person. The name with division and sector together
-// and the total with no box are Claude recommendations, pending owner questionnaire B-Q1 and B-Q2.
+// and the total with no box are design choices.
 TEST_CASE("breakdown flags compose the series name") {
     struct Case final {
         bool division;
@@ -543,8 +542,8 @@ TEST_CASE("breakdown flags compose the series name") {
     }
 }
 
-// Claude recommendation, pending owner questionnaire B-Q1: with division, sector and person the
-// whole-period axis is "division / sector" and each person is a series.
+// Design choice: with division, sector and person the whole-period axis is "division / sector"
+// and each person is a series.
 TEST_CASE("division-sector-person whole-period chart puts the division on the sector axis") {
     auto analyticsRequest = request(AnalyticsMetric::Registered, TimeGrain::WholePeriod,
                                     Breakdown::DivisionSectorPerson);

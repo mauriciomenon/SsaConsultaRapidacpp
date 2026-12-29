@@ -77,8 +77,8 @@ namespace ssa::presentation {
     void ColumnFilterViewModel::loadRows() {
         const SsaColumnDisplayCatalog displayCatalog;
         for (const auto& key : domain::ColumnCatalog::orderedFilterColumnKeys()) {
-            // Owner 2026-12-14 ("voltaram os textos curtos ... Sit. Loc. Emis."): the whole name,
-            // as in the details panel; the short one is for the table headers.
+            // Owner 2026-12-14: the whole name, as in the details panel; the short one is for the
+            // table headers.
             RowData row{key, QString::fromStdString(key),
                         QString::fromStdString(displayCatalog.wholeLabel(key)), QString{}};
             rowData_.push_back(row);

@@ -1,5 +1,5 @@
 // SqliteImportRegistry: the import-only sidecar database that records every accepted
-// spreadsheet row by its fingerprint. Contract: docs/contracts/sqlite-schema.md.
+// spreadsheet row by its fingerprint.
 
 #pragma once
 
@@ -20,7 +20,6 @@ namespace ssa::infra::sqlite {
     // reads it. A generation written to both files on every write tells a replaced or restored
     // main database apart: on mismatch the import database starts over (it can be rebuilt from
     // the spreadsheets). With a rollback journal one transaction commits both files atomically.
-    // Contract: docs/contracts/sqlite-schema.md, "Banco de importacao".
     class SqliteImportRegistry final {
       public:
         // <dir>/<stem>.import.db for <dir>/<stem>.db.

@@ -30,10 +30,10 @@ Window {
     function open() {
         root.originalTheme = root.viewModel.ui.theme;
         root.pendingTheme = root.originalTheme;
-        // Owner 2026-12-10: the window opens at the size its content needs ("menor do que o
-        // necessario"), never smaller than before, inside the screen. Set here and not bound: a
-        // message or a typed name never resizes the open window (UI rule 4). Measured again at
-        // each opening: the window is hidden until then and does not lay out.
+        // Owner 2026-12-10: the window opens at the size its content needs, never smaller than
+        // before, inside the screen. Set here and not bound: a message or a typed name never
+        // resizes the open window (UI rule 4). Measured again at each opening: the window is
+        // hidden until then and does not lay out.
         dialogContent.ensurePolished();
         const needed = colorsEditor.neededSize();
         const frame = 2 * (dialogPanel.anchors.margins + dialogContent.anchors.margins);
@@ -63,6 +63,12 @@ Window {
             root.viewModel.ui.theme = root.originalTheme;
         }
         close.accepted = true;
+    }
+
+    // Owner 2026-12-09 (rule 87): Esc leaves any box without choosing anything.
+    Shortcut {
+        sequence: "Esc"
+        onActivated: root.close()
     }
 
     Rectangle {

@@ -420,7 +420,7 @@ namespace ssa::infra::importing {
         // never unlinked. Windows checks and deletes on one handle.
         // shortcut: between fstatat and unlinkat a process that lists the folder and replaces the
         // random aside name could still lose its file; no sync client or exporter writes that
-        // name (Codex review 2026-11-16). Upgrade to a private staging folder if that ever matters.
+        // name (review 2026-11-16). Upgrade to a private staging folder if that ever matters.
         bool removeAnchored(const DirectoryHandle& sourceDirectory,
                             const std::filesystem::path& source,
                             const std::string_view expectedFile, std::error_code& error) {
@@ -790,10 +790,16 @@ namespace ssa::infra::importing {
                     continue;
                 }
                 const bool removeSource = !move.archivedIdentity.empty();
+                // A move that no later run can finish either (owner decision 2026-11-11, C): the
+                // resume drops it from the journal with a warning. No file is touched.
+                const auto failForGood = [&fail, &moveResult](std::string error) {
+                    fail(std::move(error));
+                    moveResult.stale = true;
+                };
                 if (!removeSource && sourceState == DirectoryEntryState::Missing &&
                     destinationState == DirectoryEntryState::RegularFile) {
                     if (move.sourceIdentity.empty() || !move.sourceSize) {
-                        fail("consolidation destination identity is unavailable for resume");
+                        failForGood("consolidation destination identity is unavailable for resume");
                         continue;
                     }
                     std::error_code identityError;
@@ -805,11 +811,11 @@ namespace ssa::infra::importing {
                         continue;
                     }
                     if (destinationSnapshot->value != move.sourceIdentity) {
-                        fail("consolidation destination identity does not match journal");
+                        failForGood("consolidation destination identity does not match journal");
                         continue;
                     }
                     if (destinationSnapshot->size != *move.sourceSize) {
-                        fail("consolidation destination size does not match journal");
+                        failForGood("consolidation destination size does not match journal");
                         continue;
                     }
                     moveResult.completed = true;
@@ -824,13 +830,11 @@ namespace ssa::infra::importing {
                     destinationState != (removeSource ? DirectoryEntryState::RegularFile
                                                       : DirectoryEntryState::Missing)) {
                     fail("consolidation source and destination state is ambiguous");
-                    moveResult.stale = !removeSource &&
-                                       sourceState == DirectoryEntryState::Missing &&
-                                       destinationState == DirectoryEntryState::Missing;
+                    moveResult.stale = !removeSource;
                     continue;
                 }
                 if (move.sourceIdentity.empty() != !move.sourceSize) {
-                    fail("consolidation journal identity is incomplete");
+                    failForGood("consolidation journal identity is incomplete");
                     continue;
                 }
                 if (!move.sourceIdentity.empty()) {
@@ -842,13 +846,11 @@ namespace ssa::infra::importing {
                         continue;
                     }
                     if (sourceSnapshot->value != move.sourceIdentity) {
-                        fail("consolidation source identity does not match journal");
-                        moveResult.stale = true;
+                        failForGood("consolidation source identity does not match journal");
                         continue;
                     }
                     if (sourceSnapshot->size != *move.sourceSize) {
-                        fail("consolidation source size does not match journal");
-                        moveResult.stale = true;
+                        failForGood("consolidation source size does not match journal");
                         continue;
                     }
                 }

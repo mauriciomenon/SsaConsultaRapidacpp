@@ -19,7 +19,11 @@ TextField {
     color: Theme.text
     placeholderTextColor: Theme.mutedText
     selectionColor: Theme.accentSoft
-    selectedTextColor: Theme.text
+    selectedTextColor: Theme.readableText(Theme.accentSoft, Theme.accentText)
+    // A hint wider than the field shows whole under the mouse (rule 39).
+    ToolTip.visible: hovered && text.length === 0 && smokeContentWidth > smokeAvailableWidth
+    ToolTip.text: placeholderText
+    ToolTip.delay: Theme.toolTipDelayMs
     TextMetrics {
         id: smokeTextMetrics
         font: root.font

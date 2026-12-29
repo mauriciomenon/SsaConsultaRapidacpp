@@ -34,6 +34,7 @@ ApplicationWindow {
     visible: false
     color: Theme.window
     font.family: Theme.fontFamily
+    font.pixelSize: Theme.fontSizeBody // the texts with no size of their own
 
     palette.toolTipBase: Theme.panelRaised
     palette.toolTipText: Theme.text
@@ -225,8 +226,8 @@ ApplicationWindow {
 
                 ColumnLayout {
                     anchors.fill: parent
-                    // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): 8 px between the
-                    // list border and the field names, as in DetailsPanel.qml.
+                    // Owner 2026-12-15 (questionnaire item 2): 8 px between the list border and
+                    // the field names, as in DetailsPanel.qml.
                     anchors.margins: Theme.gap
                     spacing: Theme.spacingSm
 
@@ -266,7 +267,12 @@ ApplicationWindow {
 
                             ListView {
                                 id: detailsList
-                                readonly property int labelColumnWidth: Theme.detailsLabelColumnWidth(windowLabelMetrics, model ? model.labels : [], width)
+                                readonly property int labelColumnWidth: {
+                                    // advanceWidth() inside the Theme call is no binding dependency: read
+                                    // the font so a new letter size measures again.
+                                    void windowLabelMetrics.font;
+                                    return Theme.detailsLabelColumnWidth(windowLabelMetrics, model ? model.labels : [], width);
+                                }
                                 anchors.fill: parent
                                 clip: true
                                 interactive: true
@@ -357,6 +363,7 @@ ApplicationWindow {
                                 objectName: "detailsWindowTimeline"
                                 viewModel: root.timelineViewModel
                                 ssaNumber: root.currentSsaNumber()
+                                textSize: Theme.fontSizeLabel
                                 shown: windowTabs.currentIndex > 0
                             }
                         }

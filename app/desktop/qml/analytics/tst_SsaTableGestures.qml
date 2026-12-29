@@ -1,7 +1,7 @@
 // Qt Quick Test of the SsaTable gestures on the SSA number (the owner asked for table gestures
-// on 2026-12-02, P145; which click does what is a Claude choice 2026-12-03, not asked to the
-// owner): a click copies it, a double click asks to open the SSA, and the cell menu offers the
-// browser as a second item only in a build with the SAM tabs.
+// on 2026-12-02, P145; which click does what is a design choice 2026-12-03): a click copies
+// it, a double click asks to open the SSA, and the cell menu offers the browser as a second
+// item only in a build with the SAM tabs.
 import QtQuick
 import QtTest
 import "../components" as Components

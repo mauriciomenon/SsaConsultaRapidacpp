@@ -621,7 +621,7 @@ TEST_CASE("spreadsheet workflow resumes committed consolidation after process de
 }
 
 TEST_CASE("a pending consolidation whose spreadsheet was deleted or changed is discarded") {
-    // Scan 2026-11-11 (Fable), owner decision C: a journal row that can never complete (the
+    // Scan 2026-11-11, owner decision C: a journal row that can never complete (the
     // file was deleted, or saved again so its identity changed) blocked every later import.
     TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -669,6 +669,57 @@ TEST_CASE("a pending consolidation whose spreadsheet was deleted or changed is d
         REQUIRE(result.message.find("discarded=1") != std::string::npos);
         REQUIRE(result.diagnostic.find("consolidation journal rows discarded=1") !=
                 std::string::npos);
+    }
+}
+
+TEST_CASE("a pending consolidation that no run can finish is discarded and the import goes on") {
+    // Review 2026-12-28: after a stop between the move and the journal, the archived copy was
+    // replaced (a sync client) or the same report was dropped in the input folder again. The row
+    // could never finish and refused every later import (owner decision C of 2026-11-11).
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    for (const auto change : {"archived copy replaced", "both files present"}) {
+        const auto scenarioRoot = root / change;
+        const auto inputDirectory = scenarioRoot / "docs_entrada";
+        const auto dbPath = scenarioRoot / "data" / "ssas.db";
+        const auto readyPath = scenarioRoot / "data" / "ready";
+        const auto source = inputDirectory / ".ssa-staged-crashed_123_0.xlsx";
+        const auto destination = inputDirectory / "processadas" / "pending.xlsx";
+        std::filesystem::create_directories(inputDirectory);
+        std::filesystem::create_directories(dbPath.parent_path());
+        createSparseFile(source, 1);
+
+        QProcess child;
+        child.start(QString::fromUtf8(SSA_SQLITE_CRASH_PROBE_PATH),
+                    {ssa::qt::toQString(dbPath), ssa::qt::toQString(readyPath),
+                     "journal-after-move", ssa::qt::toQString(source),
+                     ssa::qt::toQString(destination)});
+        REQUIRE(child.waitForStarted(5000));
+        REQUIRE(waitForCrashProbeReady(child).contains("READY"));
+        child.kill();
+        REQUIRE(child.waitForFinished(5000));
+        REQUIRE(std::filesystem::exists(destination));
+
+        createSparseFile(std::string_view{change} == "both files present" ? source : destination,
+                         2);
+        const auto archivedSize = std::filesystem::file_size(destination);
+        Port port(inputDirectory, dbPath, importColumns());
+        const auto result = port.rescan({ssa::ports::RescanMode::Incremental});
+
+        INFO(change);
+        INFO(result.message);
+        INFO(result.diagnostic);
+        REQUIRE(result.message.find("import_consolidation_resume_failed") == std::string::npos);
+        REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
+        REQUIRE(result.diagnostic.find("consolidation journal rows discarded=1") !=
+                std::string::npos);
+        // The archived file is the user's: it stays as it is.
+        REQUIRE(std::filesystem::file_size(destination) == archivedSize);
+        sqlite3* db = nullptr;
+        REQUIRE(sqlite3_open(dbPath.string().c_str(), &db) == SQLITE_OK);
+        REQUIRE(scalarInt(db, "SELECT COUNT(*) FROM sqlite_master WHERE "
+                              "name='ssa_import_consolidation_journal'") == 0);
+        REQUIRE(sqlite3_close(db) == SQLITE_OK);
     }
 }
 
@@ -923,7 +974,7 @@ TEST_CASE("derivadas reports accepted files and keeps sheets in place on first a
 }
 
 TEST_CASE("a failed derivadas sync fails the import and leaves no staged copy behind") {
-    // Scan 2026-11-11 (Fable), owner decision E3: the sync failure follows the standard
+    // Scan 2026-11-11, owner decision E3: the sync failure follows the standard
     // failure path instead of reporting Succeeded and leaving the hidden staged copy.
     TempDir tempDir;
     const auto root = std::filesystem::path{tempDir.path().toStdString()};
@@ -959,6 +1010,100 @@ TEST_CASE("a failed derivadas sync fails the import and leaves no staged copy be
         CHECK_FALSE(entry.path().filename().string().starts_with(".ssa-staged"));
     }
     CHECK(std::filesystem::exists(sheet));
+}
+
+// Review 2026-12-28: a cancel while the relations were read was told as a failure.
+TEST_CASE("a cancel during the derivadas sync is told as a cancel and not as a failure") {
+    const bool rescan = GENERATE(false, true);
+    CAPTURE(rescan);
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto external = root / "external";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(external);
+    std::filesystem::create_directories(dbPath.parent_path());
+    Writer::createEmpty(dbPath, importColumns());
+    const auto regular = (rescan ? input : external) / "Consulta SSA.xlsx";
+    const auto sheet =
+        (rescan ? input : external) / "SSAs Derivadas e Relacionadas_01-07-2026.xlsx";
+    writeWorkbook(regular,
+                  row(1, {inlineCell("A1", "Numero SSA"), inlineCell("B1", "Descricao da SSA"),
+                          inlineCell("C1", "Data de emissao")}) +
+                      row(2, {inlineCell("A2", "202600711"), inlineCell("B2", "Parent"),
+                              inlineCell("C2", "2026-07-01")}));
+    writeWorkbook(sheet,
+                  row(1, {inlineCell("A1", "parent_ssa"), inlineCell("B1", "child_ssa")}) +
+                      row(2, {inlineCell("A2", "202600711"), inlineCell("B2", "202600712")}));
+
+    std::stop_source cancel;
+    const auto cancelAfterTheWrite = [&cancel](const ssa::ports::WorkflowProgress& update) {
+        // The last report of the write: "Transacao confirmada" or "Copia de validacao atualizada".
+        if (update.status.ends_with("confirmada") || update.status.ends_with("atualizada")) {
+            cancel.request_stop();
+        }
+    };
+    Port port(input, dbPath, importColumns());
+    const auto result =
+        rescan
+            ? port.rescan({.mode = ssa::ports::RescanMode::Full, .progress = cancelAfterTheWrite},
+                          cancel.get_token())
+            : port.importExternalFiles({.files = {regular, sheet}, .progress = cancelAfterTheWrite},
+                                       cancel.get_token());
+
+    INFO(result.message);
+    INFO(result.diagnostic);
+    REQUIRE(cancel.stop_requested());
+    // The import had committed its rows; the full rescan had not published its copy yet.
+    CHECK(result.status ==
+          (rescan ? ssa::ports::WorkflowStatus::Canceled : ssa::ports::WorkflowStatus::Succeeded));
+    CHECK((rescan || result.warning));
+    REQUIRE(result.importSummary);
+    CHECK(result.importSummary->failed == 0);
+    const auto file = std::ranges::find(result.importSummary->files, sheet.filename().string(),
+                                        &ssa::ports::ImportFileResult::source);
+    REQUIRE(file != result.importSummary->files.end());
+    CHECK(file->status == ssa::ports::ImportFileStatus::Canceled);
+    CHECK(std::filesystem::exists(sheet));
+    ssa::infra::sqlite::SqliteConnection verification(dbPath);
+    CHECK(scalarText(verification.handle(), "SELECT count(*) FROM ssa_table") ==
+          (rescan ? "0" : "1"));
+}
+
+// Review 2026-12-28: the same cancel in a round without new files was told as a rejected
+// import.
+TEST_CASE("a cancel of a round without files is told as a cancel and not as a rejection") {
+    TempDir tempDir;
+    const auto root = std::filesystem::path{tempDir.path().toStdString()};
+    const auto input = root / "docs_entrada";
+    const auto dbPath = root / "data" / "ssas.db";
+    std::filesystem::create_directories(input);
+    std::filesystem::create_directories(dbPath.parent_path());
+    const Writer writer(sqliteWriterAccess(), dbPath, importColumns());
+    ssa::infra::importing::ResolvedSsaImportRows rows;
+    rows.rows.push_back(
+        {{"numero_ssa", "202600002"}, {"descricao_ssa", "Filha"}, {"derivada_de", "202600001"}});
+    REQUIRE(writer.write(rows, 1, 0, false).rowsWritten == 1);
+    Port port(input, dbPath, importColumns());
+
+    std::stop_source cancel;
+    const auto status = [&] {
+        // Readers get in, so the round finds the relations to write and waits for its turn.
+        ssa::infra::sqlite::SqliteConnection blocker(dbPath,
+                                                     ssa::infra::sqlite::SqliteOpenMode::ReadWrite);
+        REQUIRE(sqlite3_exec(blocker.handle(), "BEGIN IMMEDIATE", nullptr, nullptr, nullptr) ==
+                SQLITE_OK);
+        std::jthread canceler([&cancel] {
+            std::this_thread::sleep_for(std::chrono::milliseconds{300});
+            cancel.request_stop();
+        });
+        return port.rescan({ssa::ports::RescanMode::Incremental}, cancel.get_token()).status;
+    }();
+
+    CHECK(status == ssa::ports::WorkflowStatus::Canceled);
+    CHECK(port.rescan({ssa::ports::RescanMode::Incremental}).status ==
+          ssa::ports::WorkflowStatus::Succeeded);
 }
 
 // P65 (owner 2026-11-09: no Python parity needed here): above 64 files the import runs in
@@ -2466,7 +2611,7 @@ TEST_CASE("a rescan removes the working copy a killed rescan of the same databas
         std::ofstream output(abandoned / dbPath.filename());
         output << "left by a killed rescan";
     }
-    // A plain file with the same prefix is no working copy (review of agy, 2026-12-16).
+    // A plain file with the same prefix is no working copy (review 2026-12-16).
     const auto plainFile = databaseDirectory / (ownPrefix + "plain.txt");
     {
         std::ofstream output(plainFile);
@@ -2520,7 +2665,7 @@ TEST_CASE("spreadsheet import workflow rejects a second instance before discover
     REQUIRE_FALSE(std::filesystem::exists(dbPath));
 }
 
-// Owner 2026-12-17 (P185, "chave por dentro"): the result names the process that holds the
+// Owner 2026-12-17 (P185): the result names the process that holds the
 // import lock, for the screen to say which one to close.
 TEST_CASE("spreadsheet import workflow names the process that holds the import lock") {
     TempDir tempDir;
@@ -2572,7 +2717,7 @@ TEST_CASE("spreadsheet import workflow takes over the import lock of a process t
     REQUIRE_FALSE(result.message.starts_with("import_lock_failed"));
 }
 
-// cubic review of PR #22: a cancel during the wait for either lock ends the import as canceled,
+// Review of PR #22: a cancel during the wait for either lock ends the import as canceled,
 // for the import and for the chosen file, and leaves the database alone.
 TEST_CASE(
     "spreadsheet import workflow cancel during a lock wait marks the import and file canceled") {
@@ -2800,7 +2945,7 @@ TEST_CASE("a full rescan reports the SSA changes in its message before the file 
         newFileInserts += file.source.ends_with("second.xlsx") ? file.inserts : 0;
     }
     REQUIRE(newFileInserts == 1);
-    // Validation review (agy, DeepSeek): the rebuilt table writes every row as new, so only the
+    // Validation review: the rebuilt table writes every row as new, so only the
     // exact values show that the classification replaced the totals, per file and in the message.
     REQUIRE(summary.updates == 0);
     REQUIRE(summary.verified == 0);
@@ -3004,7 +3149,7 @@ TEST_CASE("P204 the import summary names the SSA and the files of an open row ne
     CHECK(example.terminalFile == "SSA_05-07-2026_0900AM.xlsx");
 }
 
-// Codex review 2026-12-24 of P204: the example had only the situation of the terminal row it
+// Review 2026-12-24 of P204: the example had only the situation of the terminal row it
 // names, and the report said the SSA stayed in it; the newest terminal row decides.
 TEST_CASE("P204 the import summary tells the situation the SSA ends with when a newer terminal "
           "row decides it") {
@@ -3042,7 +3187,7 @@ TEST_CASE("P204 the import summary tells the situation the SSA ends with when a 
     CHECK(example.finalSituation == "SCA");
 }
 
-// Codex review 2026-12-24 of P204: the rows of the run and the stored row each counted the SSA.
+// Review 2026-12-24 of P204: the rows of the run and the stored row each counted the SSA.
 TEST_CASE("P204 an SSA with an open row newer than a terminal one is counted and named once "
           "when the database already has a row of it") {
     // Stored before the run: a terminal row older than the open row of the run, or an open row
@@ -3972,7 +4117,7 @@ TEST_CASE("full rescan writes the hierarchical events of a report in key order")
     REQUIRE(sqlite3_close(db) == SQLITE_OK);
 }
 
-// Slice 1 of docs/plans/2026-11-05-import-correction-plan.md: source values as they arrived.
+// Slice 1 of the import correction plan of 2026-11-05: source values as they arrived.
 namespace {
     // Real case 202607918: STE with week 202623 in Executadas (11/06), SCA in Consulta (01/07).
     std::string executadasSourceRows() {
@@ -4182,7 +4327,7 @@ TEST_CASE("a repeated Desde and Ate take their source key from the time header b
 // Characterizes slice 1 (it passes before slice 2A): both timestamps are kept; only the winner of
 // columnMapFromHeader carries the app key. Separate columns are not defined by any document.
 
-// PR #19 review (cubic): at 4095 bytes the "; " separator passed the limit and the size
+// PR #19 review: at 4095 bytes the "; " separator passed the limit and the size
 // subtraction wrapped, so the whole next diagnostic was appended.
 TEST_CASE("joined import diagnostics stop at 4096 bytes when the separator reaches the limit") {
     constexpr std::size_t limit = 4'096;
@@ -4195,6 +4340,16 @@ TEST_CASE("joined import diagnostics stop at 4096 bytes when the separator reach
     std::string shortText = "first";
     ssa::infra::importing::appendDiagnostic(shortText, "second");
     CHECK(shortText == "first; second");
+}
+
+// Review 2026-12-28: a path with accents cut at the limit left half a character.
+TEST_CASE("joined import diagnostics never end inside a character") {
+    std::string joined(4'091, 'a');
+    // Three bytes are left after the separator: one whole two-byte character and no half of the
+    // next.
+    ssa::infra::importing::appendDiagnostic(joined, "\xC3\xA9\xC3\xA9");
+    CHECK(joined.size() == 4'095);
+    CHECK(joined.ends_with("; \xC3\xA9"));
 }
 
 namespace {

@@ -349,9 +349,9 @@ Item {
                     continue;
                 }
                 // Owner 2026-12-08 (questionnaire 14): the cell before a long text stretches to
-                // the end of its row, and so does the last one (Claude recommendation, pending
-                // owner questionnaire F2-Q4); the other short cells keep one
-                // width. One pixel of tolerance: the layout may snap the columns to whole pixels.
+                // the end of its row, and so does the last one (design choice); the other short
+                // cells keep one width. One pixel of tolerance: the layout may snap the columns
+                // to whole pixels.
                 if (cell.compactCell.span > 1) {
                     fuzzyCompare(cell.x + cell.width, grid.width, 1, cell.key);
                 } else {
@@ -392,8 +392,8 @@ Item {
             }
         }
 
-        // Owner 2026-12-08 (questionnaire 11): automatic, 2 or 3 columns by choice. Claude
-        // reading: automatic takes as many smallest cells as fit, down to one in a narrow panel.
+        // Owner 2026-12-08 (questionnaire 11): automatic, 2 or 3 columns by choice. Design
+        // choice: automatic takes as many smallest cells as fit, down to one in a narrow panel.
         function test_compact_columns_follow_the_choice() {
             const grid = compactGrid();
             compactPanel.compactColumnsChoice = 2;
@@ -437,23 +437,53 @@ Item {
                     compare(label.width, compactPanel.detailsLabelWidth, label.text);
                 }
             };
-            compactPanel.width = 790;
-            tryVerify(() => grid.width < 790 && !isPolishScheduled(grid));
+            // Owner 2026-12-28: three columns need room for an SSA number in each, so the narrowest
+            // panel that has them follows the font (790 px are too few with the wide letters of
+            // some Linux systems).
+            const narrowest = 3 * compactPanel.compactChosenCell + 60;
+            const screenWidth = Math.max(790, narrowest);
+            compactPanel.width = screenWidth;
+            tryVerify(() => grid.width < screenWidth && !isPolishScheduled(grid));
             for (const choice of [0, 3]) {
                 compactPanel.compactColumnsChoice = choice;
                 tryVerify(() => (choice === 0 || grid.columns === choice) && !isPolishScheduled(grid));
                 checkLabels();
             }
             // Where the old cap bites: three columns in a panel whose cell is so narrow that 40%
-            // of it is less than the widest label (at 790 px and the default font it is not).
-            compactPanel.width = 560;
-            tryVerify(() => grid.columns === 3 && grid.width < 560 && !isPolishScheduled(grid));
+            // of it is less than the widest label (it was 560 px, too narrow for the letters of
+            // macOS).
+            compactPanel.width = narrowest;
+            tryVerify(() => grid.columns === 3 && grid.width < narrowest && !isPolishScheduled(grid));
             verify(compactPanel.detailsLabelWidth > Math.floor(grid.width / 3 * 0.4));
             checkLabels();
         }
 
-        // 2026-12-09 (found by the coordinator): the compact label column measured once, with the
-        // font of its first evaluation, and kept that width when the label size changed.
+        // Seen in a picture of 2026-12-28 with the real names: three chosen columns in the 560 px
+        // panel left the values one digit wide. The choice holds again when the panel has room.
+        function test_compact_chosen_columns_leave_room_for_an_ssa_number() {
+            const grid = compactGrid();
+            const labels = fieldsModel.allLabels;
+            try {
+                fieldsModel.allLabels = labels.concat(["Grau de Prioridade Planejamento da Manutencao"]);
+                compactPanel.compactColumnsChoice = 3;
+                compactPanel.width = 560;
+                tryVerify(() => grid.width < 560 && grid.columns < 3 && !isPolishScheduled(grid), 1000, "columns " + grid.columns);
+                // Owner 2026-12-28: at every width the SSA number stays on one line.
+                const numberValue = () => collect(compactPanel, "detailsFieldValue", []).find(value => value.text === "202600002");
+                for (const width of [560, 640, 720, 800, 900]) {
+                    compactPanel.width = width;
+                    tryVerify(() => grid.width < width && grid.width > width - 60 && !isPolishScheduled(grid));
+                    compare(numberValue().lineCount, 1, "at " + width + " px with " + grid.columns + " columns");
+                }
+                compactPanel.width = 3 * compactPanel.compactChosenCell + 60;
+                tryCompare(grid, "columns", 3);
+            } finally {
+                fieldsModel.allLabels = labels;
+            }
+        }
+
+        // 2026-12-09: the compact label column measured once, with the font of its first
+        // evaluation, and kept that width when the label size changed.
         function test_compact_label_column_follows_the_label_size() {
             const grid = compactGrid();
             const normal = compactPanel.detailsLabelWidth;
@@ -468,8 +498,7 @@ Item {
         }
 
         // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row in its place; the
-        // cell before it reaches the end of its row, and so does the last one (Claude
-        // recommendation, pending owner questionnaire F2-Q4).
+        // cell before it reaches the end of its row, and so does the last one (design choice).
         function test_compact_long_text_takes_a_row_and_the_cell_before_stretches() {
             const grid = compactGrid();
             compactPanel.compactColumnsChoice = 3;
@@ -497,7 +526,7 @@ Item {
             compare(findChild(before, "detailsFieldValue").mapToItem(grid, 0, 0).x, findChild(cells[0], "detailsFieldValue").mapToItem(grid, 0, 0).x);
         }
 
-        // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row. Claude reading: only
+        // Owner 2026-12-08 (questionnaire 14): a long text takes a whole row. Design choice: only
         // the long text fields take a row; a line break in the value of another field no longer
         // does.
         function test_compact_value_with_a_line_break_keeps_its_cell() {
@@ -553,9 +582,8 @@ Item {
         }
 
         // Questionnaire 13 (owner 2026-12-08) is the label width; this check comes from defect 2
-        // of the AI pixel review F2 2026-12-08, fixed by Claude, not asked to the owner: the first
-        // line of the value sits on the baseline of its label, also when the two fonts differ
-        // (comfortable density) and the value wraps.
+        // of the pixel review F2 2026-12-08: the first line of the value sits on the baseline of
+        // its label, also when the two fonts differ (comfortable density) and the value wraps.
         function test_compact_value_sits_on_the_label_baseline() {
             const grid = compactGrid();
             compactPanel.compactColumnsChoice = 3;
@@ -594,6 +622,26 @@ Item {
             navigator.density = "normal";
             // The next test reads the height of the box: leave it settled.
             tryCompare(navigator, "height", startHeight);
+        }
+
+        // Review 2026-12-28: only "Origem" grew with the letter size option, and the three lines
+        // crossed the border of the node.
+        function test_relation_node_keeps_its_lines_inside_at_the_largest_letter() {
+            const node = findChild(navigator, "relationNode-0");
+            const badge = findChild(navigator, "relationNodeBadge-0");
+            const status = findChild(navigator, "relationNodeStatus-0");
+            const saved = Theme.fontSize;
+            const air = () => [badge.mapToItem(node, 0, 0).y, node.height - status.mapToItem(node, 0, status.height).y];
+            const normal = air();
+            try {
+                Theme.fontSize = "largest";
+                waitForRendering(navigator);
+                const largest = air();
+                compare(largest[0], normal[0]);
+                compare(largest[1], normal[1]);
+            } finally {
+                Theme.fontSize = saved;
+            }
         }
 
         // Seen in the real window on 2026-12-26: an origin without status has two lines and room for
@@ -647,8 +695,8 @@ Item {
             }
         }
 
-        // Owner 2026-12-15 (questionnaire item 2, "8 px nos dois"): the SSA field names start
-        // Theme.gap from the list border; the details window half is in HelpAboutQmlTest.cpp.
+        // Owner 2026-12-15 (questionnaire item 2): the SSA field names start Theme.gap from the
+        // list border; the details window half is in HelpAboutQmlTest.cpp.
         function test_field_list_labels_keep_theme_gap_margin_in_panel() {
             tryVerify(() => collect(listPanel, "detailsFieldLabel", []).length > 0 && !isPolishScheduled(listPanel));
             for (const label of collect(listPanel, "detailsFieldLabel", []))

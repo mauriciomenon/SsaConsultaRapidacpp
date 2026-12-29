@@ -42,9 +42,8 @@ Item {
     property var lastCompletePeriod: analyticsViewModel.currentMonthSelection()
     readonly property bool canNavigateNextMonth: root.periodScope === 0 && periodYear * 12 + periodMonth < lastCompletePeriod.year * 12 + lastCompletePeriod.month
 
-    // Lot F (cleanup asked by the owner 2026-12-01, "faxina"); grouping by subject proposed by the
-    // opencode review and Claude, not asked to the owner: the charts come in subject groups, same
-    // order as before.
+    // Lot F (cleanup asked by the owner 2026-12-01, "faxina"); grouping by subject proposed by a
+    // design review: the charts come in subject groups, same order as before.
     readonly property var chartSections: [qsTr("Executadas"), qsTr("Cadastradas"), qsTr("Pendentes"), qsTr("Emitidas")]
     readonly property var chartDefinitions: [
         {
@@ -411,7 +410,7 @@ Item {
                             }
                             ActionButton {
                                 objectName: "analyticsDashboardYearToDate"
-                                Layout.preferredWidth: 140 * root.compactControlScale
+                                Layout.preferredWidth: Math.max(implicitWidth, 140 * root.compactControlScale)
                                 text: qsTr("Ano até agora")
                                 onClicked: root.applyYearToDate()
                             }
@@ -591,6 +590,7 @@ Item {
                                     required property var modelData
 
                                     Layout.fillWidth: true
+                                    Layout.alignment: Qt.AlignTop
                                     Layout.preferredHeight: preferredCardHeight
                                     objectName: "analyticsChartCard-" + modelData.key
                                     title: modelData.title

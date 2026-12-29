@@ -109,8 +109,8 @@ Item {
             tryVerify(() => !isPolishScheduled(bar));
             compare(bar.spacing, Theme.tabSpacing);
             let previous = null;
-            // Owner 2026-12-09 ("DE NOVO VOCE CRIOU ABAS COM TAMANHOS DIFERENTES"): every tab of
-            // a bar takes the width of the widest title (was: each the width of its own title).
+            // Owner 2026-12-09: every tab of a bar takes the width of the widest title (was:
+            // each the width of its own title).
             const widest = Math.ceil(Math.max(bar.itemAt(0).implicitWidth, bar.itemAt(1).implicitWidth, bar.itemAt(2).implicitWidth));
             for (let index = 0; index < 3; ++index) {
                 const tab = findChild(bar, scene.barNames[index]);

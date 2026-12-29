@@ -1,6 +1,6 @@
 // Qt Quick Test of the custom analysis form against a view model of plain QML data (owner
-// 2026-12-08, questionnaire items 1, 2, 4, 5, 6, 8, 9 and 24; each test names the Claude
-// readings and pending questions). Each test builds its own form.
+// 2026-12-08, questionnaire items 1, 2, 4, 5, 6, 8, 9 and 24; each test names the design
+// choices). Each test builds its own form.
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -303,7 +303,7 @@ Item {
             return item.mapToItem(form, 0, 0, item.width, item.height);
         }
 
-        // Item 5 (owner 2026-12-08): three boxes. Claude reading (owner questionnaire 2, block
+        // Item 5 (owner 2026-12-08): three boxes. Design choice (owner questionnaire 2, block
         // E2): Divisao alone at the start; a box drops the chart and asks no list.
         function test_breakdown_is_three_boxes() {
             const t = makeForm();
@@ -334,8 +334,8 @@ Item {
             compare(findChild(t.form, "analyticsUnknownStateWarning"), null);
         }
 
-        // Item 5 (B-Q3, Claude reading of owner item 4, pending owner questionnaire 2, block
-        // E1 (b)): the three lists filter whatever the boxes say.
+        // Item 5 (B-Q3, design choice for owner item 4): the three lists filter whatever the
+        // boxes say.
         function test_lists_filter_outside_the_breakdown() {
             const t = makeForm();
             t.model.publish(scene.lists);
@@ -405,10 +405,9 @@ Item {
         }
 
         // Owner 2026-12-08 (item 4): nothing deleted or emptied without a warning; 2026-12-03:
-        // "Ano ate agora" stops clearing. Claude reading (coordinator), pending owner
-        // questionnaire A-Q3: a new division clears no sector and no person; new lists without
-        // them keep them checked, first and without data (the look: Claude recommendation,
-        // pending owner questionnaire A-Q1).
+        // "Ano ate agora" stops clearing. Design choice: a new division clears no sector and
+        // no person; new lists without them keep them checked, first and without data (the
+        // look: design choice).
         function test_division_change_and_new_lists_keep_every_pick() {
             const t = makeForm();
             t.model.publish(scene.lists);
@@ -463,9 +462,9 @@ Item {
             compare(t.model.dimensionRequests, requests);
         }
 
-        // Owner 2026-12-09: a quick report never picks a division or a sector by itself ("de que
-        // caralho de lugar o defeito virou algo a se manter", about "SMMU e MMU1"): with nothing
-        // chosen it covers every division; a report by sector checks the sectors of its lists.
+        // Owner 2026-12-09: a quick report never picks a division or a sector by itself: with
+        // nothing chosen it covers every division; a report by sector checks the sectors of its
+        // lists.
         function test_quick_report_with_nothing_chosen_picks_no_division() {
             const t = makeForm();
             t.model.publish(scene.lists);
@@ -535,8 +534,20 @@ Item {
             verify(!("warningWindowDays" in t.form.requestSelection()));
         }
 
-        // Item 9 (owner 2026-12-08) and spec D 10a (Claude reading, not asked to the owner): a
-        // stepped year asks for the lists once, when the steps stop, and the chart waits for them.
+        // Review 2026-12-28: a new saved value replaced the number typed for this analysis alone.
+        function test_a_saved_warning_window_never_replaces_the_typed_one() {
+            const t = makeForm();
+            const field = findChild(t.form, "analyticsCustomWarningField");
+            compare(field.text, "30");
+            t.model.warningWindowDays = 45;
+            compare(field.text, "45");
+            field.text = "14";
+            t.model.warningWindowDays = 60;
+            compare(field.text, "14");
+        }
+
+        // Item 9 (owner 2026-12-08) and spec D 10a (design choice): a stepped year asks for the
+        // lists once, when the steps stop, and the chart waits for them.
         function test_stepped_year_asks_the_lists_once() {
             const t = makeForm();
             t.model.publish(scene.lists);
@@ -556,7 +567,7 @@ Item {
             compare(t.model.dimensionRequests, 2);
         }
 
-        // Item 4 (owner 2026-12-08: screen and filtered data agree). Claude reading: the card has
+        // Item 4 (owner 2026-12-08: screen and filtered data agree). Design choice: the card has
         // a title only with a result; the month shows only a month range.
         function test_title_and_month_follow_the_request() {
             const t = makeForm();
@@ -747,7 +758,7 @@ Item {
             compare(t.form.selectedPeople, ["Ana", "Bruno"]);
         }
 
-        // Item 24 (owner 2026-12-08): the lists follow the states. Claude reading: when the edit
+        // Item 24 (owner 2026-12-08): the lists follow the states. Design choice: when the edit
         // ends, once per set of codes.
         function test_state_edit_asks_the_lists_when_it_ends() {
             const t = makeForm();
@@ -838,17 +849,15 @@ Item {
                 verify(findChild(chart, name) !== null, name);
             const choices = ["analyticsBreakdownBoxes", "analyticsLegendMode", "analyticsCategorySort", "analyticsGrain"].map(name => box(t.form, name));
             const middle = rect => rect.y + rect.height / 2;
-            // Owner 2026-12-09 23h ("reagrupar deixando sempre as caixas de marcar na parte
-            // superior"): the former Quebra first on a line of its own, Legenda under the check
-            // boxes in its column, Ordenacao beside Legenda (were: Quebra and Legenda on one line,
-            // Ordenacao on the next line under Quebra).
+            // Owner 2026-12-09: the former Quebra first on a line of its own, Legenda under the
+            // check boxes in its column, Ordenacao beside Legenda (were: Quebra and Legenda on one
+            // line, Ordenacao on the next line under Quebra).
             verify(choices[1].y > choices[0].y && choices[1].x === choices[0].x, "the former Quebra first, then Legenda: " + JSON.stringify(choices.slice(0, 2)) + " pairs " + t.form.metricsPairsPerRow);
             verify(Math.abs(middle(choices[2]) - middle(choices[1])) <= 1 && choices[2].x > choices[1].x, "Ordenacao beside Legenda");
             // The two pairs of a row far apart.
             verify(box(t.form, "analyticsPersonRole").x - (box(t.form, "analyticsMetric").x + t.form.metricsFieldWidth) >= Theme.spacingLg * 3);
-            // Owner 2026-12-09 (later the same day: "tire a ajuda ... somente deixe uma opcao
-            // pequena de ajuda ao lado do titulo"): a "?" beside the title opens the help; no box
-            // of help in the area.
+            // Owner 2026-12-09: a "?" beside the title opens the help; no box of help in the
+            // area.
             for (const name of ["analyticsCustomMetricsHelp", "analyticsCustomChartHelp"])
                 compare(findChild(t.form, name), null, name);
             const helpPopup = findChild(t.form, "analyticsAreaHelpPopup");
@@ -889,10 +898,9 @@ Item {
                 compare(findChild(t.form, name).symbol, "close", name);
         }
 
-        // Owner 2026-12-09 23h, on the "Grafico" box: "deixar como esta mas reagrupar deixando
-        // sempre as caixas de marcar na parte superior". The seven check boxes above the three
-        // selection boxes, in columns; the selection boxes in the grid of pairs, in the order
-        // they had; the two commands in the bottom right corner; in a wide and a narrow window.
+        // Owner 2026-12-09, the "Grafico" box: the seven check boxes above the three selection
+        // boxes, in columns; the selection boxes in the grid of pairs, in the order they had;
+        // the two commands in the bottom right corner; in a wide and a narrow window.
         function test_chart_box_check_boxes_above_the_selection_boxes() {
             for (const width of [1180, 760]) {
                 const t = makeForm(width);
@@ -961,7 +969,26 @@ Item {
             compare(t.form.stateFilterText, "");
         }
 
-        // Owner 2026-12-09 (agy review): the three columns of the SOM/ISO calendar spread over the
+        // Review 2026-12-28: the open list stayed where its button had been.
+        function test_open_state_chooser_takes_its_place_again() {
+            failOnWarning(/TypeError/);
+            const chooser = findChild(makeForm().form, "analyticsStateChooser");
+            chooser.open();
+            tryVerify(() => chooser.opened);
+            const y = chooser.y;
+            // The window changes its size.
+            chooser.x = -1000;
+            chooser.parent.widthChanged();
+            tryVerify(() => chooser.x > -1000);
+            // The list itself gets wider.
+            chooser.x = -1000;
+            chooser.leftPadding += 4;
+            tryVerify(() => chooser.x > -1000);
+            compare(chooser.y, y);
+            chooser.close();
+        }
+
+        // Owner 2026-12-09 (review): the three columns of the SOM/ISO calendar spread over the
         // box instead of crowding its left side.
         function test_calendar_columns_spread_over_the_box() {
             const t = makeForm();

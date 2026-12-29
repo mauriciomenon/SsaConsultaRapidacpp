@@ -166,6 +166,11 @@ namespace {
         Q_OBJECT
 
       private slots:
+        // A QML error in the log is a failure of the test that caused it.
+        void init() {
+            QTest::failOnWarning(QRegularExpression(QStringLiteral("TypeError|ReferenceError")));
+        }
+
         void initTestCase() {
             QVERIFY(qmlRegisterSingletonType<ssa::app::desktop::DesktopSmokeObjectNames>(
                         "SsaConsultaRapida", 1, 0, "DesktopSmokeObjectNames",
@@ -472,7 +477,7 @@ namespace {
 
         // Owner 2026-12-16 (P180 (1)): the import report is not a transient of the main window (the
         // main window can come in front during an import) and Main.qml hands itself over as the
-        // window it opens centered on (reviews of pi and OpenCode: the wiring had no test).
+        // window it opens centered on (review: the wiring had no test).
         void the_import_report_is_no_transient_and_centers_on_the_main_window() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -542,8 +547,7 @@ namespace {
 
         // Owner 2026-12-03 (A05, A12): Preferencias is a menu bar entry of its own, right of
         // Ajuda, and it opens the dialog with the current search or a search tab in front.
-        // Owner 2026-12-10: left of Ajuda ("corrija deixando na esquerda de ajuda"); Ajuda stays
-        // the last entry.
+        // Owner 2026-12-10: left of Ajuda; Ajuda stays the last entry.
         void preferences_entry_sits_after_help_and_opens_the_dialog_in_every_tab() {
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
             QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
@@ -595,9 +599,9 @@ namespace {
             window->hide();
         }
 
-        // Owner 2026-12-09 ("isso aqui tambem ser antigo nao e desculpa"): the window loads without
-        // "MenuBar: cannot insert menu: menu is null" (Main.qml:167 in the log since 0.9.108), the
-        // warning of the Preferencias entry while it was declared inside the MenuBar.
+        // Owner 2026-12-09: the window loads without "MenuBar: cannot insert menu: menu is null"
+        // (Main.qml:167 in the log since 0.9.108), the warning of the Preferencias entry while it
+        // was declared inside the MenuBar.
         void menu_bar_loads_without_a_null_menu_warning() {
             QTest::failOnWarning(QRegularExpression(QStringLiteral("cannot insert menu")));
             MainWindowHarness harness({{"width", 1180}, {"height", 760}});
@@ -657,6 +661,52 @@ namespace {
             QCOMPARE(viewModel.browse()->pageSize(), 100);
             QTest::qWait(700);
             QCOMPARE(preferences->snapshot().pageSize, 100);
+        }
+
+        // Review 2026-12-28: Preferencias opened on a search tab took the table of that tab for
+        // the one of the current search: a save wrote it, and "Descartar" after a change of tab
+        // put it on the current search.
+        void preferences_of_a_search_tab_never_change_the_table_of_the_current_search() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            const auto& preferences = harness.preferences;
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                viewModel.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            auto* frozen = viewModel.tabs()->activeBrowse();
+            const int livePageSize = viewModel.browse()->pageSize();
+            constexpr int kTabPageSize = 100;
+            constexpr int kEditedPageSize = 200;
+            QVERIFY(livePageSize != kTabPageSize && livePageSize != kEditedPageSize);
+            frozen->setPageSize(kTabPageSize);
+
+            flow->beginOptionsEdit();
+            frozen->setPageSize(kEditedPageSize);
+            flow->saveAllAsUserDefault();
+            QTRY_VERIFY_WITH_TIMEOUT(preferences->snapshot().userDefaults.contains("table"), 1000);
+            QCOMPARE(preferences->snapshot().pageSize, livePageSize);
+
+            viewModel.tabs()->select(0);
+            flow->discardOptionsEdit();
+            QCOMPARE(viewModel.browse()->pageSize(), livePageSize);
+            QCOMPARE(frozen->pageSize(), kTabPageSize);
+
+            // A copy that ends with Preferencias open comes to the front: its table is edited.
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            flow->beginOptionsEdit();
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 2, 5000);
+            auto* copied = viewModel.tabs()->activeBrowse();
+            copied->setPageSize(kEditedPageSize);
+            flow->discardOptionsEdit();
+            QCOMPARE(copied->pageSize(), livePageSize);
+            QCOMPARE(frozen->pageSize(), kTabPageSize);
+            harness.window->hide();
         }
 
         // Owner 2026-12-03 (A12): with a search tab in front the actions that only read work and
@@ -816,12 +866,90 @@ namespace {
             window->hide();
         }
 
-        // Owner 2026-12-18 ("o redimensionamento das colunas com mouse esta absolutamente quebrado
-        // arrasta de forma desvinculada e nao faz nada"): in the real main window a drag on the
-        // right edge of a header cell resizes that column, also with the table scrolled to the end.
-        // Cause: the header cells took their column from "column", which a HorizontalHeaderView
-        // over a list sets to 0 in every cell, so the live preview widened the first column; and
-        // after a jump to the end the last column ended past the exact content width, out of reach.
+        // Review 2026-12-28: a search tab that opened while the columns window was open put its own
+        // columns in that window, and the choice made for the tab before stayed staged.
+        void a_new_search_tab_closes_the_columns_window_and_drops_its_choice() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto& viewModel = harness.viewModel;
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
+            QTRY_VERIFY_WITH_TIMEOUT(viewModel.tabs()->canFreeze(), 5000);
+            auto* columnsWindow = harness.window->findChild<QQuickWindow*>("columnSelectorPopup");
+            QVERIFY(columnsWindow != nullptr);
+            QVERIFY(QMetaObject::invokeMethod(columnsWindow, "open"));
+            QTRY_VERIFY(columnsWindow->isVisible());
+
+            auto* columns = viewModel.tabs()->activeColumns();
+            const auto shownCount = [columns] {
+                int shown = 0;
+                for (int row = 0; row < columns->rowCount(); ++row) {
+                    shown += columns->index(row, 0)
+                                     .data(ssa::presentation::ColumnSettingsModel::VisibleRole)
+                                     .toBool()
+                                 ? 1
+                                 : 0;
+                }
+                return shown;
+            };
+            const int shownBefore = shownCount();
+            QVERIFY(shownBefore >= 2);
+            QVERIFY(columns->setColumnVisibleByKey(
+                QString::fromStdString(viewModel.browse()->visibleColumns().back()), false));
+            QCOMPARE(shownCount(), shownBefore - 1);
+
+            viewModel.tabs()->freeze();
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.tabs()->activeIndex(), 1, 5000);
+            QTRY_VERIFY(!columnsWindow->isVisible());
+            QCOMPARE(shownCount(), shownBefore);
+            harness.window->hide();
+        }
+
+        // Owner rule 40: one option moves every letter. The menus and the texts with no size of
+        // their own kept the size of the system (review 2026-12-28).
+        void the_letter_option_moves_the_menus_too() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            QTRY_VERIFY_WITH_TIMEOUT(harness.window->isExposed(), ssa::tests::windowExposeWaitMs());
+            auto* entry = harness.window->findChild<QQuickItem*>("freezeSearchMenuItem");
+            QVERIFY(entry != nullptr);
+            const auto letter = [entry] {
+                return qvariant_cast<QFont>(entry->property("font")).pixelSize();
+            };
+            const auto windowLetter = [&harness] {
+                return qvariant_cast<QFont>(harness.window->property("font")).pixelSize();
+            };
+            const int normal = windowLetter();
+            QTRY_COMPARE(letter(), normal);
+            harness.viewModel.ui()->setFontSize(QStringLiteral("largest"));
+            QTRY_VERIFY(windowLetter() > normal);
+            QTRY_COMPARE(letter(), windowLetter());
+            harness.window->hide();
+        }
+
+        // Review 2026-12-28: an XLS waiting for the converter check asked its question after
+        // another file had already been chosen.
+        void a_later_file_choice_drops_the_xls_that_waits_for_the_converter() {
+            MainWindowHarness harness({{"width", 1180}, {"height", 760}});
+            QVERIFY2(harness.window != nullptr, qPrintable(harness.error));
+            auto* dialogs = harness.window->findChild<QObject*>("fileWorkflowDialogs");
+            QVERIFY(dialogs != nullptr);
+            const auto choose = [dialogs](const QString& name) {
+                const QVariant files = QVariant::fromValue(
+                    QVariantList{QUrl::fromLocalFile(QDir::temp().filePath(name))});
+                return QMetaObject::invokeMethod(dialogs, "requestDerivadasImport",
+                                                 Q_ARG(QVariant, files));
+            };
+            QVERIFY(choose(QStringLiteral("relations.xls")));
+            QCOMPARE(dialogs->property("pendingDerivadasFiles").toList().size(), 1);
+            QVERIFY(choose(QStringLiteral("relations.csv")));
+            QCOMPARE(dialogs->property("pendingDerivadasFiles").toList().size(), 0);
+        }
+
+        // Owner 2026-12-18: in the real main window a drag on the right edge of a header cell
+        // resizes that column, also with the table scrolled to the end. Cause: the header cells
+        // took their column from "column", which a HorizontalHeaderView over a list sets to 0 in
+        // every cell, so the live preview widened the first column; and after a jump to the end the
+        // last column ended past the exact content width, out of reach.
         void dragging_a_header_edge_resizes_the_column_data() {
             QTest::addColumn<bool>("scrolledToTheEnd");
             QTest::newRow("second column") << false;
@@ -930,9 +1058,9 @@ namespace {
         }
 
       private:
-        // Owner 2026-12-18 ("sim" to one window for the three new header slots): they share one
-        // main window (measured in Debug: 16.2 and 16.6 s for the three, 23.1 s with a window
-        // each); every slot scrolls the table to where it needs it, so any one also runs alone.
+        // The three header slots share one main window (measured in Debug: 16.2 and 16.6 s for
+        // the three, 23.1 s with a window each); every slot scrolls the table to where it needs
+        // it, so any one also runs alone.
         MainWindowHarness& headerWindow() {
             if (!headerWindow_) {
                 headerWindow_ = std::make_unique<MainWindowHarness>(

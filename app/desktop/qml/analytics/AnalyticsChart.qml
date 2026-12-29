@@ -255,7 +255,7 @@ Rectangle {
 
             objectName: "analyticsChartSnapshot"
             Layout.fillWidth: true
-            Layout.fillHeight: !root.compact
+            Layout.fillHeight: true
             chart: root
         }
 
@@ -330,7 +330,8 @@ Rectangle {
         x: Theme.offscreenExportX
         width: chartSnapshot.width
         // Separate legend sits outside the screen card, so the export copy grows for the full legend.
-        height: chartSnapshot.height + (root.showLegend || root.exportItem === null ? 0 : root.exportItem.legend.implicitHeight + Theme.gap)
+        // In a low card the margin would push the legend out of the image: it grows for that too.
+        height: root.exportItem === null ? chartSnapshot.height : Math.max(root.exportItem.neededHeight, chartSnapshot.height + (root.showLegend ? 0 : root.exportItem.legend.implicitHeight + Theme.gap))
         active: false
         sourceComponent: AnalyticsChartSnapshot {
             objectName: "analyticsChartExportSnapshot"

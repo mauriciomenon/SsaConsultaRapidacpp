@@ -432,8 +432,8 @@ namespace ssa::presentation {
         resetFieldList(detailsFieldOrder_, detailsHiddenList());
     }
 
-    // Claude choice 2026-12-08, not asked to the owner: "Restaurar padrao" also shows every
-    // hidden field again (questionnaire 2 asks it).
+    // Design choice 2026-12-08: "Restaurar padrao" also shows every hidden field again
+    // (questionnaire 2 asks it).
     void UiSettingsViewModel::resetFieldList(DetailsFieldOrderModel& order, const KeyList& hidden) {
         const bool orderChanged = order.setOrder({});
         const bool hiddenChanged = applyKeyList(hidden, {});

@@ -13,6 +13,9 @@ Flickable {
     readonly property int roleFontSize: 11
     readonly property int ssaFontSize: 16
     readonly property int statusFontSize: 13
+    // From the center of a line of a node to the center of the next one.
+    readonly property int roleLineStep: 14
+    readonly property int statusLineStep: 15
     readonly property real edgeLineWidth: 1
     readonly property real nodeLineWidth: 1
     readonly property real targetNodeLineWidth: 2
@@ -26,8 +29,7 @@ Flickable {
     // the loader and its file.
     readonly property bool exporting: exportLoader.active
     signal nodeClicked(string ssaNumber)
-    // Owner 2026-12-09 ("o botao direito na exibicao da ssa grafo nao deixa abrir o navegador"):
-    // a right click on a node asks for the open menu at that point.
+    // Owner 2026-12-09: a right click on a node asks for the open menu at that point.
     signal nodeContextRequested(string ssaNumber, real x, real y)
     signal exportFinished(bool succeeded)
 
@@ -38,7 +40,7 @@ Flickable {
 
     activeFocusOnTab: true
     Accessible.role: Accessible.Pane
-    Accessible.name: currentNodeIndex >= 0 ? "Grafo de derivações, SSA " + graphModel.nodeSsa(currentNodeIndex) : "Grafo de derivações vazio"
+    Accessible.name: root.graphModel && root.currentNodeIndex >= 0 ? "Grafo de derivações, SSA " + root.graphModel.nodeSsa(root.currentNodeIndex) : "Grafo de derivações vazio"
 
     function ensureCurrentNodeVisible() {
         if (!root.graphModel || root.currentNodeIndex < 0)
@@ -60,7 +62,7 @@ Flickable {
     }
 
     function activateCurrentNode() {
-        if (root.currentNodeIndex >= 0)
+        if (root.graphModel && root.currentNodeIndex >= 0)
             root.nodeClicked(root.graphModel.nodeSsa(root.currentNodeIndex));
     }
 
@@ -116,6 +118,19 @@ Flickable {
         if (role === "related")
             return "Relac.";
         return "SSA";
+    }
+
+    // Centers of the lines a node has, from the node center: whatever the lines (role, SSA, status),
+    // the block sits in the middle and no line touches the border.
+    function nodeLineCenters(hasRole, hasStatus) {
+        const above = hasRole ? root.roleLineStep : 0;
+        const below = hasStatus ? root.statusLineStep : 0;
+        const ssa = Math.floor((above - below) / 2);
+        return {
+            "role": ssa - above,
+            "ssa": ssa,
+            "status": ssa + below
+        };
     }
 
     function canvasFont(weight, pixelSize) {
@@ -243,17 +258,18 @@ Flickable {
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             const visibleRole = root.roleLabel(role);
+            const lines = root.nodeLineCenters(visibleRole.length > 0, status.length > 0);
             if (visibleRole.length > 0) {
                 ctx.font = root.canvasFont(600, root.roleFontSize);
                 ctx.fillStyle = isTarget ? colors.accentText : root.nodeStrokeColor(colors, role, false);
-                ctx.fillText(visibleRole, cx, cy - 16);
+                ctx.fillText(visibleRole, cx, cy + lines.role);
             }
             ctx.font = root.canvasFont(600, root.ssaFontSize);
             ctx.fillStyle = isTarget ? colors.accentText : colors.text;
-            ctx.fillText(ssa, cx, status.length > 0 ? cy - 2 : cy + 3);
+            ctx.fillText(ssa, cx, cy + lines.ssa);
             if (status.length > 0) {
                 ctx.font = root.canvasFont(600, root.statusFontSize);
-                ctx.fillText(status, cx + 1, cy + 13);
+                ctx.fillText(status, cx + 1, cy + lines.status);
             }
         }
     }
@@ -315,10 +331,13 @@ Flickable {
                 const ssaNumber = canvas.nodeAt(mouse.x, mouse.y);
                 if (ssaNumber.length === 0)
                     return;
-                if (mouse.button === Qt.RightButton)
-                    root.nodeContextRequested(ssaNumber, mouse.x, mouse.y);
-                else
+                if (mouse.button === Qt.RightButton) {
+                    // The canvas is centered and scrolls: the point in this item, not in it.
+                    const point = canvas.mapToItem(root, mouse.x, mouse.y);
+                    root.nodeContextRequested(ssaNumber, point.x, point.y);
+                } else {
                     root.nodeClicked(ssaNumber);
+                }
             }
         }
     }

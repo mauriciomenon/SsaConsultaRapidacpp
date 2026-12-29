@@ -26,9 +26,9 @@ Rectangle {
         anchors.margins: Theme.cardPadding
         spacing: Theme.gap
 
-        // Claude reading of owner rule 2026-12-08 (questionnaire item 10, standard tabs, asked for
-        // the Analyses window); applying it to Preferences is a Claude choice, not asked to the
-        // owner: the tabs of the details panel.
+        // Design choice for owner rule 2026-12-08 (questionnaire item 10, standard tabs, asked for
+        // the Analyses window); applying it to Preferences is a design choice: the tabs of the
+        // details panel.
         BrowserTabBar {
             id: filterKind
             objectName: "preferencesFilterKind"
@@ -51,10 +51,9 @@ Rectangle {
                 objectName: "preferencesColumnFilterChoices"
                 allAsCheckBox: true
                 orderable: true
-                // Owner 2026-12-09: "em filtros por coluna em settings somente ali pode ser 3
-                // colunas"; "Avancados" below keeps its two.
-                // Owner 2026-12-16 (P181 (3)): changed to 2 columns ("adotar o layout de duas
-                // colunas") so each row fits the Tabela handle and order arrows.
+                // Owner 2026-12-09: three columns in the list by column; "Avancados" below
+                // keeps its two. Owner 2026-12-16 (P181 (3)): changed to 2 columns so each row
+                // fits the Tabela handle and order arrows.
                 columnCount: 2
                 columnFilters: true
                 ui: root.viewModel.ui

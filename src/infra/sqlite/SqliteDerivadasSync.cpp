@@ -437,10 +437,9 @@ namespace ssa::infra::sqlite {
         const auto knownSsas = readKnownSsas(db, busy);
         const auto merged = derivation::mergeSources(sources);
         // Only the db_field source is complete (read from every SSA row): an edge missing from it
-        // is gone. Owner 2026-12-17 (P189 d): a relation report can be partial ("relatorios
-        // parciais de relacoes ... nao incluem varios tipos de relacao"), so its edges are only
-        // added or refreshed, never deactivated because one report lacks them; replacing them is
-        // a separate action: replaceSheetEdges (P191) makes the sheet source managed too.
+        // is gone. Owner 2026-12-17 (P189 d): a relation report can be partial, so its edges are
+        // only added or refreshed, never deactivated because one report lacks them; replacing
+        // them is a separate action: replaceSheetEdges (P191) makes the sheet source managed too.
         std::set<std::string> managed{std::string{derivation::kSourceDbField}};
         if (input.replaceSheetEdges) {
             managed.emplace(derivation::kSourceSheet);
@@ -451,11 +450,11 @@ namespace ssa::infra::sqlite {
             report.unchanged = true;
             return report;
         }
-        createSyncSchema(db, busy);
-
         long long runId = 0;
         {
             SqliteWriteTransaction transaction(db, busy);
+            // Inside the transaction: a cancel halfway leaves no part of the tables behind.
+            createSyncSchema(db, busy);
             SqliteStatement interrupted(
                 db,
                 "UPDATE ssa_derivada_sync_run SET status = 'error', finished_at = ?, "

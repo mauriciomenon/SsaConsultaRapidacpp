@@ -3,6 +3,7 @@
 #include "infra/import/ImportPathValidation.h"
 
 #include "domain/AsciiText.h"
+#include "domain/Utf8Text.h"
 #include "qt/FilesystemPath.h"
 
 #include <algorithm>
@@ -20,12 +21,13 @@ namespace ssa::infra::importing {
             destination += "; ";
         }
         // The separator can reach the limit (4095 + 2 bytes): cut there instead of letting the
-        // subtraction below wrap and append the whole diagnostic (PR #19 review, cubic).
+        // subtraction below wrap and append the whole diagnostic (PR #19 review).
         if (destination.size() >= kMaxDiagnosticBytes) {
             destination.resize(kMaxDiagnosticBytes);
             return;
         }
-        destination.append(diagnostic.substr(0, kMaxDiagnosticBytes - destination.size()));
+        destination.append(diagnostic.substr(
+            0, domain::utf8PrefixLength(diagnostic, kMaxDiagnosticBytes - destination.size())));
     }
 
     std::string lowercaseExtension(const std::filesystem::path& path) {

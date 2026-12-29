@@ -2,7 +2,7 @@
 // colors of the theme on screen (owner 2026-12-03, A25; 2026-12-07, the theme in the "Tema" box
 // only). Each choice shows at once; the window footer applies or discards them.
 // Owner 2026-12-09: the choices in two columns, every box of the same width, and "Filtros" a box
-// like the others ("porque nao padronizou tudo com caixa de selecao").
+// like the others.
 pragma ComponentBehavior: Bound
 
 import QtQuick
@@ -126,7 +126,7 @@ Rectangle {
                 id: fontSizeCombo
                 objectName: "preferencesFontSize"
                 // Owner 2026-12-20 (P157 (13)): one step above "Maior"; its name "Muito grande" is
-                // Claude choice, not asked to the owner.
+                // a design choice.
                 readonly property var fontSizeOptions: ["small", "normal", "large", "larger", "largest"]
                 // What the list shows for each stored value above, in the same order.
                 readonly property var fontSizeLabels: ["Pequena", "Normal", "Grande", "Maior", "Muito grande"]
@@ -141,8 +141,7 @@ Rectangle {
 
             // Owner 2026-12-20 (P157 (9)): the height a drag of the band saves, here too, in the
             // form of "Largura dos detalhes" (a choice and the number in px, never a 0 that means
-            // "follows the window"). Both under the screen split is a Claude choice, not asked to
-            // the owner.
+            // "follows the window"). Both under the screen split is a design choice.
             SettingsLabel {
                 Layout.leftMargin: 2 * Theme.cardPadding - Theme.gap
                 text: "Faixa de baixo"

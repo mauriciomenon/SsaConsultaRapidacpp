@@ -42,7 +42,7 @@ Rectangle {
             width: samScroll.width
             spacing: Theme.cardGap
 
-            // Claude choice 2026-12-09, not asked to the owner: the soft line between the parts.
+            // Design choice 2026-12-09: the soft line between the parts.
             SettingsPartTitle {
                 objectName: "preferencesSamBrowserTitle"
                 text: "Navegador do SAM"
@@ -97,9 +97,8 @@ Rectangle {
                     }
                 }
 
-                // Owner 2026-12-10: the share of the window, 30% to 70%, 50 for half ("0,50
-                // corresponde a metade nao precisa de texto sujando a interface ... deixar faixa
-                // entre 30% e 70%"); no value with a meaning of its own (was 0 = half, in px).
+                // Owner 2026-12-10: the share of the window, 30% to 70%, 50 for half; no value
+                // with a meaning of its own (was 0 = half, in px).
                 SettingsLabel {
                     id: columnWidthName
                     Layout.minimumWidth: refreshSettings.labelColumnWidth

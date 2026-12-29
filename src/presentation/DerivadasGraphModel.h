@@ -20,7 +20,6 @@ namespace ssa::presentation {
     // deterministic and adapt to the available viewport.
     class DerivadasGraphModel final : public QObject {
         Q_OBJECT
-        Q_PROPERTY(QString target READ target NOTIFY graphChanged)
         Q_PROPERTY(QString summary READ summary NOTIFY graphChanged)
         Q_PROPERTY(QString svg READ svg NOTIFY graphChanged)
         Q_PROPERTY(qreal graphWidth READ graphWidth NOTIFY graphChanged)
@@ -39,7 +38,6 @@ namespace ssa::presentation {
 
         Q_INVOKABLE [[nodiscard]] int rowCount() const;
 
-        [[nodiscard]] const QString& target() const;
         [[nodiscard]] QString summary() const;
         [[nodiscard]] QString svg() const;
         [[nodiscard]] qreal graphWidth() const;

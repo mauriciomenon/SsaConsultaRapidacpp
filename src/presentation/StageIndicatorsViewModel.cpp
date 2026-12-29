@@ -203,7 +203,7 @@ namespace ssa::presentation {
     void StageIndicatorsViewModel::refresh() {
         stopSource_.request_stop();
         stopSource_ = {};
-        // A list of the earlier search never publishes next to the new count (Codex review
+        // A list of the earlier search never publishes next to the new count (review
         // 2026-12-16): stop it and drop what it showed.
         listStopSource_.request_stop();
         if (ssaListLoading_ || !ssaList_.isEmpty() || !ssaListError_.isEmpty()) {

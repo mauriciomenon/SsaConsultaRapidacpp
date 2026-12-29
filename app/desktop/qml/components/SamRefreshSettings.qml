@@ -27,7 +27,7 @@ ColumnLayout {
     }
 
     // Owner 2026-12-10 (P158 e, E2): the two switches are Nao/Sim boxes in the grid, name left
-    // and box right ("Viram caixas de selecao Nao/Sim, na grade").
+    // and box right.
     GridLayout {
         id: settingsGrid
         objectName: "samRefreshSettingsGrid"
@@ -39,9 +39,8 @@ ColumnLayout {
         RowName {
             text: "Habilitar atualização SAM"
         }
-        // Owner 2026-12-09: the two sentences that stood above and below the options are a tip
-        // ("texto que deveriam estar em tooltip"); 2026-12-10 (P158 g, G1): without the internal
-        // name of the collector.
+        // Owner 2026-12-09: the two sentences that stood above and below the options are a tip;
+        // 2026-12-10 (P158 g, G1): without the internal name of the collector.
         AppComboBox {
             objectName: "samRefreshEnabledCheck"
             Layout.preferredWidth: root.choiceWidth
@@ -72,7 +71,7 @@ ColumnLayout {
             text: "Pasta do coletor SAM" // owner 2026-12-09 (was "Projeto scrap_report")
         }
         // Owner 2026-12-10 (P158 g, G1): the example without "scrap_report"; the text is the
-        // one the questionnaire proposed (Claude's, the owner wrote no other).
+        // one the questionnaire proposed (the owner wrote no other).
         AppTextField {
             objectName: "samCollectorFolderField"
             Layout.fillWidth: true
@@ -115,7 +114,7 @@ ColumnLayout {
         RowName {
             text: "Escopo"
         }
-        // Owner 2026-12-09 (rule 20, agy and omp reviews): the scope is shown, never typed, so it
+        // Owner 2026-12-09 (rule 20, reviews): the scope is shown, never typed, so it
         // is plain text in the line of a box, not a box that looks like the editable ones.
         SettingsLabel {
             objectName: "samScopeValue"

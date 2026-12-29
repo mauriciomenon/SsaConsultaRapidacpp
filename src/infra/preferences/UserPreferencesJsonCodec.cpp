@@ -335,11 +335,10 @@ namespace ssa::infra::preferences {
         }
 
         // The default widths before 0.9.114 of the columns whose default changed then (owner
-        // 2026-12-18: "valores padrao absurdos sem cuidado e sem correlacao com o tamanho de
-        // caracter dos dados"; the new ones are in presentation/SsaColumnDisplayCatalog.cpp). The
-        // file keeps a width for every column, so a saved width equal to its old default is read as
-        // "never set" and the column takes the new default. Known limit: a width set by hand to
-        // exactly that old value also goes back to the new default.
+        // 2026-12-18; the new ones are in presentation/SsaColumnDisplayCatalog.cpp). The file keeps
+        // a width for every column, so a saved width equal to its old default is read as "never
+        // set" and the column takes the new default. Known limit: a width set by hand to exactly
+        // that old value also goes back to the new default.
         constexpr std::array<std::pair<std::string_view, int>, 69> kDefaultWidthsBefore0114{{
             {"anomalia", 130},
             {"arquivo_origem", 180},
@@ -556,11 +555,11 @@ namespace ssa::infra::preferences {
         // Owner 2026-12-09: the themes of the user, by name. A theme whose name or base is not
         // accepted is left out, and so is a color that is not "#rrggbb" of a palette key: the
         // program keeps its own themes. An object by name, so two windows merge by theme.
-        // Owner 2026-12-13 ("nao verifica nao valida deixa dar merda e depois apaga"): a theme
-        // left out, whole or in part, is named in the ignored keys, so the user is told; the
-        // store keeps it in the file (JsonUserPreferencesStore::load). A theme saved by the
-        // program can still be left out after an update: a new theme of the program with its
-        // name, a base or a palette key taken out, or two windows merging past 50 themes.
+        // Owner 2026-12-13: a theme left out, whole or in part, is named in the ignored keys,
+        // so the user is told; the store keeps it in the file (JsonUserPreferencesStore::load).
+        // A theme saved by the program can still be left out after an update: a new theme of
+        // the program with its name, a base or a palette key taken out, or two windows merging
+        // past 50 themes.
         // The name reaches the startup notice and the log (PR #18 review): a control character
         // shows as '?' and a name over the limit is cut, so a hand-edited file breaks neither.
         std::string ignoredThemeKey(QString name) {
@@ -819,10 +818,9 @@ namespace ssa::infra::preferences {
 
         // P114 (owner 2026-11-25): a value of another type than the one written for the defaults
         // fell back to the default; name it instead of hiding it. Null in the defaults means the
-        // key takes more than one shape and is not checked. agy audit 2026-11-30, item 15 (AI
-        // reviewer), fixed by Claude under the owner's go-ahead of 2026-11-30: the entries of an
-        // object key are checked too ("sam_refresh.interval_minutes"), and a fraction where a
-        // number is expected ("page_size": 12.5) also fell back to the default.
+        // key takes more than one shape and is not checked. Audit 2026-11-30, item 15: the
+        // entries of an object key are checked too ("sam_refresh.interval_minutes"), and a
+        // fraction where a number is expected ("page_size": 12.5) also fell back to the default.
         void appendWrongTypeKeys(const QJsonObject& expected, const QJsonObject& actual,
                                  const QString& prefix, std::vector<std::string>& keys) {
             for (auto value = actual.begin(); value != actual.end(); ++value) {

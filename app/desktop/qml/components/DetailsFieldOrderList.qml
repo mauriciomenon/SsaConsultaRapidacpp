@@ -8,7 +8,7 @@ import SsaConsultaRapida
 
 // Order of the SSA fields in the details views, standard or compact, as a list to place in a
 // page. Every change is a draft until "Aplicar", like the other interface settings.
-// Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude reading:
+// Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Design choice:
 // without moving it in the order; "Todos" shows every field again.
 ColumnLayout {
     id: root
@@ -86,7 +86,7 @@ ColumnLayout {
     spacing: Theme.cardGap
 
     // Owner 2026-12-09: "Campos em cinza ficam no fim, na ordem do registro.", the line that stood
-    // here, is the tip of the gray names now ("texto que deveriam estar em tooltip").
+    // here, is the tip of the gray names now.
 
     // In line with the boxes of the rows. Checked and locked while every field is shown;
     // checking it shows them all.
@@ -106,7 +106,7 @@ ColumnLayout {
     }
 
     // The room of the list; its frame takes the whole rows that fit and leaves the rest (less than
-    // a row) under it, so the last row on screen is never cut (F2-16, applied by Claude).
+    // a row) under it, so the last row on screen is never cut (F2-16).
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -115,6 +115,7 @@ ColumnLayout {
             id: labelMeasure
             visible: false
             textFormat: Text.PlainText
+            font.pixelSize: Theme.fontSizeBody
             onFontChanged: root.recomputeWidestLabelWidth()
         }
 
@@ -212,6 +213,7 @@ ColumnLayout {
                             Layout.maximumWidth: root.labelColumnWidth
                             text: fieldDelegate.fieldLabel
                             color: fieldDelegate.fieldOrdered ? Theme.text : Theme.mutedText
+                            font.pixelSize: Theme.fontSizeBody
                             elide: Text.ElideRight
                             ToolTip.visible: !fieldDelegate.fieldOrdered && fieldNameHover.hovered
                             ToolTip.text: "Campo em cinza: fica no fim, na ordem do registro."
@@ -226,8 +228,10 @@ ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             // Owner 2026-12-16 (P179 (7)): show the long human label, never the DB column key.
-                            text: fieldDelegate.fieldWholeLabel
+                            // Only where it differs: most fields showed the same name twice.
+                            text: fieldDelegate.fieldWholeLabel === fieldDelegate.fieldLabel ? "" : fieldDelegate.fieldWholeLabel
                             color: Theme.mutedText
+                            font.pixelSize: Theme.fontSizeBody
                             elide: Text.ElideRight
                         }
                         IconButton {

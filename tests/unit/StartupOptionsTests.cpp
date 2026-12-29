@@ -199,7 +199,7 @@ TEST_CASE("desktop launcher preserves operational arguments for a replacement") 
 }
 
 TEST_CASE("desktop launcher relaunches a portable copy through its wrapper") {
-    // Scan 2026-11-11 (Fable), owner decision E4: relaunching the extracted executable let the
+    // Scan 2026-11-11, owner decision E4: relaunching the extracted executable let the
     // first wrapper delete the tree the new instance was running from.
     const auto wrapperFile = std::filesystem::temp_directory_path() / "ssa_portable_wrapper.exe";
     {

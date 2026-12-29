@@ -2,7 +2,6 @@
 // guide, a SAM tab page in the browser, a saved SAM file or its folder) through
 // IExternalCommandPort, one at a time, and gives QML the running state and the last result. The
 // checks of a command run on a worker, the command itself on the GUI thread.
-// Contract: docs/contracts/external-commands.md
 #pragma once
 
 #include "ports/IExternalCommandPort.h"

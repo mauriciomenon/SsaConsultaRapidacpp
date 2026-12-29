@@ -38,6 +38,7 @@ ApplicationWindow {
     transientParent: null
     color: Theme.window
     font.family: Theme.fontFamily
+    font.pixelSize: Theme.fontSizeBody // the texts with no size of their own
 
     palette.toolTipBase: Theme.panelRaised
     palette.toolTipText: Theme.text
@@ -89,7 +90,7 @@ ApplicationWindow {
             spacing: Theme.gap
 
             // The tabs of the search and of the details (owner 2026-12-08, item 10); with no close
-            // mark (Claude reading).
+            // mark (design choice).
             BrowserTabBar {
                 id: analyticsTabs
 
@@ -101,8 +102,15 @@ ApplicationWindow {
                 onCurrentIndexChanged: root.editOption("tab", currentIndex)
             }
 
-            BusyIndicator {
+            SlowLoadingTimer {
+                id: slowTimer
+
                 running: root.analyticsViewModel.loading
+            }
+
+            BusyIndicator {
+                objectName: "analyticsBusy"
+                running: root.analyticsViewModel.loading && slowTimer.elapsed
                 visible: running
                 implicitWidth: Theme.controlHeight
                 implicitHeight: Theme.controlHeight

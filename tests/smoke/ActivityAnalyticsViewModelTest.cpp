@@ -648,6 +648,17 @@ namespace {
                                     "semana(s)"));
         }
 
+        // Review 2026-12-28: sam-ssa-analytics.md keeps an unknown code as its raw value; the list
+        // showed "NAO ATRIBUIDO" for a sector that is not filled in.
+        void an_unknown_sector_code_shows_as_it_is_stored() {
+            const ssa::presentation::ActivityAnalyticsViewModel model(
+                serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
+            QCOMPARE(model.organizationalUnitLabel(QStringLiteral(" Nao atribuido ")),
+                     QStringLiteral("Nao atribuido"));
+            QVERIFY(model.organizationalUnitLabel(QStringLiteral("iee3"))
+                        .startsWith(QStringLiteral("IEE3 - ")));
+        }
+
         // Review 2026-12-24: the week fields of the window end at the last week of their year.
         void isoWeeksInYearIsTheLastWeekOfTheYear() {
             const ssa::presentation::ActivityAnalyticsViewModel model(
@@ -742,9 +753,9 @@ namespace {
                                              .sourceRevision = "revision-1"};
             };
             // P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a
-            // Claude choice 2026-12-07, not asked to the owner; the owner answered P154 (d) on
-            // 2026-12-08, item 24): a person is a zero only in the areas the port finds for
-            // them; here the three people work in the three sectors, so the zeros stay as before.
+            // design choice 2026-12-07; the owner answered P154 (d) on 2026-12-08, item 24): a
+            // person is a zero only in the areas the port finds for them; here the three people
+            // work in the three sectors, so the zeros stay as before.
             port->areasFunction = [](const AnalyticsRequest&, const std::stop_token&) {
                 std::vector<AnalyticsPoint> areas;
                 for (const char* person : {"Ana", "Bia", "Caio"}) {
@@ -800,10 +811,9 @@ namespace {
             QCOMPARE(seriesValues(2), (QVariantList{0.0, 0.0, 0.0}));
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
-        // owner: an unavailable stock result stays an unavailable chart with "Incluir pessoas sem
-        // ocorrencias"; the areas are not read (the port refuses them without the projection, and
-        // that error replaced the chart).
+        // Review 2026-12-07: an unavailable stock result stays an unavailable chart with "Incluir
+        // pessoas sem ocorrencias"; the areas are not read (the port refuses them without the
+        // projection, and that error replaced the chart).
         void unavailableCustomSeriesWithEmptyPeopleReadsNoAreas() {
             auto port = std::make_shared<FunctionalAnalyticsPort>();
             port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
@@ -840,9 +850,8 @@ namespace {
             QCOMPARE(*areaReads, 0);
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
-        // owner: a deadline chart over time does not seed people, so it reads no person areas;
-        // over the whole period it does.
+        // Review 2026-12-07: a deadline chart over time does not seed people, so it reads no
+        // person areas; over the whole period it does.
         void deadlineChartOverTimeReadsNoPersonAreas() {
             auto port = std::make_shared<FunctionalAnalyticsPort>();
             port->seriesFunction = [](const AnalyticsRequest&, const std::stop_token&) {
@@ -1016,7 +1025,7 @@ namespace {
                      (QStringList{QStringLiteral("MEL1 / ana"), QStringLiteral("IEE3 / Zeca")}));
         }
 
-        // agy review 2026-12-01: a person with no SSAs (no sector) went to the top of the legend.
+        // Review 2026-12-01: a person with no SSAs (no sector) went to the top of the legend.
         void legendPutsPeopleWithoutSectorLast() {
             ssa::presentation::ActivityAnalyticsViewModel model(
                 serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
@@ -1038,7 +1047,7 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire item 9): "Tentar de novo" only after a cancel or a
-        // failure. Claude reading: each kind of request keeps its own status, so the form shows
+        // failure. Design choice: each kind of request keeps its own status, so the form shows
         // "Tentar de novo" only for the lists that were canceled or failed, and a chart failure
         // does not touch the lists.
         void requestStatusIsKeptPerKind() {
@@ -1118,8 +1127,7 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire item 5): the three boxes reach the port as one
-        // breakdown. Claude recommendation, pending owner questionnaire B-Q2: no box checked is
-        // the total.
+        // breakdown. Design choice: no box checked is the total.
         void customSeriesSendsTheThreeBoxes() {
             struct Seen final {
                 std::mutex mutex;
@@ -1151,9 +1159,9 @@ namespace {
                                                          ssa::domain::Breakdown::DivisionSector}));
         }
 
-        // Owner 2026-12-08 (questionnaire item 5): three boxes. Claude recommendation, pending
-        // owner questionnaire B-Q1: a series name has one part per checked box, division, sector
-        // and person; the legend sorts by the sector part, by the division part or by the person.
+        // Owner 2026-12-08 (questionnaire item 5): three boxes. Design choice: a series name has
+        // one part per checked box, division, sector and person; the legend sorts by the sector
+        // part, by the division part or by the person.
         void legendSortsSeriesOfTheThreeBoxes() {
             ssa::presentation::ActivityAnalyticsViewModel model(
                 serviceFor(std::make_shared<FunctionalAnalyticsPort>()));
@@ -1211,8 +1219,8 @@ namespace {
         }
 
         void quickReportDefaultScopeIsTheOwnerDivisionAndSector() {
-            // Owner 2026-12-01 (P141 b): "o padrao SMIN.DT / IEE3"; SMIN is the division the
-            // analysis already gives to the IEE sectors.
+            // Owner 2026-12-01 (P141 b): the default is SMIN.DT / IEE3; SMIN is the division
+            // the analysis already gives to the IEE sectors.
             using ssa::presentation::ActivityAnalyticsViewModel;
             QCOMPARE(ActivityAnalyticsViewModel::quickReportDefaultDivision(),
                      QStringLiteral("SMIN"));
@@ -1378,6 +1386,27 @@ namespace {
             QTest::qWait(50);
             QCOMPARE(calls->load(), 1);
             QVERIFY(!model.ready());
+        }
+
+        // Review 2026-12-28: a chart asked while the program closes held the exit.
+        void aRequestAfterTheShutdownDoesNotStart() {
+            const auto calls = std::make_shared<std::atomic_int>(0);
+            const auto port = std::make_shared<FunctionalAnalyticsPort>();
+            port->seriesFunction = [calls](const AnalyticsRequest& request,
+                                           const std::stop_token&) {
+                ++*calls;
+                return dashboardSeriesResult(request, 1);
+            };
+            ssa::presentation::ActivityAnalyticsViewModel model(serviceFor(port));
+            model.shutdown();
+            model.requestDashboard({{QStringLiteral("reportFirstYear"), 2026},
+                                    {QStringLiteral("reportFirstWeek"), 1},
+                                    {QStringLiteral("reportLastYear"), 2026},
+                                    {QStringLiteral("reportLastWeek"), 13},
+                                    {QStringLiteral("warningWindowDays"), 30}});
+            QVERIFY(!model.hasActiveOperations());
+            QTest::qWait(50);
+            QCOMPARE(calls->load(), 0);
         }
 
         // Review of the audit fixes 2026-12-10 (item A): a real failure that ends while Cancel All

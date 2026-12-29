@@ -880,7 +880,7 @@ namespace ssa::infra::importing {
             return summary;
         }
 
-        // The lock of the import folder. Owner 2026-12-17 (P185, "chave por dentro"): the message
+        // The lock of the import folder. Owner 2026-12-17 (P185): the message
         // names the process that holds a lock in use (holder_pid=<pid>), so the screen can say
         // which one to close.
         ports::WorkflowResult importLockFailure(const QLockFile::LockError error,
@@ -1443,8 +1443,8 @@ namespace ssa::infra::importing {
                     // with a warning; a changed file stays in the input folder for the next run.
                     ++discarded;
                     qWarning().noquote()
-                        << "consolidation journal row discarded: source deleted, changed or "
-                           "outside the input folder: "
+                        << "consolidation journal row discarded: the file was deleted, changed, "
+                           "replaced or is outside the input folder: "
                         << ssa::qt::toQString(planEntry.moves[moveIndex].source);
                 } else if (!move.completed) {
                     continue;
@@ -2035,6 +2035,9 @@ namespace ssa::infra::importing {
             }
             const auto derivadas = synchronizeDerivadas(databasePath_, files, false, stopToken,
                                                         execution.sqliteBusyWait);
+            if (!derivadas.written && stopToken.stop_requested()) {
+                return discardBeforeCommit(canceled(operation));
+            }
             ports::WorkflowResult result{derivadas.written ? ports::WorkflowStatus::Succeeded
                                                            : ports::WorkflowStatus::Rejected,
                                          derivadas.written
@@ -2589,19 +2592,26 @@ namespace ssa::infra::importing {
             databasePath_, files, totalSummary.rowsInserted + totalSummary.rowsUpdated > 0,
             stopToken, execution.sqliteBusyWait);
         const bool derivadasSyncFailed = !derivadas.diagnostic.empty();
+        // A cancel is no failure: the sheets were not applied and wait for the next run.
+        const bool derivadasSyncCanceled = derivadasSyncFailed && stopToken.stop_requested();
         bool importFailed = importSummary.failed > 0;
         importSummary.accepted = pendingOutcomes.size();
         if (derivadasSyncFailed) {
             // Standard failure path (owner 2026-11-11): the import fails and the staged copy of
             // each sheet goes with the other unconsolidated copies.
             qWarning().noquote() << QString::fromStdString(derivadas.diagnostic);
-            importFailed = true;
+            importFailed = importFailed || !derivadasSyncCanceled;
             for (const auto& file : files.files) {
                 if (DerivadasSourceReader::isDerivadasSheetFile(file.originalFilename)) {
                     auto& fileResult = importSummary.files[file.summaryIndex];
-                    fileResult.status = ports::ImportFileStatus::Failed;
-                    fileResult.reason = reasons::kOperationFailed;
-                    ++importSummary.failed;
+                    if (derivadasSyncCanceled) {
+                        fileResult.status = ports::ImportFileStatus::Canceled;
+                        fileResult.reason.clear();
+                    } else {
+                        fileResult.status = ports::ImportFileStatus::Failed;
+                        fileResult.reason = reasons::kOperationFailed;
+                        ++importSummary.failed;
+                    }
                     ++importSummary.preserved;
                     unconsolidatedStaging.files.push_back(file);
                 }
@@ -2637,7 +2647,9 @@ namespace ssa::infra::importing {
         // Failed).
         if (replaceAll && derivadasSyncFailed) {
             return discardBeforeCommit(
-                failed(operation, files, totalSummary, 1, derivadas.diagnostic));
+                derivadasSyncCanceled
+                    ? canceled(operation)
+                    : failed(operation, files, totalSummary, 1, derivadas.diagnostic));
         }
 
         auto diagnostic = files.diagnostic;

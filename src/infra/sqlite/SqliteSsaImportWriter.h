@@ -1,6 +1,5 @@
 // SqliteSsaImportWriter: writes resolved import rows to the SSA table inside a write session
 // (per-file undo, event records, source values, consolidation journal, analytics capture).
-// Contracts: docs/contracts/sqlite-schema.md, docs/contracts/sqlite-atomicity.md.
 
 #pragma once
 

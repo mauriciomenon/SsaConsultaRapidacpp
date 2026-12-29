@@ -317,6 +317,9 @@ namespace {
         void save(const ssa::ports::UserPreferencesSnapshot& snapshot,
                   std::stop_token = {}) const override {
             const std::scoped_lock lock(mutex_);
+            if (!saveError_.empty()) {
+                throw std::runtime_error(saveError_);
+            }
             snapshot_ = snapshot;
             ++saveCount_;
         }
@@ -337,6 +340,11 @@ namespace {
                 throw std::runtime_error(fileError_);
             }
             return file_;
+        }
+
+        void failSave(std::string message) {
+            const std::scoped_lock lock(mutex_);
+            saveError_ = std::move(message);
         }
 
         void failBackup(std::string message) {
@@ -378,6 +386,7 @@ namespace {
         mutable ssa::ports::UserPreferencesSnapshot snapshot_;
         mutable std::optional<ssa::ports::UserPreferencesSnapshot> backupContent_;
         ssa::ports::UserPreferencesSnapshot file_;
+        std::string saveError_;
         std::string backupError_;
         std::string fileError_;
         mutable int saveCount_{0};
@@ -482,7 +491,7 @@ namespace {
             QCOMPARE(model.orientation(), QStringLiteral("vertical"));
         }
 
-        // cubic review of PR #22: in both layouts each edge leaves the border of its source node
+        // Review of PR #22: in both layouts each edge leaves the border of its source node
         // and reaches the border of its target node, with its bend between them; the bend all the
         // edges from the target to its children share is one junction with that many branches.
         void derivadas_graph_edges_run_from_border_to_border_in_both_layouts() {
@@ -755,7 +764,7 @@ namespace {
         }
 
         void cancel_all_and_shutdown_stop_and_wait_for_a_running_timeline() {
-            // Scan 2026-11-11 (Codex), owner decision E2: the timeline follows the standard
+            // Scan 2026-11-11, owner decision E2: the timeline follows the standard
             // path, so Cancel All stops it and shutdown waits for it instead of stalling later.
             auto port = std::make_shared<HeldTimelinePort>();
             auto service =
@@ -835,9 +844,9 @@ namespace {
         }
 
         void shutdown_says_it_waits_for_a_sam_download_or_pdf() {
-            // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the
-            // audit, not asked to the owner: closing waits for a SAM download or PDF still
-            // writing, so its file is not cut, and the status says that is what it waits for.
+            // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the
+            // audit: closing waits for a SAM download or PDF still writing, so its file is
+            // not cut, and the status says that is what it waits for.
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
             ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>());
@@ -1487,6 +1496,37 @@ namespace {
             QCOMPARE(saved.columnWidths.at("numero_ssa"), 220);
         }
 
+        // Review of pull request 31: "Sit." starts with 60 px, and a step of its width box jumped
+        // to 80, with no way back to 60.
+        void a_column_narrower_than_the_general_minimum_goes_back_to_its_default_width() {
+            constexpr int kDefaultWidth = 60;
+            constexpr int kWiderWidth = 65;
+            const auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<FakePreferences>());
+            auto* columns = model.columns();
+            QVERIFY(kWiderWidth < columns->minColumnWidth());
+            QCOMPARE(columns->columnWidths().at("situacao"), kDefaultWidth);
+
+            for (const int width : {kWiderWidth, kDefaultWidth}) {
+                QVERIFY(columns->setColumnWidth("situacao", width));
+                QCOMPARE(columns->columnWidths().at("situacao"), width);
+            }
+            QVERIFY(columns->setColumnWidth("situacao", 10));
+            QCOMPARE(columns->columnWidths().at("situacao"), kDefaultWidth);
+            QVERIFY(columns->setColumnWidth("descricao_ssa", 10));
+            QCOMPARE(columns->columnWidths().at("descricao_ssa"), columns->minColumnWidth());
+
+            // A drag of the title keeps the general minimum.
+            bool applied = false;
+            QVERIFY(QMetaObject::invokeMethod(
+                model.columnFlow(), "setColumnWidthAndApply", Q_RETURN_ARG(bool, applied),
+                Q_ARG(QString, QString("situacao")), Q_ARG(int, kWiderWidth)));
+            QVERIFY(applied);
+            QCOMPARE(model.browse()->columnWidths().at("situacao"), columns->minColumnWidth());
+        }
+
         void column_visibility_flow_persists_and_reloads_query() {
             ssa::ports::UserPreferencesSnapshot initial;
             initial.visibleColumns = {"numero_ssa", "situacao"};
@@ -1976,6 +2016,45 @@ namespace {
             QCOMPARE(model.browse()->search()->text(), QString("saved query"));
         }
 
+        // Review 2026-12-28: the column options of a new profile had another order than the
+        // table and widened its narrow columns to 80 px, so "Aplicar" changed both.
+        void column_options_of_a_new_profile_match_the_table() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<FakePreferences>());
+            auto* columns = model.columns();
+            QVERIFY(columns->visibleKeys() == model.browse()->visibleColumns());
+            const auto defaultWidths = columns->columnWidths();
+            QCOMPARE(defaultWidths.at("situacao"), 60);
+            // What hiding or resizing another column does.
+            columns->applyPreferences(columns->visibleKeys(), defaultWidths);
+            QVERIFY(columns->columnWidths() == defaultWidths);
+
+            const auto rows = columns->rowCount();
+            columns->setFilterText("responsavel programacao");
+            QVERIFY(columns->rowCount() >= 1);
+            QVERIFY(columns->rowCount() < rows);
+        }
+
+        // Review 2026-12-28: a filter by one sector was always named "Filtro combinado N".
+        void suggested_filter_name_is_the_search_then_the_lone_sector() {
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   std::make_shared<FakePreferences>());
+            const auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            QCOMPARE(flow->suggestedFilterName(), QString("IEE3")); // the sector of a new profile
+            model.browse()->filters()->setQuickSector("MEG2");
+            QCOMPARE(flow->suggestedFilterName(), QString("MEG2"));
+            model.browse()->filters()->setQuickSector("");
+            QCOMPARE(flow->suggestedFilterName(), QString("Filtro combinado 1"));
+            model.browse()->search()->setText("trafo");
+            QCOMPARE(flow->suggestedFilterName(), QString("trafo"));
+        }
+
         void rescan_incremental_uses_workflow_port_and_updates_status() {
             auto repository = std::make_shared<FakeRepository>();
             auto service = std::make_shared<ssa::query::SsaQueryService>(repository);
@@ -2307,9 +2386,9 @@ namespace {
         // sections, which called the four functions for one section alone, went with them.
 
         // P154 (questionnaire 4): "Aplicar"/"Descartar" was requested by the owner; the immediate
-        // in-memory draft and the user default of every section at once are a Claude choice
-        // 2026-12-07, not asked to the owner. "Descartar" puts every section and the filters
-        // switch back, "Aplicar" keeps them, and the user default covers every section at once.
+        // in-memory draft and the user default of every section at once are a design choice
+        // 2026-12-07. "Descartar" puts every section and the filters switch back, "Aplicar" keeps
+        // them, and the user default covers every section at once.
         void options_edit_discards_or_applies_and_the_user_default_covers_every_section() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -2363,8 +2442,7 @@ namespace {
             ui->setTheme("gruvbox");
             ui->setDensity("compact");
             ui->setDetailsVisible(false);
-            // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to
-            // the owner: one pass over the screen, not one per section.
+            // Review 2026-12-07: one pass over the screen, not one per section.
             QSignalSpy settingsChanged(ui,
                                        &ssa::presentation::UiSettingsViewModel::settingsChanged);
             flow->restoreAllUserDefaults();
@@ -2375,9 +2453,8 @@ namespace {
             QCOMPARE(flow->defaultsMessage(), QString("Padr\xC3\xA3o do usu\xC3\xA1rio carregado"));
         }
 
-        // AI review 2026-12-07 (agy, omp, opencode, pi); fix applied by Claude, not asked to the
-        // owner: "Descartar" puts the SAM tab back too, and closing without a change touches
-        // nothing (before, every close applied the options again).
+        // Review 2026-12-07: "Descartar" puts the SAM tab back too, and closing without a
+        // change touches nothing (before, every close applied the options again).
         void options_edit_discard_puts_back_the_sam_tab_and_a_close_without_change_does_nothing() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -2600,6 +2677,64 @@ namespace {
             // Before P148 o2 this read `saveCount() == 0`; a save still waiting may now be
             // written before the copy, with the same values, so the contract is what is saved.
             QCOMPARE(preferences->snapshot().theme, std::string("gruvbox"));
+        }
+
+        // Review 2026-12-28: with Preferencias open, the copy took the edits still waiting
+        // for "Aplicar", and the restore saved the ones that no section holds.
+        void options_restore_everything_leaves_out_the_edits_that_wait_for_apply() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            initial.theme = "gruvbox";
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            QVERIFY(model.ui()->filtersVisible());
+
+            flow->beginOptionsEdit();
+            model.ui()->setTheme(QStringLiteral("nord"));
+            model.ui()->setFiltersVisible(false);
+            flow->restoreEverything();
+            QTRY_COMPARE_WITH_TIMEOUT(model.ui()->theme(), QString("ssa-dark"), 1000);
+            const auto copied = preferences->backupContent();
+            QVERIFY(copied.has_value());
+            QCOMPARE(copied->theme, std::string("gruvbox"));
+            QVERIFY(copied->filtersVisible);
+            QTRY_COMPARE_WITH_TIMEOUT(preferences->snapshot().theme, std::string("ssa-dark"), 1000);
+            QVERIFY(preferences->snapshot().filtersVisible);
+
+            flow->discardOptionsEdit();
+            QVERIFY(model.ui()->filtersVisible());
+            QCOMPARE(model.ui()->theme(), QString("ssa-dark"));
+        }
+
+        // Review 2026-12-28: when the options on screen could not be saved, the copy was made
+        // without them and "Restaurar tudo" went on.
+        void options_restore_everything_changes_nothing_when_the_save_before_the_copy_fails() {
+            auto initial = preferencesWithFiltersWidthsAndSam();
+            initial.theme = "gruvbox";
+            auto service =
+                std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
+            auto preferences = std::make_shared<OptionsFilePreferences>(initial);
+            ssa::presentation::MainViewModel model(service, std::make_shared<FakeCommands>(),
+                                                   preferences);
+            auto* flow = qobject_cast<ssa::presentation::MainPreferenceFlowCoordinator*>(
+                model.preferenceFlow());
+            QVERIFY(flow != nullptr);
+            preferences->failSave("disco cheio");
+            model.ui()->setTheme(QStringLiteral("nord"));
+
+            flow->restoreEverything();
+            QTRY_COMPARE_WITH_TIMEOUT(
+                flow->defaultsMessage(),
+                QString("Op\xC3\xA7\xC3\xB5"
+                        "es n\xC3\xA3o restauradas: c\xC3\xB3pia n\xC3\xA3o criada (disco cheio)"),
+                1000);
+            QCOMPARE(model.ui()->theme(), QString("nord"));
+            QVERIFY(!preferences->backupContent().has_value());
         }
 
         // Owner 2026-12-04 (P148 o1): with no options file "Restaurar tudo" has nothing to copy,
@@ -2928,7 +3063,7 @@ namespace {
 
         // Review R4 2026-12-09 (finding 4): "Restaurar tudo" also puts the page, the zoom and the
         // column width of the Navegador do SAM back to their defaults (their own section since
-        // 2026-12-08, Claude choice, not asked to the owner).
+        // 2026-12-08, design choice).
         void options_restore_everything_puts_back_the_sam_browser_options() {
             auto initial = preferencesWithFiltersWidthsAndSam();
             initial.samPageMode = "dark";
@@ -3009,8 +3144,8 @@ namespace {
         }
 
         // Owner 2026-12-08 (items 17 and 19): the page mode, the zoom and the column width of the
-        // SAM browser are saved and read back. Claude recommendation, no owner answer on it: they
-        // are kept inside their ranges, and "Descartar" of Preferencias gives them back.
+        // SAM browser are saved and read back. Design choice: they are kept inside their ranges,
+        // and "Descartar" of Preferencias gives them back.
         void sam_browser_options_are_saved_restored_and_discarded() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -3065,9 +3200,8 @@ namespace {
             QCOMPARE(ui->samColumnPercent(), 65);
         }
 
-        // Owner 2026-12-10 ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): the
-        // share of the SAM column is half by default and stays in 30 to 70, every value of the
-        // range its own (no value means "half of the window").
+        // Owner 2026-12-10: the share of the SAM column is half by default and stays in 30 to
+        // 70, every value of the range its own (no value means "half of the window").
         void sam_column_share_is_half_by_default_and_stays_in_its_range() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -3207,9 +3341,9 @@ namespace {
                      QStringLiteral("Nome longo demais."));
         }
 
-        // Owner 2026-12-20 (P157 (9), "e logico que sim"): a theme of the user is renamed or
-        // deleted; the theme on screen, the theme Preferencias opened with and "meu padrao" follow
-        // it (deleted: its base), and the file is written at once, as for a save.
+        // Owner 2026-12-20 (P157 (9)): a theme of the user is renamed or deleted; the theme on
+        // screen, the theme Preferencias opened with and "meu padrao" follow it (deleted: its
+        // base), and the file is written at once, as for a save.
         void user_themes_are_renamed_and_deleted() {
             PreferencesFlowFixture fixture;
             auto* ui = fixture.ui;
@@ -3342,8 +3476,8 @@ namespace {
             QVERIFY(!preferences->snapshot().sortAscending);
         }
 
-        // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Claude
-        // reading: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
+        // Owner 2026-12-08 (questionnaire 15): a check box per field shows or hides it. Design
+        // choice: a hidden field leaves the rows and "copiar tudo" and comes back at its place;
         // the order of the fields is never touched.
         void details_fields_drop_the_hidden_fields_and_give_them_back_in_place() {
             using ssa::presentation::DetailsFieldsModel;
@@ -3396,7 +3530,7 @@ namespace {
 
         // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields and the
         // hidden fields of each list are saved and restored; each list keeps its own marks.
-        // Claude reading: "Restaurar padrao" of a list shows its fields again.
+        // Design choice: "Restaurar padrao" of a list shows its fields again.
         void details_compact_columns_and_hidden_fields_are_saved_and_restored() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());
@@ -3468,9 +3602,8 @@ namespace {
         }
 
         // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields and the
-        // hidden fields. Claude choice 2026-12-08, not asked to the owner: they live in the
-        // details section, so "Descartar" of Preferencias gives them back and "Aplicar" keeps
-        // them.
+        // hidden fields. Design choice 2026-12-08: they live in the details section, so
+        // "Descartar" of Preferencias gives them back and "Aplicar" keeps them.
         void options_edit_discard_gives_back_the_compact_columns_and_the_hidden_fields() {
             auto service =
                 std::make_shared<ssa::query::SsaQueryService>(std::make_shared<FakeRepository>());

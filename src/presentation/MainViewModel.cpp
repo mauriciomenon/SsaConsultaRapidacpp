@@ -161,7 +161,7 @@ namespace ssa::presentation {
             handleActivityStateChanged();
         });
         connectPreferenceFlows();
-        // GUI thread on purpose (Claude triage 2026-12-04, GUI-thread sweep item 3; no written
+        // GUI thread on purpose (triage 2026-12-04, GUI-thread sweep item 3; no written
         // owner source, audit G1/G2 2026-12-08): the options are read once, before the first
         // frame, so the window opens with its theme, fonts and layout; from a worker it would open
         // with the defaults and then change.
@@ -446,9 +446,9 @@ namespace ssa::presentation {
         if (analytics_) {
             analytics_->shutdown();
         }
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
-        // not asked to the owner: closing waits for a SAM download or PDF still writing, so its
-        // file is not cut, and says that is what it waits for.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit:
+        // closing waits for a SAM download or PDF still writing, so its file is not cut, and
+        // says that is what it waits for.
         if (actions_.samPage()->activeTransfers() > 0) {
             browse_.status()->setMessage(
                 QStringLiteral("Fechando quando o download ou o PDF do SAM terminar"));

@@ -240,6 +240,17 @@ Item {
                 compare(card(index).height, card(2).height);
         }
 
+        // Owner rule 39: a line a larger letter cuts shows whole under the mouse.
+        function test_cut_lines_of_a_card_show_whole_in_its_tooltip() {
+            compare(card(2).ToolTip.text, "");
+            const width = strip.width;
+            strip.width = 380;
+            tryVerify(() => findChild(card(2), "stageIndicatorPartial").truncated);
+            verify(card(2).ToolTip.text.indexOf("5 com execução parcial") >= 0, card(2).ToolTip.text);
+            strip.width = width;
+            tryCompare(card(2).ToolTip, "text", "");
+        }
+
         function test_unknown_value_is_muted_and_a_count_is_not() {
             compare(findChild(card(0), "stageIndicatorValue").text, "Sem dados");
             compare(findChild(card(0), "stageIndicatorValue").color, Theme.mutedText);
@@ -401,6 +412,31 @@ Item {
         function closeStageList(popup) {
             popup.close();
             tryVerify(() => !popup.visible, 5000);
+        }
+
+        // Seen in the real window 2026-12-28: a description with a line break sat high in its row and
+        // ran over the right border, with no "...".
+        function test_stage_ssa_popup_description_with_line_break_is_one_line() {
+            const popup = openStageList(1);
+            try {
+                stageVmStub.ssaList = [
+                    {
+                        "number": "202600103",
+                        "location": "UHE-03",
+                        "description": "Desativar o ponto de supervisao devido ao comissionamento do painel novo da sala de controle\r\n\r\nVer anexo.\n",
+                        "overdue": false
+                    }
+                ];
+                tryVerify(() => findChild(popup.contentItem, "stageSsaNumber-0")?.text === "202600103", 5000);
+                const description = findChild(popup.contentItem, "stageSsaDescription-0");
+                tryVerify(() => description.width > 0, 5000);
+                compare(description.lineCount, 1);
+                verify(description.text.endsWith("controle Ver anexo."), description.text);
+                verify(description.truncated);
+                verify(description.contentWidth <= description.width, "text " + description.contentWidth + " px in " + description.width);
+            } finally {
+                closeStageList(popup);
+            }
         }
 
         // Owner 2026-12-17 (P182 (2)): overdue rows show a small red square in a uniform left

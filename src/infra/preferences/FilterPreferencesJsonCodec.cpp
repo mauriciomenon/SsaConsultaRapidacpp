@@ -101,7 +101,7 @@ namespace ssa::infra::preferences {
         void canonicalizeReprogramming(const QJsonObject& root,
                                        ports::FilterPreferencesSnapshot& filters) {
             auto values = QString::fromStdString(filters.reprogrammingValues).trimmed();
-            if (!root.contains("reprogramming_values")) {
+            if (!root.contains("reprogramming_values") || values.isEmpty()) {
                 const auto legacyEquals =
                     root.value("reprogramming_equals").toString().trimmed().toStdString();
                 requireValidExpressionLength(legacyEquals, "reprogramming_equals");

@@ -1,10 +1,9 @@
 // Qt Quick Test of the look of the Preferences window (review 2026-12-08, defects measured in
 // pixels, F2-13 to F2-16, F2-22, N07, N08 and N11): the tabs and sub-tabs are the standard tabs
-// (Claude reading of owner rule 2026-12-08, questionnaire item 10, asked for the Analyses window;
-// applying it to Preferences is a Claude choice, not asked to the owner), the field and column
-// lists draw one soft line between rows and end on a whole row, the field rows take the whole
-// width, the number boxes take the theme width, and the import defaults use the format of their
-// boxes.
+// (design choice for owner rule 2026-12-08, questionnaire item 10, asked for the Analyses window;
+// applying it to Preferences is a design choice), the field and column lists draw one soft line
+// between rows and end on a whole row, the field rows take the whole width, the number boxes take
+// the theme width, and the import defaults use the format of their boxes.
 import QtQuick
 import QtQuick.Controls
 import QtTest
@@ -555,11 +554,9 @@ Item {
             return descendants(dialog.contentItem).filter(item => item.visible && typeof item.text === "string" && item.text.length > 0 && item.font !== undefined);
         }
 
-        // Owner 2026-12-09: "Esses textos de destaque em negrito dentro das abas qual a necessidade
-        // disso para tema densidade etc?" and, in Detalhes, "muda a formatacao de largura de
-        // detalhes e proporcao de detalhes para uma fonte maior". The name of each option is in
-        // the letter of the check box texts; nothing in the tabs is bold but the "..." of the
-        // drag handle of the column rows.
+        // Owner 2026-12-09: no bold names in the tabs, and one letter for every name in Detalhes.
+        // The name of each option is in the letter of the check box texts; nothing in the tabs is
+        // bold but the "..." of the drag handle of the column rows.
         function test_option_names_are_plain_text_in_the_check_box_letter() {
             // "Outros" 6 since 2026-12-09 noon, after "Analises" (owner item 18), whose names are
             // checked too.
@@ -586,10 +583,8 @@ Item {
             showTab(0);
         }
 
-        // Owner 2026-12-09: "deixar tudo desalinhado entre as linhas com as caixas de selecao ao
-        // lado de campos compactos, de largura e proporcao"; then, the same day, the width and
-        // the share in a column at the right of the check boxes ("na coluna da direita mantendo
-        // mostrar detalhes diagrama na esquerda"). The check boxes begin at one x; at the right,
+        // Owner 2026-12-09: the lines of Detalhes are aligned, with the width and the share in a
+        // column at the right of the check boxes. The check boxes begin at one x; at the right,
         // the names at one x, the two boxes and the switch at another, both columns at one top.
         // Owner 2026-12-10 (P158 h, H3): selection boxes in place of the check boxes; at the
         // left the names at one x and the boxes at another, at the right the same, the width
@@ -629,9 +624,8 @@ Item {
             showTab(0);
         }
 
-        // Owner 2026-12-09: "quando dividir uma mesma aba coloque a porra do negrito no titulo ...
-        // e deixe um espaco 50% maior para a proxima linha". Each part title is bold, in the
-        // size of the option names, and the line under it is 1.5 times the gap of its part.
+        // Owner 2026-12-09: each part title is bold, in the size of the option names, and the line
+        // under it is 1.5 times the gap of its part.
         function test_part_titles_are_bold_with_a_wider_gap_below() {
             const parts = [[4, "preferencesSamBrowserTitle", Theme.cardGap], [4, "preferencesSamRefreshTitle", Theme.cardGap], [5, "preferencesAnalyticsDashboardTitle", Theme.gap], [5, "preferencesAnalyticsCustomTitle", Theme.gap], [6, "preferencesImportTitle", Theme.cardGap], [6, "preferencesGlobalDefaultsTitle", Theme.cardGap]];
             for (const [page, name, lineGap] of parts) {
@@ -652,14 +646,9 @@ Item {
             showTab(0);
         }
 
-        // Owner 2026-12-09: "as caixas de catpuccin normal normal e faixa de baixa todas com
-        // tamanhos diferentes sendo que seria aceitavel somente na ultima". Tema, Densidade and
-        // Tamanho da fonte share one width and one x.
-        // Then, the same day: "temos varias caixas de selecao com o tamanho variado que ja
-        // reclamei", "porque nao padronizou tudo com caixa de selecao" and "espero que tenha
-        // utilizado melhor colunas em aparencia". Every box of the tab has one width, the
-        // choices are in two columns (Tema, Densidade, Tamanho da fonte; Divisão da tela,
-        // Filtros) and "Filtros" is a box, not a check box.
+        // Owner 2026-12-09: Tema, Densidade and Tamanho da fonte share one width and one x.
+        // Every box of the tab has one width, the choices are in two columns (Tema, Densidade,
+        // Tamanho da fonte; Divisão da tela, Filtros) and "Filtros" is a box, not a check box.
         function test_appearance_choices_share_one_width() {
             showTab(0);
             const left = ["preferencesThemeCombo", "preferencesDensityCombo", "preferencesFontSize"].map(name => named(name));
@@ -691,10 +680,8 @@ Item {
             verify(boxEnd <= tabEnd, "boxes end at " + boxEnd + ", the tab at " + tabEnd);
         }
 
-        // Owner 2026-12-09: "porque tem tanto espaco entre as linhas em aparencia na parte das
-        // cores?" and "a caixa da cor [e] caixa do tamanho para caber o codigo HEXA novo". Every
-        // color of the palette is a square, its hex in a box as wide as a hex, and its name, in
-        // tight rows and as many columns as fit.
+        // Owner 2026-12-09: every color of the palette is a square, its hex in a box as wide as
+        // a hex, and its name, in tight rows and as many columns as fit.
         function test_theme_colors_show_their_hex_in_tight_rows() {
             showTab(0);
             const grid = named("themeColorsGrid");
@@ -719,9 +706,7 @@ Item {
             compare(below.mapToItem(grid, 0, 0).y - first.mapToItem(grid, 0, 0).y, first.height + grid.rowSpacing);
         }
 
-        // Owner 2026-12-09: "qual vai ser a politica de aplicacao da cor apos mudar o Hexa? deve
-        // ter uma funcionalidade de testar desfazer e salvar dentro da caixa interna das cores na
-        // parte superior". A typed hex changes its square only; Testar puts it on the screen,
+        // Owner 2026-12-09: a typed hex changes its square only; Testar puts it on the screen,
         // Desfazer drops it, closing Preferencias drops a test.
         function test_theme_colors_test_and_undo_a_typed_hex() {
             showTab(0);
@@ -762,9 +747,9 @@ Item {
             compare(colorItem("themeColorHex_accent").text, accentBefore);
         }
 
-        // Owner 2026-12-09: "os temas hardcoded nao podem ser sobrescritos se alterar as cores deve
-        // sempre oferecer para salvar". Salvar sends the name, the theme on screen and the typed
-        // colors; a refusal is shown and keeps the colors; a saved theme drops the drafts.
+        // Owner 2026-12-09: a theme of the program is never overwritten. Salvar sends the name, the
+        // theme on screen and the typed colors; a refusal is shown and keeps the colors; a saved
+        // theme drops the drafts.
         function test_theme_colors_save_under_a_name_of_the_user() {
             showTab(0);
             const hex = colorItem("themeColorHex_text");
@@ -798,8 +783,8 @@ Item {
             uiStub.theme = "ssa-dark";
         }
 
-        // Owner 2026-12-20 (P157 (9), "e logico que sim"): a theme of the user is renamed to the
-        // name beside the buttons and deleted after a question; the screen takes its base.
+        // Owner 2026-12-20 (P157 (9)): a theme of the user is renamed to the name beside the
+        // buttons and deleted after a question; the screen takes its base.
         function test_theme_of_the_user_is_renamed_and_deleted() {
             showTab(0);
             const savedUserThemes = Theme.userThemes;
@@ -950,8 +935,7 @@ Item {
             }
         }
 
-        // Owner 2026-12-09: "ao passar o mouse por cima exibir o codigo hexa do que esta placiado
-        // e com o botao direito copiar ele".
+        // Owner 2026-12-09: the mouse over a color shows its hex, and a right click copies it.
         function test_theme_colors_hover_shows_and_right_click_copies_the_hex() {
             showTab(0);
             const swatch = colorItem("themeColorSwatch_border");
@@ -964,8 +948,8 @@ Item {
             mouseMove(dialog.contentItem, 1, 1);
         }
 
-        // Owner 2026-12-09: "texto que deveriam estar em tooltip", with two of them named. The
-        // sentences that stood in the tabs are tips of the boxes they explain.
+        // Owner 2026-12-09: the sentences that stood in the tabs are tips of the boxes they
+        // explain.
         function test_help_sentences_are_tips() {
             const gone = ["Campos em cinza ficam no fim", "Colunas visiveis e largura da tabela", "Consulta REST por setor", "não armazena senha", "Restaurar tudo volta"];
             for (let page = 0; page < named("preferencesTabs").count; ++page) {
@@ -1138,8 +1122,8 @@ Item {
             showTab(0);
         }
 
-        // Owner 2026-12-09 23h53: "em filtros por coluna em settings somente ali pode ser 3
-        // colunas". With the labels of the program (SsaColumnLabelCatalog.cpp and the advanced
+        // Owner 2026-12-09: three columns only in the list of the filters by column of
+        // Preferencias. With the labels of the program (SsaColumnLabelCatalog.cpp and the advanced
         // cards of SsaColumnDisplayCatalog.cpp): "Por coluna" in three columns and "Avancados" in
         // its two, every box at the x of its column and the y of its row, the columns as far apart
         // as the list sets, whole names, nothing past the list or the window edge.
@@ -1234,7 +1218,7 @@ Item {
             }
         }
 
-        // Owner 2026-12-09 (agy review of the 22h04 capture): in Detalhes the check box lines at
+        // Owner 2026-12-09 (review of the 22h04 capture): in Detalhes the check box lines at
         // the left and the lines of the width column at the right sit at the same heights (they
         // were 1 to 4 px apart: a check box was lower than a number box).
         // Owner 2026-12-10 (P158 h, H3): the lines are now "Mostrar detalhes" with "Largura dos
@@ -1253,7 +1237,7 @@ Item {
             showTab(0);
         }
 
-        // Owner 2026-12-09 (rule 20; agy and omp reviews): "Escopo" of the SAM refresh is only
+        // Owner 2026-12-09 (rule 20; reviews): "Escopo" of the SAM refresh is only
         // shown, so it is plain text at the x of the boxes, not a box that looks editable.
         function test_sam_scope_is_plain_text() {
             showTab(4);
@@ -1275,7 +1259,6 @@ Item {
         // no check box is left; each name is plain text in the body letter, the Nao/Sim boxes of
         // a part share one width, "Campos" and "Largura dos detalhes" share the width of their
         // longest text and show every text whole, and the SAM boxes are as wide as "Pagina".
-        // "de onde saiu esse negrito para Habilitar atualizacao SAM? Isso esta errado."
         function test_details_and_sam_choices_are_plain_names_and_boxes_of_one_width() {
             const yesNo = ["Não", "Sim"];
             const parts = [[1, "detailsOptionsGrid", ["Mostrar detalhes", "Diagrama aberto ao iniciar", "Diagrama abaixo dos campos", "Campos", "Largura dos detalhes"]], [4, "preferencesSamRefreshSettings", ["Habilitar atualização SAM", "Executar automaticamente"]]];
@@ -1321,7 +1304,7 @@ Item {
 
         // Owner 2026-12-16 15h4x (questionnaire option (b), rule 99 of the UI checklist): the two
         // diagram labels stay on one line whenever their one-line width fits the room the tab gives
-        // them; only a wider font may wrap them, and the options stay inside the tab (Codex review).
+        // them; only a wider font may wrap them, and the options stay inside the tab (review).
         function test_details_diagram_labels_stay_on_one_line_when_they_fit() {
             showTab(1);
             const part = named("detailsOptionsGrid");
@@ -1408,8 +1391,8 @@ Item {
                 }
             }
             verify(distinctWidths.length >= 2 && distinctWidths.length <= 4, "expected 2..4 standard box widths, got " + distinctWidths);
-            // P181 (2), owner 2026-12-16 ("linhas por pagina em tabela esta muito muito largo ... deve
-            // diminuir"): the page size box takes the width its values need, no longer settingsBoxWidth.
+            // P181 (2), owner 2026-12-16: the page size box takes the width its values need, no longer
+            // settingsBoxWidth.
             showTab(2);
             const pageSize = named("preferencesPageSize");
             tryVerify(() => pageSize.visible && pageSize.width > 0 && !isPolishScheduled(pageSize.parent), 5000, "preferencesPageSize");

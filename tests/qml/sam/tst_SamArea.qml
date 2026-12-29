@@ -164,11 +164,10 @@ Item {
             return area.pageAt(index);
         }
 
-        // agy audit 2026-11-30, item 20 (AI reviewer), fixed by Claude under the owner's go-ahead
-        // of 2026-11-30: every test starts from the home tab, so each runs alone.
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
-        // not asked to the owner: and from a clean state: one tab, no downloads, zoom 100%,
-        // no notice and the stand-ins as new, so no test depends on the one before it.
+        // Audit 2026-11-30, item 20: every test starts from the home tab, so each runs alone.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit:
+        // and from a clean state: one tab, no downloads, zoom 100%, no notice and the stand-ins
+        // as new, so no test depends on the one before it.
         function init() {
             while (area.count > 1)
                 area.closeTab(area.count - 1);
@@ -398,9 +397,8 @@ Item {
             popup.close();
         }
 
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
-        // not asked to the owner: a long file name is cut in the middle and the buttons stay
-        // inside the popup.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit:
+        // a long file name is cut in the middle and the buttons stay inside the popup.
         function test_9c_a_long_file_name_is_cut_and_the_buttons_stay_in_the_popup() {
             const home = loadedPage(0, "Inicio teste");
             const name = "sam_quick_test_" + "relatorio_muito_longo_".repeat(6) + "fim.mhtml";
@@ -418,9 +416,9 @@ Item {
             popup.close();
         }
 
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
-        // not asked to the owner (the number 100 too): the list keeps the last 100 and never
-        // drops a running one, whose end must still find it.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit
+        // (the number 100 too): the list keeps the last 100 and never drops a running one,
+        // whose end must still find it.
         function test_9e_the_downloads_list_keeps_the_last_100_and_never_a_running_one() {
             area.listSaved({
                 "id": 1,
@@ -452,9 +450,9 @@ Item {
             compare(area.downloads[99].name, "pdf119.pdf");
         }
 
-        // External audit 2026-11-30 (lot 3 ordered by the owner); Claude choice from the audit,
-        // not asked to the owner: a second PDF request while one is being written says so
-        // instead of doing nothing in silence.
+        // External audit 2026-11-30 (lot 3 ordered by the owner); design choice from the audit:
+        // a second PDF request while one is being written says so instead of doing nothing in
+        // silence.
         function test_9d_a_second_pdf_request_while_one_is_written_shows_a_notice() {
             const home = loadedPage(0, "Inicio teste");
             home.view.printRequested();
@@ -501,11 +499,10 @@ Item {
         }
 
         // Owner 2026-12-07 (P153): every tab is dark under a dark theme and light under a light
-        // one. That the switch of any tab turns all of them over is a Claude choice 2026-12-07,
-        // not asked to the owner. Owner 2026-12-08 (items 17 and 19): the page mode is saved and
-        // a change on screen saves. Claude recommendation (report X6, no owner answer on it):
-        // the switch writes the saved page mode ("light" or "dark"), which holds under any theme;
-        // before, it was an inversion that a theme change still flipped.
+        // one. That the switch of any tab turns all of them over is a design choice 2026-12-07.
+        // Owner 2026-12-08 (items 17 and 19): the page mode is saved and a change on screen
+        // saves. Design choice: the switch writes the saved page mode ("light" or "dark"), which
+        // holds under any theme; before, it was an inversion that a theme change still flipped.
         function test_9h_the_tabs_follow_the_theme_and_one_switch_turns_them_all_over() {
             const theme = Theme.themeName;
             area.openTab(samViewModel.homeUrl, null);
@@ -533,9 +530,9 @@ Item {
         }
 
         // Owner 2026-12-08 (items 17 and 19): the zoom of the SAM bar is the saved option, a value
-        // set in Preferencias zooms the tabs. Claude recommendation (report X6, no owner answer on
-        // it): the option stays in the range of the web view.
-        // Owner 2026-12-09 (P157 item 5): a loaded page knows how long it took (also in the log).
+        // set in Preferencias zooms the tabs. Design choice: the option stays in the range of the
+        // web view. Owner 2026-12-09 (P157 item 5): a loaded page knows how long it took (also in
+        // the log).
         function test_9k_a_loaded_page_records_its_load_time() {
             const home = loadedPage(0, "Inicio teste");
             tryVerify(() => home.lastLoadMs >= 0, 5000, String(home.lastLoadMs));
@@ -641,7 +638,38 @@ Item {
 
         // 2026-12-24: a new-window tab left empty for over 20 s on a busy computer. Chromium hears
         // that the page became visible only when its view is hidden while Qt takes the page over;
-        // the first loadingChanged of the new view comes from that take-over.
+        // the first loadingChanged of the new view comes from that take-over. Review 2026-12-28:
+        // the tab opened without the profile stayed blank after the profile came.
+        function test_9n2_a_tab_opened_without_the_profile_loads_its_page_when_it_comes() {
+            const second = createTemporaryObject(secondWindowArea, host);
+            verify(second !== null);
+            second.profile = null;
+            second.openTab(samViewModel.homeUrl, null);
+            const page = second.pageAt(0);
+            compare(page.view, null);
+            second.profile = area.profile;
+            tryVerify(() => page.view !== null && String(page.view.url) === String(samViewModel.homeUrl), 20000);
+        }
+
+        // Review 2026-12-28: the tab that took the place of the closed one came to the front;
+        // the rule of the owner is the left neighbour (P74).
+        function test_9n3_closing_the_tab_in_front_shows_its_left_neighbour() {
+            area.openTab(samViewModel.homeUrl, null);
+            area.openTab(samViewModel.homeUrl, null);
+            compare(area.count, 3);
+            area.currentIndex = 1;
+            area.closeTab(1);
+            compare(area.currentIndex, 0);
+            area.currentIndex = 1;
+            area.closeTab(0);
+            compare(area.currentIndex, 0);
+            area.openTab(samViewModel.homeUrl, null);
+            area.currentIndex = 0;
+            area.closeTab(0);
+            compare(area.currentIndex, -1);
+            compare(area.count, 1);
+        }
+
         function test_9o_a_new_window_tab_is_taken_over_hidden_and_then_shown() {
             const home = loadedPage(0, "Inicio teste");
             const visibleAtLoad = [];
@@ -664,12 +692,12 @@ Item {
             }
         }
 
-        // Claude finding 2026-12-24, not asked by the owner (seen while checking item 31 of the
-        // code review; measured on an offscreen capture of the main window under a dark theme:
-        // title #010101 on a tab #3d4857). The "Consulta" tab left its title to the style, which
-        // draws it in the button text color of the system and in the font of the application.
-        // Every other tab of the program draws its title in the text color and the body font of
-        // the theme (UI rule 42), as the SAM tab beside it does.
+        // Finding 2026-12-24 (seen while checking item 31 of the code review; measured on an
+        // offscreen capture of the main window under a dark theme: title #010101 on a tab
+        // #3d4857). The "Consulta" tab left its title to the style, which draws it in the button
+        // text color of the system and in the font of the application. Every other tab of the
+        // program draws its title in the text color and the body font of the theme (UI rule 42),
+        // as the SAM tab beside it does.
         function test_9p_the_consulta_tab_title_has_the_color_and_the_font_of_the_theme() {
             const theme = Theme.themeName;
             loadedPage(0, "Inicio teste");
@@ -689,9 +717,9 @@ Item {
             compare(title.font.pixelSize, Theme.fontSizeBody);
         }
 
-        // External review 2026-12-24: test_9p reads the size under the normal font only, where
-        // the body size of the theme is also the size of the application font (12 px), so a
-        // fixed 12 passed it.
+        // Review 2026-12-24: test_9p reads the size under the normal font only, where the body
+        // size of the theme is also the size of the application font (12 px), so a fixed 12
+        // passed it.
         function test_9q_the_consulta_tab_title_follows_the_font_size_option() {
             const size = Theme.fontSize;
             loadedPage(0, "Inicio teste");

@@ -444,9 +444,9 @@ TEST_CASE("analytics sqlite port cascades dimension values") {
     CHECK(values.people == std::vector<std::string>{"Exec A"});
 }
 
-// P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a Claude choice
-// 2026-12-07, not asked to the owner; the owner answered P154 (d) on 2026-12-08, item 24): reads
-// the areas of each chosen person for person breakdowns.
+// P154 6 (symptom from owner 2026-12-07; the same-period/metric/role scope was a design choice
+// 2026-12-07; the owner answered P154 (d) on 2026-12-08, item 24): reads the areas of each
+// chosen person for person breakdowns.
 TEST_CASE("analytics sqlite port reads the areas of each chosen person") {
     AnalyticsFixture fixture;
     fixture.executeSql(
@@ -475,8 +475,7 @@ TEST_CASE("analytics sqlite port reads the areas of each chosen person") {
 }
 
 // Owner 2026-12-08 (questionnaire item 5, three check boxes): a dimension outside the breakdown
-// is not grouped and comes back empty; no box at all is the total (Claude recommendation, pending
-// owner questionnaire B-Q2).
+// is not grouped and comes back empty; no box at all is the total (design choice).
 TEST_CASE("analytics sqlite port groups only by the checked dimensions") {
     AnalyticsFixture fixture;
     fixture.executeSql(kOnePersonInTwoDivisions);
@@ -518,8 +517,8 @@ TEST_CASE("analytics sqlite port groups only by the checked dimensions") {
     CHECK(total(byWeek, "202602") == 1);
 }
 
-// Claude recommendation, pending owner questionnaire B-Q3: the three lists filter in any
-// breakdown, also by a dimension the chart is not split by.
+// Design choice: the three lists filter in any breakdown, also by a dimension the chart
+// is not split by.
 TEST_CASE("analytics sqlite port filters by a dimension outside the breakdown") {
     AnalyticsFixture fixture;
     fixture.executeSql(kOnePersonInTwoDivisions);

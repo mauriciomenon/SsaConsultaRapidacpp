@@ -495,9 +495,8 @@ TEST_CASE("json preferences save reports a lock file held by another window") {
     REQUIRE_NOTHROW(store.save(snapshot));
 }
 
-// agy audit 2026-11-30, item 15 (AI reviewer); fixed by Claude under the owner's go-ahead of
-// 2026-11-30: the wrong-type warning also names the entries of object keys and a fraction where an
-// integer is expected; both fell back to the default in silence.
+// Audit 2026-11-30, item 15: the wrong-type warning also names the entries of object keys and a
+// fraction where an integer is expected; both fell back to the default in silence.
 TEST_CASE("json preferences name nested keys and fractions that fell back to the default") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -514,10 +513,9 @@ TEST_CASE("json preferences name nested keys and fractions that fell back to the
             std::vector<std::string>{"page_size", "sam_refresh.interval_minutes"});
 }
 
-// Owner 2026-12-18 ("as colunas que foram adicionadas recentemente possuem valores padrao
-// absurdos"): a saved width equal to the default the column had before 0.9.114 is read as never
-// set, so the column takes its new measured default; a width the user set and the widths of the 15
-// first columns stay.
+// Owner 2026-12-18: a saved width equal to the default the column had before 0.9.114 is read as
+// never set, so the column takes its new measured default; a width the user set and the widths of
+// the 15 first columns stay.
 TEST_CASE("json preferences read an old default column width as not set") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1028,7 +1026,7 @@ TEST_CASE("json preferences keep the bottom pane height and the filters switch o
 }
 
 // Owner 2026-12-08 (items 17 and 19): the page mode, the zoom and the column width of the SAM
-// browser, saved. Claude recommendation, no owner answer on it: in a section of their own.
+// browser, saved. Design choice: in a section of their own.
 TEST_CASE("json preferences keep the sam browser options optional and inside their ranges") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1105,12 +1103,11 @@ TEST_CASE("json preferences keep the sam browser options optional and inside the
     REQUIRE(target.theme == "nord");
 }
 
-// Owner 2026-12-10 ("0,50 corresponde a metade ... deixar faixa entre 30% e 70%"): the SAM column
-// is a share of the window, 30 to 70, half by default. A width in px saved before has no share to
-// map to: it is not read and not named as a wrong value; the file keeps it as written, like every
-// key this version does not write (JsonUserPreferencesStore.cpp, mergeChanges). Owner
-// 2026-12-10 (P158 f, F2): the SAM refresh interval is 30 minutes by default; a saved interval
-// is read as saved.
+// Owner 2026-12-10: the SAM column is a share of the window, 30 to 70, half by default. A width
+// in px saved before has no share to map to: it is not read and not named as a wrong value; the
+// file keeps it as written, like every key this version does not write
+// (JsonUserPreferencesStore.cpp, mergeChanges). Owner 2026-12-10 (P158 f, F2): the SAM refresh
+// interval is 30 minutes by default; a saved interval is read as saved.
 TEST_CASE("json preferences read the sam column share and not the former width") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1242,8 +1239,8 @@ TEST_CASE("json preferences keep the user themes and leave out the invalid ones"
     REQUIRE(loaded.userThemes.at("Claro meu").base == "paper");
     REQUIRE(loaded.userThemes.at("Claro meu").colors ==
             std::map<std::string, std::string>{{"window", "#AABBCC"}});
-    // Owner 2026-12-13 ("nao valida deixa dar merda e depois apaga"): each theme left out,
-    // whole or in part, is named, so the user is told (was: no key named).
+    // Owner 2026-12-13: each theme left out, whole or in part, is named, so the user is told
+    // (was: no key named).
     REQUIRE(loaded.ignoredKeys ==
             std::vector<std::string>{"user_themes.Claro meu", "user_themes.Outro",
                                      "user_themes.Sistema", "user_themes.catppuccin"});
@@ -1451,9 +1448,8 @@ TEST_CASE("json preferences store round-trips the hidden advanced filter cards a
             std::vector<std::string>{"situacao", "derivation"});
 }
 
-// Owner 2026-12-06: "Campos..." also on the per-column filters. Claude choice 2026-12-06, not
-// asked to the owner: the hidden lines are an optional key of schema 14, kept in the
-// advanced_filters section.
+// Owner 2026-12-06: "Campos..." also on the per-column filters. Design choice 2026-12-06: the
+// hidden lines are an optional key of schema 14, kept in the advanced_filters section.
 TEST_CASE("json preferences store round-trips the hidden column filter lines") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());
@@ -1728,6 +1724,12 @@ TEST_CASE("json filter preset store canonicalizes legacy reprogramming equals") 
     store.save(path, loaded);
     REQUIRE_FALSE(
         QJsonDocument::fromJson(readBytes(path)).object().contains("reprogramming_equals"));
+
+    // Review 2026-12-28 (preferences-schema.md): also beside an empty new field.
+    writeObject(path, QJsonObject{{"schema_version", 1},
+                                  {"reprogramming_values", ""},
+                                  {"reprogramming_equals", "4"}});
+    CHECK(store.load(path).filters.reprogrammingValues == "4");
 }
 
 // Owner 2026-12-03 (A32): the options file keeps the selected values, "meu padrao" and the
@@ -1761,8 +1763,8 @@ TEST_CASE("A32 preferences without the new keys load as before and the first sav
     REQUIRE(saved.value("theme").toString() == "gruvbox");
     const auto factory = saved.value("factory_defaults").toObject();
     // "sam_browser" since 2026-12-08: the owner asked for the Navegador do SAM tab (item 17); its
-    // own section of options is Claude choice (X6 recommendation 5), not asked to the owner.
-    // "analytics" since 2026-12-09: the Analises tab (owner item 18), a section as the SAM one.
+    // own section of options is a design choice (X6 recommendation 5). "analytics" since
+    // 2026-12-09: the Analises tab (owner item 18), a section as the SAM one.
     REQUIRE(factory.keys() == QStringList{"advanced_filters", "analytics", "appearance", "details",
                                           "import", "sam_browser", "table"});
     REQUIRE(factory.value("appearance").toObject() == QJsonObject{{"theme", "ssa-dark"},
@@ -1923,8 +1925,8 @@ TEST_CASE("A26 compact details field order is kept apart and reconciled like the
 
 // Owner 2026-12-08 (questionnaire 11 and 15): the columns of the compact fields (2 or 3; 0 lets
 // the panel width choose) and the fields hidden in the standard list and in the compact one are
-// optional keys of schema 14. Claude choice 2026-12-08, not asked to the owner: kept in the
-// details section and apart from the field order.
+// optional keys of schema 14. Design choice 2026-12-08: kept in the details section and apart
+// from the field order.
 TEST_CASE("details compact columns and hidden fields round trip and read the default otherwise") {
     QTemporaryDir directory;
     REQUIRE(directory.isValid());

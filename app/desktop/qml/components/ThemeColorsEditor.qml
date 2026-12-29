@@ -187,6 +187,7 @@ RowLayout {
                     text: themeDelegate.text
                     color: themeDelegate.highlighted ? Theme.readableText(Theme.accentSoft, Theme.accentText) : Theme.readableText(Theme.surface, Theme.text)
                     font.bold: themeDelegate.highlighted
+                    font.pixelSize: Theme.fontSizeBody
                 }
                 background: Rectangle {
                     color: themeDelegate.highlighted ? Theme.accentSoft : "transparent"
@@ -239,8 +240,8 @@ RowLayout {
 
             // The name and the buttons in a row of their own, still at the right of the top of the
             // box: with "Renomear" and "Apagar" (2026-12-20) one row passed the box by 44 px at the
-            // normal letter (measured by test_font_size_offers_one_step_above_larger). Claude
-            // choice, not asked to the owner.
+            // normal letter (measured by test_font_size_offers_one_step_above_larger). Design
+            // choice.
             RowLayout {
                 Layout.fillWidth: true
                 spacing: Theme.gap

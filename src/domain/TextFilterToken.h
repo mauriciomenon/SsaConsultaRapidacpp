@@ -1,6 +1,5 @@
 // Text filter tokens of the domain: splitting and escaping of comma-separated filter lists, the
 // equals/different operator of each value, search-term prefixes and the UI mode of a token set.
-// Contract: docs/contracts/query-contract.md.
 #pragma once
 
 #include "domain/SsaTypes.h"

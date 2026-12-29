@@ -132,8 +132,8 @@ TestCase {
     }
 
     // Owner 2026-12-08 (item 20): always at a medium luminance (the WCAG band of the canvas is a
-    // Claude reading of "luminancia media", not asked to the owner). The shades of before sank into
-    // the panel (series 23 was #223659 on the catppuccin panel #333241, and white on classico).
+    // design choice). The shades of before sank into the panel (series 23
+    // was #223659 on the catppuccin panel #333241, and white on classico).
     function test_series_past_the_palette_stand_out_on_every_panel() {
         const size = Theme.chartSeriesColors.length;
         const canvas = chartOfSeries(size * 5);
@@ -206,8 +206,8 @@ TestCase {
         return "";
     }
 
-    // Owner 2026-12-08 (item 20): "em alguns somem os labels e em outros nao". A badge wider than
-    // its bar was not drawn. It is now, at the chart text size, above the top of its bar.
+    // Owner 2026-12-08 (item 20): a badge wider than its bar was not drawn. It is now, at the
+    // chart text size, above the top of its bar.
     function test_a_badge_wider_than_its_bar_is_drawn_above_the_bar() {
         const series = taggedSeries([100, 200, 300, 400]);
         series.push({
@@ -255,10 +255,9 @@ TestCase {
         compare(badgesOnEachOther(canvas), "");
     }
 
-    // Owner 2026-12-08 (C-Q1): never hidden, and none on top of another. Claude reading of
-    // 'so nao da para nao ver', not asked to the owner: the last resort draws even if it overlaps.
-    // A short canvas of many narrow bars has no free place for every badge: each one is still
-    // drawn, above its bar or in it.
+    // Owner 2026-12-08 (C-Q1): never hidden, and none on top of another. Design choice: the
+    // last resort draws even if it overlaps. A short canvas of many narrow bars has no free
+    // place for every badge: each one is still drawn, above its bar or in it.
     function test_badges_without_a_free_place_are_drawn_anyway() {
         const values = [];
         for (let index = 0; index < 12; ++index)

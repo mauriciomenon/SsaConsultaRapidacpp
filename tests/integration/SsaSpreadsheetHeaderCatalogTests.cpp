@@ -325,7 +325,7 @@ TEST_CASE("SSA spreadsheet mapper counts apart the undated SSAs in SCC, ASE or A
     REQUIRE(batch.expectedNoDateRows == 3);
 }
 
-// cubic review of PR #22: only a blank date is the expected absence; a malformed date in SCC,
+// Review of PR #22: only a blank date is the expected absence; a malformed date in SCC,
 // ASE or ADI ("N/A", emptied by the normalization) stays a warning of the file.
 TEST_CASE("SSA spreadsheet mapper keeps a malformed date of SCC, ASE or ADI as a warning") {
     ssa::infra::importing::SpreadsheetTable table;

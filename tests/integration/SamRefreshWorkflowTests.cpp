@@ -354,7 +354,7 @@ namespace {
                      ssa::platform::SupervisedProcessStatus::TimedOut);
         }
 
-        // Codex review 2026-12-22: the slot above starts no descendant, so a registration failure
+        // Review 2026-12-22: the slot above starts no descendant, so a registration failure
         // that stopped only the leader still passed. Here the tree has a live descendant first.
         void registration_failure_stops_the_whole_process_tree() {
             namespace hooks = ssa::platform::supervised_process_testing;
@@ -574,7 +574,7 @@ namespace {
             request.processTimeout = std::chrono::seconds{10};
             const auto sentinelPath = root.filePath(QStringLiteral("descendant.pid"));
             QVERIFY(qputenv("SSA_TEST_SENTINEL_PATH", sentinelPath.toUtf8()));
-            // Before the second qputenv, so a failing QVERIFY there unsets the first (Codex).
+            // Before the second qputenv, so a failing QVERIFY there unsets the first.
             const auto cleanup = qScopeGuard([] {
                 qunsetenv("SSA_TEST_SENTINEL_PATH");
                 qunsetenv("SSA_TEST_IGNORE_SIGTERM");
@@ -628,7 +628,7 @@ namespace {
             QVERIFY2(cpuUsed < 200,
                      qPrintable(
                          QStringLiteral("cpu ms=%1 wall ms=%2").arg(cpuUsed).arg(wall.elapsed())));
-            // Codex review 2026-12-22: the descendant ignores SIGTERM, so only the SIGKILL after
+            // Review 2026-12-22: the descendant ignores SIGTERM, so only the SIGKILL after
             // the grace period ends it; without this check a missing SIGKILL still passed.
             QTRY_VERIFY2_WITH_TIMEOUT(!processExists(descendantPid),
                                       "descendant survived the cancellation", 3'000);

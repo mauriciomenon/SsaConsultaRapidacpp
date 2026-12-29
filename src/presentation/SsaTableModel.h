@@ -50,7 +50,6 @@ namespace ssa::presentation {
         // column out of range.
         Q_INVOKABLE [[nodiscard]] QStringList columnTexts(int column) const;
         [[nodiscard]] const domain::SsaRecord* recordAt(int row) const noexcept;
-        [[nodiscard]] QStringList columnKeys() const;
 
       signals:
         void columnsChanged();

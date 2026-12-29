@@ -83,16 +83,3 @@ automaticamente para o schema 13, sem acao manual.
   O threat model da 0.9.2 considera o workspace local confiavel.
 - XPath/Playwright, cofre multiplataforma e escopos com credenciais nao fazem
   parte desta release.
-
-## Validacao da release
-
-Antes da tag, a release exige formatadores e analisadores C++/QML, scans de
-segredo, build e testes dev, screenshots offscreen dos novos dialogos e menus,
-e empacotamento macOS pelo script canonico. Resultados e contagens finais devem
-ser registrados no report de entrega, sem inferir sucesso de servicos externos.
-
-## Publicacao
-
-A tag anotada `v0.9.2` deve apontar para o commit documental final e ser
-publicada em `origin` e `bitbucket`. O mirror `gh` permanece fora da publicacao
-enquanto a conta GitHub estiver suspensa.

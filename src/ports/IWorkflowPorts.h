@@ -332,11 +332,11 @@ namespace ssa::ports {
         resetDatabaseKeepingHistory(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult cleanData(std::stop_token stopToken = {}) = 0;
         [[nodiscard]] virtual WorkflowResult vacuumAnalyze(std::stop_token stopToken = {}) = 0;
-        // Owner 2026-12-17 ("de banco travado etc tambem ali"): whether another writer holds the
-        // database - the program's write lock (message database_write_lock_failed with its
-        // holder) or a SQLite write lock of another program (database_sqlite_busy) - else
-        // NoChanges; database_lock_unavailable when the lock file cannot be created. Writes
-        // nothing; a write lock left by a process that died is taken over.
+        // Owner 2026-12-17: whether another writer holds the database - the program's write lock
+        // (message database_write_lock_failed with its holder) or a SQLite write lock of another
+        // program (database_sqlite_busy) - else NoChanges; database_lock_unavailable when the
+        // lock file cannot be created. Writes nothing; a write lock left by a process that died
+        // is taken over.
         [[nodiscard]] virtual WorkflowResult checkWriteLock(std::stop_token stopToken = {}) = 0;
     };
 

@@ -19,8 +19,7 @@ AppMenu {
         timeout: 1200
     }
     signal copyTextRequested(string text)
-    // Owner 2026-12-09 ("o botao direito ... em cima do numero da ssa ou outros locais em detalhes
-    // da ssa"): open the SSA of these details in the SAM, as the table menu does.
+    // Owner 2026-12-09: open the SSA of these details in the SAM, as the table menu does.
     property string ssaNumber: ""
     property bool internalBrowserAvailable: false
     signal openSsaRequested(string ssaNumber)

@@ -181,8 +181,8 @@ ApplicationWindow {
     }
     modality: Qt.NonModal
     // Not a transient of the main window: a transient stays above its owner, and during an import
-    // the main window could not come in front (owner 2026-12-16: "deveria permitir o uso normal").
-    // It opens centered on centerWindow instead, as AnalyticsWindow does without an owner.
+    // the main window could not come in front (owner 2026-12-16). It opens centered on
+    // centerWindow instead, as AnalyticsWindow does without an owner.
     transientParent: null
     property Window centerWindow: null
     flags: Qt.Window | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowMinMaxButtonsHint | Qt.WindowCloseButtonHint
@@ -190,6 +190,7 @@ ApplicationWindow {
     minimumHeight: Math.min(480, availableGeometry.height)
     color: Theme.panelRaised
     font.family: Theme.fontFamily
+    font.pixelSize: Theme.fontSizeBody // the texts with no size of their own
     title: (terminal ? terminalLabel : operationLabel) + (totalFiles > 0 ? " - " + currentFile + "/" + totalFiles : "")
     FontMetrics {
         id: reportMetrics
@@ -218,7 +219,7 @@ ApplicationWindow {
     }
     function open() {
         // Without a transient parent the window would open on the primary screen; it belongs on
-        // the screen of the window it centers on (reviews of pi and OpenCode, 2026-12-16).
+        // the screen of the window it centers on (review 2026-12-16).
         if (root.centerWindow !== null && !root.geometryInitialized)
             root.screen = root.centerWindow.screen;
         if (!resolveWindowGeometry())
@@ -368,7 +369,8 @@ ApplicationWindow {
         RowLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: root.terminal && (root.fileRows.length > 0 || root.summaryRows.length > 0 || root.issueRows.length > 0)
+            // The help and the log of a finished run show in here too, also with nothing to report.
+            visible: root.terminal && (root.fileRows.length > 0 || root.summaryRows.length > 0 || root.issueRows.length > 0 || root.helpVisible || root.logExpanded)
             spacing: Theme.gap * 2
             Rectangle {
                 visible: root.summaryRows.length > 0
@@ -670,6 +672,7 @@ ApplicationWindow {
                         textFormat: TextEdit.PlainText
                         text: root.visibleText(modelData)
                         color: Theme.text
+                        selectedTextColor: Theme.accentText
                         selectionColor: Theme.accent
                         font.family: Theme.fontFamily
                         font.pixelSize: Theme.fontSizeLabel
@@ -720,6 +723,7 @@ ApplicationWindow {
                 textFormat: TextEdit.PlainText
                 text: lineText
                 color: Theme.mutedText
+                selectedTextColor: Theme.accentText
                 selectionColor: Theme.accent
                 font.family: Theme.fontFamily
                 font.pixelSize: Theme.fontSizeLabel

@@ -457,7 +457,7 @@ namespace {
             QVERIFY(model.ssaListError().isEmpty());
         }
 
-        // Codex review 2026-12-16: a new count stops the list of the earlier search, and a list
+        // Review 2026-12-16: a new count stops the list of the earlier search, and a list
         // reads the search the cards counted, not a newer one they have not counted yet.
         void a_new_count_stops_the_list_and_a_list_reads_the_counted_search() {
             const auto port = std::make_shared<FakeStagePort>();
@@ -524,7 +524,7 @@ namespace {
             waitList();
             QCOMPARE(model.ssaListSortColumn(), QString());
             // The day the cards counted, not the clock: a run that crosses midnight still passes
-            // (cubic review of PR #22).
+            // (review of PR #22).
             QCOMPARE(port->lastListDate(), port->lastDate());
             QVERIFY(!port->lastDate().empty());
             QCOMPARE(row(model.ssaList(), 0).value("overdue").toBool(), true);

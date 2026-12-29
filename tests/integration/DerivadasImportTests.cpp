@@ -198,7 +198,7 @@ TEST_CASE("derivadas import stores sheet edges as a sync source without writing 
             Rows{"1|sync|importer-derivadas-sync|db_field,sheet_derivadas|ok|0|1|1|1|1|1"});
 }
 
-// cubic review of PR #22: with the database write lock held past the wait, the result carries the
+// Review of PR #22: with the database write lock held past the wait, the result carries the
 // code the screen turns into "espere terminar e tente de novo", with the holder, and writes
 // nothing.
 TEST_CASE("derivadas import reports a held database lock with the code the screen recognizes") {
@@ -269,6 +269,25 @@ TEST_CASE("derivadas import reads TXT and TSV as explicit sources") {
     REQUIRE(result.status == ssa::ports::WorkflowStatus::Succeeded);
     REQUIRE(fixture.sheetEdges() ==
             Rows{"202600001|202600002|<null>", "202600002|202600003|<null>"});
+}
+
+// Review 2026-12-28: a line break inside quotes refused the whole file; pandas reads it.
+TEST_CASE("derivadas import reads a quoted cell with a line break and refuses an open quote") {
+    const Fixture fixture;
+    const auto source = fixture.path("quoted.csv");
+    writeText(source, "parent_ssa,child_ssa,observacao\r\n202600001,202600002,\"duas\r\n\r\nlinhas "
+                      "\"\"x\"\"\"\r\n202600002,202600003,\r\n");
+    ssa::infra::sqlite::SqliteDerivadasPort port(fixture.databasePath,
+                                                 unavailableLegacyConverter());
+
+    REQUIRE(port.importDerivations(requestFor(source)).status ==
+            ssa::ports::WorkflowStatus::Succeeded);
+    const Rows edges{"202600001|202600002|<null>", "202600002|202600003|<null>"};
+    REQUIRE(fixture.sheetEdges() == edges);
+
+    writeText(source, "parent_ssa,child_ssa\n202600004,\"202600005\n202600006,202600007\n");
+    REQUIRE_FALSE(port.importDerivations(requestFor(source)).ok());
+    REQUIRE(fixture.sheetEdges() == edges);
 }
 
 TEST_CASE("derivadas import refuses a text file over the size limit of a spreadsheet") {
@@ -369,7 +388,7 @@ TEST_CASE("derivadas import keeps every parent of a child as Python") {
 
 // Owner 2026-12-17 (P189 d): a relation report can be partial, so an edge it lacks is not taken
 // as removed; the edges of every load add up. Replaces "derivadas import deactivates sheet edges
-// absent from the next import" (docs/development/approved-test-removals.md, 2026-12-17).
+// absent from the next import".
 TEST_CASE("derivadas import keeps sheet edges absent from a later import") {
     const Fixture fixture;
     const auto first = fixture.path("first.csv");
@@ -461,7 +480,7 @@ TEST_CASE("derivadas replacement preview counts the relations that would leave b
             std::map<std::string, std::size_t>{{"", 1}, {"Complementa a", 1}, {"Derivada da", 2}});
 }
 
-// Owner 2026-12-17 (P191 (1), "estamos perdendo rastreabilidade"): the files of an import of
+// Owner 2026-12-17 (P191 (1)): the files of an import of
 // derivadas are kept in docs_entrada - a relation report under its SAM name in docs_entrada
 // itself, another name in docs_entrada/derivadas; the same file is not copied twice, and another
 // file of the same name gets _2.

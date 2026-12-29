@@ -38,20 +38,6 @@ seletor de colunas.
 - Fechar o menu de contexto nao fecha o popup recem-aberto. Resize com o popup
   visivel recalcula a geometria sem bloquear a GUI.
 
-## Build canonico
-
-```bash
-./scripts/make_clean
-export SSA_CPP_PRESET=dev
-./scripts/build-macos.sh
-ctest --preset dev --output-on-failure
-./scripts/package-macos.sh
-```
-
-Validacao local antes do commit documental: 366 de 366 testes, screenshots
-offscreen em 1180x760 e 1500x900, scanners sem achados e revisao independente
-final limpa. Publicar somente em `origin` e `bitbucket`.
-
 ## Limites declarados
 
 - Windows so sera declarado validado com execucao real no Windows.

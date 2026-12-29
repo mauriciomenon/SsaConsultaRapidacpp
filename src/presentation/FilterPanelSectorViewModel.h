@@ -19,6 +19,7 @@ namespace ssa::presentation {
         Q_OBJECT
         Q_PROPERTY(QString quickSector READ quickSector WRITE setQuickSector NOTIFY changed)
         Q_PROPERTY(bool hasMultipleSectorSelections READ hasMultipleSectorSelections NOTIFY changed)
+        Q_PROPERTY(QStringList selectedSectors READ selectedSectors NOTIFY changed)
         Q_PROPERTY(
             bool excludeScaSesSte READ excludeScaSesSte WRITE setExcludeScaSesSte NOTIFY changed)
         Q_PROPERTY(QStringList options READ options NOTIFY optionsChanged)
@@ -32,6 +33,7 @@ namespace ssa::presentation {
 
         [[nodiscard]] QString quickSector() const;
         [[nodiscard]] bool hasMultipleSectorSelections() const;
+        [[nodiscard]] QStringList selectedSectors() const;
         void setQuickSector(const QString& value);
         [[nodiscard]] bool excludeScaSesSte() const;
         void setExcludeScaSesSte(bool value);

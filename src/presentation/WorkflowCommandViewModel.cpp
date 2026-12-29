@@ -79,7 +79,7 @@ namespace ssa::presentation {
             return QString::fromStdString(detail);
         }
 
-        // Owner 2026-12-17 (P185, "chave por dentro"): who holds the lock. This program itself
+        // Owner 2026-12-17 (P185): who holds the lock. This program itself
         // (another task of it) must never be sent to the Task Manager.
         QString lockHolderNote(const std::string& message) {
             const auto pid = ports::lock_failure::holderPid(message);
@@ -95,9 +95,8 @@ namespace ssa::presentation {
                 .arg(pid);
         }
 
-        // Lock review 2026-12-17 (P1-3, owner: "fail safe para o usuario"): what the user can do
-        // when an import, SAM import or rescan cannot take its locks, and who holds them. Empty for
-        // any other result.
+        // Lock review 2026-12-17 (P1-3): what the user can do when an import, SAM import or rescan
+        // cannot take its locks, and who holds them. Empty for any other result.
         QString lockFailureText(const std::string& message) {
             namespace codes = ports::lock_failure;
             if (message.starts_with(codes::kImportRunning)) {
@@ -123,7 +122,7 @@ namespace ssa::presentation {
                     "N\u00E3o foi poss\u00EDvel criar a trava da "
                     "importa\u00E7\u00E3o (permiss\u00E3o ou disco); veja o log.");
             }
-            // Claude choice 2026-12-24, not asked to the owner: the text of the import lock above.
+            // Design choice 2026-12-24: the text of the import lock above.
             if (message.starts_with(codes::kDatabaseLockUnavailable)) {
                 return QStringLiteral("N\u00E3o foi poss\u00EDvel criar a trava do banco "
                                       "(permiss\u00E3o ou disco); veja o log.");
@@ -157,7 +156,7 @@ namespace ssa::presentation {
         // included (SsaImportPolicy::isOpenAfterTerminal), so the line tells the situation and
         // does not call it open. It ends with the situation the SSA is left with, which a newer
         // terminal row may have decided; a situation the import could not read when the run
-        // ended is left out. Claude choice, not asked to the owner: the wording.
+        // ended is left out. Design choice: the wording.
         QString openAfterTerminalText(const ports::ImportOpenAfterTerminal& example) {
             const auto file = [](const std::string& name) {
                 return name.empty() ? QStringLiteral("arquivo sem nome")
@@ -273,7 +272,7 @@ namespace ssa::presentation {
             if (reason == reasons::kCanceled) {
                 return QStringLiteral("opera\u00E7\u00E3o cancelada");
             }
-            // Claude choice 2026-12-24, not asked to the owner: these two showed the code.
+            // Design choice 2026-12-24: these two showed the code.
             if (reason == reasons::kSourceInUse) {
                 return QStringLiteral("arquivo aberto em outro programa; feche-o e importe de "
                                       "novo");

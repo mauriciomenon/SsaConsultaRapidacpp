@@ -365,7 +365,7 @@ TEST_CASE("P71 a database keeps the analytics sidecar it already has") {
     CHECK(Projection::sidecarPath(folder / "base.sqlite") != oldSidecar);
 }
 
-// Review 2026-12-15 (omp, agy, pi, MiniMax, Codex): base.sqlite already writes its own sidecar and
+// Review 2026-12-15: base.sqlite already writes its own sidecar and
 // base.db, which owned base.analytics.db, was moved away; base.sqlite must not take that history.
 TEST_CASE("P71 a database with its own analytics sidecar never takes another one") {
     using Projection = ssa::infra::sqlite::SqliteActivityAnalyticsProjection;
