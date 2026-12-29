@@ -437,18 +437,21 @@ Item {
                     compare(label.width, compactPanel.detailsLabelWidth, label.text);
                 }
             };
-            compactPanel.width = 790;
-            tryVerify(() => grid.width < 790 && !isPolishScheduled(grid));
+            // Owner 2026-12-28: three columns need room for an SSA number in each, so the narrowest
+            // panel that has them follows the font (790 px are too few with the wide letters of
+            // some Linux systems).
+            const narrowest = 3 * compactPanel.compactChosenCell + 60;
+            const screenWidth = Math.max(790, narrowest);
+            compactPanel.width = screenWidth;
+            tryVerify(() => grid.width < screenWidth && !isPolishScheduled(grid));
             for (const choice of [0, 3]) {
                 compactPanel.compactColumnsChoice = choice;
                 tryVerify(() => (choice === 0 || grid.columns === choice) && !isPolishScheduled(grid));
                 checkLabels();
             }
             // Where the old cap bites: three columns in a panel whose cell is so narrow that 40%
-            // of it is less than the widest label. Owner 2026-12-28: three columns need room for an
-            // SSA number in each, so the narrowest panel that has them follows the font (it was
-            // 560 px, too narrow for the letters of macOS).
-            const narrowest = 3 * compactPanel.compactChosenCell + 60;
+            // of it is less than the widest label (it was 560 px, too narrow for the letters of
+            // macOS).
             compactPanel.width = narrowest;
             tryVerify(() => grid.columns === 3 && grid.width < narrowest && !isPolishScheduled(grid));
             verify(compactPanel.detailsLabelWidth > Math.floor(grid.width / 3 * 0.4));
