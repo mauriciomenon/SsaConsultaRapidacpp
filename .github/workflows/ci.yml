@@ -25,7 +25,51 @@ env:
   QT_VERSION: "6.12.1"
 
 jobs:
+  # The push that merges a PR usually brings master to the very files the PR run tested. Then the other jobs are
+  # skipped and only macos-package runs, the one thing a PR run does not do. In any other case (direct push, files
+  # changed by the merge, PR run missing or not green, GitHub API error) every job runs.
+  tested-in-pr:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      same: ${{ steps.compare.outputs.same }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare with the PR run
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          same=false
+          if ! pr_head="$(git rev-parse --verify --quiet 'HEAD^2')"; then
+            echo "Not a merge commit: every job runs."
+          # A PR run tests its branch merged into master. That equals the branch only when the branch already
+          # holds the whole master, so both conditions are needed.
+          elif ! git merge-base --is-ancestor 'HEAD^1' "$pr_head" ||
+            [ "$(git rev-parse 'HEAD^{tree}')" != "$(git rev-parse "$pr_head^{tree}")" ]; then
+            echo "The files are not the ones of the PR branch: every job runs."
+          elif ! green="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$pr_head" -f event=pull_request -f status=success --jq .total_count)"; then
+            echo "::warning::GitHub did not answer about the PR run: every job runs."
+          elif [ "$green" -eq 0 ]; then
+            echo "No green PR run of $pr_head: every job runs."
+          else
+            same=true
+            echo "The PR run of $pr_head tested these same files: only the macOS package runs."
+          fi
+          echo "same=$same" >> "$GITHUB_OUTPUT"
+
   macos:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     # macos-15 defaults to Xcode 16.4, whose libc++ still hides std::jthread/std::stop_token
     # behind -fexperimental-library; Xcode 26 (default on macos-26) ships them.
     runs-on: macos-26
@@ -114,10 +158,33 @@ jobs:
             < "$BUILD_DIR/clazy.log"
       - name: Secret scan
         run: gitleaks dir . --redact --exit-code 1 --no-banner
-      # The release build and bundle cost about as much as the dev build at 10x minutes: only
-      # on master or a manual run, not on every PR push.
+
+  # The release build and bundle cost about as much as the dev build at 10x minutes: only
+  # on master or a manual run, not on every PR push.
+  # It waits for the macos job; "skipped" is the master push whose files the PR run already tested.
+  macos-package:
+    needs: macos
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'skipped') }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      # package-macos.sh runs the tests of the release build.
+      SSA_TEST_SPEED_PERCENT: "300"
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: clang_64
+          cache: true
+      - name: Install dependencies
+        run: brew install cmake ninja sqlite
       - name: Package macOS bundle (release + macdeployqt)
-        if: github.event_name != 'pull_request'
         run: |
           CMAKE_PREFIX_PATH="$(qtpaths --query QT_INSTALL_PREFIX)"
           PATH="${CMAKE_PREFIX_PATH}/bin:$PATH"
@@ -125,7 +192,6 @@ jobs:
           export PATH
           ./scripts/package-macos.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.event_name != 'pull_request'
         with:
           name: ssa-consulta-rapida-macos
           # package-macos.sh names it <repo>-macos-<arch>-<version>.zip (repo = checkout folder).
@@ -137,6 +203,8 @@ jobs:
   # docs/development/approved-test-removals.md.
   # Named trava-remocao-testes since 2026-12-14 (owner), test-guard before.
   trava-remocao-testes:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -163,6 +231,8 @@ jobs:
   # clang-format 22.1.3 as on the owner's machine. jscpd stays in the pre-commit hook: against master it reports 6 old
   # clones whose fingerprints changed (P166).
   lint:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -185,6 +255,8 @@ jobs:
           git ls-files -z '*.sh' | xargs -0 shellcheck --exclude=SC1091
 
   linux:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -227,6 +299,8 @@ jobs:
   # Linux, so the SAM tabs (P126) were never built nor tested in CI. This job uses the 6.11.3 kit
   # with WebEngine and runs only the SAM tests.
   linux-sam-tabs:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -265,6 +339,8 @@ jobs:
   # 6.11.3 and not in 6.12.1, so the macos job above builds without the SAM tabs; this one proves
   # them on macOS before a release run, where a macOS failure also blocks the arm64 publish.
   macos-sam-tabs:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -302,6 +378,8 @@ jobs:
           ./scripts/package-macos.sh --skip-tests
 
   windows:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: windows-2025
     # 2 times the slowest job, like the slow test bases in CMakeLists.txt: 64.8 min (run 50433553050, 2026-12-19;
     # 26 jobs from 2026-12-15, median 47.5 min). It was 75 since 2026-07-12.
