@@ -824,9 +824,34 @@ install(FILES THIRD_PARTY_NOTICES.md third_party/tinted-themes/LICENSE
 
 if(SSA_BUILD_TESTS)
   enable_testing()
-  # Owner 2026-12-14: the seven slow GUI tests have no fixed TIMEOUT. Each has a
+  # The two longest GUI programs run in parts, at the same time as other tests
+  # (cmake/RunQtTestPart.cmake): one after the other they took 596 of the 1049 s
+  # of the Windows CI tests (run 52658391655, 2026-12-29).
+  set(SSA_HELP_ABOUT_TESTS
+      ssa_qml_help_about_tests_part1 ssa_qml_help_about_tests_part2
+      ssa_qml_help_about_tests_part3 ssa_qml_help_about_tests_part4)
+  set(SSA_FROZEN_SEARCH_TESTS ssa_qml_frozen_search_tests_part1
+                              ssa_qml_frozen_search_tests_part2)
+  # ssa_add_qttest_parts(<program> <test>...) adds one test for each name; together
+  # they run every function of the QtTest program once.
+  function(ssa_add_qttest_parts program)
+    list(LENGTH ARGN parts)
+    set(part 0)
+    foreach(name IN LISTS ARGN)
+      math(EXPR part "${part} + 1")
+      add_test(
+        NAME ${name}
+        COMMAND
+          ${CMAKE_COMMAND} -DPROGRAM=$<TARGET_FILE:${program}> -DPART=${part}
+          -DPARTS=${parts} -P
+          ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunQtTestPart.cmake)
+    endforeach()
+  endfunction()
+
+  # Owner 2026-12-14: the seven slow GUI programs have no fixed TIMEOUT. Each has a
   # base in seconds at speed factor 1, and ctest multiplies it by the speed the
   # test runner measured (SSA_TEST_SPEED_PERCENT, tests/slow_gui_timeouts).
+  # A part keeps the base of its whole program: the limit only stops a hang.
   # Windows base: 2 times the slowest Debug run of the Windows CI normalized by
   # the reference test of the runner, rounded up to 10 s, at least 30 s. The 2
   # covers the speed change inside one run (reference 6.7 s at the start and
@@ -842,19 +867,19 @@ if(SSA_BUILD_TESTS)
   # 30, Linux 120 40 30 50 30 30 30, from the CI of PR #19 (2026-12-15, commit
   # 4be6715e; help_about normalized up to 261 s on Windows).
   set(SSA_SLOW_TESTS
-      ssa_qml_help_about_tests
-      ssa_qml_frozen_search_tests
+      ${SSA_HELP_ABOUT_TESTS}
+      ${SSA_FROZEN_SEARCH_TESTS}
       ssa_qml_activity_analytics_window_tests
       ssa_qml_analytics_charts_tests
       ssa_qml_advanced_popup_tests
       ssa_qml_activity_analytics_tests
       ssa_qml_workflow_progress_dialog_tests)
   if(WIN32)
-    set(SSA_SLOW_TEST_BASE_SECONDS 980 430 170 140 40 30 30)
+    set(SSA_SLOW_TEST_BASE_SECONDS 980 980 980 980 430 430 170 140 40 30 30)
   elseif(APPLE)
-    set(SSA_SLOW_TEST_BASE_SECONDS 130 40 30 80 60 30 30)
+    set(SSA_SLOW_TEST_BASE_SECONDS 130 130 130 130 40 40 30 80 60 30 30)
   else()
-    set(SSA_SLOW_TEST_BASE_SECONDS 190 70 30 70 30 30 30)
+    set(SSA_SLOW_TEST_BASE_SECONDS 190 190 190 190 70 70 30 70 30 30 30)
   endif()
   # P194: these keep their fixed TIMEOUT, and a wait inside each of them follows
   # the same measured speed (cmake/RunHermeticGuiSmoke.cmake and
@@ -1113,16 +1138,18 @@ if(SSA_BUILD_TESTS)
     SSA_BUILD_DIR="${CMAKE_BINARY_DIR}" SSA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(ssa_qml_frozen_search_tests PRIVATE ssa_presentation ssa_query
     Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Test)
-  add_test(NAME ssa_qml_frozen_search_tests COMMAND ssa_qml_frozen_search_tests)
-  set_tests_properties(ssa_qml_frozen_search_tests PROPERTIES LABELS "qml;search"
-    RUN_SERIAL TRUE ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
+  ssa_add_qttest_parts(ssa_qml_frozen_search_tests ${SSA_FROZEN_SEARCH_TESTS})
+  set_tests_properties(${SSA_FROZEN_SEARCH_TESTS} PROPERTIES LABELS "qml;search"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
   add_executable(ssa_qt_presentation_tests
                  tests/smoke/PresentationSmokeTest.cpp)
   target_link_libraries(ssa_qt_presentation_tests PRIVATE ssa_presentation
                                                           ssa_query Qt6::Test)
   add_test(NAME ssa_qt_presentation_tests COMMAND ssa_qt_presentation_tests)
+  # The CI runs several tests at once: a fixed TIMEOUT only stops a hang, so it is
+  # at least 5 times the slowest CI run of the test alone (38 s for this one).
   set_tests_properties(ssa_qt_presentation_tests
-                       PROPERTIES LABELS "presentation" TIMEOUT 60)
+                       PROPERTIES LABELS "presentation" TIMEOUT 300)
 
   add_test(NAME ssa_prefetch_benchmark_smoke
            COMMAND $<TARGET_FILE:ssa_prefetch_benchmark> --samples 1 --output
@@ -1217,7 +1244,7 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qt_presentation_filter_tests
            COMMAND ssa_qt_presentation_filter_tests)
   set_tests_properties(ssa_qt_presentation_filter_tests
-                       PROPERTIES LABELS "presentation;search" TIMEOUT 30)
+                       PROPERTIES LABELS "presentation;search" TIMEOUT 120)
 
   add_executable(ssa_qt_workflow_runner_tests
                  tests/smoke/WorkflowCommandRunnerTest.cpp)
@@ -1226,7 +1253,7 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qt_workflow_runner_tests
            COMMAND ssa_qt_workflow_runner_tests)
   set_tests_properties(ssa_qt_workflow_runner_tests
-                       PROPERTIES LABELS "presentation" TIMEOUT 10)
+                       PROPERTIES LABELS "presentation" TIMEOUT 60)
 
   add_executable(ssa_qt_sam_refresh_tests
                  tests/integration/SamRefreshWorkflowTests.cpp)
@@ -1266,7 +1293,7 @@ if(SSA_BUILD_TESTS)
   add_executable(ssa_qt_stage_indicators_tests tests/smoke/StageIndicatorsViewModelTest.cpp)
   target_link_libraries(ssa_qt_stage_indicators_tests PRIVATE ssa_presentation Qt6::Test)
   add_test(NAME ssa_qt_stage_indicators_tests COMMAND ssa_qt_stage_indicators_tests)
-  set_tests_properties(ssa_qt_stage_indicators_tests PROPERTIES LABELS "presentation" TIMEOUT 10)
+  set_tests_properties(ssa_qt_stage_indicators_tests PROPERTIES LABELS "presentation" TIMEOUT 60)
 
   add_executable(ssa_qt_sam_page_tests tests/smoke/SamPageViewModelTest.cpp)
   # ssa_platform: the "Abrir" rule is tested through the real SamSite, never a stand-in.
@@ -1315,7 +1342,7 @@ if(SSA_BUILD_TESTS)
   add_test(NAME ssa_qt_preference_lifecycle_tests
            COMMAND ssa_qt_preference_lifecycle_tests)
   set_tests_properties(ssa_qt_preference_lifecycle_tests
-                       PROPERTIES LABELS "presentation;prefs" TIMEOUT 15)
+                       PROPERTIES LABELS "presentation;prefs" TIMEOUT 60)
 
   add_executable(ssa_qt_filter_panel_tests tests/smoke/FilterPanelSmokeTest.cpp)
   target_link_libraries(ssa_qt_filter_panel_tests
@@ -1337,8 +1364,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_advanced_popup_tests
     PROPERTIES LABELS
                "qml"
-               RUN_SERIAL
-               TRUE
                ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
@@ -1374,8 +1399,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_analytics_charts_tests
     PROPERTIES LABELS
                "qml;analytics"
-               RUN_SERIAL
-               TRUE
                ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
@@ -1387,7 +1410,7 @@ if(SSA_BUILD_TESTS)
            COMMAND ssa_qt_activity_analytics_view_model_tests)
   set_tests_properties(
     ssa_qt_activity_analytics_view_model_tests
-    PROPERTIES LABELS "presentation;analytics" TIMEOUT 15 ENVIRONMENT
+    PROPERTIES LABELS "presentation;analytics" TIMEOUT 60 ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen")
 
   add_executable(ssa_qml_activity_analytics_window_tests
@@ -1402,8 +1425,6 @@ if(SSA_BUILD_TESTS)
     ssa_qml_activity_analytics_window_tests
     PROPERTIES LABELS
                "qml;analytics"
-               RUN_SERIAL
-               TRUE
                ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
@@ -1457,13 +1478,11 @@ if(SSA_BUILD_TESTS)
                                      Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::QuickTest
                                      Qt6::Test)
   add_dependencies(ssa_qml_help_about_tests ssa_consulta_rapida ssa_consulta_rapida_cli)
-  add_test(NAME ssa_qml_help_about_tests COMMAND ssa_qml_help_about_tests)
+  ssa_add_qttest_parts(ssa_qml_help_about_tests ${SSA_HELP_ABOUT_TESTS})
   set_tests_properties(
-    ssa_qml_help_about_tests
+    ${SSA_HELP_ABOUT_TESTS}
     PROPERTIES LABELS
                "qml"
-               RUN_SERIAL
-               TRUE
                ENVIRONMENT
                "QT_QPA_PLATFORM=offscreen;QT_QUICK_CONTROLS_STYLE=Fusion")
 
@@ -1475,7 +1494,7 @@ if(SSA_BUILD_TESTS)
   # fallback font drew "Exportar" 96 px wide for 45).
   if(WIN32)
     set_property(
-      TEST ssa_qml_theme_gallery_tests ssa_qml_help_about_tests
+      TEST ssa_qml_theme_gallery_tests ${SSA_HELP_ABOUT_TESTS}
            ssa_qml_activity_analytics_window_tests
            ssa_qml_analytics_charts_tests ssa_qml_workflow_progress_dialog_tests
       APPEND
@@ -1629,10 +1648,12 @@ if(SSA_BUILD_TESTS)
       DEPENDS ssa_import_memory_probe
       WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
       USES_TERMINAL)
+    # It measures the memory of its own worker, not speed, so other tests can run
+    # beside it. The longest test of Linux and macOS: the COST starts it first.
     add_test(NAME ssa_import_rss_250k COMMAND ssa_import_memory_probe)
     set_tests_properties(
       ssa_import_rss_250k PROPERTIES LABELS "benchmark;infra;import" TIMEOUT
-                                     480 RUN_SERIAL TRUE)
+                                     960 COST 960)
 
     add_executable(ssa_mem_stress tools/mem_stress.cpp)
     target_link_libraries(ssa_mem_stress PRIVATE ssa_presentation ssa_infra

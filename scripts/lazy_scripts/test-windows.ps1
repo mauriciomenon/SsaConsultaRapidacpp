@@ -13,6 +13,8 @@ param(
     [int]$SpeedPercent = 0,
     [string]$BuildDir = "",
     [string[]]$CtestExtraArgs = @(),
+    [ValidateRange(1, 64)]
+    [int]$Jobs = [Math]::Max(2, [int]([Environment]::ProcessorCount / 2)),
     [switch]$Quick,
     [switch]$Help
 )
@@ -28,20 +30,24 @@ $ErrorActionPreference = "Stop"
 # Owner 2026-12-14 (P167 (2)): two tests read real data; when the selection holds one of them, scripts/lib/real_data_tests.ps1
 # points them at copies of the operational sheet and database of this host.
 $realDataTests = 'derivadas import of a real SAM sheet|derivation engine reproduces the Python sync tables'
+# The speed is measured with one test alone; beside other tests each one takes longer.
+$sharedMachineFactor = 2
+$maxPercent = 300 # the ceiling of scripts/lib/host_load.ps1 and cmake/SsaMeasuredSeconds.cmake
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = if ($ProjectRoot) { (Resolve-Path $ProjectRoot).Path } else { (Resolve-Path (Join-Path $scriptDir "..\..")).Path }
 
 if ($Help) {
     Write-Output "Usage:"
-    Write-Output "  .\scripts\lazy_scripts\test-windows.ps1 [-Preset <preset>] [-Label <ctest label regex>] [-Regex <test name regex>] [-SpeedPercent <percent>] [-BuildDir <dir>] [-CtestExtraArgs <args>] [-Toolchain ...] [-Arch ...] [-QtSubdir ...] [-Help]"
+    Write-Output "  .\scripts\lazy_scripts\test-windows.ps1 [-Preset <preset>] [-Label <ctest label regex>] [-Regex <test name regex>] [-SpeedPercent <percent>] [-BuildDir <dir>] [-CtestExtraArgs <args>] [-Jobs <count>] [-Quick] [-Toolchain ...] [-Arch ...] [-QtSubdir ...] [-Help]"
     Write-Output ""
     Write-Output "Runs ctest on the build of the preset (build it first with scripts\lazy_scripts\build-windows.ps1)."
     Write-Output "  -SpeedPercent     Optional, 100 to 300. Speed factor in percent for the slow GUI tests (100 = their base)."
     Write-Output "                    Default: measured with a short reference test, floor 250 on battery, ceiling 300."
     Write-Output "  -BuildDir         Optional. Build folder to test instead of the one of the preset (CI)."
     Write-Output "  -CtestExtraArgs   Optional. More ctest arguments, for example -T Test (CI)."
-    Write-Output "  -Quick            Optional. Leaves out the slow GUI tests and runs the rest in parallel (a check"
-    Write-Output "                    for each change); the full suite still runs before a push or a package."
+    Write-Output "  -Jobs             Optional. How many tests run at the same time. Default: half of the processors."
+    Write-Output "  -Quick            Optional. Leaves out the slow GUI tests (a check for each change); the full"
+    Write-Output "                    suite still runs before a push or a package."
     return
 }
 
@@ -86,14 +92,11 @@ foreach ($listPath in $slowListPath, $measuredWaitListPath) {
 $slowTests = @(Get-Content -LiteralPath $slowListPath)
 $measuredWaitTests = @(Get-Content -LiteralPath $measuredWaitListPath)
 if ($Quick) {
-    # Owner 2026-12-17 (test levels: quick, the area, full): the quick level leaves out the slow GUI tests
-    # and runs the rest in parallel. Measured 2026-12-17 on 8 processors (4 jobs): 611 tests in 151 s; the full
-    # suite took 1014 s one at a time and 859 s with the same 4 jobs.
-    $quickJobs = [Math]::Max(2, [int]([Environment]::ProcessorCount / 2))
+    # Owner 2026-12-17 (test levels: quick, the area, full): the quick level leaves out the slow GUI tests.
+    # Measured 2026-12-17 on 8 processors (4 jobs): 611 tests in 151 s.
     # The pattern goes in its own variable: in @("-E", "a" + "b") the comma binds first.
     $slowPattern = "^(" + ($slowTests -join '|') + ")$"
     $selection += @("-E", $slowPattern)
-    $CtestExtraArgs += @("-j", "$quickJobs")
 }
 # Only -Label, -Regex and -Quick decide what is measured: a selector inside -CtestExtraArgs (-R, -L, -E) is not seen
 # here. Alone, it still gets the measure (every test is listed); beside -Label or -Regex it may select a GUI test that
@@ -107,13 +110,17 @@ if ($slowSelected.Count + $measuredWaitSelected.Count -eq 0) {
     Write-Output "Nenhum teste de tela que segue a velocidade medida nesta selecao: sem medicao de velocidade."
 }
 else {
-    $percent = if ($SpeedPercent -gt 0) { $SpeedPercent } else { Measure-HostSpeedPercent -BuildDir $buildDir -Load $load }
+    $percent = $SpeedPercent
+    if ($percent -eq 0) {
+        $percent = Measure-HostSpeedPercent -BuildDir $buildDir -Load $load
+        if ($Jobs -gt 1) { $percent = [Math]::Min($maxPercent, $percent * $sharedMachineFactor) }
+    }
     Write-Output "Limite dos $($slowSelected.Count) testes lentos de tela da selecao: base do CMakeLists.txt x $percent%"
     Write-Output "Esperas internas dos $($measuredWaitSelected.Count) testes de tela de limite fixo da selecao: base x $percent%"
 }
 
 $realDataVariables = @()
-$ctestArgs = @("--test-dir", $buildDir, "--output-on-failure", "--no-tests=error") + $selection + $CtestExtraArgs
+$ctestArgs = @("--test-dir", $buildDir, "--output-on-failure", "--no-tests=error", "-j", "$Jobs") + $selection + $CtestExtraArgs
 # The factor lives only for this ctest: a plain ctest later in the same shell uses the bases again.
 if ($percent -gt 0) { $env:SSA_TEST_SPEED_PERCENT = "$percent" }
 # Without a console window (CI) QtTest logs to OutputDebugString and a failed Qt test prints nothing;

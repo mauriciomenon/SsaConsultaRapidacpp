@@ -58,7 +58,7 @@ jobs:
       - name: Build
         run: cmake --build --preset dev
       - name: Test
-        run: ctest --preset dev --output-on-failure
+        run: ctest --preset dev --output-on-failure -j "$(sysctl -n hw.ncpu)"
       - name: QML lint
         run: cmake --build --preset dev --target all_qmllint
       - name: C++ format
@@ -208,7 +208,7 @@ jobs:
       - name: Build
         run: cmake --build --preset dev
       - name: Test
-        run: ctest --preset dev --output-on-failure
+        run: ctest --preset dev --output-on-failure -j "$(nproc)"
       - name: QML lint
         run: cmake --build --preset dev --target all_qmllint
       - name: Memory regression smoke
@@ -392,7 +392,7 @@ jobs:
       # 1.65 times between runs: help_about 255 s, 324 s and over 400 s), through the same script used locally.
       - name: Test
         shell: pwsh
-        run: ./scripts/lazy_scripts/test-windows.ps1 -BuildDir build/Windows/native/dev -CtestExtraArgs @('-T', 'Test')
+        run: ./scripts/lazy_scripts/test-windows.ps1 -BuildDir build/Windows/native/dev -Jobs $env:NUMBER_OF_PROCESSORS -CtestExtraArgs @('-T', 'Test')
       # Failed QML tests on this runner printed nothing through ctest and passed on rerun.
       # Show the exit code ctest saw, then rerun each one with a QtTest file log.
       # Since 2026-12-16 QT_FORCE_STDERR_LOGGING (job env) prints the log of the failed run itself in the Test step;
@@ -421,6 +421,8 @@ jobs:
           }
           foreach ($line in Get-Content -LiteralPath $failedList) {
             $name = ($line -split ':', 2)[1]
+            # The whole program of a part takes longer than the limit of this rerun.
+            if ($name -match '_part\d+$') { "{0}: part of a split test, its log is in the Test step" -f $name; continue }
             $exe = Join-Path $buildDir "$name.exe"
             if (-not (Test-Path -LiteralPath $exe)) { "{0}: no executable of that name (Catch2 case), see the ctest log" -f $name; continue }
             $log = Join-Path $buildDir "$name.diagnose.txt"
