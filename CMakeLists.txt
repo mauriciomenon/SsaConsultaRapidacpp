@@ -11,7 +11,7 @@ endif()
 
 project(
   SSAConsultaRapidaCpp
-  VERSION 0.9.122
+  VERSION 0.9.123
   LANGUAGES CXX)
 
 if(MSVC
