@@ -6,6 +6,7 @@
 include("@PROJECT_SOURCE_DIR@/cmake/SsaMeasuredSeconds.cmake")
 set(_ssa_tests @SSA_SLOW_TESTS@)
 ssa_measured_seconds(_ssa_limits @SSA_SLOW_TEST_BASE_SECONDS@)
+# COST: with several tests at once the longest start first, also in a fresh build with no recorded times.
 foreach(_ssa_test _ssa_limit IN ZIP_LISTS _ssa_tests _ssa_limits)
-  set_tests_properties(${_ssa_test} PROPERTIES TIMEOUT ${_ssa_limit})
+  set_tests_properties(${_ssa_test} PROPERTIES TIMEOUT ${_ssa_limit} COST ${_ssa_limit})
 endforeach()

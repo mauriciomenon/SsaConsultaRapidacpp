@@ -42,7 +42,8 @@ namespace {
     constexpr std::uint64_t kMaxAdditionalRssBytes = 2048ULL * 1024ULL * 1024ULL;
     // The 250k import took 152-184 s on the Linux CI runner (2026-11-08); the old 180 s wait
     // killed it silently. Speed is tracked by P59/P84, this probe only measures memory.
-    constexpr int kWorkerTimeoutMs = 420'000;
+    // Other tests run beside it, so the wait only stops a hang; below the TIMEOUT of ctest.
+    constexpr int kWorkerTimeoutMs = 900'000;
 
     struct FixtureSpec final {
         std::int64_t firstSsaNumber{kFirstSsaNumber};

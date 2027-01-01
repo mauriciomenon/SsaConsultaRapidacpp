@@ -1,0 +1,30 @@
+---
+# Codacy (app.codacy.com) reads this file from master. It leaves out only what does not apply to this project; every
+# other tool and file stays on.
+engines:
+  # The .sql files are SQLite: SQLint reads them as PostgreSQL, TSQLLint as SQL Server, and a rule of Opengrep asks for
+  # the tables of another product.
+  SQLint:
+    exclude_paths:
+      - "**.sql"
+  tsqllint:
+    exclude_paths:
+      - "**.sql"
+  opengrep:
+    exclude_paths:
+      - "**.sql"
+  # Lines longer than 80 characters: .markdownlint.yaml turns that rule off, and Codacy does not read it.
+  markdownlint:
+    exclude_paths:
+      - "**.md"
+  # The asserts of these two scripts are their self test, which never runs with python -O.
+  bandit:
+    exclude_paths:
+      - "scripts/checks/**"
+  prospector:
+    exclude_paths:
+      - "scripts/checks/**"
+  # .github/workflows/flawfinder.yml runs the same tool on every pull request and on master.
+  flawfinder:
+    exclude_paths:
+      - "**"

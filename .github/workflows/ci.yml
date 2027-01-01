@@ -25,14 +25,104 @@ env:
   QT_VERSION: "6.12.1"
 
 jobs:
+  # The push that merges a PR usually brings master to the very files the PR run tested. Then the other jobs are
+  # skipped and only macos-package runs, the one thing a PR run does not do. In any other case (direct push, files
+  # changed by the merge, PR run missing or not green, GitHub API error) every job runs.
+  tested-in-pr:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      same: ${{ steps.compare.outputs.same }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare with the PR run
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          same=false
+          if ! pr_head="$(git rev-parse --verify --quiet 'HEAD^2')"; then
+            echo "Not a merge commit: every job runs."
+          # A PR run tests its branch merged into master. That equals the branch only when the branch already
+          # holds the whole master, so both conditions are needed.
+          elif ! git merge-base --is-ancestor 'HEAD^1' "$pr_head" ||
+            [ "$(git rev-parse 'HEAD^{tree}')" != "$(git rev-parse "$pr_head^{tree}")" ]; then
+            echo "The files are not the ones of the PR branch: every job runs."
+          elif ! green="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f head_sha="$pr_head" -f event=pull_request -f status=success --jq .total_count)"; then
+            echo "::warning::GitHub did not answer about the PR run: every job runs."
+          elif [ "$green" -eq 0 ]; then
+            echo "No green PR run of $pr_head: every job runs."
+          else
+            same=true
+            echo "The PR run of $pr_head tested these same files: only the macOS package runs."
+          fi
+          echo "same=$same" >> "$GITHUB_OUTPUT"
+
   macos:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     # macos-15 defaults to Xcode 16.4, whose libc++ still hides std::jthread/std::stop_token
     # behind -fexperimental-library; Xcode 26 (default on macos-26) ships them.
     runs-on: macos-26
     timeout-minutes: 90
     env:
-      # binaryDir of the dev preset: build/${hostSystemName}/native/dev.
-      BUILD_DIR: build/Darwin/native/dev
+      # Only the Windows job measures its machine: here the limit of a slow test only stops a hang.
+      SSA_TEST_SPEED_PERCENT: "300"
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: clang_64
+          cache: true
+      - name: Toolchain
+        run: xcodebuild -version && c++ --version
+      - name: Install dependencies
+        run: brew install cmake ninja sqlite llvm gitleaks
+      - uses: ./.github/actions/compiler-cache
+      - name: Configure
+        run: cmake --preset dev -DCMAKE_PREFIX_PATH="$(qtpaths --query QT_INSTALL_PREFIX)"
+      # Stopping sccache prints how many objects came from the cache and writes the last ones.
+      - name: Build
+        run: cmake --build --preset dev && sccache --stop-server
+      # Before the tests, so a run whose tests fail also leaves its objects to the next one.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test
+        run: ctest --preset dev --output-on-failure -j "$(sysctl -n hw.ncpu)"
+      - name: QML lint
+        run: cmake --build --preset dev --target all_qmllint
+      - name: C++ format
+        run: find src app tests tools -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 "$(brew --prefix llvm)/bin/clang-format" --dry-run --Werror
+      - name: Secret scan
+        run: gitleaks dir . --redact --exit-code 1 --no-banner
+
+  # The release build and bundle cost about as much as the dev build at 10x minutes: only
+  # on master or a manual run, not on every PR push.
+  # It waits for the macos job; "skipped" is the master push whose files the PR run already tested.
+  macos-package:
+    needs: macos
+    if: >-
+      ${{ !cancelled() && github.event_name != 'pull_request' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'skipped') }}
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      # package-macos.sh runs the tests of the release build.
+      SSA_TEST_SPEED_PERCENT: "300"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -43,79 +133,9 @@ jobs:
           version: ${{ env.QT_VERSION }}
           arch: clang_64
           cache: true
-      - name: Toolchain
-        run: xcodebuild -version && c++ --version
       - name: Install dependencies
-        run: brew install cmake ninja sqlite llvm clazy gitleaks
-      # reviewdog left homebrew-core; the official setup action installs a pinned release.
-      - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
-        with:
-          reviewdog_version: v0.21.2
-      - name: Configure
-        run: cmake --preset dev -DCMAKE_PREFIX_PATH="$(qtpaths --query QT_INSTALL_PREFIX)"
-      - name: Build
-        run: cmake --build --preset dev
-      - name: Test
-        run: ctest --preset dev --output-on-failure
-      - name: QML lint
-        run: cmake --build --preset dev --target all_qmllint
-      - name: C++ format
-        run: find src app tests tools -type f \( -name '*.cpp' -o -name '*.h' \) -print0 | xargs -0 "$(brew --prefix llvm)/bin/clang-format" --dry-run --Werror
-      - name: C++ tidy
-        run: |
-          SDKROOT="$(xcrun --show-sdk-path)"
-          PATH="$(brew --prefix llvm)/bin:$PATH" run-clang-tidy -p "$BUILD_DIR" -quiet \
-            -header-filter="$PWD/(src|app|tools)/.*" \
-            -extra-arg=-isysroot -extra-arg="$SDKROOT" \
-            "$PWD/(src|app|tools)/.*\\.(cpp|h)$"
-      - name: Qt static analysis on changed lines
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          sdk="$(xcrun --sdk macosx --show-sdk-path)"
-          resource="$("$(brew --prefix llvm)/bin/clang" -print-resource-dir)"
-          # Debug compile commands carry -Werror (COMPILE_WARNING_AS_ERROR); -Wno-error keeps clazy
-          # reporting so reviewdog, not clazy's exit code, decides on the changed lines.
-          # Only translation units the dev build compiles (optional Arrow tools are not in it).
-          python3 -I -c 'import json, os, sys
-          root = os.getcwd() + "/"
-          files = {e["file"] for e in json.load(open(sys.argv[1] + "/compile_commands.json"))}
-          print("\0".join(sorted(f for f in files if f.startswith(tuple(root + d + "/" for d in ("src", "app", "tools"))))), end="")' "$BUILD_DIR" | xargs -0 \
-            clazy-standalone -p "$BUILD_DIR" -checks=level0,level1 --only-qt \
-            --header-filter="$PWD/(src|app|tools)/.*" \
-            --ignore-dirs='/(build|_deps)/' \
-            --extra-arg="-resource-dir=$resource" \
-            --extra-arg=-Wno-error \
-            --extra-arg=-isysroot --extra-arg="$sdk" \
-            --extra-arg=-isystem --extra-arg="$sdk/usr/include/c++/v1" \
-            2>&1 | tee "$BUILD_DIR/clazy.log"
-          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
-            diff_command="git diff --no-ext-diff ${PR_BASE_SHA} ${PR_HEAD_SHA}"
-          elif [[ "${PUSH_BEFORE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
-            diff_command="git show --format= --no-ext-diff ${GITHUB_SHA}"
-          else
-            diff_command="git diff --no-ext-diff ${PUSH_BEFORE_SHA} ${GITHUB_SHA}"
-          fi
-          # The GitHub annotation reporters need an API token and, outside a pull request,
-          # drop the added-lines filter; the local reporter filters by this diff without one.
-          reviewdog \
-            -efm='%f:%l:%c: %t%*[^:]: %m' \
-            -name=clazy \
-            -reporter=local \
-            -filter-mode=added \
-            -diff="${diff_command}" \
-            -fail-level=warning \
-            < "$BUILD_DIR/clazy.log"
-      - name: Secret scan
-        run: gitleaks dir . --redact --exit-code 1 --no-banner
-      # The release build and bundle cost about as much as the dev build at 10x minutes: only
-      # on master or a manual run, not on every PR push.
+        run: brew install cmake ninja sqlite
       - name: Package macOS bundle (release + macdeployqt)
-        if: github.event_name != 'pull_request'
         run: |
           CMAKE_PREFIX_PATH="$(qtpaths --query QT_INSTALL_PREFIX)"
           PATH="${CMAKE_PREFIX_PATH}/bin:$PATH"
@@ -123,7 +143,6 @@ jobs:
           export PATH
           ./scripts/package-macos.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.event_name != 'pull_request'
         with:
           name: ssa-consulta-rapida-macos
           # package-macos.sh names it <repo>-macos-<arch>-<version>.zip (repo = checkout folder).
@@ -135,6 +154,8 @@ jobs:
   # docs/development/approved-test-removals.md.
   # Named trava-remocao-testes since 2026-12-14 (owner), test-guard before.
   trava-remocao-testes:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -161,6 +182,8 @@ jobs:
   # clang-format 22.1.3 as on the owner's machine. jscpd stays in the pre-commit hook: against master it reports 6 old
   # clones whose fingerprints changed (P166).
   lint:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -182,12 +205,114 @@ jobs:
           shellcheck --version
           git ls-files -z '*.sh' | xargs -0 shellcheck --exclude=SC1091
 
+  # clang-tidy and clazy, each on its own machine: in the macos job they took 14 of its 21 minutes. They read the code
+  # without a build: the configure step writes the only generated header that src, app and tools include. The versions
+  # are the ones the macos job used (ubuntu-24.04 has clazy 1.11). Code only for macOS (#ifdef __APPLE__) is compiled and
+  # tested in the macos job and not read here.
+  analysis:
+    name: analysis (${{ matrix.tool }})
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # clang-tidy takes 17 minutes on one machine: two halves, the second one with every folder the first leaves out.
+        include:
+          - tool: clang-tidy 1
+            files: (app|src/presentation)/
+          - tool: clang-tidy 2
+            files: (tools|src/(?!presentation/))
+          - tool: clazy
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    env:
+      # binaryDir of the dev preset: build/${hostSystemName}/native/dev.
+      BUILD_DIR: build/Linux/native/dev
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # v4.3.1
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libsqlite3-dev libgl1-mesa-dev sqlite3
+      - name: Configure
+        run: cmake --preset dev
+      - name: C++ tidy
+        if: matrix.files
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          set -euo pipefail
+          pipx install clang-tidy==23.1.8
+          # Called by their path: the machine has an older clang-tidy of its own, and its run-clang-tidy uses that one.
+          bin="$(pipx environment --value PIPX_BIN_DIR)"
+          "$bin/clang-tidy" --version
+          "$bin/run-clang-tidy.py" -clang-tidy-binary "$bin/clang-tidy" -p "$BUILD_DIR" -quiet \
+            -header-filter="$PWD/(src|app|tools)/.*" \
+            "$PWD/$FILES.*\\.(cpp|h)$"
+      - name: Install clazy
+        if: matrix.tool == 'clazy'
+        run: sudo apt-get install -y clazy
+      - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
+        if: matrix.tool == 'clazy'
+        with:
+          reviewdog_version: v0.21.2
+      - name: Qt static analysis on changed lines
+        if: matrix.tool == 'clazy'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          export logs="$RUNNER_TEMP/clazy"
+          mkdir "$logs"
+          # Debug compile commands carry -Werror (COMPILE_WARNING_AS_ERROR); -Wno-error keeps clazy
+          # reporting so reviewdog, not clazy's exit code, decides on the changed lines.
+          # Only translation units the dev build compiles (optional Arrow tools are not in it). One log per process:
+          # the lines of several in one file could mix, and reviewdog would miss a warning.
+          python3 -I -c 'import json, os, sys
+          root = os.getcwd() + "/"
+          files = {e["file"] for e in json.load(open(sys.argv[1] + "/compile_commands.json"))}
+          print("\0".join(sorted(f for f in files if f.startswith(tuple(root + d + "/" for d in ("src", "app", "tools"))))), end="")' "$BUILD_DIR" |
+            xargs -0 -n 8 -P "$(nproc)" bash -c 'clazy-standalone -p "$BUILD_DIR" -checks=level0,level1 --only-qt \
+              --header-filter="$PWD/(src|app|tools)/.*" --ignore-dirs="/(build|_deps)/" --extra-arg=-Wno-error \
+              "$@" > "$logs/$$.log" 2>&1 || { cat "$logs/$$.log"; exit 1; }' clazy
+          cat "$logs"/*.log | tee "$BUILD_DIR/clazy.log"
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            diff_command="git diff --no-ext-diff ${PR_BASE_SHA} ${PR_HEAD_SHA}"
+          elif [[ "${PUSH_BEFORE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
+            diff_command="git show --format= --no-ext-diff ${GITHUB_SHA}"
+          else
+            diff_command="git diff --no-ext-diff ${PUSH_BEFORE_SHA} ${GITHUB_SHA}"
+          fi
+          # The GitHub annotation reporters need an API token and, outside a pull request,
+          # drop the added-lines filter; the local reporter filters by this diff without one.
+          reviewdog \
+            -efm='%f:%l:%c: %t%*[^:]: %m' \
+            -name=clazy \
+            -reporter=local \
+            -filter-mode=added \
+            -diff="${diff_command}" \
+            -fail-level=warning \
+            < "$BUILD_DIR/clazy.log"
+
   linux:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       QT_QPA_PLATFORM: offscreen
       BUILD_DIR: build/Linux/native/dev
+      SSA_TEST_SPEED_PERCENT: "300"
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -200,12 +325,17 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build libsqlite3-dev libgl1-mesa-dev sqlite3
+      - uses: ./.github/actions/compiler-cache
       - name: Configure
         run: cmake --preset dev
       - name: Build
-        run: cmake --build --preset dev
+        run: cmake --build --preset dev && sccache --stop-server
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test
-        run: ctest --preset dev --output-on-failure
+        run: ctest --preset dev --output-on-failure -j "$(nproc)"
       - name: QML lint
         run: cmake --build --preset dev --target all_qmllint
       - name: Memory regression smoke
@@ -224,6 +354,8 @@ jobs:
   # Linux, so the SAM tabs (P126) were never built nor tested in CI. This job uses the 6.11.3 kit
   # with WebEngine and runs only the SAM tests.
   linux-sam-tabs:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -262,6 +394,8 @@ jobs:
   # 6.11.3 and not in 6.12.1, so the macos job above builds without the SAM tabs; this one proves
   # them on macOS before a release run, where a macOS failure also blocks the arm64 publish.
   macos-sam-tabs:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -299,6 +433,8 @@ jobs:
           ./scripts/package-macos.sh --skip-tests
 
   windows:
+    needs: tested-in-pr
+    if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     runs-on: windows-2025
     # 2 times the slowest job, like the slow test bases in CMakeLists.txt: 64.8 min (run 50433553050, 2026-12-19;
     # 26 jobs from 2026-12-15, median 47.5 min). It was 75 since 2026-07-12.
@@ -309,7 +445,7 @@ jobs:
       # through ctest --output-on-failure (run 49847112085, 2026-12-16). This sends it to stdout.
       QT_FORCE_STDERR_LOGGING: "1"
     steps:
-      # Clazy is intentionally centralized in the macOS job. The Windows job
+      # Clazy is intentionally centralized in the analysis job. The Windows job
       # remains the MSVC compile/runtime contract for platform-specific code.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
@@ -373,13 +509,25 @@ jobs:
             ${{ runner.os }}-vcpkg-sqlite3-fts5-
       - name: Install SQLite via vcpkg
         run: vcpkg install sqlite3[fts5]:x64-windows
+      - uses: ./.github/actions/compiler-cache
+      # Embedded debug information: sccache cannot reuse objects that share one .pdb file.
+      # The project is a Debug build and Qt is its release copy, as in the Linux and macOS jobs: with the debug copy of
+      # Qt every test spent 6 s of processor to open the main window. The empty last item of the map is for the
+      # libraries without a configuration of their own (SQLite). A dev build on a Windows machine keeps the debug Qt.
       - name: Configure
         run: |
           cmake --preset dev `
+            -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `
+            '-DCMAKE_MAP_IMPORTED_CONFIG_DEBUG=RelWithDebInfo;Release;' `
             -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
       - name: Build
-        run: cmake --build --preset dev
+        run: cmake --build --preset dev && sccache --stop-server
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: QML lint
         run: cmake --build --preset dev --target all_qmllint
       # -T Test keeps each test's exit code in Testing/<tag>/Test.xml for the next step.
@@ -389,7 +537,7 @@ jobs:
       # 1.65 times between runs: help_about 255 s, 324 s and over 400 s), through the same script used locally.
       - name: Test
         shell: pwsh
-        run: ./scripts/lazy_scripts/test-windows.ps1 -BuildDir build/Windows/native/dev -CtestExtraArgs @('-T', 'Test')
+        run: ./scripts/lazy_scripts/test-windows.ps1 -BuildDir build/Windows/native/dev -Jobs $env:NUMBER_OF_PROCESSORS -CtestExtraArgs @('-T', 'Test')
       # Failed QML tests on this runner printed nothing through ctest and passed on rerun.
       # Show the exit code ctest saw, then rerun each one with a QtTest file log.
       # Since 2026-12-16 QT_FORCE_STDERR_LOGGING (job env) prints the log of the failed run itself in the Test step;
@@ -418,6 +566,8 @@ jobs:
           }
           foreach ($line in Get-Content -LiteralPath $failedList) {
             $name = ($line -split ':', 2)[1]
+            # The whole program of a part takes longer than the limit of this rerun.
+            if ($name -match '_part\d+$') { "{0}: part of a split test, its log is in the Test step" -f $name; continue }
             $exe = Join-Path $buildDir "$name.exe"
             if (-not (Test-Path -LiteralPath $exe)) { "{0}: no executable of that name (Catch2 case), see the ctest log" -f $name; continue }
             $log = Join-Path $buildDir "$name.diagnose.txt"

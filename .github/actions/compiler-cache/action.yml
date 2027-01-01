@@ -1,0 +1,45 @@
+name: Compiler cache
+description: >-
+  Makes the CMake build of this job reuse the objects an earlier run compiled (sccache). It goes before the first
+  configure; after the build the job saves the folder with actions/cache/save, under the key of this run.
+runs:
+  using: composite
+  steps:
+    - name: Install sccache
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=v0.23.0
+        case "$RUNNER_OS" in
+          Linux)
+            target=x86_64-unknown-linux-musl
+            sum=14a7dbbc66390341a5107c442d01e2c79b384d9730eaa5e480c7fbb75133fecb ;;
+          macOS)
+            target=aarch64-apple-darwin
+            sum=7fb58b9f629842d2922912ba81ef27b06c41f32e2b5b44db389b4a98da55753b ;;
+          Windows)
+            target=x86_64-pc-windows-msvc
+            sum=46af930d69ee37e5a2153813d726b77597517c77a01d0744c56e2d19a4e7bc9d ;;
+        esac
+        name="sccache-$version-$target"
+        cd "$RUNNER_TEMP"
+        curl -fsSL --retry 3 -o sccache.tar.gz \
+          "https://github.com/mozilla/sccache/releases/download/$version/$name.tar.gz"
+        # The Git Bash of the Windows runner finds sha256sum and not shasum; macOS always has shasum.
+        check=(sha256sum)
+        command -v sha256sum >/dev/null || check=(shasum -a 256)
+        echo "$sum  sccache.tar.gz" | "${check[@]}" -c -
+        tar xzf sccache.tar.gz
+        echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
+        # CMake takes the launcher from the environment at the first configure.
+        {
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=sccache"
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache"
+          echo "SCCACHE_CACHE_SIZE=1G"
+        } >> "$GITHUB_ENV"
+    - name: Restore the objects of the last run
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      with:
+        path: ${{ runner.temp }}/sccache
+        key: sccache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: sccache-${{ runner.os }}-
