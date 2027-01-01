@@ -24,7 +24,7 @@ engines:
   prospector:
     exclude_paths:
       - "scripts/checks/**"
-  # .github/workflows/flawfinder.yml runs the same tool on every push.
+  # .github/workflows/flawfinder.yml runs the same tool on every pull request and on master.
   flawfinder:
     exclude_paths:
       - "**"

@@ -13,8 +13,9 @@ on:
 permissions:
   contents: read
 
-# No job here measures the speed of its machine, so the slow GUI tests get three times their base time: the limit
-# only stops a test that hangs. On 2026-12-29 the Intel macOS package was lost to a test that needed more than 40 s.
+# The macOS and Debian jobs do not measure the speed of their machine, so the slow GUI tests get three times their base
+# time: the limit only stops a test that hangs. On 2026-12-29 the Intel macOS package was lost to a test that needed
+# more than 40 s. The Windows job measures it (package-windows.ps1) and uses the measured value instead.
 env:
   SSA_TEST_SPEED_PERCENT: "300"
 
