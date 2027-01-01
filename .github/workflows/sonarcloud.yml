@@ -28,13 +28,9 @@
 
 name: SonarCloud analysis
 
+# By hand only: the repository has no SONAR_TOKEN secret, so every push compiled the program for 7 minutes or more and
+# the analysis then failed. With the secret in place, the push and pull_request triggers can come back.
 on:
-  push:
-    branches: [ "master" ]
-    paths-ignore: ["**/*.md", "docs/**"]
-  pull_request:
-    branches: [ "master" ]
-    paths-ignore: ["**/*.md", "docs/**"]
   workflow_dispatch:
 
 concurrency:
