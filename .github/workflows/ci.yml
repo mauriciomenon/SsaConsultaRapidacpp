@@ -210,12 +210,19 @@ jobs:
   # are the ones the macos job used (ubuntu-24.04 has clazy 1.11). Code only for macOS (#ifdef __APPLE__) is compiled and
   # tested in the macos job and not read here.
   analysis:
+    name: analysis (${{ matrix.tool }})
     needs: tested-in-pr
     if: ${{ !cancelled() && needs.tested-in-pr.outputs.same != 'true' }}
     strategy:
       fail-fast: false
       matrix:
-        tool: [clang-tidy, clazy]
+        # clang-tidy takes 17 minutes on one machine: two halves, the second one with every folder the first leaves out.
+        include:
+          - tool: clang-tidy 1
+            files: (app|src/presentation)/
+          - tool: clang-tidy 2
+            files: (tools|src/(?!presentation/))
+          - tool: clazy
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
@@ -237,13 +244,18 @@ jobs:
       - name: Configure
         run: cmake --preset dev
       - name: C++ tidy
-        if: matrix.tool == 'clang-tidy'
+        if: matrix.files
+        env:
+          FILES: ${{ matrix.files }}
         run: |
           set -euo pipefail
           pipx install clang-tidy==23.1.8
-          run-clang-tidy -p "$BUILD_DIR" -quiet \
+          # Called by their path: the machine has an older clang-tidy of its own, and its run-clang-tidy uses that one.
+          bin="$(pipx environment --value PIPX_BIN_DIR)"
+          "$bin/clang-tidy" --version
+          "$bin/run-clang-tidy.py" -clang-tidy-binary "$bin/clang-tidy" -p "$BUILD_DIR" -quiet \
             -header-filter="$PWD/(src|app|tools)/.*" \
-            "$PWD/(src|app|tools)/.*\\.(cpp|h)$"
+            "$PWD/$FILES.*\\.(cpp|h)$"
       - name: Install clazy
         if: matrix.tool == 'clazy'
         run: sudo apt-get install -y clazy
