@@ -97,10 +97,17 @@ jobs:
       - uses: reviewdog/action-setup@d8a7baabd7f3e8544ee4dbde3ee41d0011c3a93f # v1.5.0
         with:
           reviewdog_version: v0.21.2
+      - uses: ./.github/actions/compiler-cache
       - name: Configure
         run: cmake --preset dev -DCMAKE_PREFIX_PATH="$(qtpaths --query QT_INSTALL_PREFIX)"
+      # Stopping sccache prints how many objects came from the cache and writes the last ones.
       - name: Build
-        run: cmake --build --preset dev
+        run: cmake --build --preset dev && sccache --stop-server
+      # Before the tests, so a run whose tests fail also leaves its objects to the next one.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test
         run: ctest --preset dev --output-on-failure -j "$(sysctl -n hw.ncpu)"
       - name: QML lint
@@ -275,10 +282,15 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build libsqlite3-dev libgl1-mesa-dev sqlite3
+      - uses: ./.github/actions/compiler-cache
       - name: Configure
         run: cmake --preset dev
       - name: Build
-        run: cmake --build --preset dev
+        run: cmake --build --preset dev && sccache --stop-server
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test
         run: ctest --preset dev --output-on-failure -j "$(nproc)"
       - name: QML lint
@@ -454,13 +466,25 @@ jobs:
             ${{ runner.os }}-vcpkg-sqlite3-fts5-
       - name: Install SQLite via vcpkg
         run: vcpkg install sqlite3[fts5]:x64-windows
+      - uses: ./.github/actions/compiler-cache
+      # Embedded debug information: sccache cannot reuse objects that share one .pdb file.
+      # The project is a Debug build and Qt is its release copy, as in the Linux and macOS jobs: with the debug copy of
+      # Qt every test spent 6 s of processor to open the main window. The empty last item of the map is for the
+      # libraries without a configuration of their own (SQLite). A dev build on a Windows machine keeps the debug Qt.
       - name: Configure
         run: |
           cmake --preset dev `
+            -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded `
+            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `
+            '-DCMAKE_MAP_IMPORTED_CONFIG_DEBUG=RelWithDebInfo;Release;' `
             -DCMAKE_PREFIX_PATH="$env:Qt6_DIR" `
             -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
       - name: Build
-        run: cmake --build --preset dev
+        run: cmake --build --preset dev && sccache --stop-server
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/sccache
+          key: sccache-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: QML lint
         run: cmake --build --preset dev --target all_qmllint
       # -T Test keeps each test's exit code in Testing/<tag>/Test.xml for the next step.
