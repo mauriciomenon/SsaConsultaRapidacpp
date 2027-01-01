@@ -639,6 +639,7 @@ Rectangle {
 
             Timer {
                 id: relayoutTimer
+                objectName: "ssaTableRelayoutTimer"
                 interval: root.relayoutDelayMs
                 repeat: false
                 onTriggered: {

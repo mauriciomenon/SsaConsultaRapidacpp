@@ -102,11 +102,17 @@ namespace {
     // that edge column laid out. Two sets with a fixed wait of 100 ms each ran before that layout
     // once on the macOS CI (2026-12-25): the resize edge of the last column stayed 148 px past
     // the table.
+    // A change of the columns also makes every header cell again when relayoutTimer ends: a cell
+    // taken before that is gone when the test uses it (a crash on the macOS CI, 2026-12-31).
     [[nodiscard]] bool scrollTable(QQuickItem& body, const bool toTheEnd) {
         constexpr int kLayoutBaseMs = 5000; // the default wait of QTRY_VERIFY and QTest::qWaitFor
         constexpr qreal kPositionTolerancePx = 0.5;
+        const auto* relayout = body.findChild<QObject*>(QStringLiteral("ssaTableRelayoutTimer"));
         // True when the table is already there; else it moves the table, to be asked again.
-        const auto arrived = [&body, toTheEnd] {
+        const auto arrived = [&body, relayout, toTheEnd] {
+            if (relayout == nullptr || relayout->property("running").toBool()) {
+                return false;
+            }
             const qreal end = body.property("contentWidth").toReal() - body.width();
             const qreal target = body.property("originX").toReal() + (toTheEnd ? end : 0.0);
             const int columns = body.property("columns").toInt();
@@ -969,6 +975,9 @@ namespace {
             auto* window = harness.window;
             QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->status()->loading(), 5000);
+            // Not loading is also true before the load starts. The page that arrives makes every
+            // header cell again, which ends a drag, so the drag starts with the page on screen.
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 5000);
             const auto& visible = viewModel.browse()->visibleColumns();
             QVERIFY(visible.size() > 2);
             auto* body = visualItem(*window->contentItem(), QStringLiteral("ssaTableBodyView"));
@@ -987,10 +996,13 @@ namespace {
             QQuickItem* cell = nullptr;
             QTRY_VERIFY2_WITH_TIMEOUT((cell = loadedHeaderCell(*window, key)) != nullptr,
                                       key.c_str(), 5000);
-            QTRY_VERIFY_WITH_TIMEOUT(cell->width() > 0, 5000);
+            QTRY_VERIFY_WITH_TIMEOUT(cellWidth() > 0, 5000);
             QSignalSpy frames(window, &QQuickWindow::frameSwapped);
             window->requestUpdate();
             QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
+            // Asked for again: a wait can replace the header cells.
+            QTRY_VERIFY2_WITH_TIMEOUT((cell = loadedHeaderCell(*window, key)) != nullptr,
+                                      key.c_str(), 5000);
             const qreal startWidth = cell->width();
             const QPointF edge =
                 cell->mapToScene(QPointF(cell->width() - kHandleInsetPx, cell->height() / 2));
@@ -1037,6 +1049,7 @@ namespace {
             auto* window = harness.window;
             QTRY_VERIFY_WITH_TIMEOUT(window->isExposed(), ssa::tests::windowExposeWaitMs());
             QTRY_VERIFY_WITH_TIMEOUT(!viewModel.browse()->status()->loading(), 5000);
+            QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->totalRows(), 1, 5000);
             const auto& visible = viewModel.browse()->visibleColumns();
             QVERIFY(visible.size() > 2);
             auto* body = visualItem(*window->contentItem(), QStringLiteral("ssaTableBodyView"));
@@ -1048,6 +1061,8 @@ namespace {
             QSignalSpy frames(window, &QQuickWindow::frameSwapped);
             window->requestUpdate();
             QTRY_VERIFY_WITH_TIMEOUT(!frames.isEmpty(), 5000);
+            // Asked for again after the wait, as in the drag above.
+            QTRY_VERIFY_WITH_TIMEOUT((cell = loadedHeaderCell(*window, key)) != nullptr, 5000);
             clickItem(*window, *cell);
             QTRY_COMPARE_WITH_TIMEOUT(viewModel.browse()->property("sortColumnKey").toString(),
                                       QString::fromStdString(key), 5000);
