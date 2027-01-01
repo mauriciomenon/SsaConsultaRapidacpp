@@ -331,10 +331,15 @@ namespace {
             const QDate today = QDate::currentDate();
             int isoYear = 0;
             const int isoWeek = today.weekNumber(&isoYear);
-            return {
-                {QStringLiteral("year"), today.year()}, {QStringLiteral("month"), today.month()},
-                {QStringLiteral("firstYear"), isoYear}, {QStringLiteral("firstWeek"), isoWeek},
-                {QStringLiteral("lastYear"), isoYear},  {QStringLiteral("lastWeek"), isoWeek}};
+            // The month of a week is the one of its Thursday, as in the program: 2027-01-01 is in
+            // week 53 of 2026, a week of December.
+            const QDate thursday = today.addDays(Qt::Thursday - today.dayOfWeek());
+            return {{QStringLiteral("year"), thursday.year()},
+                    {QStringLiteral("month"), thursday.month()},
+                    {QStringLiteral("firstYear"), isoYear},
+                    {QStringLiteral("firstWeek"), isoWeek},
+                    {QStringLiteral("lastYear"), isoYear},
+                    {QStringLiteral("lastWeek"), isoWeek}};
         }
 
         Q_INVOKABLE QVariantMap currentIsoMonthSelection() const {
