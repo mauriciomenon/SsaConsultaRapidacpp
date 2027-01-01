@@ -29,8 +29,10 @@ Rectangle {
     // window keeps it, since hiding the details destroys this panel (audit 2026-12-01 night, A2).
     property bool relationsCollapsed: !relationsShownAtStart
     readonly property bool relationsPresent: root.viewModel.relationCount > 0 || root.viewModel.relationLoading || root.viewModel.relationError.length > 0
-    readonly property int labelTextSize: Theme.densityValue(root.density, 12, 13, 14)
-    readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
+    // The density gives the size and the letter size option moves it, as in the table (SsaTable.qml);
+    // at the normal letter they are the sizes of the density alone.
+    readonly property int labelTextSize: Math.max(Theme.minimumFontSize, Math.round(Theme.densityValue(root.density, 12, 13, 14) * Theme.fontScale))
+    readonly property int valueTextSize: Math.max(Theme.minimumFontSize, Math.round(Theme.densityValue(root.density, 12, 13, 15) * Theme.fontScale))
     readonly property int blockSpacing: 3
     // Compact (owner 2026-12-08, questionnaire 13): one label width for every cell, the widest
     // label, with no cap and never wrapped. It comes from the text measure alone, never from the
@@ -52,7 +54,7 @@ Rectangle {
         return Theme.detailsLabelColumnWidth(labelMetrics, root.viewModel.fields.labels, root.width);
     }
     // Room a compact value keeps beside its label (design choice).
-    readonly property int compactValueFloor: Theme.densityValue(root.density, 124, 136, 151)
+    readonly property int compactValueFloor: Math.round(Theme.densityValue(root.density, 124, 136, 151) * Theme.fontGrowth)
     // The smallest compact cell: margin, label, gap, value floor, margin. It grows with the label.
     readonly property int compactMinimumCell: root.detailsLabelWidth + root.compactValueFloor + 3 * Theme.gap
     // Compact "Campos": the columns the user chose or, in automatic, as many smallest cells as

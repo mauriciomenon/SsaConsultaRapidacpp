@@ -4,6 +4,11 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Corrigido
+
+- Painel de detalhes: os nomes, os valores, a caixa de relacoes e a linha do tempo seguem a opcao "Tamanho da fonte", como
+  a tabela. Antes o resto da tela mudava e os detalhes nao. No tamanho "Normal" nada muda.
+
 ## 0.9.121 - 2026-12-29 (tag `v0.9.121`; notas em `docs/release-notes-v0.9.121.md`)
 
 ### Corrigido

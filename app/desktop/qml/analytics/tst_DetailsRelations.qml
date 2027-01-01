@@ -644,6 +644,72 @@ Item {
             }
         }
 
+        // P210: the names, the values and the relations box follow the letter size option; the
+        // normal letter keeps the sizes of the density alone (the normal details do not change).
+        function test_details_follow_the_letter_size_option_data() {
+            return [
+                {
+                    "tag": "small",
+                    "text": 12,
+                    "number": 13,
+                    "badge": 11,
+                    "nodeGrows": false
+                },
+                {
+                    "tag": "normal",
+                    "text": 13,
+                    "number": 14,
+                    "badge": 11,
+                    "nodeGrows": false
+                },
+                {
+                    "tag": "larger",
+                    "text": 17,
+                    "number": 18,
+                    "badge": 14,
+                    "nodeGrows": true
+                },
+                {
+                    "tag": "largest",
+                    "text": 19,
+                    "number": 20,
+                    "badge": 16,
+                    "nodeGrows": true
+                }
+            ];
+        }
+
+        function test_details_follow_the_letter_size_option(data) {
+            const normalNodeHeight = 40;
+            const saved = Theme.fontSize;
+            const startHeight = navigator.height;
+            const grid = compactGrid();
+            try {
+                Theme.fontSize = data.tag;
+                const labels = collect(compactPanel, "detailsFieldLabel", []);
+                tryVerify(() => !isPolishScheduled(grid) && labels.every(label => !isPolishScheduled(label.parent)));
+                for (const panel of [listPanel, compactPanel]) {
+                    for (const name of ["detailsFieldLabel", "detailsFieldValue"]) {
+                        const texts = collect(panel, name, []);
+                        verify(texts.length > 0, name);
+                        for (const text of texts)
+                            compare(text.font.pixelSize, data.text, name + " " + text.text);
+                    }
+                }
+                for (const label of labels)
+                    verify(label.contentWidth <= label.width, label.text);
+                const node = findChild(navigator, "relationNode-0");
+                compare(findChild(navigator, "relationNodeNumber-0").font.pixelSize, data.number);
+                compare(findChild(navigator, "relationNodeBadge-0").font.pixelSize, data.badge);
+                tryVerify(() => data.nodeGrows ? node.height > normalNodeHeight : node.height === normalNodeHeight, 1000, "node height " + node.height);
+                // The box grows with the node, so no node is cut by it.
+                tryVerify(() => within(node, navigator));
+            } finally {
+                Theme.fontSize = saved;
+                tryCompare(navigator, "height", startHeight);
+            }
+        }
+
         // Seen in the real window on 2026-12-26: an origin without status has two lines and room for
         // both, so they are not squeezed as the three lines of the others.
         function test_relation_node_without_status_is_not_squeezed() {

@@ -20,8 +20,11 @@ Rectangle {
     // discreet toggle button right of the graph button.
     property bool compactToggleable: false
     property bool compactFields: false
-    readonly property int valueTextSize: Theme.densityValue(root.density, 12, 13, 15)
-    readonly property int relationNodeHeight: Theme.densityValue(root.density, 36, 40, 44)
+    // The density gives the size and the letter size option moves it, as in DetailsPanel.qml.
+    readonly property int densityTextSize: Theme.densityValue(root.density, 12, 13, 15)
+    readonly property int valueTextSize: Math.max(Theme.minimumFontSize, Math.round(root.densityTextSize * Theme.fontScale))
+    // A node grows by what its three lines grow with the letter, so the air around them stays.
+    readonly property int relationNodeHeight: Theme.densityValue(root.density, 36, 40, 44) + Math.max(0, Math.round(letterLines.linesHeight - normalLines.linesHeight))
     readonly property int relationNodeMinWidth: Theme.densityValue(root.density, 78, 86, 94)
     // Extra vertical room around relationsLayout inside the navigator box.
     readonly property int navigatorVerticalPadding: 6
@@ -40,6 +43,43 @@ Rectangle {
     signal loadRelationRequested(int relationIndex)
     signal collapseToggled
     signal compactFieldsToggled
+
+    // The height the three lines of a node take (badge, number, situation), measured unseen.
+    component NodeLinesMeasure: Item {
+        id: measure
+        required property int badgeSize
+        required property int valueSize
+        readonly property real linesHeight: badgeLine.implicitHeight + numberLine.implicitHeight + statusLine.implicitHeight
+        visible: false
+
+        Text {
+            id: badgeLine
+            text: "0"
+            font.pixelSize: measure.badgeSize
+        }
+        Text {
+            id: numberLine
+            text: "0"
+            font.pixelSize: measure.valueSize + 1
+        }
+        Text {
+            id: statusLine
+            text: "0"
+            font.pixelSize: Math.max(Theme.minimumFontSize, measure.valueSize - 3)
+        }
+    }
+
+    NodeLinesMeasure {
+        id: normalLines
+        badgeSize: Theme.minimumFontSize
+        valueSize: root.densityTextSize
+    }
+
+    NodeLinesMeasure {
+        id: letterLines
+        badgeSize: Theme.fontSizeCaption
+        valueSize: root.valueTextSize
+    }
 
     function relationBadge(role) {
         if (role === "parent")
@@ -217,9 +257,9 @@ Rectangle {
                                         text: root.relationBadge(relationRow.modelData.role)
                                         visible: text.length > 0
                                         color: Theme.readableText(relationBox.color, relationRow.index === root.viewModel.currentRelationIndex ? Theme.accentStrong : root.relationBorderColor(relationRow.modelData.role, false))
-                                        // As the two lines below, it does not follow the letter size option: at the
-                                        // larger sizes it crossed the border of the node.
-                                        font.pixelSize: Theme.minimumFontSize
+                                        // Follows the letter size option with the two lines below; the node grows
+                                        // with the three (relationNodeHeight).
+                                        font.pixelSize: Theme.fontSizeCaption
                                         font.bold: false
                                         horizontalAlignment: Text.AlignHCenter
                                         width: relationBox.width - 12
