@@ -4,6 +4,12 @@ Mudancas relevantes deste projeto sao registradas neste arquivo.
 
 ## Nao publicado
 
+### Adicionado
+
+- Atualizacao do SAM (desligada por padrao): o programa limita quantas vezes acessa o SAM. Uma atualizacao por vez, 5 minutos
+  entre uma e outra, ate 60 em 24 horas, e espera de 15, 30 e 60 minutos quando o SAM falha ou demora. A barra de status diz o
+  motivo e a hora da proxima. O registro fica em `ssas.sam.db`, ao lado do banco. As outras funcoes nao passam por esse limite.
+
 ### Corrigido
 
 - Painel de detalhes: os nomes, os valores, a caixa de relacoes e a linha do tempo seguem a opcao "Tamanho da fonte", como

@@ -1,6 +1,7 @@
 // Implementation of WorkflowCommandViewModel: operation messages, progress session and reports.
 #include "presentation/WorkflowCommandViewModel.h"
 
+#include "ports/ISamActionLog.h"
 #include "ports/WorkflowCodes.h"
 #include "presentation/BackgroundTask.h"
 #include "qt/FilesystemPath.h"
@@ -126,6 +127,43 @@ namespace ssa::presentation {
             if (message.starts_with(codes::kDatabaseLockUnavailable)) {
                 return QStringLiteral("N\u00E3o foi poss\u00EDvel criar a trava do banco "
                                       "(permiss\u00E3o ou disco); veja o log.");
+            }
+            return {};
+        }
+
+        // Why HoldTheDoor held a SAM refresh and when the next one may start. Empty for any other
+        // result.
+        QString samHeldText(const std::string& message) {
+            namespace codes = ports::sam_hold;
+            const auto next = codes::nextAt(message);
+            if (!next) {
+                return {};
+            }
+            // The next whole minute: the time shown is never too early.
+            constexpr qint64 kSecondsPerMinute = 60;
+            const auto at = QDateTime::fromSecsSinceEpoch(
+                (next->time_since_epoch().count() + kSecondsPerMinute - 1) / kSecondsPerMinute *
+                kSecondsPerMinute);
+            const auto time =
+                at.toString(at.date() == QDate::currentDate() ? QStringLiteral("HH:mm")
+                                                              : QStringLiteral("dd/MM HH:mm"));
+            if (message.starts_with(codes::kAnotherRunning)) {
+                return QStringLiteral("Outra atualiza\u00E7\u00E3o do SAM est\u00E1 em andamento. "
+                                      "Espere terminar e tente de novo.");
+            }
+            if (message.starts_with(codes::kTooSoon)) {
+                return QStringLiteral("Espera entre atualiza\u00E7\u00F5es do SAM. Pr\u00F3xima "
+                                      "a partir de %1.")
+                    .arg(time);
+            }
+            if (message.starts_with(codes::kAfterFailure)) {
+                return QStringLiteral("O SAM falhou ou demorou. Nova tentativa a partir de %1.")
+                    .arg(time);
+            }
+            if (message.starts_with(codes::kDailyLimit)) {
+                return QStringLiteral("Limite de atualiza\u00E7\u00F5es do SAM em 24 horas. "
+                                      "Pr\u00F3xima a partir de %1.")
+                    .arg(time);
             }
             return {};
         }
@@ -1200,6 +1238,13 @@ namespace ssa::presentation {
                                    QString::fromStdString(result.message),
                                    QString::fromStdString(result.diagnostic));
             setResult(message, true, result.warning || partial, false, dataChanged);
+            return;
+        }
+        // A held SAM refresh is an answer with the time of the next one, not an error.
+        if (const auto heldText = samHeldText(result.message); !heldText.isEmpty()) {
+            emit logEntryRequested(QStringLiteral("Info"), QStringLiteral("Workflow"), heldText,
+                                   QString::fromStdString(result.diagnostic));
+            setResult(heldText, false);
             return;
         }
         // The code and the reason go to the log entry below, not to the status bar (review

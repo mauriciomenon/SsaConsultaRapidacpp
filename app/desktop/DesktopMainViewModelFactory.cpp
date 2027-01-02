@@ -4,6 +4,7 @@
 
 #include "DerivadasPortFactory.h"
 #include "application/ActivityAnalyticsService.h"
+#include "application/HoldTheDoor.h"
 #include "application/SsaBrowseService.h"
 #include "application/SsaWorkflowService.h"
 #include "domain/ColumnCatalog.h"
@@ -19,6 +20,7 @@
 #include "infra/sqlite/SqliteDatabaseValidator.h"
 #include "infra/sqlite/SqliteFrozenSearchPort.h"
 #include "infra/sqlite/SqliteMaintenancePort.h"
+#include "infra/sqlite/SqliteSamActionLog.h"
 #include "infra/sqlite/SqliteSsaAnalyticsPort.h"
 #include "infra/sqlite/SqliteSsaRepository.h"
 #include "infra/sqlite/SqliteSsaTimelinePort.h"
@@ -89,8 +91,9 @@ namespace ssa::app::desktop {
                 std::make_shared<ssa::infra::sqlite::SqliteMaintenancePort>(databasePath(options));
             const auto derivadasPort =
                 ssa::app::makeDerivadasPort(databasePath(options), paths.inputFolderPath());
-            const auto samRefreshPort =
-                std::make_shared<ssa::platform::ScrapReportSamRefreshPort>();
+            const auto samRefreshPort = std::make_shared<ssa::application::HoldTheDoor>(
+                std::make_shared<ssa::platform::ScrapReportSamRefreshPort>(),
+                std::make_shared<ssa::infra::sqlite::SqliteSamActionLog>(databasePath(options)));
             return std::make_shared<ssa::application::SsaWorkflowService>(
                 importPort, exportPort, maintenancePort, derivadasPort, samRefreshPort, importPort);
         }

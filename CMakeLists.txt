@@ -272,6 +272,13 @@ if(SSA_BUILD_TESTS)
                              PRIVATE SSA_SUPERVISED_PROCESS_TESTING=1)
 endif()
 
+# The whole access to the SAM API and the limit in front of it: only the desktop
+# wiring links it, so another API replaces this module alone.
+add_library(ssa_sam_api STATIC src/application/HoldTheDoor.cpp
+                               src/platform/ScrapReportSamRefreshPort.cpp)
+target_include_directories(ssa_sam_api PUBLIC src)
+target_link_libraries(ssa_sam_api PUBLIC ssa_domain ssa_ports ssa_platform_process Qt6::Core)
+
 add_library(
   ssa_infra STATIC
   src/infra/export/CsvExportPort.cpp
@@ -301,6 +308,7 @@ add_library(
   src/infra/sqlite/SqliteDerivationGraphReader.cpp
   src/infra/sqlite/SqliteDerivedCountSummary.cpp
   src/infra/sqlite/SqliteMaintenancePort.cpp
+  src/infra/sqlite/SqliteSamActionLog.cpp
   src/infra/sqlite/SqliteRescanChangeClassifier.cpp
   src/infra/sqlite/SqliteSsaEventRecordWriter.cpp
   src/infra/sqlite/SqliteSsaTimelinePort.cpp
@@ -372,7 +380,6 @@ add_library(
   src/platform/DesktopExternalCommandPort.cpp
   src/platform/LocalOpenCommandHandler.cpp
   src/platform/OpenPathPolicy.cpp
-  src/platform/ScrapReportSamRefreshPort.cpp
   src/platform/SystemThemeResolver.cpp
   src/platform/SamCommandHandler.cpp
   src/platform/SamSite.cpp
@@ -644,8 +651,8 @@ qt_add_qml_module(
   app/desktop/ChartImageExport.cpp)
 
 target_link_libraries(
-  ssa_consulta_rapida PRIVATE ssa_presentation ssa_infra ssa_platform ssa_build_info
-                              Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
+  ssa_consulta_rapida PRIVATE ssa_presentation ssa_infra ssa_platform ssa_sam_api
+                              ssa_build_info Qt6::Concurrent Qt6::Quick Qt6::QuickControls2)
 if(SSA_SAM_PAGE)
   target_link_libraries(ssa_consulta_rapida PRIVATE Qt6::WebEngineQuick)
   target_compile_definitions(ssa_consulta_rapida PRIVATE SSA_SAM_PAGE)
@@ -913,6 +920,7 @@ if(SSA_BUILD_TESTS)
     tests/unit/DerivationGraphTests.cpp
     tests/unit/DomainTests.cpp
     tests/unit/HelpTextTests.cpp
+    tests/unit/HoldTheDoorTests.cpp
     tests/unit/SamReportCatalogTests.cpp
     tests/unit/SsaEventRecordsTests.cpp
     tests/unit/SsaTimelineTests.cpp
@@ -924,8 +932,8 @@ if(SSA_BUILD_TESTS)
     tests/unit/SqlQueryBuilderTests.cpp
     tests/unit/StartupOptionsTests.cpp
     tests/unit/TextFilterTokenTests.cpp)
-  target_link_libraries(ssa_unit_tests PRIVATE ssa_cli ssa_core ssa_platform ssa_build_info
-                                               Catch2::Catch2WithMain)
+  target_link_libraries(ssa_unit_tests PRIVATE ssa_cli ssa_core ssa_platform ssa_sam_api
+                                               ssa_build_info Catch2::Catch2WithMain)
   add_library(ssa_theme_lab_core STATIC tools/theme_lab/ThemePaletteLab.cpp)
   target_include_directories(ssa_theme_lab_core
                              PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -975,6 +983,7 @@ if(SSA_BUILD_TESTS)
     tests/integration/JsonPreferencesStoreTests.cpp
     tests/integration/RotatingLogWriterTests.cpp
     tests/integration/SqliteReadTransactionTests.cpp
+    tests/integration/SqliteSamActionLogTests.cpp
     tests/integration/SqliteSsaSourceValueWriterTests.cpp
     tests/integration/SqliteSsaTimelinePortTests.cpp
     tests/integration/SqliteSsaAnalyticsPortTests.cpp
@@ -1005,6 +1014,7 @@ if(SSA_BUILD_TESTS)
   foreach(
     test_group IN
     ITEMS "application||ApplicationTests"
+          "application|sam|HoldTheDoorTests"
           "application|analytics|ActivityAnalyticsChartModelBuilderTests"
           "application|analytics|ActivityAnalyticsServiceTests"
           "cli||CliControllerTests"
@@ -1026,6 +1036,7 @@ if(SSA_BUILD_TESTS)
           "infra||ExportPortTests"
           "infra||RotatingLogWriterTests"
           "infra||SqliteReadTransactionTests"
+          "infra|sam|SqliteSamActionLogTests"
           "infra|import|SqliteSsaSourceValueWriterTests"
           "infra||SqliteSsaTimelinePortTests"
           "infra||SqliteDatabaseValidatorTests"
@@ -1258,7 +1269,7 @@ if(SSA_BUILD_TESTS)
   add_executable(ssa_qt_sam_refresh_tests
                  tests/integration/SamRefreshWorkflowTests.cpp)
   target_link_libraries(
-    ssa_qt_sam_refresh_tests PRIVATE ssa_application ssa_platform
+    ssa_qt_sam_refresh_tests PRIVATE ssa_application ssa_platform ssa_sam_api
                                      Qt6::Concurrent Qt6::Test)
   target_compile_definitions(ssa_qt_sam_refresh_tests
                              PRIVATE SSA_SUPERVISED_PROCESS_TESTING=1)
