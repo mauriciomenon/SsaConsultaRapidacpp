@@ -82,6 +82,8 @@ Por padrao na pasta `.ssaconsultarapida` dentro da pasta do usuario:
 - `data/ssas.db`: banco com as SSAs (ao lado, o indice de busca e os dados das analises);
 - `data/ssas.import.db`: valores de origem de cada planilha, como chegaram; acompanha o
   `ssas.db` numa copia ou backup (sem ele os valores de origem se perdem);
+- `data/ssas.sam.db`: hora e resultado de cada atualizacao do SAM, para o programa limitar
+  quantas vezes acessa o SAM; so existe depois da primeira atualizacao;
 - `config/ssa_cpp_preferences.json`: preferencias (colunas, filtros, tema, tamanhos);
 - `config/sam_saved_files.jsonl`: lista dos arquivos salvos pelas abas do SAM;
 - `config/logs/ssa.log`: registro de mensagens e erros;
