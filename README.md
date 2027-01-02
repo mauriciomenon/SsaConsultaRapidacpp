@@ -71,6 +71,13 @@ Planilhas importadas vao para `docs_entrada/processadas`; nenhum arquivo existen
 sobrescrito. Uma mesma SSA pode aparecer em varias planilhas: o programa junta as informacoes
 numa linha so e guarda os valores de origem de cada planilha (em `data/ssas.import.db`).
 
+## Atualizacao do SAM
+
+Desligada por padrao; as opcoes ficam em Preferencias > SAM. Ligada, o programa limita quantas
+vezes acessa o SAM: uma atualizacao por vez, 5 minutos entre uma e outra, ate 60 em 24 horas, e
+espera de 15, 30 e 60 minutos quando o SAM falha ou demora. A barra de status diz o motivo e a
+hora da proxima.
+
 ## Analises
 
 Menu Analises: graficos e relatorios por divisao, setor, pessoa e semana.
@@ -82,6 +89,8 @@ Por padrao na pasta `.ssaconsultarapida` dentro da pasta do usuario:
 - `data/ssas.db`: banco com as SSAs (ao lado, o indice de busca e os dados das analises);
 - `data/ssas.import.db`: valores de origem de cada planilha, como chegaram; acompanha o
   `ssas.db` numa copia ou backup (sem ele os valores de origem se perdem);
+- `data/ssas.sam.db`: hora e resultado de cada atualizacao do SAM, para o programa limitar
+  quantas vezes acessa o SAM; so existe depois da primeira atualizacao;
 - `config/ssa_cpp_preferences.json`: preferencias (colunas, filtros, tema, tamanhos);
 - `config/sam_saved_files.jsonl`: lista dos arquivos salvos pelas abas do SAM;
 - `config/logs/ssa.log`: registro de mensagens e erros;

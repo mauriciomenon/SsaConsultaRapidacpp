@@ -2,10 +2,12 @@
 #include "presentation/WorkflowCommandRunner.h"
 #include "MeasuredWait.h"
 #include "application/SsaWorkflowService.h"
+#include "ports/ISamActionLog.h"
 #include "ports/WorkflowCodes.h"
 #include "presentation/WorkflowCommandViewModel.h"
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -26,6 +28,9 @@
 #include <optional>
 #include <stdexcept>
 #include <stop_token>
+#include <string>
+#include <string_view>
+#include <utility>
 
 namespace {
 
@@ -173,6 +178,20 @@ namespace {
         bool canceled_ = false;
         int calls_ = 0;
         std::optional<ssa::ports::SamRefreshRequest> request_;
+    };
+
+    class HeldSamPort final : public ssa::ports::ISamRefreshPort {
+      public:
+        ssa::ports::SamFetchResult fetch(const ssa::ports::SamRefreshRequest&,
+                                         std::stop_token) override {
+            return {ssa::ports::WorkflowStatus::Rejected, message, {}};
+        }
+
+        bool discardArtifacts() override {
+            return true;
+        }
+
+        std::string message;
     };
 
     class ImmediateImportPort final : public ssa::ports::IImportWorkflowPort {
@@ -1472,6 +1491,47 @@ namespace {
             ssa::ports::UserPreferencesSnapshot written;
             model.writePreferences(written);
             QCOMPARE(written.samRefresh, preferences.samRefresh);
+        }
+
+        // HoldTheDoor: the status bar says why the SAM refresh was held and when the next one may
+        // start, never the code; the log gets a line of information, no error.
+        void a_held_sam_refresh_says_when_the_next_one_may_start() {
+            namespace codes = ssa::ports::sam_hold;
+            auto port = std::make_shared<HeldSamPort>();
+            auto workflows = std::make_shared<ssa::application::SsaWorkflowService>(
+                nullptr, nullptr, nullptr, nullptr, port);
+            ssa::presentation::WorkflowCommandViewModel model(workflows);
+            QSignalSpy results(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::lastResultChanged);
+            QSignalSpy entries(&model,
+                               &ssa::presentation::WorkflowCommandViewModel::logEntryRequested);
+            // A day long gone: the date is shown, whatever the day of the run.
+            const QDateTime next{QDate{2020, 1, 4}, QTime{12, 0, 1}};
+            const std::pair<std::string_view, QString> cases[]{
+                {codes::kAnotherRunning,
+                 QStringLiteral("Outra atualiza\u00E7\u00E3o do SAM est\u00E1 em andamento. Espere "
+                                "terminar e tente de novo.")},
+                {codes::kTooSoon, QStringLiteral("Espera entre atualiza\u00E7\u00F5es do SAM. "
+                                                 "Pr\u00F3xima a partir de 04/01 12:01.")},
+                {codes::kAfterFailure, QStringLiteral("O SAM falhou ou demorou. Nova tentativa a "
+                                                      "partir de 04/01 12:01.")},
+                {codes::kDailyLimit,
+                 QStringLiteral("Limite de atualiza\u00E7\u00F5es do SAM em 24 horas. "
+                                "Pr\u00F3xima a partir de 04/01 12:01.")},
+            };
+            int expected = 0;
+            for (const auto& [code, text] : cases) {
+                port->message = codes::message(
+                    code, ssa::ports::SamActionTime{std::chrono::seconds{next.toSecsSinceEpoch()}});
+                ++expected;
+                model.refreshSamNow();
+                QTRY_COMPARE_WITH_TIMEOUT(results.count(), expected, 1000);
+                QTRY_VERIFY_WITH_TIMEOUT(!model.running(), 1000);
+                QCOMPARE(model.lastMessage(), text);
+                QVERIFY(!model.lastSucceeded());
+                QCOMPARE(entries.last().at(0).toString(), QStringLiteral("Info"));
+                QCOMPARE(entries.last().at(2).toString(), text);
+            }
         }
     };
 
