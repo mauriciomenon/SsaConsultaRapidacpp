@@ -71,6 +71,13 @@ Planilhas importadas vao para `docs_entrada/processadas`; nenhum arquivo existen
 sobrescrito. Uma mesma SSA pode aparecer em varias planilhas: o programa junta as informacoes
 numa linha so e guarda os valores de origem de cada planilha (em `data/ssas.import.db`).
 
+## Atualizacao do SAM
+
+Desligada por padrao; as opcoes ficam em Preferencias > SAM. Ligada, o programa limita quantas
+vezes acessa o SAM: uma atualizacao por vez, 5 minutos entre uma e outra, ate 60 em 24 horas, e
+espera de 15, 30 e 60 minutos quando o SAM falha ou demora. A barra de status diz o motivo e a
+hora da proxima.
+
 ## Analises
 
 Menu Analises: graficos e relatorios por divisao, setor, pessoa e semana.
